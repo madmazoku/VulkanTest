@@ -1,0 +1,23 @@
+/out/
+/.vs/
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/app/.cxx/
+/android/local.properties
+/CMakeUserPresets.json
+/imgui.ini
+*.user
+
+# Local signing credentials: never commit these.
+/signing/
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+__pycache__/
+*.pyc
+
+/.idea/

@@ -1,0 +1,159 @@
+name: Platform builds
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ''
+      package:
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+permissions:
+  contents: read
+env:
+  VULKANTEST_VERSION_CODE: ${{ vars.ANDROID_VERSION_CODE }}
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      VULKANTEST_VERSION: ${{ inputs.version }}
+      PRESET: ${{ inputs.package && 'windows-release' || 'windows-debug' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: humbletim/setup-vulkan-sdk@c25f41106918cde0bf347e6f201277392b3a9e9d # v1.2.1
+        with:
+          vulkan-query-version: 1.4.363.1
+          vulkan-components: Vulkan-Headers, Vulkan-Loader
+          vulkan-use-cache: true
+      - name: Build and test
+        shell: pwsh
+        run: |
+          ./tools/build-windows.cmd $env:PRESET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ctest --preset $env:PRESET
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package
+        if: inputs.package
+        shell: pwsh
+        run: python tools/package_desktop.py --build out/build/windows-release --platform windows-x64 --version "$env:VULKANTEST_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.package
+        with:
+          name: windows-x64
+          path: out/releases/*
+          if-no-files-found: error
+  linux:
+    name: Linux / Steam Deck x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk@sha256:0827d5839550c228b4e454ae2608ce09e0ff023d2bbb6bfceb9812eb5813b742
+      options: --user 0
+    env:
+      VULKANTEST_VERSION: ${{ inputs.version }}
+      PRESET: ${{ inputs.package && 'linux-release' || 'linux-debug' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          submodules: recursive
+      - name: Prepare build tools
+        shell: bash
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq python3-venv libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libudev-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev
+          python3 -m venv /tmp/vulkantest-tools
+          /tmp/vulkantest-tools/bin/pip install cmake==4.1.2 ninja==1.13.0
+          echo /tmp/vulkantest-tools/bin >> "$GITHUB_PATH"
+      - name: Build and test
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${VULKANTEST_VERSION:-$(cat VERSION)}"
+          cmake --preset "$PRESET" -DVULKANTEST_VERSION="$version"
+          cmake --build --preset "$PRESET" --parallel 4
+          ctest --preset "$PRESET"
+      - name: Package
+        if: inputs.package
+        shell: bash
+        run: python3 tools/package_desktop.py --build out/build/linux-release --platform steamdeck-x64 --version "$VULKANTEST_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.package
+        with:
+          name: steamdeck-x64
+          path: out/releases/*
+          if-no-files-found: error
+  android:
+    name: Android ARM64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VULKANTEST_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          submodules: recursive
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+      - name: Install pinned SDK tools
+        run: sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;30.0.16248370' 'cmake;4.1.2'
+      - name: Prepare signing key
+        if: inputs.package
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          VULKANTEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VULKANTEST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VULKANTEST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64, os
+          from pathlib import Path
+          names = ['KEYSTORE', 'VULKANTEST_KEYSTORE_PASSWORD', 'VULKANTEST_KEY_ALIAS', 'VULKANTEST_KEY_PASSWORD']
+          if not all(os.environ.get(name) for name in names):
+              raise SystemExit('Android release signing secrets are missing')
+          path = Path(os.environ['RUNNER_TEMP']) / 'vulkantest-release.jks'
+          path.write_bytes(base64.b64decode(os.environ['KEYSTORE'], validate=True))
+          path.chmod(0o600)
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write(f'VULKANTEST_KEYSTORE_PATH={path}\n')
+          PY
+      - name: Build APK
+        working-directory: android
+        env:
+          VULKANTEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VULKANTEST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          VULKANTEST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash gradlew ${{ inputs.package && 'assembleRelease' || 'assembleDebug' }} --console=plain --project-cache-dir ../out/android/gradle
+      - name: Package APK
+        if: inputs.package
+        run: python3 tools/package_android.py --version "$VULKANTEST_VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.package
+        with:
+          name: android-arm64
+          path: out/releases/*
+          if-no-files-found: error
+      - name: Remove signing key
+        if: always() && inputs.package
+        run: python3 -c "import os; from pathlib import Path; (Path(os.environ['RUNNER_TEMP']) / 'vulkantest-release.jks').unlink(missing_ok=True)"

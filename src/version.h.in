@@ -1,0 +1,2 @@
+#pragma once
+#define VULKANTEST_VERSION_STRING "@VULKANTEST_VERSION@"

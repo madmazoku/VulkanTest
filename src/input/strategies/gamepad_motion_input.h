@@ -1,0 +1,27 @@
+#pragma once
+
+#include "gamepad_input.h"
+#include "input/motion_state.h"
+
+namespace vt
+{
+
+// SDL exposes DualSense and Steam Deck IMU data through the same sensor API.
+class GamepadMotionInput final : public GamepadInput
+{
+  public:
+    explicit GamepadMotionInput(SDL_Gamepad* pad);
+    InputSource source() const override
+    {
+        return InputSource::GamepadMotion;
+    }
+    void onEvent(const SDL_Event& event) override;
+    InputFrame getFrame(const InputUpdate& update) override;
+    void calibrate() override;
+    const MotionDiagnostics* diagnostics() const override;
+
+  private:
+    MotionState motion_;
+};
+
+} // namespace vt

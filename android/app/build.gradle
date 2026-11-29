@@ -1,0 +1,93 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repositoryRoot = rootProject.projectDir.parentFile
+def fullVersion = System.getenv('VULKANTEST_VERSION') ?: new File(repositoryRoot, 'VERSION').text.trim()
+def versionJson = providers.exec {
+    commandLine(System.getenv('VULKANTEST_PYTHON') ?: 'python',
+        new File(repositoryRoot, 'tools/version.py').absolutePath, '--version', fullVersion, '--json')
+}.standardOutput.asText.get()
+def versionInfo = new groovy.json.JsonSlurper().parseText(versionJson)
+
+def localSigning = new Properties()
+def signingFile = new File(repositoryRoot, 'signing/local.properties')
+if (signingFile.exists()) {
+    signingFile.withInputStream { localSigning.load(it) }
+}
+def signingValue = { String environmentName, String propertyName ->
+    System.getenv(environmentName) ?: localSigning.getProperty(propertyName)
+}
+def signingPath = signingValue('VULKANTEST_KEYSTORE_PATH', 'storeFile')
+def signingPassword = signingValue('VULKANTEST_KEYSTORE_PASSWORD', 'storePassword')
+def signingAlias = signingValue('VULKANTEST_KEY_ALIAS', 'keyAlias')
+def signingKeyPassword = signingValue('VULKANTEST_KEY_PASSWORD', 'keyPassword')
+def signingReady = signingPath && signingPassword && signingAlias && signingKeyPassword
+
+android {
+    namespace 'org.vulkantest.app'
+    compileSdk 37
+    ndkVersion '30.0.16248370'
+
+    defaultConfig {
+        applicationId 'org.vulkantest.app'
+        minSdk 26
+        targetSdk 37
+        versionCode versionInfo.android_version_code as int
+        versionName versionInfo.version
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_shared', '-DVULKANTEST_TESTS=OFF', "-DVULKANTEST_VERSION=${versionInfo.version}"
+            }
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += '../../third_party/sdl/android-project/app/src/main/java'
+            assets.srcDirs = ['../../assets']
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path '../../CMakeLists.txt'
+            buildStagingDirectory new File(repositoryRoot, 'out/android/cxx')
+            version '4.1.2'
+        }
+    }
+
+    signingConfigs {
+        release {
+            if (signingReady) {
+                def path = new File(signingPath)
+                storeFile = path.isAbsolute() ? path : new File(repositoryRoot, signingPath)
+                storePassword = signingPassword
+                keyAlias = signingAlias
+                keyPassword = signingKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+// A Release APK must never silently fall back to a debug or unsigned signature.
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name in ['assembleRelease', 'bundleRelease'] } && !signingReady) {
+        throw new GradleException('Release signing is missing. Run tools/create-signing-key.py or configure CI signing secrets.')
+    }
+}
+
+tasks.register('printVersion') {
+    doLast { println(versionJson) }
+}

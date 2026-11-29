@@ -1,0 +1,39 @@
+#pragma once
+
+#include "input/input_strategy.h"
+
+namespace vt
+{
+
+// Owns exactly one strategy. Selection changes on request or device disconnection.
+class InputSystem
+{
+  public:
+    InputSystem();
+    explicit InputSystem(InputStrategyFactory factory);
+
+    // nullopt selects Auto. An unavailable explicit choice leaves the current strategy intact.
+    bool selectSource(std::optional<InputSource> requested);
+    std::optional<InputSource> requestedSource() const
+    {
+        return requested_;
+    }
+
+    void onEvent(const SDL_Event& event);
+    InputFrame poll(float deltaSeconds, InputContext context = {});
+    void trigger(Action action);
+    void addZoom(float delta);
+    const MotionDiagnostics& diagnostics() const;
+
+    float maxAngleDegrees = 25;
+
+  private:
+    InputStrategyFactory factory_;
+    std::optional<InputSource> requested_;
+    std::unique_ptr<IInputStrategy> strategy_;
+    ActionFlags uiPresses_{};
+    float uiZoom_ = 0;
+    MotionDiagnostics noSensors_;
+};
+
+} // namespace vt

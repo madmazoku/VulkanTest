@@ -1,0 +1,38 @@
+#pragma once
+
+#include "input_frame.h"
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+union SDL_Event;
+
+namespace vt
+{
+
+class IInputStrategy
+{
+  public:
+    virtual ~IInputStrategy() = default;
+    virtual InputSource source() const = 0;
+    virtual void onEvent(const SDL_Event& event) = 0;
+    virtual InputFrame getFrame(const InputUpdate& update) = 0;
+    virtual bool connected() const
+    {
+        return true;
+    }
+    virtual void calibrate() {}
+    virtual const MotionDiagnostics* diagnostics() const
+    {
+        return nullptr;
+    }
+};
+
+// Enumerates capabilities only when the Settings source menu is opened.
+std::vector<InputSource> availableSdlInputSources();
+
+using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(std::optional<InputSource>)>;
+std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSource> requested = std::nullopt);
+
+} // namespace vt

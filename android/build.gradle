@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application' version '9.2.1' apply false
+}
+
+// Keep generated outputs outside the Android source/configuration tree.
+allprojects {
+    layout.buildDirectory = new File(rootDir.parentFile, "out/android/build/${project == rootProject ? 'root' : project.name}")
+}

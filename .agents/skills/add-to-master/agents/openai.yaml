@@ -1,0 +1,4 @@
+interface:
+  display_name: "Add to master"
+  short_description: "Publish VulkanTest through a checked GitHub PR"
+  default_prompt: "Use $add-to-master to publish the reviewed VulkanTest changes through a PR into master."

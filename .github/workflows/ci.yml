@@ -1,0 +1,67 @@
+name: CI
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  hygiene:
+    permissions:
+      contents: read
+      pull-requests: read
+    name: Project hygiene
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install clang-format==22.1.3 PyYAML==6.0.3
+      - run: python tools/check_project.py
+      - run: python -B -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Check format
+        run: |
+          find src tests -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 clang-format --dry-run --Werror
+          clang-format --dry-run --Werror android/app/src/main/java/org/vulkantest/app/MainActivity.java
+      - uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc # v2
+        env:
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  master-current:
+    name: Current master in PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - run: python3 tools/check_master.py --head "$PR_HEAD"
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+  builds:
+    uses: ./.github/workflows/build.yml
+  required:
+    name: Required checks
+    if: always()
+    needs: [hygiene, master-current, builds]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all checks
+        env:
+          HYGIENE: ${{ needs.hygiene.result }}
+          MASTER: ${{ needs.master-current.result }}
+          BUILDS: ${{ needs.builds.result }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          test "$HYGIENE" = success
+          test "$BUILDS" = success
+          if [ "$EVENT" = pull_request ]; then test "$MASTER" = success; fi
