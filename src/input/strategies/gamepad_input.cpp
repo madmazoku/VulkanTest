@@ -1,4 +1,5 @@
 #include "gamepad_input.h"
+#include <stdexcept>
 
 namespace vt
 {
@@ -18,6 +19,8 @@ constexpr Binding bindings[] = {{Action::Calibrate, SDL_GAMEPAD_BUTTON_SOUTH},
 
 GamepadInput::GamepadInput(SDL_Gamepad* pad) : pad_(pad)
 {
+    if (!pad_)
+        throw std::invalid_argument("GamepadInput requires an open controller");
     const char* name = SDL_GetGamepadName(pad_);
     deviceInfo_.name = name ? name : "Gamepad";
     SDL_Log("Selected controller: %s", deviceInfo_.name.c_str());

@@ -2,6 +2,7 @@
 #include "imgui_impl_sdl3.h"
 #include "input.h"
 #include "renderer.h"
+#include "ui_input.h"
 #include "vulkantest_version.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -33,10 +34,14 @@ void diagnostic(const char* title, const MotionDiagnostics& d)
 } // namespace
 int main(int argc, char** argv)
 {
-    bool smoke = false;
+    bool smoke = false, rendererChecks = false;
     for (int i = 1; i < argc; ++i)
+    {
         if (std::strcmp(argv[i], "--smoke") == 0)
             smoke = true;
+        if (std::strcmp(argv[i], "--renderer-checks") == 0)
+            smoke = rendererChecks = true;
+    }
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1");
@@ -62,7 +67,8 @@ int main(int argc, char** argv)
     while (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
     {
         SDL_Event event;
-        if (SDL_WaitEventTimeout(&event, 50) && event.type == SDL_EVENT_QUIT)
+        if (SDL_WaitEventTimeout(&event, 50) &&
+            (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED))
         {
             SDL_DestroyWindow(window);
             SDL_Quit();
@@ -73,10 +79,18 @@ int main(int argc, char** argv)
     int result = 0;
     try
     {
+        if (rendererChecks)
+            shutdownRenderer();
         initRenderer(window);
-        float scale = std::clamp(SDL_GetWindowDisplayScale(window), 1.0f, 3.0f);
+        float scale = 0;
+        ImGuiStyle baseStyle = ImGui::GetStyle();
         auto scaleUi = [&]()
         {
+            const float currentScale = std::clamp(SDL_GetWindowDisplayScale(window), 1.0f, 3.0f);
+            if (currentScale == scale)
+                return;
+            scale = currentScale;
+            ImGui::GetStyle() = baseStyle;
             ImGui::GetStyle().ScaleAllSizes(scale);
             ImGui::GetIO().FontGlobalScale = scale;
             ImGui::GetIO().IniFilename = nullptr;
@@ -85,6 +99,7 @@ int main(int argc, char** argv)
         bool rendererActive = true;
         {
             InputSystem input;
+            InputFrame frame;
             bool running = true, settings = false, map = false, background = false;
             bool inputChoiceFailed = false;
             std::vector<InputSource> availableSources;
@@ -144,28 +159,19 @@ int main(int argc, char** argv)
                         continue;
                     }
                     initRenderer(window);
+                    baseStyle = ImGui::GetStyle();
+                    scale = 0;
                     scaleUi();
                     rendererActive = true;
                     SDL_Log("Vulkan resumed");
                 }
+                scaleUi();
                 if (!beginRendererFrame(window))
                 {
                     SDL_Delay(16);
                     continue;
                 }
                 auto& io = ImGui::GetIO();
-                InputContext context{io.WantCaptureKeyboard, io.WantCaptureMouse,
-                                     (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0};
-                // Panel covers window; right-drag remains reserved for virtual tilt.
-                context.captureMouse = io.WantCaptureMouse && !ImGui::IsMouseDown(ImGuiMouseButton_Right);
-                InputFrame frame = input.poll(dt, context);
-                if (frame.pressed(Action::Quit))
-                    running = false;
-                if (frame.pressed(Action::Settings))
-                    settings = !settings;
-                if (frame.pressed(Action::Map))
-                    map = !map;
-                zoom = std::clamp(zoom + frame.zoomDelta, 0.5f, 2.0f);
                 const ImGuiViewport* viewport = ImGui::GetMainViewport();
                 SDL_Rect safe{};
                 if (SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0)
@@ -180,7 +186,7 @@ int main(int argc, char** argv)
                 }
                 ImGui::Begin("Input lab", nullptr,
                              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                 ImGuiWindowFlags_NoSavedSettings);
+                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
                 ImGui::TextColored(ImVec4(0.35f, 0.85f, 1, 1), "VULKAN / INPUT LAB");
                 ImGui::Text("Version: %s", VULKANTEST_VERSION_STRING);
                 ImGui::TextWrapped("GPU: %s", gpuName());
@@ -226,13 +232,13 @@ int main(int argc, char** argv)
                 auto* draw = ImGui::GetWindowDrawList();
                 draw->AddRectFilled(p, end, IM_COL32(14, 25, 41, 255), 12 * scale);
                 ImVec2 center{p.x + width * 0.5f, p.y + height * 0.5f};
-                draw->AddLine(ImVec2(center.x, p.y + 12), ImVec2(center.x, end.y - 12),
+                draw->AddLine(ImVec2(center.x, p.y + 12 * scale), ImVec2(center.x, end.y - 12 * scale),
                               IM_COL32(55, 75, 95, 255));
-                draw->AddLine(ImVec2(p.x + 12, center.y), ImVec2(end.x - 12, center.y),
+                draw->AddLine(ImVec2(p.x + 12 * scale, center.y), ImVec2(end.x - 12 * scale, center.y),
                               IM_COL32(55, 75, 95, 255));
                 float radius = 12 * scale;
-                ImVec2 ball{center.x + frame.tiltX * (width * 0.5f - radius - 10),
-                            center.y - frame.tiltY * (height * 0.5f - radius - 10)};
+                ImVec2 ball{center.x + frame.tiltX * std::max(0.0f, width * 0.5f - radius - 10 * scale),
+                            center.y - frame.tiltY * std::max(0.0f, height * 0.5f - radius - 10 * scale)};
                 draw->AddCircleFilled(ball, radius,
                                       frame.available ? IM_COL32(80, 220, 240, 255)
                                                       : IM_COL32(120, 120, 120, 255));
@@ -254,9 +260,26 @@ int main(int argc, char** argv)
                                    "map, R1/L1 zoom. Mouse: right-drag, wheel, screen buttons.");
                 ImGui::TextWrapped("Tilt is relative to neutral; no absolute position or yaw. Keep still for "
                                    "calibration. Phone axes stay portrait.");
+                frame = input.poll(
+                    dt, uiInputContext((SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0));
+                if (frame.pressed(Action::Quit))
+                    running = false;
+                if (frame.pressed(Action::Settings))
+                    settings = !settings;
+                if (frame.pressed(Action::Map))
+                    map = !map;
+                zoom = std::clamp(zoom + frame.zoomDelta, 0.5f, 2.0f);
                 ImGui::End();
                 renderFrame();
                 ++frames;
+                if (rendererChecks && frames == 80)
+                    SDL_SetWindowSize(window, 900, 700);
+                if (rendererChecks && frames == 160)
+                {
+                    shutdownRenderer();
+                    shutdownRenderer();
+                    rendererActive = false;
+                }
                 if (frames % 120 == 0)
                     SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
@@ -266,14 +289,18 @@ int main(int argc, char** argv)
                     running = false;
             }
         }
-        result = validationErrors() ? 2 : 0;
         if (rendererActive)
             shutdownRenderer();
+        result = validationErrors() ? 2 : 0;
+        if (rendererChecks)
+            SDL_Log("Renderer lifecycle checks completed: validation=%u", validationErrors());
     }
     catch (const std::exception& e)
     {
+        shutdownRenderer();
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", e.what());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "VulkanTest", e.what(), window);
+        if (!smoke)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "VulkanTest", e.what(), window);
         result = 1;
     }
     SDL_DestroyWindow(window);

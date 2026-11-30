@@ -61,7 +61,8 @@
       "targets": [
         "VulkanTest",
         "InputChecks",
-        "InputContractChecks"
+        "InputContractChecks",
+        "UiInputChecks"
       ]
     },
     {
@@ -70,7 +71,8 @@
       "targets": [
         "VulkanTest",
         "InputChecks",
-        "InputContractChecks"
+        "InputContractChecks",
+        "UiInputChecks"
       ]
     },
     {
@@ -79,7 +81,8 @@
       "targets": [
         "VulkanTest",
         "InputChecks",
-        "InputContractChecks"
+        "InputContractChecks",
+        "UiInputChecks"
       ]
     },
     {
@@ -88,7 +91,8 @@
       "targets": [
         "VulkanTest",
         "InputChecks",
-        "InputContractChecks"
+        "InputContractChecks",
+        "UiInputChecks"
       ]
     }
   ],

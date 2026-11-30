@@ -1,5 +1,6 @@
 #include "motion_state.h"
 #include <algorithm>
+#include <cmath>
 #include <numbers>
 
 namespace vt
@@ -22,7 +23,7 @@ void MotionState::angularVelocity(const Vec3& value, std::uint64_t timestampNs)
 void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
 {
     auto age = [nowNs](std::uint64_t timestamp)
-    { return timestamp ? static_cast<float>(nowNs - timestamp) * 1e-9f : -1.0f; };
+    { return timestamp ? static_cast<float>(nowNs >= timestamp ? nowNs - timestamp : 0) * 1e-9f : -1.0f; };
     diagnostics_.accelAgeSeconds = age(lastAcceleration_);
     diagnostics_.gyroAgeSeconds = age(lastGyro_);
     const bool freshAcceleration = lastAcceleration_ && diagnostics_.accelAgeSeconds < 0.5f;
@@ -57,10 +58,14 @@ void MotionState::applyTilt(InputFrame& frame, float maxAngleDegrees) const
 void applyMotionTilt(InputFrame& frame, const MotionDiagnostics& motion, float maxAngleDegrees)
 {
     frame.available = motion.ready;
+    if (!std::isfinite(motion.tilt.right) || !std::isfinite(motion.tilt.forward))
+        frame.available = false;
     if (!frame.available)
     {
         return;
     }
+    if (!std::isfinite(maxAngleDegrees))
+        maxAngleDegrees = 25;
     const float range = std::max(maxAngleDegrees, 1.0f) * std::numbers::pi_v<float> / 180.0f;
     frame.tiltX = std::clamp(motion.tilt.right / range, -1.0f, 1.0f);
     frame.tiltY = std::clamp(motion.tilt.forward / range, -1.0f, 1.0f);

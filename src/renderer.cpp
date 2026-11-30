@@ -1,96 +1,66 @@
-// Vulkan helpers adapted from Dear ImGui example_sdl3_vulkan (MIT; third_party/imgui/LICENSE.txt).
-// Dear ImGui: standalone example application for SDL3 + Vulkan
-
-// Learn about Dear ImGui:
-// - FAQ                  https://dearimgui.com/faq
-// - Getting Started      https://dearimgui.com/getting-started
-// - Documentation        https://dearimgui.com/docs (same as your local docs/ folder).
-// - Introduction, links and more at the top of imgui.cpp
-
-// Important note to the reader who wish to integrate imgui_impl_vulkan.cpp/.h in their own engine/app.
-// - Common ImGui_ImplVulkan_XXX functions and structures are used to interface with imgui_impl_vulkan.cpp/.h.
-//   You will use those if you want to use this rendering backend in your engine/app.
-// - Helper ImGui_ImplVulkanH_XXX functions and structures are only used by this example (main.cpp) and by
-//   the backend itself (imgui_impl_vulkan.cpp), but should PROBABLY NOT be used by your own engine/app code.
-// Read comments in imgui_impl_vulkan.h.
-
+// Vulkan bootstrap adapted from Dear ImGui example_sdl3_vulkan (MIT; third_party/imgui/LICENSE.txt).
 #include "renderer.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_vulkan.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+#include <algorithm>
+#include <atomic>
+#include <cstring>
+#include <limits>
 #include <stdexcept>
-#include <stdio.h>  // printf, fprintf
-#include <stdlib.h> // abort
+#include <stdio.h> // printf, fprintf
 #include <string>
 namespace
 {
-static unsigned g_ValidationErrors = 0;
-static char g_GpuName[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE] = {};
+std::atomic<unsigned> g_ValidationErrors{0};
+bool g_ValidationActive = false;
+bool g_CleaningUp = false;
+char g_GpuName[VK_MAX_PHYSICAL_DEVICE_NAME_SIZE] = {};
 
-// This example doesn't compile with Emscripten yet! Awaiting SDL3 support.
-#ifdef __EMSCRIPTEN__
-#include "../libs/emscripten/emscripten_mainloop_stub.h"
-#endif
-
-// Volk headers
-#ifdef IMGUI_IMPL_VULKAN_USE_VOLK
-#define VOLK_IMPLEMENTATION
-#include <volk.h>
-#endif
-
-// #define APP_USE_UNLIMITED_FRAME_RATE
 #if defined(VULKANTEST_VALIDATION) && !defined(__ANDROID__)
-#define APP_USE_VULKAN_DEBUG_REPORT
+#define APP_USE_VULKAN_DEBUG_UTILS
 #endif
 
 // Data
-static VkAllocationCallbacks* g_Allocator = nullptr;
-static VkInstance g_Instance = VK_NULL_HANDLE;
-static VkPhysicalDevice g_PhysicalDevice = VK_NULL_HANDLE;
-static VkDevice g_Device = VK_NULL_HANDLE;
-static uint32_t g_QueueFamily = (uint32_t)-1;
-static VkQueue g_Queue = VK_NULL_HANDLE;
-[[maybe_unused]] static VkDebugReportCallbackEXT g_DebugReport = VK_NULL_HANDLE;
+VkAllocationCallbacks* g_Allocator = nullptr;
+VkInstance g_Instance = VK_NULL_HANDLE;
+VkPhysicalDevice g_PhysicalDevice = VK_NULL_HANDLE;
+VkDevice g_Device = VK_NULL_HANDLE;
+uint32_t g_QueueFamily = (uint32_t)-1;
+VkQueue g_Queue = VK_NULL_HANDLE;
+[[maybe_unused]] VkDebugUtilsMessengerEXT g_DebugMessenger = VK_NULL_HANDLE;
 
-static VkDescriptorPool g_DescriptorPool = VK_NULL_HANDLE;
+VkDescriptorPool g_DescriptorPool = VK_NULL_HANDLE;
 
-static ImGui_ImplVulkanH_Window g_MainWindowData;
-static uint32_t g_MinImageCount = 2;
-static bool g_SwapChainRebuild = false;
-static bool g_SurfaceLost = false;
+ImGui_ImplVulkanH_Window g_MainWindowData;
+uint32_t g_MinImageCount = 2;
+bool g_SwapChainRebuild = false;
+bool g_SurfaceLost = false;
 
-static void check_vk_result(VkResult err)
+void check_vk_result(VkResult err)
 {
     if (err == VK_SUCCESS)
         return;
     fprintf(stderr, "[vulkan] Error: VkResult = %d\n", err);
-    if (err < 0)
+    if (err < 0 && !g_CleaningUp)
         throw std::runtime_error("Vulkan error " + std::to_string(err));
 }
 
-#ifdef APP_USE_VULKAN_DEBUG_REPORT
-static VKAPI_ATTR VkBool32 VKAPI_CALL debug_report(VkDebugReportFlagsEXT flags,
-                                                   VkDebugReportObjectTypeEXT objectType, uint64_t object,
-                                                   size_t location, int32_t messageCode,
-                                                   const char* pLayerPrefix, const char* pMessage,
-                                                   void* pUserData)
+#ifdef APP_USE_VULKAN_DEBUG_UTILS
+VKAPI_ATTR VkBool32 VKAPI_CALL debug_message(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+                                             VkDebugUtilsMessageTypeFlagsEXT,
+                                             const VkDebugUtilsMessengerCallbackDataEXT* data, void*)
 {
-    if (flags & VK_DEBUG_REPORT_ERROR_BIT_EXT)
-        ++g_ValidationErrors;
-    (void)flags;
-    (void)object;
-    (void)location;
-    (void)messageCode;
-    (void)pUserData;
-    (void)pLayerPrefix; // Unused arguments
-    fprintf(stderr, "[vulkan] Debug report from ObjectType: %i\nMessage: %s\n\n", objectType, pMessage);
+    if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT)
+        g_ValidationErrors.fetch_add(1, std::memory_order_relaxed);
+    std::fprintf(stderr, "[vulkan] %s\n", data->pMessage);
     return VK_FALSE;
 }
-#endif // APP_USE_VULKAN_DEBUG_REPORT
+#endif // APP_USE_VULKAN_DEBUG_UTILS
 
-static bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properties, const char* extension)
+bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properties, const char* extension)
 {
     for (const VkExtensionProperties& p : properties)
         if (strcmp(p.extensionName, extension) == 0)
@@ -98,12 +68,9 @@ static bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properti
     return false;
 }
 
-static void SetupVulkan(ImVector<const char*> instance_extensions)
+void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
 {
     VkResult err;
-#ifdef IMGUI_IMPL_VULKAN_USE_VOLK
-    volkInitialize();
-#endif
 
     // Create Vulkan Instance
     {
@@ -116,9 +83,9 @@ static void SetupVulkan(ImVector<const char*> instance_extensions)
         create_info.pApplicationInfo = &app;
 
         // Enumerate available extensions
-        uint32_t properties_count;
+        uint32_t properties_count = 0;
         ImVector<VkExtensionProperties> properties;
-        vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, nullptr);
+        check_vk_result(vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, nullptr));
         properties.resize(properties_count);
         err = vkEnumerateInstanceExtensionProperties(nullptr, &properties_count, properties.Data);
         check_vk_result(err);
@@ -135,11 +102,25 @@ static void SetupVulkan(ImVector<const char*> instance_extensions)
 #endif
 
         // Enabling validation layers
-#ifdef APP_USE_VULKAN_DEBUG_REPORT
-        const char* layers[] = {"VK_LAYER_KHRONOS_validation"};
-        create_info.enabledLayerCount = 1;
-        create_info.ppEnabledLayerNames = layers;
-        instance_extensions.push_back("VK_EXT_debug_report");
+#ifdef APP_USE_VULKAN_DEBUG_UTILS
+        uint32_t layerCount = 0;
+        check_vk_result(vkEnumerateInstanceLayerProperties(&layerCount, nullptr));
+        ImVector<VkLayerProperties> layers;
+        layers.resize(layerCount);
+        check_vk_result(vkEnumerateInstanceLayerProperties(&layerCount, layers.Data));
+        const char* validationLayer = "VK_LAYER_KHRONOS_validation";
+        bool available = false;
+        for (uint32_t i = 0; i < layerCount; ++i)
+            available = available || std::strcmp(layers[i].layerName, validationLayer) == 0;
+        if (available && IsExtensionAvailable(properties, VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+        {
+            create_info.enabledLayerCount = 1;
+            create_info.ppEnabledLayerNames = &validationLayer;
+            instance_extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+            g_ValidationActive = true;
+        }
+        else
+            SDL_Log("Vulkan validation unavailable: running without validation layer");
 #endif
 
         // Create Vulkan Instance
@@ -147,33 +128,72 @@ static void SetupVulkan(ImVector<const char*> instance_extensions)
         create_info.ppEnabledExtensionNames = instance_extensions.Data;
         err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
         check_vk_result(err);
-#ifdef IMGUI_IMPL_VULKAN_USE_VOLK
-        volkLoadInstance(g_Instance);
-#endif
 
         // Setup the debug report callback
-#ifdef APP_USE_VULKAN_DEBUG_REPORT
-        auto f_vkCreateDebugReportCallbackEXT = (PFN_vkCreateDebugReportCallbackEXT)vkGetInstanceProcAddr(
-            g_Instance, "vkCreateDebugReportCallbackEXT");
-        IM_ASSERT(f_vkCreateDebugReportCallbackEXT != nullptr);
-        VkDebugReportCallbackCreateInfoEXT debug_report_ci = {};
-        debug_report_ci.sType = VK_STRUCTURE_TYPE_DEBUG_REPORT_CALLBACK_CREATE_INFO_EXT;
-        debug_report_ci.flags = VK_DEBUG_REPORT_ERROR_BIT_EXT | VK_DEBUG_REPORT_WARNING_BIT_EXT |
-                                VK_DEBUG_REPORT_PERFORMANCE_WARNING_BIT_EXT;
-        debug_report_ci.pfnCallback = debug_report;
-        debug_report_ci.pUserData = nullptr;
-        err = f_vkCreateDebugReportCallbackEXT(g_Instance, &debug_report_ci, g_Allocator, &g_DebugReport);
-        check_vk_result(err);
+#ifdef APP_USE_VULKAN_DEBUG_UTILS
+        if (g_ValidationActive)
+        {
+            auto createMessenger = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+                vkGetInstanceProcAddr(g_Instance, "vkCreateDebugUtilsMessengerEXT"));
+            if (!createMessenger)
+                throw std::runtime_error("Vulkan debug utils entry point unavailable");
+            VkDebugUtilsMessengerCreateInfoEXT info{};
+            info.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+            info.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT |
+                                   VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT;
+            info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+                               VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                               VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+            info.pfnUserCallback = debug_message;
+            check_vk_result(createMessenger(g_Instance, &info, g_Allocator, &g_DebugMessenger));
+        }
 #endif
     }
 
-    // Select Physical Device (GPU)
-    g_PhysicalDevice = ImGui_ImplVulkanH_SelectPhysicalDevice(g_Instance);
-    IM_ASSERT(g_PhysicalDevice != VK_NULL_HANDLE);
+    if (!SDL_Vulkan_CreateSurface(window, g_Instance, nullptr, &g_MainWindowData.Surface))
+        throw std::runtime_error(SDL_GetError());
 
-    // Select graphics queue family
-    g_QueueFamily = ImGui_ImplVulkanH_SelectQueueFamilyIndex(g_PhysicalDevice);
-    IM_ASSERT(g_QueueFamily != (uint32_t)-1);
+    uint32_t gpuCount = 0;
+    check_vk_result(vkEnumeratePhysicalDevices(g_Instance, &gpuCount, nullptr));
+    ImVector<VkPhysicalDevice> devices;
+    devices.resize(gpuCount);
+    check_vk_result(vkEnumeratePhysicalDevices(g_Instance, &gpuCount, devices.Data));
+    for (uint32_t i = 0; i < gpuCount; ++i)
+    {
+        auto device = devices[i];
+        uint32_t extensionCount = 0;
+        check_vk_result(vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, nullptr));
+        ImVector<VkExtensionProperties> extensions;
+        extensions.resize(extensionCount);
+        check_vk_result(
+            vkEnumerateDeviceExtensionProperties(device, nullptr, &extensionCount, extensions.Data));
+        if (!IsExtensionAvailable(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME))
+            continue;
+        uint32_t queueCount = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, nullptr);
+        ImVector<VkQueueFamilyProperties> queues;
+        queues.resize(queueCount);
+        vkGetPhysicalDeviceQueueFamilyProperties(device, &queueCount, queues.Data);
+        for (uint32_t q = 0; q < queueCount; ++q)
+        {
+            VkBool32 present = VK_FALSE;
+            check_vk_result(
+                vkGetPhysicalDeviceSurfaceSupportKHR(device, q, g_MainWindowData.Surface, &present));
+            if ((queues[q].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present)
+            {
+                VkPhysicalDeviceProperties properties{};
+                vkGetPhysicalDeviceProperties(device, &properties);
+                if (!g_PhysicalDevice || properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+                {
+                    g_PhysicalDevice = device;
+                    g_QueueFamily = q;
+                }
+                break;
+            }
+        }
+    }
+    if (!g_PhysicalDevice || g_QueueFamily == std::numeric_limits<uint32_t>::max())
+        throw std::runtime_error("No Vulkan GPU with a graphics/presentation queue and swapchain support");
 
     // Create Logical Device (with 1 queue)
     {
@@ -181,11 +201,13 @@ static void SetupVulkan(ImVector<const char*> instance_extensions)
         device_extensions.push_back("VK_KHR_swapchain");
 
         // Enumerate physical device extension
-        uint32_t properties_count;
+        uint32_t properties_count = 0;
         ImVector<VkExtensionProperties> properties;
-        vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &properties_count, nullptr);
+        check_vk_result(
+            vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &properties_count, nullptr));
         properties.resize(properties_count);
-        vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &properties_count, properties.Data);
+        check_vk_result(vkEnumerateDeviceExtensionProperties(g_PhysicalDevice, nullptr, &properties_count,
+                                                             properties.Data));
 #ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
         if (IsExtensionAvailable(properties, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME))
             device_extensions.push_back(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME);
@@ -227,81 +249,243 @@ static void SetupVulkan(ImVector<const char*> instance_extensions)
     }
 }
 
-// All the ImGui_ImplVulkanH_XXX structures/functions are optional helpers used by the demo.
-// Your real engine/app may not use them.
-static void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface, int width, int height)
+// Own the swapchain allocations so every VkResult is checked even before ImGui is initialized.
+void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface, int width, int height)
 {
     wd->Surface = surface;
-
-    // Check for WSI support
-    VkBool32 res;
-    vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, wd->Surface, &res);
-    if (res != VK_TRUE)
+    VkSurfaceCapabilitiesKHR caps{};
+    check_vk_result(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, surface, &caps));
+    uint32_t formatCount = 0;
+    check_vk_result(vkGetPhysicalDeviceSurfaceFormatsKHR(g_PhysicalDevice, surface, &formatCount, nullptr));
+    ImVector<VkSurfaceFormatKHR> formats;
+    formats.resize(formatCount);
+    check_vk_result(
+        vkGetPhysicalDeviceSurfaceFormatsKHR(g_PhysicalDevice, surface, &formatCount, formats.Data));
+    if (!formatCount)
+        throw std::runtime_error("Surface has no Vulkan formats");
+    wd->SurfaceFormat = formats[0];
+    for (uint32_t i = 0; i < formatCount; ++i)
     {
-        fprintf(stderr, "Error no WSI support on physical device 0\n");
-        throw std::runtime_error("GPU queue cannot present to this surface");
+        if ((formats[i].format == VK_FORMAT_B8G8R8A8_UNORM ||
+             formats[i].format == VK_FORMAT_R8G8B8A8_UNORM) &&
+            formats[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
+        {
+            wd->SurfaceFormat = formats[i];
+            break;
+        }
     }
+    if (wd->SurfaceFormat.format == VK_FORMAT_UNDEFINED)
+        wd->SurfaceFormat.format = VK_FORMAT_B8G8R8A8_UNORM;
+    const uint32_t count = caps.maxImageCount
+                               ? std::min(std::max(g_MinImageCount, caps.minImageCount), caps.maxImageCount)
+                               : std::max(g_MinImageCount, caps.minImageCount);
+    if (count < g_MinImageCount)
+        throw std::runtime_error("Surface cannot provide two swapchain images");
+    VkExtent2D extent = caps.currentExtent;
+    if (extent.width == std::numeric_limits<uint32_t>::max())
+    {
+        extent.width =
+            std::clamp(static_cast<uint32_t>(width), caps.minImageExtent.width, caps.maxImageExtent.width);
+        extent.height =
+            std::clamp(static_cast<uint32_t>(height), caps.minImageExtent.height, caps.maxImageExtent.height);
+    }
+    VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    for (auto candidate : {VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
+                           VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR})
+        if (caps.supportedCompositeAlpha & candidate)
+        {
+            alpha = candidate;
+            break;
+        }
+    VkSwapchainCreateInfoKHR swapchain{};
+    swapchain.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+    swapchain.surface = surface;
+    swapchain.minImageCount = count;
+    swapchain.imageFormat = wd->SurfaceFormat.format;
+    swapchain.imageColorSpace = wd->SurfaceFormat.colorSpace;
+    swapchain.imageExtent = extent;
+    swapchain.imageArrayLayers = 1;
+    swapchain.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    swapchain.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    swapchain.preTransform = caps.currentTransform;
+    swapchain.compositeAlpha = alpha;
+    swapchain.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    swapchain.clipped = VK_TRUE;
+    check_vk_result(vkCreateSwapchainKHR(g_Device, &swapchain, g_Allocator, &wd->Swapchain));
+    wd->Width = static_cast<int>(extent.width);
+    wd->Height = static_cast<int>(extent.height);
+    check_vk_result(vkGetSwapchainImagesKHR(g_Device, wd->Swapchain, &wd->ImageCount, nullptr));
+    ImVector<VkImage> images;
+    images.resize(wd->ImageCount);
+    check_vk_result(vkGetSwapchainImagesKHR(g_Device, wd->Swapchain, &wd->ImageCount, images.Data));
+    wd->SemaphoreCount = wd->ImageCount + 1;
+    wd->Frames.resize(wd->ImageCount);
+    std::memset(wd->Frames.Data, 0, wd->Frames.size_in_bytes());
+    wd->FrameSemaphores.resize(wd->SemaphoreCount);
+    std::memset(wd->FrameSemaphores.Data, 0, wd->FrameSemaphores.size_in_bytes());
 
-    // Select Surface Format
-    const VkFormat requestSurfaceImageFormat[] = {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM,
-                                                  VK_FORMAT_B8G8R8_UNORM, VK_FORMAT_R8G8B8_UNORM};
-    const VkColorSpaceKHR requestSurfaceColorSpace = VK_COLORSPACE_SRGB_NONLINEAR_KHR;
-    wd->SurfaceFormat = ImGui_ImplVulkanH_SelectSurfaceFormat(
-        g_PhysicalDevice, wd->Surface, requestSurfaceImageFormat,
-        (size_t)IM_ARRAYSIZE(requestSurfaceImageFormat), requestSurfaceColorSpace);
+    VkAttachmentDescription attachment{};
+    attachment.format = wd->SurfaceFormat.format;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    VkAttachmentReference reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+    VkSubpassDescription subpass{};
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &reference;
+    VkSubpassDependency dependency{};
+    dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
+    dependency.dstSubpass = 0;
+    dependency.srcStageMask = dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    VkRenderPassCreateInfo renderPass{};
+    renderPass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    renderPass.attachmentCount = 1;
+    renderPass.pAttachments = &attachment;
+    renderPass.subpassCount = 1;
+    renderPass.pSubpasses = &subpass;
+    renderPass.dependencyCount = 1;
+    renderPass.pDependencies = &dependency;
+    check_vk_result(vkCreateRenderPass(g_Device, &renderPass, g_Allocator, &wd->RenderPass));
+    for (uint32_t i = 0; i < wd->ImageCount; ++i)
+    {
+        auto& frame = wd->Frames[i];
+        frame.Backbuffer = images[i];
+        VkImageViewCreateInfo view{};
+        view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        view.image = images[i];
+        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        view.format = wd->SurfaceFormat.format;
+        view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+        view.subresourceRange.levelCount = view.subresourceRange.layerCount = 1;
+        check_vk_result(vkCreateImageView(g_Device, &view, g_Allocator, &frame.BackbufferView));
+        VkFramebufferCreateInfo framebuffer{};
+        framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+        framebuffer.renderPass = wd->RenderPass;
+        framebuffer.attachmentCount = 1;
+        framebuffer.pAttachments = &frame.BackbufferView;
+        framebuffer.width = extent.width;
+        framebuffer.height = extent.height;
+        framebuffer.layers = 1;
+        check_vk_result(vkCreateFramebuffer(g_Device, &framebuffer, g_Allocator, &frame.Framebuffer));
+        VkCommandPoolCreateInfo pool{};
+        pool.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        pool.queueFamilyIndex = g_QueueFamily;
+        check_vk_result(vkCreateCommandPool(g_Device, &pool, g_Allocator, &frame.CommandPool));
+        VkCommandBufferAllocateInfo commands{};
+        commands.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+        commands.commandPool = frame.CommandPool;
+        commands.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        commands.commandBufferCount = 1;
+        check_vk_result(vkAllocateCommandBuffers(g_Device, &commands, &frame.CommandBuffer));
+        VkFenceCreateInfo fence{};
+        fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+        fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+        check_vk_result(vkCreateFence(g_Device, &fence, g_Allocator, &frame.Fence));
+    }
+    for (auto& semaphores : wd->FrameSemaphores)
+    {
+        VkSemaphoreCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+        check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.ImageAcquiredSemaphore));
+        check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.RenderCompleteSemaphore));
+    }
+    wd->FrameIndex = wd->SemaphoreIndex = 0;
+}
 
-    // Select Present Mode
-#ifdef APP_USE_UNLIMITED_FRAME_RATE
-    VkPresentModeKHR present_modes[] = {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR,
-                                        VK_PRESENT_MODE_FIFO_KHR};
-#else
-    VkPresentModeKHR present_modes[] = {VK_PRESENT_MODE_FIFO_KHR};
+// Destroy only actually created objects, including a partially initialized swapchain.
+void CleanupVulkanWindow(bool destroySurface = true) noexcept
+{
+    auto& wd = g_MainWindowData;
+    if (g_Device)
+    {
+        for (auto& frame : wd.Frames)
+        {
+            if (frame.Framebuffer)
+                vkDestroyFramebuffer(g_Device, frame.Framebuffer, g_Allocator);
+            if (frame.BackbufferView)
+                vkDestroyImageView(g_Device, frame.BackbufferView, g_Allocator);
+            if (frame.Fence)
+                vkDestroyFence(g_Device, frame.Fence, g_Allocator);
+            if (frame.CommandPool)
+                vkDestroyCommandPool(g_Device, frame.CommandPool, g_Allocator);
+        }
+        for (auto& semaphores : wd.FrameSemaphores)
+        {
+            if (semaphores.ImageAcquiredSemaphore)
+                vkDestroySemaphore(g_Device, semaphores.ImageAcquiredSemaphore, g_Allocator);
+            if (semaphores.RenderCompleteSemaphore)
+                vkDestroySemaphore(g_Device, semaphores.RenderCompleteSemaphore, g_Allocator);
+        }
+        if (wd.Pipeline)
+            vkDestroyPipeline(g_Device, wd.Pipeline, g_Allocator);
+        if (wd.RenderPass)
+            vkDestroyRenderPass(g_Device, wd.RenderPass, g_Allocator);
+        if (wd.Swapchain)
+            vkDestroySwapchainKHR(g_Device, wd.Swapchain, g_Allocator);
+    }
+    wd.Frames.clear();
+    wd.FrameSemaphores.clear();
+    wd.Pipeline = VK_NULL_HANDLE;
+    wd.RenderPass = VK_NULL_HANDLE;
+    wd.Swapchain = VK_NULL_HANDLE;
+    wd.FrameIndex = wd.SemaphoreIndex = wd.ImageCount = wd.SemaphoreCount = 0;
+    if (destroySurface && g_Instance && wd.Surface)
+    {
+        vkDestroySurfaceKHR(g_Instance, wd.Surface, g_Allocator);
+        wd.Surface = VK_NULL_HANDLE;
+    }
+}
+
+void CleanupVulkan() noexcept
+{
+    if (g_Device && g_DescriptorPool)
+        vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
+    g_DescriptorPool = VK_NULL_HANDLE;
+#ifdef APP_USE_VULKAN_DEBUG_UTILS
+    if (g_Instance && g_DebugMessenger)
+    {
+        auto destroyReport = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+            vkGetInstanceProcAddr(g_Instance, "vkDestroyDebugUtilsMessengerEXT"));
+        if (destroyReport)
+            destroyReport(g_Instance, g_DebugMessenger, g_Allocator);
+    }
+    g_DebugMessenger = VK_NULL_HANDLE;
 #endif
-    wd->PresentMode = ImGui_ImplVulkanH_SelectPresentMode(g_PhysicalDevice, wd->Surface, &present_modes[0],
-                                                          IM_ARRAYSIZE(present_modes));
-    // printf("[vulkan] Selected PresentMode = %d\n", wd->PresentMode);
-
-    // Create SwapChain, RenderPass, Framebuffer, etc.
-    IM_ASSERT(g_MinImageCount >= 2);
-    ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, wd, g_QueueFamily,
-                                           g_Allocator, width, height, g_MinImageCount);
+    if (g_Device)
+        vkDestroyDevice(g_Device, g_Allocator);
+    if (g_Instance)
+        vkDestroyInstance(g_Instance, g_Allocator);
+    g_Device = VK_NULL_HANDLE;
+    g_Instance = VK_NULL_HANDLE;
+    g_PhysicalDevice = VK_NULL_HANDLE;
+    g_Queue = VK_NULL_HANDLE;
+    g_QueueFamily = std::numeric_limits<uint32_t>::max();
+    g_ValidationActive = false;
 }
 
-static void CleanupVulkan()
-{
-    vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
-
-#ifdef APP_USE_VULKAN_DEBUG_REPORT
-    // Remove the debug report callback
-    auto f_vkDestroyDebugReportCallbackEXT = (PFN_vkDestroyDebugReportCallbackEXT)vkGetInstanceProcAddr(
-        g_Instance, "vkDestroyDebugReportCallbackEXT");
-    f_vkDestroyDebugReportCallbackEXT(g_Instance, g_DebugReport, g_Allocator);
-#endif // APP_USE_VULKAN_DEBUG_REPORT
-
-    vkDestroyDevice(g_Device, g_Allocator);
-    vkDestroyInstance(g_Instance, g_Allocator);
-}
-
-static void CleanupVulkanWindow()
-{
-    ImGui_ImplVulkanH_DestroyWindow(g_Instance, g_Device, &g_MainWindowData, g_Allocator);
-}
-
-static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
+bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
                                          VK_NULL_HANDLE, &wd->FrameIndex);
+    if (err == VK_NOT_READY || err == VK_TIMEOUT)
+        return false;
     if (err == VK_ERROR_SURFACE_LOST_KHR)
     {
         g_SurfaceLost = true;
         g_SwapChainRebuild = true;
-        return;
+        return false;
     }
     if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR)
         g_SwapChainRebuild = true;
     if (err == VK_ERROR_OUT_OF_DATE_KHR)
-        return;
+        return false;
     if (err != VK_SUBOPTIMAL_KHR)
         check_vk_result(err);
 
@@ -359,12 +543,11 @@ static void FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
         err = vkQueueSubmit(g_Queue, 1, &info, fd->Fence);
         check_vk_result(err);
     }
+    return true;
 }
 
-static void FramePresent(ImGui_ImplVulkanH_Window* wd)
+void FramePresent(ImGui_ImplVulkanH_Window* wd)
 {
-    if (g_SwapChainRebuild)
-        return;
     VkSemaphore render_complete_semaphore = wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
     VkPresentInfoKHR info = {};
     info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -395,47 +578,54 @@ namespace vt
 {
 void initRenderer(SDL_Window* window)
 {
-    g_SwapChainRebuild = false;
-    g_SurfaceLost = false;
-    ImVector<const char*> extensions;
-    Uint32 count = 0;
-    const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
-    if (!names)
-        throw std::runtime_error(SDL_GetError());
-    for (Uint32 i = 0; i < count; ++i)
-        extensions.push_back(names[i]);
-    SetupVulkan(extensions);
-    VkPhysicalDeviceProperties props{};
-    vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
-    snprintf(g_GpuName, sizeof(g_GpuName), "%s", props.deviceName);
-    VkSurfaceKHR surface{};
-    if (!SDL_Vulkan_CreateSurface(window, g_Instance, nullptr, &surface))
-        throw std::runtime_error(SDL_GetError());
-    int w, h;
-    SDL_GetWindowSizeInPixels(window, &w, &h);
-    SetupVulkanWindow(&g_MainWindowData, surface, w, h);
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGui::GetIO().IniFilename = nullptr;
-    ImGui::StyleColorsDark();
-    if (!ImGui_ImplSDL3_InitForVulkan(window))
-        throw std::runtime_error("ImGui SDL init failed");
-    ImGui_ImplVulkan_InitInfo info{};
-    info.ApiVersion = VK_API_VERSION_1_0;
-    info.Instance = g_Instance;
-    info.PhysicalDevice = g_PhysicalDevice;
-    info.Device = g_Device;
-    info.QueueFamily = g_QueueFamily;
-    info.Queue = g_Queue;
-    info.DescriptorPool = g_DescriptorPool;
-    info.RenderPass = g_MainWindowData.RenderPass;
-    info.MinImageCount = g_MinImageCount;
-    info.ImageCount = g_MainWindowData.ImageCount;
-    info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-    info.CheckVkResultFn = check_vk_result;
-    if (!ImGui_ImplVulkan_Init(&info))
-        throw std::runtime_error("ImGui Vulkan init failed");
-    SDL_Log("Vulkan ready: %s", g_GpuName);
+    if (g_Instance || ImGui::GetCurrentContext())
+        throw std::runtime_error("Renderer is already initialized");
+    try
+    {
+        g_SwapChainRebuild = false;
+        g_SurfaceLost = false;
+        ImVector<const char*> extensions;
+        Uint32 count = 0;
+        const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
+        if (!names)
+            throw std::runtime_error(SDL_GetError());
+        for (Uint32 i = 0; i < count; ++i)
+            extensions.push_back(names[i]);
+        SetupVulkan(window, extensions);
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
+        snprintf(g_GpuName, sizeof(g_GpuName), "%s", props.deviceName);
+        int w, h;
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+        SetupVulkanWindow(&g_MainWindowData, g_MainWindowData.Surface, w, h);
+        IMGUI_CHECKVERSION();
+        ImGui::CreateContext();
+        ImGui::GetIO().IniFilename = nullptr;
+        ImGui::StyleColorsDark();
+        if (!ImGui_ImplSDL3_InitForVulkan(window))
+            throw std::runtime_error("ImGui SDL init failed");
+        ImGui_ImplVulkan_InitInfo info{};
+        info.ApiVersion = VK_API_VERSION_1_0;
+        info.Instance = g_Instance;
+        info.PhysicalDevice = g_PhysicalDevice;
+        info.Device = g_Device;
+        info.QueueFamily = g_QueueFamily;
+        info.Queue = g_Queue;
+        info.DescriptorPool = g_DescriptorPool;
+        info.RenderPass = g_MainWindowData.RenderPass;
+        info.MinImageCount = g_MinImageCount;
+        info.ImageCount = g_MainWindowData.ImageCount;
+        info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+        info.CheckVkResultFn = check_vk_result;
+        if (!ImGui_ImplVulkan_Init(&info))
+            throw std::runtime_error("ImGui Vulkan init failed");
+        SDL_Log("Vulkan ready: %s", g_GpuName);
+    }
+    catch (...)
+    {
+        shutdownRenderer();
+        throw;
+    }
 }
 bool beginRendererFrame(SDL_Window* window)
 {
@@ -447,9 +637,10 @@ bool beginRendererFrame(SDL_Window* window)
     {
         check_vk_result(vkDeviceWaitIdle(g_Device));
         ImGui_ImplVulkan_SetMinImageCount(g_MinImageCount);
-        ImGui_ImplVulkanH_CreateOrResizeWindow(g_Instance, g_PhysicalDevice, g_Device, &g_MainWindowData,
-                                               g_QueueFamily, nullptr, w, h, g_MinImageCount);
+        CleanupVulkanWindow(false);
+        SetupVulkanWindow(&g_MainWindowData, g_MainWindowData.Surface, w, h);
         g_MainWindowData.FrameIndex = 0;
+        g_MainWindowData.SemaphoreIndex = 0;
         g_SwapChainRebuild = false;
     }
     ImGui_ImplVulkan_NewFrame();
@@ -461,17 +652,26 @@ void renderFrame()
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
-    FrameRender(&g_MainWindowData, ImGui::GetDrawData());
-    FramePresent(&g_MainWindowData);
+    if (FrameRender(&g_MainWindowData, ImGui::GetDrawData()))
+        FramePresent(&g_MainWindowData);
 }
-void shutdownRenderer()
+void shutdownRenderer() noexcept
 {
-    check_vk_result(vkDeviceWaitIdle(g_Device));
-    ImGui_ImplVulkan_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
-    ImGui::DestroyContext();
+    g_CleaningUp = true;
+    if (g_Device)
+        check_vk_result(vkDeviceWaitIdle(g_Device)); // Log device loss; cleanup must continue.
+    if (ImGui::GetCurrentContext())
+    {
+        if (ImGui::GetIO().BackendRendererUserData)
+            ImGui_ImplVulkan_Shutdown();
+        if (ImGui::GetIO().BackendPlatformUserData)
+            ImGui_ImplSDL3_Shutdown();
+        ImGui::DestroyContext();
+    }
     CleanupVulkanWindow();
     CleanupVulkan();
+    g_SwapChainRebuild = g_SurfaceLost = false;
+    g_CleaningUp = false;
 }
 const char* gpuName()
 {
@@ -479,7 +679,7 @@ const char* gpuName()
 }
 unsigned validationErrors()
 {
-    return g_ValidationErrors;
+    return g_ValidationErrors.load(std::memory_order_relaxed);
 }
 bool rendererSurfaceLost()
 {
@@ -487,10 +687,6 @@ bool rendererSurfaceLost()
 }
 bool validationEnabled()
 {
-#ifdef APP_USE_VULKAN_DEBUG_REPORT
-    return true;
-#else
-    return false;
-#endif
+    return g_ValidationActive;
 }
 } // namespace vt

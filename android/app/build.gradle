@@ -4,8 +4,10 @@ plugins {
 
 def repositoryRoot = rootProject.projectDir.parentFile
 def fullVersion = System.getenv('VULKANTEST_VERSION') ?: new File(repositoryRoot, 'VERSION').text.trim()
+def pythonExecutable = System.getenv('VULKANTEST_PYTHON') ?: (System.getProperty('os.name').toLowerCase().contains('windows') ? 'python' : 'python3')
+
 def versionJson = providers.exec {
-    commandLine(System.getenv('VULKANTEST_PYTHON') ?: 'python',
+    commandLine(pythonExecutable,
         new File(repositoryRoot, 'tools/version.py').absolutePath, '--version', fullVersion, '--json')
 }.standardOutput.asText.get()
 def versionInfo = new groovy.json.JsonSlurper().parseText(versionJson)
@@ -41,7 +43,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments '-DANDROID_STL=c++_shared', '-DVULKANTEST_TESTS=OFF', "-DVULKANTEST_VERSION=${versionInfo.version}"
+                arguments "-DPython3_EXECUTABLE=${pythonExecutable}", '-DANDROID_STL=c++_shared', '-DVULKANTEST_TESTS=OFF', "-DVULKANTEST_VERSION=${versionInfo.version}"
             }
         }
     }

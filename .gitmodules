@@ -1,9 +1,9 @@
-[submodule "ThirdParty/SDL"]
+[submodule "third_party/sdl"]
 	path = third_party/sdl
 	url = https://github.com/libsdl-org/SDL.git
-[submodule "ThirdParty/imgui"]
+[submodule "third_party/imgui"]
 	path = third_party/imgui
 	url = https://github.com/ocornut/imgui.git
-[submodule "ThirdParty/glm"]
+[submodule "third_party/glm"]
 	path = third_party/glm
 	url = https://github.com/g-truc/glm.git

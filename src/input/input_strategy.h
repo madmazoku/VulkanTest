@@ -22,6 +22,8 @@ class IInputStrategy
     {
         return true;
     }
+    // Called after destroying the previous owner; reapplies device state shared by SDL gamepad handles.
+    virtual void activate() {}
     virtual void calibrate() {}
     virtual const MotionDiagnostics* diagnostics() const
     {

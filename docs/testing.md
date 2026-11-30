@@ -2,8 +2,10 @@
 
 | Проверка | Покрытие |
 |---|---|
-| InputChecks (input_checks.cpp) | Нейтраль, известный угол, калибровка, вертикальная ориентация контроллера, отбрасывание линейного ускорения, deadzone стика, невозможность инициализации только по гироскопу |
-| InputContractChecks + input_strategy_checks.cpp | Однократные команды, repeat/UI capture, zoom, mouse tilt, потеря фокуса, одна стратегия, disconnect, ручной выбор/отказ/Auto, список подключённых возможностей; виртуальные SDL геймпады со стиком и IMU |
+| InputChecks (input_checks.cpp) | Нейтраль, известный угол, калибровка, вертикальная ориентация контроллера, отбрасывание линейного ускорения, deadzone стика, интеграция гироскопа и устойчивость после NaN/Inf |
+| InputContractChecks + input_strategy_checks.cpp | Однократные команды, repeat/UI capture, zoom, mouse tilt, потеря фокуса, одна стратегия, disconnect, ручной выбор/отказ/Auto, список подключённых возможностей; виртуальные SDL геймпады со стиком и IMU; motion → stick/motion/Auto и проверка реального SetSensorsEnabled |
+| UiInputChecks (ui_input_checks.cpp) | Настоящий headless ImGui frame: фон полноэкранной панели пропускает колесо/короткий drag, widget/popup блокируют колесо |
+| test_android_package.py | Упаковка APK отклоняет неверные versionName/versionCode, принимает явный override и пишет checksum |
 | test_versions.py | Числовая база тега, v/суффиксы, порядок и границы Android versionCode |
 | test_git_policy.py | Во временном Git: актуальный master принят, устаревший PR отклонён, merge master восстанавливает прохождение |
 | check_project.py | Нежелательные файлы/распространённые секреты, обязательные документы, Markdown-ссылки, VERSION в CHANGELOG |
@@ -24,3 +26,10 @@ python -B tools/check_project.py
 ошибки Vulkan validation, если слой включён; это не полноценный UI-тест Settings и не тест физики.
 Подпись APK и versionName/versionCode проверяются Android SDK после сборки.
 Аппаратная проверка описана в [инструкции установки](releases/README.md).
+
+Тесты MotionState покрывают отсутствующий, будущий и устаревший timestamp, включая свежий
+акселерометр при устаревшем гироскопе. --renderer-checks выполняется локально с настоящим GPU:
+resize, повторный shutdown и восстановление контекста. Отсутствие validation layer проверяется
+отдельным запуском с пустым VK_LAYER_PATH. Это не инъекция всех возможных Vulkan ошибок:
+DEVICE_LOST/OUT_OF_MEMORY/SUBOPTIMAL требуют отдельной аппаратной либо fault-injection проверки.
+CI запускает actionlint 1.7.12 с проверкой SHA-256 скачанного бинарника; shellcheck отдельно не запускается.

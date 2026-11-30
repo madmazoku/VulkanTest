@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sys
@@ -17,9 +18,11 @@ def main():
     folder = ROOT / 'out/android/build/app/outputs/apk' / args.configuration
     built = json.loads((folder / 'output-metadata.json').read_text())
     element, = built['elements']
-    info = metadata(args.version or element['versionName'], version_code=str(element['versionCode']))
+    info = metadata(args.version or element['versionName'], version_code=os.environ.get('VULKANTEST_VERSION_CODE'))
     if info['version'] != element['versionName']:
         raise SystemExit('APK version differs from the requested package version; rebuild it first')
+    if info['android_version_code'] != element['versionCode']:
+        raise SystemExit('APK versionCode differs from the expected versionCode; rebuild with the matching override')
     suffix = '-debug' if args.configuration == 'debug' else ''
     output = ROOT / 'out/releases' / f"VulkanTest-{info['version']}-android-arm64{suffix}.apk"
     output.parent.mkdir(parents=True, exist_ok=True)

@@ -7,6 +7,26 @@ GamepadMotionInput::GamepadMotionInput(SDL_Gamepad* pad) : GamepadInput(pad)
 {
     auto& info = motion_.deviceInfo();
     info.name = deviceInfo_.name;
+    info.hasAccel = SDL_GamepadHasSensor(pad_, SDL_SENSOR_ACCEL);
+    info.hasGyro = SDL_GamepadHasSensor(pad_, SDL_SENSOR_GYRO);
+}
+
+GamepadMotionInput::~GamepadMotionInput()
+{
+    if (!active_)
+        return;
+    if (SDL_GamepadHasSensor(pad_, SDL_SENSOR_ACCEL))
+        SDL_SetGamepadSensorEnabled(pad_, SDL_SENSOR_ACCEL, false);
+    if (SDL_GamepadHasSensor(pad_, SDL_SENSOR_GYRO))
+        SDL_SetGamepadSensorEnabled(pad_, SDL_SENSOR_GYRO, false);
+}
+
+void GamepadMotionInput::activate()
+{
+    if (active_)
+        return;
+    active_ = true;
+    auto& info = motion_.deviceInfo();
     info.hasAccel = SDL_GamepadHasSensor(pad_, SDL_SENSOR_ACCEL) &&
                     SDL_SetGamepadSensorEnabled(pad_, SDL_SENSOR_ACCEL, true);
     info.hasGyro = SDL_GamepadHasSensor(pad_, SDL_SENSOR_GYRO) &&

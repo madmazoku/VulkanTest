@@ -1,6 +1,7 @@
 #include "motion.h"
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 int main()
 {
@@ -35,6 +36,32 @@ int main()
     f.reset();
     f.update({}, {}, false, true, 0.01f);
     check(!f.ready(), "gyro alone cannot initialize tilt");
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    const float infinity = std::numeric_limits<float>::infinity();
+    f.reset();
+    f.update({infinity, 0, g}, {}, true, false, 0.01f);
+    check(!f.ready(), "nonfinite acceleration cannot initialize orientation");
+    f.update({0, 0, g}, {}, true, false, 0.01f);
+    for (int i = 0; i < 100; ++i)
+        f.update({}, {0, 1, 0}, false, true, 0.01f);
+    check(std::abs(f.tilt().right - 1.0f) < 0.01f, "gyro integrates a known angular velocity");
+    const auto validTilt = f.tilt();
+    f.update({nan, 0, 0}, {nan, 0, 0}, true, true, 0.01f);
+    f.update({0, 0, g}, {}, true, true, nan);
+    f.update({0, 0, g}, {}, true, true, infinity);
+    check(std::isfinite(f.tilt().right) && std::abs(f.tilt().right - validTilt.right) < 1e-5f,
+          "invalid samples and time steps preserve the last valid estimate");
+    f.update({}, {0, 1, 0}, false, true, 0.01f);
+    check(f.tilt().right > validTilt.right, "valid samples still work after an invalid sample");
+    f.reset();
+    f.update({0, 0, g}, {}, true, false, 0.01f);
+    for (int i = 0; i < 100; ++i)
+        f.update({0, 0, -g}, {}, true, false, 0.05f);
+    check(std::isfinite(f.tilt().right) && std::isfinite(f.tilt().forward),
+          "opposite gravity remains finite");
+    check(vt::stickAxis(0, -0.5f) == 0 && vt::stickAxis(1, 1) == 1 && vt::stickAxis(nan) == 0 &&
+              std::isfinite(vt::stickAxis(0.5f, nan)),
+          "invalid deadzones and stick values remain safe");
     std::printf("Input checks: %s\n", errors ? "FAILED" : "passed");
     return errors ? 1 : 0;
 }

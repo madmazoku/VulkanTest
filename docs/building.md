@@ -12,14 +12,15 @@ VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без от�
 .\tools\build-windows.cmd windows-release
 ```
 
-Версия читается из VERSION. Для локального prerelease задать VULKANTEST_VERSION, например 0.1.0-dev1.
-Режим --smoke рисует 240 кадров и завершается. Windows Debug включает установленный validation layer.
+Версия читается из VERSION. Для локального prerelease задать VULKANTEST_VERSION, например 0.2.0-dev1.
+Режим --smoke рисует 240 кадров и завершается. Windows Debug использует validation/debug_utils, если они установлены; иначе явно показывает disabled.
+Режим --renderer-checks дополнительно меняет размер окна, дважды вызывает shutdown и восстанавливает Vulkan.
 
 ## Android
 
 Java 25 (JBR Android Studio либо Temurin), SDK API 37, NDK 30.0.16248370, Android CMake 4.1.2.
-Gradle wrapper 9.4.1 и AGP 9.2.1 закреплены в проекте. Нужен python в PATH;
-VULKANTEST_PYTHON позволяет указать другой исполняемый файл. Параметры версии читает tools/version.py.
+Gradle wrapper 9.4.1 и AGP 9.2.1 закреплены в проекте. Нужен Python 3.10+ в PATH (python на Windows, python3 на Linux);
+VULKANTEST_PYTHON задаёт исполняемый файл для Gradle, CMake и упаковки. Параметры версии читает tools/version.py.
 ANDROID_HOME указывает SDK; локальный android/local.properties также допустим и исключён из Git.
 
 ```powershell
@@ -58,6 +59,7 @@ python tools/check_project.py
 python -B -m unittest discover -s tests -p "test_*.py" -v
 .\out\build\windows-debug\InputChecks.exe
 .\out\build\windows-debug\InputContractChecks.exe
+.\out\build\windows-debug\UiInputChecks.exe
 ```
 
 CTest также доступен через preset соответствующей сборки. C++-проверки не требуют настоящих датчиков:
@@ -65,3 +67,5 @@ CTest также доступен через preset соответствующе
 
 Получение всех исходников после клонирования: `git submodule update --init --recursive`.
 Нужные DLL/so и лицензии включаются в пакет, исходники third_party не копируются в историю VulkanTest.
+
+Форматтер для локальных проверок и CI — ровно clang-format 22.1.3. UiInputChecks запускается через CTest без окна/GPU и проверяет захват мыши настоящим ImGui.
