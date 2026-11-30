@@ -62,7 +62,8 @@
         "VulkanTest",
         "InputChecks",
         "InputContractChecks",
-        "UiInputChecks"
+        "UiInputChecks",
+        "SwapchainChecks"
       ]
     },
     {
@@ -72,7 +73,8 @@
         "VulkanTest",
         "InputChecks",
         "InputContractChecks",
-        "UiInputChecks"
+        "UiInputChecks",
+        "SwapchainChecks"
       ]
     },
     {
@@ -82,7 +84,8 @@
         "VulkanTest",
         "InputChecks",
         "InputContractChecks",
-        "UiInputChecks"
+        "UiInputChecks",
+        "SwapchainChecks"
       ]
     },
     {
@@ -92,7 +95,8 @@
         "VulkanTest",
         "InputChecks",
         "InputContractChecks",
-        "UiInputChecks"
+        "UiInputChecks",
+        "SwapchainChecks"
       ]
     }
   ],

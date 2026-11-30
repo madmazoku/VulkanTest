@@ -20,7 +20,8 @@ VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без от�
 
 Java 25 (JBR Android Studio либо Temurin), SDK API 37, NDK 30.0.16248370, Android CMake 4.1.2.
 Gradle wrapper 9.4.1 и AGP 9.2.1 закреплены в проекте. Нужен Python 3.10+ в PATH (python на Windows, python3 на Linux);
-VULKANTEST_PYTHON задаёт исполняемый файл для Gradle, CMake и упаковки. Параметры версии читает tools/version.py.
+VULKANTEST_PYTHON задаёт имя команды или полный путь Python для Gradle и упаковки.
+В CMake передаётся абсолютный sys.executable, полученный от этого процесса; virtualenv сохраняется.
 ANDROID_HOME указывает SDK; локальный android/local.properties также допустим и исключён из Git.
 
 ```powershell

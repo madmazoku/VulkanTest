@@ -15,6 +15,10 @@
 - Verify Android versionCode independently; honor Python overrides and share version validation
   with CMake without caching a stale default VERSION.
 - Refresh UI scale on display changes, clamp indicator travel in tiny windows and handle Android close during focus wait.
+- Re-review: defer zero-extent swapchains, recover surface loss during queries/creation, track requested
+  size independently and recreate the ImGui Vulkan backend with every new RenderPass/image count.
+- Re-review: show current-frame input consistently, latch right-drag ownership and pass the actual
+  absolute Python interpreter to CMake, preserving virtual environments.
 
 ### Changed
 
@@ -48,6 +52,5 @@
 - Settings: explicit input type selection; device loss returns to Auto.
 - Lowercase third_party paths; Android outputs in out/android; APKs packaged in out/releases.
 - Source/output structure, test coverage and Steam Deck hardware check documented.
-
 - CI bootstrap: explicitly install platform-tools instead of the removed legacy Android tools package.
 - Pin the actual Android SDK package identifier platforms;android-37.0.

@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_vulkan.h"
+#include "swapchain_plan.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
@@ -35,9 +36,18 @@ VkQueue g_Queue = VK_NULL_HANDLE;
 VkDescriptorPool g_DescriptorPool = VK_NULL_HANDLE;
 
 ImGui_ImplVulkanH_Window g_MainWindowData;
-uint32_t g_MinImageCount = 2;
+vt::SwapchainPlan g_SwapchainPlan;
 bool g_SwapChainRebuild = false;
 bool g_SurfaceLost = false;
+
+struct VulkanError final : std::runtime_error
+{
+    VkResult result;
+    explicit VulkanError(VkResult value)
+        : std::runtime_error("Vulkan error " + std::to_string(value)), result(value)
+    {
+    }
+};
 
 void check_vk_result(VkResult err)
 {
@@ -45,7 +55,7 @@ void check_vk_result(VkResult err)
         return;
     fprintf(stderr, "[vulkan] Error: VkResult = %d\n", err);
     if (err < 0 && !g_CleaningUp)
-        throw std::runtime_error("Vulkan error " + std::to_string(err));
+        throw VulkanError(err);
 }
 
 #ifdef APP_USE_VULKAN_DEBUG_UTILS
@@ -129,7 +139,7 @@ void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
         err = vkCreateInstance(&create_info, g_Allocator, &g_Instance);
         check_vk_result(err);
 
-        // Setup the debug report callback
+        // Set up the debug utils messenger
 #ifdef APP_USE_VULKAN_DEBUG_UTILS
         if (g_ValidationActive)
         {
@@ -250,11 +260,11 @@ void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
 }
 
 // Own the swapchain allocations so every VkResult is checked even before ImGui is initialized.
-void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface, int width, int height)
+void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& plan)
 {
-    wd->Surface = surface;
-    VkSurfaceCapabilitiesKHR caps{};
-    check_vk_result(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, surface, &caps));
+    const auto surface = wd->Surface;
+    const auto& caps = plan.capabilities;
+    const auto extent = plan.extent;
     uint32_t formatCount = 0;
     check_vk_result(vkGetPhysicalDeviceSurfaceFormatsKHR(g_PhysicalDevice, surface, &formatCount, nullptr));
     ImVector<VkSurfaceFormatKHR> formats;
@@ -276,19 +286,6 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface, int w
     }
     if (wd->SurfaceFormat.format == VK_FORMAT_UNDEFINED)
         wd->SurfaceFormat.format = VK_FORMAT_B8G8R8A8_UNORM;
-    const uint32_t count = caps.maxImageCount
-                               ? std::min(std::max(g_MinImageCount, caps.minImageCount), caps.maxImageCount)
-                               : std::max(g_MinImageCount, caps.minImageCount);
-    if (count < g_MinImageCount)
-        throw std::runtime_error("Surface cannot provide two swapchain images");
-    VkExtent2D extent = caps.currentExtent;
-    if (extent.width == std::numeric_limits<uint32_t>::max())
-    {
-        extent.width =
-            std::clamp(static_cast<uint32_t>(width), caps.minImageExtent.width, caps.maxImageExtent.width);
-        extent.height =
-            std::clamp(static_cast<uint32_t>(height), caps.minImageExtent.height, caps.maxImageExtent.height);
-    }
     VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     for (auto candidate : {VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
                            VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR})
@@ -300,7 +297,7 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface, int w
     VkSwapchainCreateInfoKHR swapchain{};
     swapchain.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
     swapchain.surface = surface;
-    swapchain.minImageCount = count;
+    swapchain.minImageCount = plan.minimumImages;
     swapchain.imageFormat = wd->SurfaceFormat.format;
     swapchain.imageColorSpace = wd->SurfaceFormat.colorSpace;
     swapchain.imageExtent = extent;
@@ -396,6 +393,8 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, VkSurfaceKHR surface, int w
         check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.RenderCompleteSemaphore));
     }
     wd->FrameIndex = wd->SemaphoreIndex = 0;
+    SDL_Log("Swapchain ready: request=%dx%d extent=%ux%u images=%u", plan.requestedWidth,
+            plan.requestedHeight, extent.width, extent.height, wd->ImageCount);
 }
 
 // Destroy only actually created objects, including a partially initialized swapchain.
@@ -450,10 +449,10 @@ void CleanupVulkan() noexcept
 #ifdef APP_USE_VULKAN_DEBUG_UTILS
     if (g_Instance && g_DebugMessenger)
     {
-        auto destroyReport = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+        auto destroyMessenger = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
             vkGetInstanceProcAddr(g_Instance, "vkDestroyDebugUtilsMessengerEXT"));
-        if (destroyReport)
-            destroyReport(g_Instance, g_DebugMessenger, g_Allocator);
+        if (destroyMessenger)
+            destroyMessenger(g_Instance, g_DebugMessenger, g_Allocator);
     }
     g_DebugMessenger = VK_NULL_HANDLE;
 #endif
@@ -573,10 +572,30 @@ void FramePresent(ImGui_ImplVulkanH_Window* wd)
         (wd->SemaphoreIndex + 1) % wd->SemaphoreCount; // Now we can use the next set of semaphores
 }
 
+void InitVulkanBackend()
+{
+    ImGui_ImplVulkan_InitInfo info{};
+    info.ApiVersion = VK_API_VERSION_1_0;
+    info.Instance = g_Instance;
+    info.PhysicalDevice = g_PhysicalDevice;
+    info.Device = g_Device;
+    info.QueueFamily = g_QueueFamily;
+    info.Queue = g_Queue;
+    info.DescriptorPool = g_DescriptorPool;
+    info.RenderPass = g_MainWindowData.RenderPass;
+    info.MinImageCount = g_SwapchainPlan.minimumImages;
+    info.ImageCount = g_MainWindowData.ImageCount;
+    info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+    info.CheckVkResultFn = check_vk_result;
+    if (!ImGui_ImplVulkan_Init(&info))
+        throw std::runtime_error("ImGui Vulkan init failed");
+    SDL_Log("ImGui Vulkan backend ready: images=%u", info.ImageCount);
+}
+
 } // namespace
 namespace vt
 {
-void initRenderer(SDL_Window* window)
+bool initRenderer(SDL_Window* window)
 {
     if (g_Instance || ImGui::GetCurrentContext())
         throw std::runtime_error("Renderer is already initialized");
@@ -595,31 +614,23 @@ void initRenderer(SDL_Window* window)
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
         snprintf(g_GpuName, sizeof(g_GpuName), "%s", props.deviceName);
-        int w, h;
-        SDL_GetWindowSizeInPixels(window, &w, &h);
-        SetupVulkanWindow(&g_MainWindowData, g_MainWindowData.Surface, w, h);
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         ImGui::GetIO().IniFilename = nullptr;
         ImGui::StyleColorsDark();
         if (!ImGui_ImplSDL3_InitForVulkan(window))
             throw std::runtime_error("ImGui SDL init failed");
-        ImGui_ImplVulkan_InitInfo info{};
-        info.ApiVersion = VK_API_VERSION_1_0;
-        info.Instance = g_Instance;
-        info.PhysicalDevice = g_PhysicalDevice;
-        info.Device = g_Device;
-        info.QueueFamily = g_QueueFamily;
-        info.Queue = g_Queue;
-        info.DescriptorPool = g_DescriptorPool;
-        info.RenderPass = g_MainWindowData.RenderPass;
-        info.MinImageCount = g_MinImageCount;
-        info.ImageCount = g_MainWindowData.ImageCount;
-        info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
-        info.CheckVkResultFn = check_vk_result;
-        if (!ImGui_ImplVulkan_Init(&info))
-            throw std::runtime_error("ImGui Vulkan init failed");
         SDL_Log("Vulkan ready: %s", g_GpuName);
+        return true;
+    }
+    catch (const VulkanError& error)
+    {
+        const bool retry = swapchainResult(error.result) == SwapchainResult::SurfaceLost ||
+                           swapchainResult(error.result) == SwapchainResult::Retry;
+        shutdownRenderer();
+        if (retry)
+            return false;
+        throw;
     }
     catch (...)
     {
@@ -627,21 +638,55 @@ void initRenderer(SDL_Window* window)
         throw;
     }
 }
-bool beginRendererFrame(SDL_Window* window)
+bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
 {
-    int w, h;
-    SDL_GetWindowSizeInPixels(window, &w, &h);
-    if (w <= 0 || h <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
+    int width, height;
+    SDL_GetWindowSizeInPixels(window, &width, &height);
+    if (width <= 0 || height <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
         return false;
-    if (g_SwapChainRebuild || g_MainWindowData.Width != w || g_MainWindowData.Height != h)
+    if (g_SwapChainRebuild || !g_MainWindowData.Swapchain ||
+        !g_SwapchainPlan.matchesRequest(width, height, minimumImages))
     {
+        // Preflight while the old swapchain/backend are still intact.
+        VkSurfaceCapabilitiesKHR caps{};
+        const auto result =
+            vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_PhysicalDevice, g_MainWindowData.Surface, &caps);
+        const auto state = swapchainResult(result);
+        if (state == SwapchainResult::SurfaceLost)
+        {
+            g_SurfaceLost = true;
+            return false;
+        }
+        if (state == SwapchainResult::Retry)
+            return false;
+        check_vk_result(result);
+        const auto plan = planSwapchain(caps, width, height, minimumImages);
+        if (!plan.drawable())
+            return false;
         check_vk_result(vkDeviceWaitIdle(g_Device));
-        ImGui_ImplVulkan_SetMinImageCount(g_MinImageCount);
+        if (ImGui::GetIO().BackendRendererUserData)
+            ImGui_ImplVulkan_Shutdown();
         CleanupVulkanWindow(false);
-        SetupVulkanWindow(&g_MainWindowData, g_MainWindowData.Surface, w, h);
-        g_MainWindowData.FrameIndex = 0;
-        g_MainWindowData.SemaphoreIndex = 0;
-        g_SwapChainRebuild = false;
+        try
+        {
+            SetupVulkanWindow(&g_MainWindowData, plan);
+            g_SwapchainPlan = plan;
+            InitVulkanBackend();
+            g_SwapChainRebuild = false;
+        }
+        catch (const VulkanError& error)
+        {
+            const auto state = swapchainResult(error.result);
+            if (state != SwapchainResult::SurfaceLost && state != SwapchainResult::Retry)
+                throw;
+            // The surface may disappear after preflight, including inside vkCreateSwapchainKHR.
+            if (ImGui::GetIO().BackendRendererUserData)
+                ImGui_ImplVulkan_Shutdown();
+            CleanupVulkanWindow(false);
+            g_SurfaceLost = state == SwapchainResult::SurfaceLost;
+            g_SwapChainRebuild = true;
+            return false;
+        }
     }
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -652,7 +697,13 @@ void renderFrame()
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
-    if (FrameRender(&g_MainWindowData, ImGui::GetDrawData()))
+    auto* drawData = ImGui::GetDrawData();
+    if (drawData->DisplaySize.x <= 0 || drawData->DisplaySize.y <= 0)
+        return;
+    // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
+    drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
+                                  g_MainWindowData.Height / drawData->DisplaySize.y};
+    if (FrameRender(&g_MainWindowData, drawData))
         FramePresent(&g_MainWindowData);
 }
 void shutdownRenderer() noexcept
@@ -671,6 +722,7 @@ void shutdownRenderer() noexcept
     CleanupVulkanWindow();
     CleanupVulkan();
     g_SwapChainRebuild = g_SurfaceLost = false;
+    g_SwapchainPlan = {};
     g_CleaningUp = false;
 }
 const char* gpuName()

@@ -43,7 +43,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                arguments "-DPython3_EXECUTABLE=${pythonExecutable}", '-DANDROID_STL=c++_shared', '-DVULKANTEST_TESTS=OFF', "-DVULKANTEST_VERSION=${versionInfo.version}"
+                arguments "-DPython3_EXECUTABLE=${versionInfo.python_executable}", '-DANDROID_STL=c++_shared', '-DVULKANTEST_TESTS=OFF', "-DVULKANTEST_VERSION=${versionInfo.version}"
             }
         }
     }

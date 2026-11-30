@@ -4,9 +4,10 @@
 |---|---|
 | InputChecks (input_checks.cpp) | Нейтраль, известный угол, калибровка, вертикальная ориентация контроллера, отбрасывание линейного ускорения, deadzone стика, интеграция гироскопа и устойчивость после NaN/Inf |
 | InputContractChecks + input_strategy_checks.cpp | Однократные команды, repeat/UI capture, zoom, mouse tilt, потеря фокуса, одна стратегия, disconnect, ручной выбор/отказ/Auto, список подключённых возможностей; виртуальные SDL геймпады со стиком и IMU; motion → stick/motion/Auto и проверка реального SetSensorsEnabled |
-| UiInputChecks (ui_input_checks.cpp) | Настоящий headless ImGui frame: фон полноэкранной панели пропускает колесо/короткий drag, widget/popup блокируют колесо |
+| UiInputChecks (ui_input_checks.cpp) | Настоящий headless ImGui frame: фон полноэкранной панели пропускает колесо/короткий drag, widget/popup блокируют колесо; right-drag сохраняет владельца при пересечении UI |
+| SwapchainChecks (swapchain_checks.cpp) | Zero/max-zero/dynamic/clamped/rotated extent, requested-size tracking, image-count limits, SurfaceLost/OutOfDate/DeviceLost classification; GPU не нужен |
 | test_android_package.py | Упаковка APK отклоняет неверные versionName/versionCode, принимает явный override и пишет checksum |
-| test_versions.py | Числовая база тега, v/суффиксы, порядок и границы Android versionCode |
+| test_versions.py | Числовая база тега, v/суффиксы, Android versionCode и абсолютный Python, включая virtualenv |
 | test_git_policy.py | Во временном Git: актуальный master принят, устаревший PR отклонён, merge master восстанавливает прохождение |
 | check_project.py | Нежелательные файлы/распространённые секреты, обязательные документы, Markdown-ссылки, VERSION в CHANGELOG |
 | clang-format, actionlint, Gitleaks | Формат собственного кода, корректность workflows, поиск секретов — статические проверки |
@@ -29,7 +30,9 @@ python -B tools/check_project.py
 
 Тесты MotionState покрывают отсутствующий, будущий и устаревший timestamp, включая свежий
 акселерометр при устаревшем гироскопе. --renderer-checks выполняется локально с настоящим GPU:
-resize, повторный shutdown и восстановление контекста. Отсутствие validation layer проверяется
+resize с запросом image count 2 → 4 → 2 (с учётом лимитов GPU), повторный shutdown и восстановление контекста. В логе Swapchain/ImGui image counts должны совпадать. Отсутствие validation layer проверяется
 отдельным запуском с пустым VK_LAYER_PATH. Это не инъекция всех возможных Vulkan ошибок:
 DEVICE_LOST/OUT_OF_MEMORY/SUBOPTIMAL требуют отдельной аппаратной либо fault-injection проверки.
 CI запускает actionlint 1.7.12 с проверкой SHA-256 скачанного бинарника; shellcheck отдельно не запускается.
+
+Планировщик extent и классификация SurfaceLost проверены синтетическими входами. Потеря реальной поверхности при vkCreateSwapchainKHR не эмулируется этим тестом; аппаратный smoke проверяет обычный resize и смену image count.
