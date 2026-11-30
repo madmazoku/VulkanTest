@@ -22,3 +22,4 @@
 - Source/output structure, test coverage and Steam Deck hardware check documented.
 
 - CI bootstrap: explicitly install platform-tools instead of the removed legacy Android tools package.
+- Pin the actual Android SDK package identifier platforms;android-37.0.
