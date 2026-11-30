@@ -5,7 +5,7 @@
 namespace vt
 {
 
-// Edge detection shared by bindings and by the final command merger.
+// Edge detection shared by bindings.
 class ActionTracker
 {
   public:

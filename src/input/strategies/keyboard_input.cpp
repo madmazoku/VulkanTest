@@ -41,8 +41,10 @@ void KeyboardInput::onEvent(const SDL_Event& event)
 InputFrame KeyboardInput::getFrame(const InputUpdate& update)
 {
     const bool enabled = update.context.focused && !update.context.captureKeyboard;
-    const bool* keys = SDL_GetKeyboardState(nullptr);
-    auto key = [&](SDL_Scancode code) { return enabled && keys[code]; };
+    int numkeys = 0;
+    const bool* keys = SDL_GetKeyboardState(&numkeys);
+    auto key = [&](SDL_Scancode code)
+    { return enabled && keys && code >= 0 && code < numkeys && keys[code]; };
 
     InputFrame frame;
     frame.source = source();

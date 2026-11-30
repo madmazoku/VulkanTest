@@ -62,6 +62,7 @@ struct InputContext
     bool captureKeyboard = false;
     bool captureMouse = false;
     bool focused = true;
+    bool allowMouseDrag = false; // An input-owned right drag can cross UI while wheel remains captured.
 };
 
 struct InputUpdate

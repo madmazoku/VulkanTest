@@ -11,21 +11,28 @@
 namespace vt
 {
 
+#ifdef __ANDROID__
+namespace
+{
+bool hasPhoneAccelerometer()
+{
+    int count = 0;
+    SDL_SensorID* sensors = SDL_GetSensors(&count);
+    bool available = false;
+    for (int i = 0; i < count; ++i)
+        available = available || SDL_GetSensorTypeForID(sensors[i]) == SDL_SENSOR_ACCEL;
+    SDL_free(sensors);
+    return available;
+}
+} // namespace
+#endif
+
 std::vector<InputSource> availableSdlInputSources()
 {
     std::vector<InputSource> sources;
 #ifdef __ANDROID__
-    int sensorCount = 0;
-    SDL_SensorID* sensors = SDL_GetSensors(&sensorCount);
-    for (int i = 0; i < sensorCount; ++i)
-    {
-        if (SDL_GetSensorTypeForID(sensors[i]) == SDL_SENSOR_ACCEL)
-        {
-            sources.push_back(InputSource::PhoneMotion);
-            break;
-        }
-    }
-    SDL_free(sensors);
+    if (hasPhoneAccelerometer())
+        sources.push_back(InputSource::PhoneMotion);
 #endif
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
@@ -54,14 +61,16 @@ std::vector<InputSource> availableSdlInputSources()
 std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSource> requested)
 {
 #ifdef __ANDROID__
-    if (!requested || *requested == InputSource::PhoneMotion)
+    if ((!requested || *requested == InputSource::PhoneMotion) && hasPhoneAccelerometer())
     {
-        return std::make_unique<PhoneInput>();
+        auto phone = std::make_unique<PhoneInput>();
+        if (phone->diagnostics()->hasAccel)
+            return phone;
     }
 #endif
     if (requested == InputSource::Keyboard)
     {
-        return std::make_unique<KeyboardInput>();
+        return SDL_HasKeyboard() ? std::make_unique<KeyboardInput>() : nullptr;
     }
     if (requested == InputSource::Mouse)
     {

@@ -2,16 +2,16 @@
 
 ## Версия и тег
 
-VERSION содержит только major.minor.patch, например 0.1.0. Публикация тега запускает Release workflow.
-Допускается необязательный v: 0.1.0 и v0.1.0 эквивалентны. Суффиксы сохраняются в версии приложения
+VERSION содержит только major.minor.patch, например 0.2.0. Публикация тега запускает Release workflow.
+Допускается необязательный v: 0.2.0 и v0.2.0 эквивалентны. Суффиксы сохраняются в версии приложения
 и имени пакета, а GitHub Release отмечается prerelease.
 
 | VERSION | Тег | Результат |
 |---|---|---|
-| 0.1.0 | v0.1.0 | обычный релиз |
-| 0.1.0 | v0.1.0-dev1 | prerelease |
-| 0.1.0 | v0.1.0-rc.1 | prerelease |
-| 0.1.0 | v0.1.1-dev1 | отказ: другая числовая база |
+| 0.2.0 | v0.2.0 | обычный релиз |
+| 0.2.0 | v0.2.0-dev1 | prerelease |
+| 0.2.0 | v0.2.0-rc.1 | prerelease |
+| 0.2.0 | v0.2.1-dev1 | отказ: другая числовая база |
 
 Стандартные Android-суффиксы: devN, alphaN, betaN, rcN, также с точкой перед N; N=0..199.
 Порядок versionCode: dev → alpha → beta → rc → stable, далее следующая числовая версия.
@@ -20,7 +20,7 @@ variable ANDROID_VERSION_CODE. Он должен возрастать относ
 Ограничения кодирования проверяет tools/version.py: minor/patch <=999, итоговый код <=2100000000.
 
 ```powershell
-python tools/version.py --tag v0.1.0-dev1 --json
+python tools/version.py --tag v0.2.0-dev1 --json
 ```
 
 Тег должен указывать на коммит из истории master. Workflows не создают теги автоматически.
@@ -29,8 +29,8 @@ python tools/version.py --tag v0.1.0-dev1 --json
 ```text
 git switch master
 git pull --ff-only origin master
-git tag -a v0.1.0-dev1 -m "VulkanTest 0.1.0-dev1"
-git push origin v0.1.0-dev1
+git tag -a v0.2.0-dev1 -m "VulkanTest 0.2.0-dev1"
+git push origin v0.2.0-dev1
 ```
 
 Все три платформы должны успешно собраться. Только после этого создаётся GitHub Release
@@ -64,7 +64,7 @@ Release job восстанавливает временный ключ на runn
 Локальная Release-сборка:
 
 ```powershell
-$env:VULKANTEST_VERSION = '0.1.0-dev1'
+$env:VULKANTEST_VERSION = '0.2.0-dev1'
 .\tools\build-android.cmd release
 ```
 
@@ -137,7 +137,7 @@ CI использует официальный Steam Runtime 4 SDK, закреп
 APK является устанавливаемым пакетом. Варианты:
 
 - Скопировать APK на телефон, открыть его файловым менеджером и разрешить установку из этого источника.
-- Через USB debugging: adb install -r path/to/VulkanTest-0.1.0-dev1-android-arm64.apk.
+- Через USB debugging: adb install -r path/to/VulkanTest-0.2.0-dev1-android-arm64.apk.
 
 После установки открыть VulkanTest из списка приложений. Компьютер для запуска не нужен.
 Из PC: adb shell am start -n org.vulkantest.app/.MainActivity.
@@ -156,3 +156,7 @@ APK является устанавливаемым пакетом. Вариан
 Локальные APK: `out/android/build/app/outputs/apk/{debug,release}/`. Скрипт сборки также кладёт именованный APK в `out/releases/`; debug имеет суффикс `-debug.apk`.
 
 Источники: [Valve Steam Runtime](https://github.com/ValveSoftware/steam-runtime), [SDL Steam Deck HIDAPI](https://wiki.libsdl.org/SDL3/SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK).
+
+Известное ограничение PhoneInput: оси пока заданы для portrait. Android 16+ на больших экранах
+может игнорировать portrait-ограничение приложения; планшеты/foldables с поворотом дисплея требуют
+отдельной проверки и последующего преобразования осей. [Правила Android](https://developer.android.com/about/versions/16/behavior-changes-16#large-screens).

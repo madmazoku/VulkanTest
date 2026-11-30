@@ -11,6 +11,8 @@ class GamepadMotionInput final : public GamepadInput
 {
   public:
     explicit GamepadMotionInput(SDL_Gamepad* pad);
+    ~GamepadMotionInput() override;
+    void activate() override;
     InputSource source() const override
     {
         return InputSource::GamepadMotion;
@@ -22,6 +24,7 @@ class GamepadMotionInput final : public GamepadInput
 
   private:
     MotionState motion_;
+    bool active_ = false;
 };
 
 } // namespace vt

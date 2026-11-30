@@ -11,5 +11,6 @@ if /i "%~1"=="release" (
 )
 call gradlew.bat %TASK% --console=plain --project-cache-dir "%~dp0..\out\android\gradle"
 if errorlevel 1 exit /b %errorlevel%
-python "%~dp0package_android.py" --configuration %CONFIGURATION%
+if not defined VULKANTEST_PYTHON set "VULKANTEST_PYTHON=python"
+"%VULKANTEST_PYTHON%" "%~dp0package_android.py" --configuration %CONFIGURATION%
 exit /b %errorlevel%

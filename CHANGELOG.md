@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.2.0] - 2026-11-30 (AI-2)
+
+### Fixed
+
+- Present acquired SUBOPTIMAL frames before rebuilding; reset semaphore indices on resize.
+- Check Vulkan initialization and select a graphics/present-capable GPU/queue; roll back partial
+  allocations and make shutdown repeatable, including device-loss cleanup. Use debug_utils and
+  report whether optional validation is actually enabled; keep an atomic session error count.
+- Route background mouse wheel/right-drag to input while widgets/popups consume mouse events.
+- Disable controller IMU on motion-to-stick and reapply activation after motion-to-motion replacement;
+  prohibit copying/moving SDL handle owners and reject null controller handles.
+- Guard IMU sample age, nonfinite math and invalid stick deadzones; fall back on Android without IMU.
+- Verify Android versionCode independently; honor Python overrides and share version validation
+  with CMake without caching a stale default VERSION.
+- Refresh UI scale on display changes, clamp indicator travel in tiny windows and handle Android close during focus wait.
+- Re-review: defer zero-extent swapchains, recover surface loss during queries/creation, track requested
+  size independently and recreate the ImGui Vulkan backend with every new RenderPass/image count.
+- Re-review: show current-frame input consistently, latch right-drag ownership and pass the actual
+  absolute Python interpreter to CMake, preserving virtual environments.
+
+### Changed
+
+- Run checksum-pinned actionlint in CI, remove unused PyYAML and require clang-format 22.1.3 locally.
+- Enable compiler warnings on owned tests; align submodule names and remove stale/duplicated documentation.
+
+### Tests
+
+- Add headless full-screen ImGui mouse-routing regression, gyro/NaN/timestamp and IMU ownership checks,
+  APK metadata packaging tests and a renderer resize/reinitialization smoke mode.
+
 ## [0.1.0] - 2026-11-29 (AI-1)
 
 ### Added
@@ -17,9 +47,10 @@
 - Signing credentials stay in ignored signing/ and repository Actions secrets; never in source control.
 - PR builds receive no release signing secrets; publication is limited to successful tag builds from master history.
 
+### Changed
+
 - Settings: explicit input type selection; device loss returns to Auto.
 - Lowercase third_party paths; Android outputs in out/android; APKs packaged in out/releases.
 - Source/output structure, test coverage and Steam Deck hardware check documented.
-
 - CI bootstrap: explicitly install platform-tools instead of the removed legacy Android tools package.
 - Pin the actual Android SDK package identifier platforms;android-37.0.

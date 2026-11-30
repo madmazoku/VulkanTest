@@ -38,7 +38,7 @@ Actions merge-коммита была бы недостаточной: он уж
 ## CI
 
 ci.yml запускается на PR в master, push master и вручную. Проверяет формат, документы,
-версии, распространённые секреты, Git ancestry и вызывает build.yml для Windows/Linux/Android.
+версии, распространённые секреты, actionlint и Git ancestry и вызывает build.yml для Windows/Linux/Android.
 Required checks выполняется даже после ошибки другого задания и явно требует success,
 а не воспринимает skipped как успешную сборку. Стабильное имя этого задания используется защитой.
 

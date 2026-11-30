@@ -27,12 +27,13 @@ InputFrame MouseInput::getFrame(const InputUpdate& update)
     InputFrame frame;
     frame.source = source();
     frame.available = true;
-    if (update.context.focused && !update.context.captureMouse)
+    if (update.context.focused && (!update.context.captureMouse || update.context.allowMouseDrag))
     {
         tiltX_ = std::clamp(tiltX_ + pendingX_, -1.0f, 1.0f);
         tiltY_ = std::clamp(tiltY_ + pendingY_, -1.0f, 1.0f);
-        frame.zoomDelta = wheel_;
     }
+    if (update.context.focused && !update.context.captureMouse)
+        frame.zoomDelta = wheel_;
     frame.tiltX = tiltX_;
     frame.tiltY = tiltY_;
     pendingX_ = pendingY_ = wheel_ = 0;

@@ -10,6 +10,11 @@ if (-not $formatter -and $env:OS -eq 'Windows_NT') {
 if (-not $formatter -or -not (Test-Path -LiteralPath $formatter)) {
     throw 'clang-format was not found. Use Visual Studio LLVM tools or clang-format 22.1.3.'
 }
+$expectedVersion = '22.1.3'
+$actualVersion = & $formatter --version
+if ($actualVersion -notmatch "version $([regex]::Escape($expectedVersion))(?:\s|$)") {
+    throw "clang-format $expectedVersion required; found: $actualVersion. Install with python -m pip install clang-format==$expectedVersion."
+}
 $files = @(Get-ChildItem -LiteralPath "$projectRoot\src", "$projectRoot\tests" -Recurse -File |
     Where-Object Extension -In '.cpp', '.h')
 $files += Get-Item -LiteralPath "$projectRoot\android\app\src\main\java\org\vulkantest\app\MainActivity.java"

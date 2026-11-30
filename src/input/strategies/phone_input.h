@@ -14,6 +14,10 @@ class PhoneInput final : public IInputStrategy
   public:
     PhoneInput();
     ~PhoneInput() override;
+    PhoneInput(const PhoneInput&) = delete;
+    PhoneInput& operator=(const PhoneInput&) = delete;
+    PhoneInput(PhoneInput&&) = delete;
+    PhoneInput& operator=(PhoneInput&&) = delete;
     InputSource source() const override
     {
         return InputSource::PhoneMotion;

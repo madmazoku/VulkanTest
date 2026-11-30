@@ -8,8 +8,11 @@ if not defined VSROOT exit /b 1
 call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
 set "CMAKE=%VSROOT%\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-if not defined VULKANTEST_VERSION for /f "usebackq tokens=*" %%v in ("VERSION") do set "VULKANTEST_VERSION=%%v"
-"%CMAKE%" --preset "%PRESET%" "-DVULKANTEST_VERSION=%VULKANTEST_VERSION%"
+if defined VULKANTEST_VERSION (
+    "%CMAKE%" --preset "%PRESET%" "-DVULKANTEST_VERSION=%VULKANTEST_VERSION%"
+) else (
+    "%CMAKE%" --preset "%PRESET%" -U VULKANTEST_VERSION
+)
 if errorlevel 1 exit /b 1
 "%CMAKE%" --build --preset "%PRESET%" -j 12
 exit /b %errorlevel%

@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <stdexcept>
+#include <type_traits>
 
 namespace
 {
@@ -55,15 +57,26 @@ class ProbeInput final : public vt::IInputStrategy
     std::shared_ptr<Probe> state_;
 };
 
-bool SDLCALL enableSensors(void*, bool)
+struct SensorProbe
 {
+    bool enabled = false;
+    int changes = 0;
+};
+bool SDLCALL enableSensors(void* userdata, bool enabled)
+{
+    if (auto* probe = static_cast<SensorProbe*>(userdata))
+    {
+        probe->enabled = enabled;
+        ++probe->changes;
+    }
     return true;
 }
 
-SDL_JoystickID attachPad(bool motion)
+SDL_JoystickID attachPad(bool motion, SensorProbe* probe = nullptr)
 {
     SDL_VirtualJoystickDesc description;
     SDL_INIT_INTERFACE(&description);
+    description.userdata = probe;
     description.type = SDL_JOYSTICK_TYPE_GAMEPAD;
     description.naxes = SDL_GAMEPAD_AXIS_COUNT;
     description.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
@@ -174,7 +187,8 @@ int checkInputStrategies()
 
     // Exercise actual SDL gamepad strategies using temporary virtual controllers.
     const SDL_JoystickID stickId = attachPad(false);
-    const SDL_JoystickID motionId = attachPad(true);
+    SensorProbe sensorProbe;
+    const SDL_JoystickID motionId = attachPad(true, &sensorProbe);
     check(stickId != 0 && motionId != 0, "virtual controllers attach");
     const auto sources = availableSdlInputSources();
     check(std::find(sources.begin(), sources.end(), InputSource::Stick) != sources.end() &&
@@ -197,6 +211,13 @@ int checkInputStrategies()
             check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1,
                   "ordinary pad provides tilt without sensors");
             check(frame.pressed(Action::Calibrate), "ordinary pad supplies command bindings");
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
+            SDL_UpdateJoysticks();
+            check(stick.getFrame(update).zoomDelta > 0, "R1 zooms in");
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, false);
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true);
+            SDL_UpdateJoysticks();
+            check(stick.getFrame(update).zoomDelta < 0, "L1 zooms out");
         }
     }
     if (motionId)
@@ -206,6 +227,7 @@ int checkInputStrategies()
         if (pad)
         {
             GamepadMotionInput motion(pad);
+            motion.activate();
             SDL_Joystick* joystick = SDL_GetGamepadJoystick(pad);
             const float gravity[] = {0, 0, 9.80665f};
             const float gyro[] = {0, 0, 0};
@@ -227,6 +249,54 @@ int checkInputStrategies()
         check(selected->source() == InputSource::GamepadMotion,
               "startup prefers a motion pad when ordinary and motion pads exist");
     }
+    if (motionId)
+    {
+        SDL_Gamepad* pad = SDL_OpenGamepad(motionId);
+        {
+            InputSystem input(
+                [&](std::optional<InputSource> source) -> std::unique_ptr<IInputStrategy>
+                {
+                    if (source == InputSource::PhoneMotion)
+                        return nullptr;
+                    if (source == InputSource::Stick)
+                        return std::make_unique<GamepadStickInput>(SDL_OpenGamepad(motionId));
+                    return std::make_unique<GamepadMotionInput>(SDL_OpenGamepad(motionId));
+                });
+            check(sensorProbe.enabled && SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL),
+                  "motion enables IMU");
+            check(input.selectSource(InputSource::Stick) && !sensorProbe.enabled &&
+                      !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
+                      !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
+                  "motion to stick disables both sensors while the handle stays open");
+            check(input.selectSource(InputSource::GamepadMotion) && sensorProbe.enabled,
+                  "stick to motion enables IMU");
+            check(input.selectSource(InputSource::GamepadMotion) && sensorProbe.enabled &&
+                      SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
+                      SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
+                  "motion to motion leaves the replacement sensors enabled");
+            const int changes = sensorProbe.changes;
+            check(!input.selectSource(InputSource::PhoneMotion) && sensorProbe.enabled &&
+                      sensorProbe.changes == changes,
+                  "failed replacement leaves the current sensors untouched");
+            check(input.selectSource(std::nullopt) && sensorProbe.enabled,
+                  "motion to Auto keeps sensors enabled");
+        }
+        check(!sensorProbe.enabled,
+              "destroying the active strategy disables IMU even with another open reference");
+        SDL_CloseGamepad(pad);
+    }
+    static_assert(!std::is_copy_constructible_v<GamepadMotionInput>);
+    static_assert(!std::is_move_constructible_v<GamepadStickInput>);
+    bool nullRejected = false;
+    try
+    {
+        GamepadStickInput invalid(nullptr);
+    }
+    catch (const std::invalid_argument&)
+    {
+        nullRejected = true;
+    }
+    check(nullRejected, "null controller handles are rejected");
     if (stickId)
     {
         SDL_DetachVirtualJoystick(stickId);
@@ -242,6 +312,20 @@ int checkInputStrategies()
     check(sensor.diagnostics().ready, "fresh acceleration initializes orientation");
     sensor.update(0.016f, 1'600'000'000);
     check(!sensor.diagnostics().ready, "stale IMU data is rejected");
+    sensor.reset();
+    sensor.update(0.016f, 1'000'000'000);
+    check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds == -1,
+          "zero timestamp is missing data");
+    sensor.acceleration({0, 0, 9.80665f}, 2'000'000'000);
+    sensor.update(0.016f, 1'000'000'000);
+    check(sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds == 0,
+          "future timestamps cannot underflow or reset calibration");
+    sensor.angularVelocity({100, 100, 100}, 1'000'000'000);
+    sensor.acceleration({0, 0, 9.80665f}, 2'400'000'000);
+    sensor.update(0.016f, 2'500'000'000);
+    check(sensor.diagnostics().ready && sensor.diagnostics().gyroAgeSeconds > 0.5f &&
+              std::abs(sensor.diagnostics().tilt.right) < 1e-5f,
+          "stale gyro is ignored while fresh acceleration remains usable");
     std::printf("Strategy checks: %s\n", failures ? "FAILED" : "passed");
     return failures;
 }

@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER = r"(0|[1-9][0-9]*)"
@@ -54,6 +55,8 @@ def main():
         with args.github_output.open("a", encoding="utf-8") as stream:
             for key, value in result.items():
                 stream.write(f"{key}={str(value).lower() if isinstance(value, bool) else value}\n")
+    if args.json:
+        result["python_executable"] = os.path.abspath(sys.executable)
     print(json.dumps(result) if args.json else result["version"])
 
 

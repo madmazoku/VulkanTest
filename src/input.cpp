@@ -22,6 +22,7 @@ InputSystem::InputSystem(InputStrategyFactory factory)
     {
         throw std::runtime_error("Input factory returned no strategy");
     }
+    strategy_->activate();
     noSensors_.name = "No motion sensors for this input";
 }
 
@@ -33,6 +34,7 @@ bool InputSystem::selectSource(std::optional<InputSource> requested)
         return false;
     }
     strategy_ = std::move(replacement);
+    strategy_->activate();
     requested_ = requested;
     uiPresses_ = {};
     uiZoom_ = 0;
@@ -55,6 +57,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
         {
             throw std::runtime_error("Input factory returned no strategy");
         }
+        strategy_->activate();
     }
 
     InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees, context});
