@@ -22,7 +22,8 @@
   after input polling, keep board tilt responsive after goal completion and match keyboard reverse-braking
   speed to neutral release.
 - Review fixes: align `assets/runtime` packaging between Android and desktop and use `glslang-tools` in the
-  Steam Runtime 4 CI container.
+  Steam Runtime 4 CI container. Windows CI verifies a checksum-pinned Khronos glslang archive before
+  compiling shaders.
 
 ### Tests
 
