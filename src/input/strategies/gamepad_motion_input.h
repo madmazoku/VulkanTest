@@ -25,6 +25,7 @@ class GamepadMotionInput final : public GamepadInput
   private:
     MotionState motion_;
     bool active_ = false;
+    bool builtIn_ = false;
 };
 
 } // namespace vt

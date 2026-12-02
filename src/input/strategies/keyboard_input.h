@@ -6,6 +6,11 @@
 namespace vt
 {
 
+namespace detail
+{
+float stepKeyboardTilt(float current, float target, float deltaSeconds);
+} // namespace detail
+
 class KeyboardInput final : public IInputStrategy
 {
   public:
@@ -15,6 +20,7 @@ class KeyboardInput final : public IInputStrategy
     }
     void onEvent(const SDL_Event& event) override;
     InputFrame getFrame(const InputUpdate& update) override;
+    void calibrate() override;
 
     bool connected() const override
     {
@@ -23,6 +29,8 @@ class KeyboardInput final : public IInputStrategy
 
   private:
     bool lost_ = false;
+    float tiltX_ = 0;
+    float tiltY_ = 0;
     ActionFlags pendingPresses_{};
     ActionTracker actions_;
 };

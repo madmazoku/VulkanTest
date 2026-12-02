@@ -59,6 +59,7 @@ InputFrame GamepadInput::commandFrame(const InputUpdate& update)
 {
     InputFrame frame;
     frame.source = source();
+    frame.deviceId = SDL_GetGamepadID(pad_);
     frame.available = connected();
     const bool enabled = frame.available && update.context.focused;
     ActionFlags down{};

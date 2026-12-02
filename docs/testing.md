@@ -6,6 +6,9 @@
 | InputContractChecks + input_strategy_checks.cpp | Однократные команды, repeat/UI capture, zoom, mouse tilt, потеря фокуса, одна стратегия, disconnect, ручной выбор/отказ/Auto, список подключённых возможностей; виртуальные SDL геймпады со стиком и IMU; motion → stick/motion/Auto и проверка реального SetSensorsEnabled |
 | UiInputChecks (ui_input_checks.cpp) | Настоящий headless ImGui frame: фон полноэкранной панели пропускает колесо/короткий drag, widget/popup блокируют колесо; right-drag сохраняет владельца при пересечении UI |
 | SwapchainChecks (swapchain_checks.cpp) | Zero/max-zero/dynamic/clamped/rotated extent, requested-size tracking, image-count limits, SurfaceLost/OutOfDate/DeviceLost classification; GPU не нужен |
+| CameraChecks (camera_checks.cpp) | Центрирование и глубина мяча при разных наклонах, aspect и zoom, знак параллакса на обеих осях, матрица Auto/ручного выбора, отказ pinch при захвате UI, третьем пальце и отмене |
+| BoardChecks (board_checks.cpp) | Разгон, остановка без удара, вращение, отскок и удержание мяча стенками, быстрый пролёт/захват цели, отклик наклона после победы, маршрут от старта до победы, валидация `LevelDefinition` и границы случайной раскладки |
+| test_embed_shaders.py | Валидация размера/заголовка SPIR-V, аргументов `NAME=PATH` и генерации C++-массивов шейдеров |
 | test_android_package.py | Упаковка APK отклоняет неверные versionName/versionCode, принимает явный override и пишет checksum |
 | test_versions.py | Числовая база тега, v/суффиксы, Android versionCode и абсолютный Python, включая virtualenv |
 | test_git_policy.py | Во временном Git: актуальный master принят, устаревший PR отклонён, merge master восстанавливает прохождение |

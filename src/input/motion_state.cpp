@@ -64,6 +64,7 @@ void applyMotionTilt(InputFrame& frame, const MotionDiagnostics& motion, float m
     {
         return;
     }
+    frame.physicalTilt = motion.tilt;
     if (!std::isfinite(maxAngleDegrees))
         maxAngleDegrees = 25;
     const float range = std::max(maxAngleDegrees, 1.0f) * std::numbers::pi_v<float> / 180.0f;

@@ -1,0 +1,54 @@
+#pragma once
+
+#include <cstdint>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+
+namespace vt
+{
+
+struct BallSpec
+{
+    float radius = 0.40f;
+    float mass = 0.43f;
+    float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
+};
+
+struct LevelDefinition
+{
+    glm::vec2 halfSize{4, 5};
+    glm::vec2 start{-2.5f, -3.5f};
+    glm::vec2 goal{2.5f, 3.5f};
+    BallSpec ball;
+    float wallHeight = 0.64f;
+    float goalRadius = 0.88f;
+    float rollingResistance = 0.035f; // Effective coefficient for this ball/floor pair.
+    float wallRestitution = 0.38f;    // Ball/wall pair.
+};
+
+struct BallState
+{
+    glm::vec3 position{0};
+    glm::quat orientation{1, 0, 0, 0};
+    glm::vec2 velocity{0};
+    glm::vec3 angularVelocity{0};
+};
+
+enum class GoalState
+{
+    Outside,
+    Attracting,
+    Complete
+};
+
+struct WorldFrame
+{
+    BallState ball;
+    glm::vec2 tiltRadians{0};
+    GoalState goal = GoalState::Outside;
+    float goalHold = 0; // Fraction of required time settled at the center.
+    std::uint64_t tick = 0;
+};
+
+} // namespace vt

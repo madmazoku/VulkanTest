@@ -1,37 +1,58 @@
+#include "board_simulation.h"
+#include "display_location.h"
+#include "game_menu.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "input.h"
+#include "pinch_zoom.h"
 #include "renderer.h"
 #include "ui_input.h"
-#include "vulkantest_version.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 #include <exception>
-#include <numbers>
-#include <vector>
 using namespace vt;
+
 namespace
 {
-void diagnostic(const char* title, const MotionDiagnostics& d)
+bool hasDirectTouch()
 {
-    constexpr float degrees = 180 / std::numbers::pi_v<float>;
-    ImGui::SeparatorText(title);
-    ImGui::TextWrapped("%s", d.name.c_str());
-    ImGui::Text("Accel: %s | Gyro: %s | Fresh: %s", d.hasAccel ? "yes" : "no", d.hasGyro ? "yes" : "no",
-                d.ready ? "yes" : "no");
-    ImGui::Text("Acceleration [m/s^2, includes gravity]");
-    ImGui::Text("X %+7.3f   Y %+7.3f   Z %+7.3f", d.acceleration[0], d.acceleration[1], d.acceleration[2]);
-    ImGui::Text("Angular velocity [rad/s]");
-    ImGui::Text("X %+7.3f   Y %+7.3f   Z %+7.3f", d.angularVelocity[0], d.angularVelocity[1],
-                d.angularVelocity[2]);
-    ImGui::Text("Tilt [deg]: right %+.1f / forward %+.1f", d.tilt.right * degrees, d.tilt.forward * degrees);
-    ImGui::Text("Samples A/G: %u / %u | age: %.2f / %.2f s", d.accelSamples, d.gyroSamples, d.accelAgeSeconds,
-                d.gyroAgeSeconds);
+    int count = 0;
+    const auto devices = SDL_GetTouchDevices(&count);
+    bool direct = false;
+    for (int i = 0; i < count; ++i)
+        direct |= SDL_GetTouchDeviceType(devices[i]) == SDL_TOUCH_DEVICE_DIRECT;
+    SDL_free(devices);
+    return direct;
+}
+
+void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window* window,
+                     const GameMenu& menu)
+{
+    if (e.windowID != SDL_GetWindowID(window) || SDL_GetTouchDeviceType(e.touchID) != SDL_TOUCH_DEVICE_DIRECT)
+        return;
+    if (e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED)
+    {
+        pinch.up(e.touchID, e.fingerID, e.type == SDL_EVENT_FINGER_CANCELED);
+        return;
+    }
+    int width, height;
+    if (!SDL_GetWindowSizeInPixels(window, &width, &height) || width <= 0 || height <= 0)
+        return;
+    const glm::vec2 pixels{e.x * width, e.y * height};
+    if (e.type == SDL_EVENT_FINGER_DOWN)
+    {
+        // ImGui hit boxes use window coordinates even on high-DPI displays.
+        const bool field =
+            SDL_GetWindowSize(window, &width, &height) && menu.touchOnField({e.x * width, e.y * height});
+        pinch.down(e.touchID, e.fingerID, pixels, field);
+    }
+    else if (e.type == SDL_EVENT_FINGER_MOTION)
+        pinch.move(e.touchID, e.fingerID, pixels);
 }
 } // namespace
+
 int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false;
@@ -54,7 +75,7 @@ int main(int argc, char** argv)
         return 1;
     }
     SDL_Window* window =
-        SDL_CreateWindow("VulkanTest - Input Lab", 1100, 820,
+        SDL_CreateWindow("VulkanTest - First Board", 1100, 820,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window)
     {
@@ -84,10 +105,17 @@ int main(int argc, char** argv)
         {
             InputSystem input;
             RightDragOwner rightDrag = RightDragOwner::None;
-            bool running = true, settings = false, map = false, background = false;
-            bool inputChoiceFailed = false;
-            std::vector<InputSource> availableSources;
+            GameMenu menu;
+            BoardSimulation simulation;
+            WorldFrame previous = simulation.frame();
+            double accumulator = 0;
+            bool running = true, background = false;
             float zoom = 1;
+            bool initialZoomPending = true;
+            PinchZoom pinch;
+            bool touchPresent = hasDirectTouch();
+            DisplayLocation display = DisplayLocation::Unknown;
+            Uint64 nextDisplayCheck = 0;
             unsigned frames = 0;
             Uint64 last = SDL_GetTicksNS();
             while (running)
@@ -95,14 +123,43 @@ int main(int argc, char** argv)
                 SDL_Event e;
                 while (SDL_PollEvent(&e))
                 {
-                    if (rendererActive)
+                    // SDL also synthesizes a mouse button for the first touch. A field gesture must
+                    // never arm an ImGui button, even if multiple finger samples arrive in one frame.
+                    const bool fieldPress = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                                            e.button.which == SDL_TOUCH_MOUSEID &&
+                                            menu.touchOnField({e.button.x, e.button.y});
+                    if (rendererActive && !fieldPress)
                         ImGui_ImplSDL3_ProcessEvent(&e);
                     input.onEvent(e);
+                    if (e.type >= SDL_EVENT_FINGER_DOWN && e.type <= SDL_EVENT_FINGER_CANCELED &&
+                        rendererActive && !background &&
+                        (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
+                    {
+                        if (e.type == SDL_EVENT_FINGER_DOWN &&
+                            SDL_GetTouchDeviceType(e.tfinger.touchID) == SDL_TOUCH_DEVICE_DIRECT)
+                            touchPresent = true;
+                        routeBoardTouch(pinch, e.tfinger, window, menu);
+                    }
+                    const bool displayChanged =
+                        (e.type >= SDL_EVENT_DISPLAY_FIRST && e.type <= SDL_EVENT_DISPLAY_LAST) ||
+                        e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED ||
+                        e.type == SDL_EVENT_DID_ENTER_FOREGROUND;
+                    if (displayChanged)
+                        nextDisplayCheck = 0;
+                    if (displayChanged || e.type == SDL_EVENT_WINDOW_RESIZED ||
+                        e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+                        e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+                        pinch.reset();
+                    if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED ||
+                        e.type == SDL_EVENT_GAMEPAD_REMAPPED)
+                        menu.devicesChanged();
                     if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                         running = false;
                     if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND)
                     {
                         background = true;
+                        pinch.reset();
+                        accumulator = 0;
                         rightDrag = RightDragOwner::None;
 #ifdef __ANDROID__
                         if (rendererActive)
@@ -118,8 +175,11 @@ int main(int argc, char** argv)
                         background = false;
                         last = SDL_GetTicksNS();
                     }
-                    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK)
-                        running = false;
+                    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK && !e.key.repeat)
+                    {
+                        menu.toggle();
+                        pinch.reset();
+                    }
                 }
                 if (!running)
                     break;
@@ -133,6 +193,7 @@ int main(int argc, char** argv)
                 }
                 if (rendererActive && rendererSurfaceLost())
                 {
+                    pinch.reset();
                     shutdownRenderer();
                     rendererActive = false;
                 }
@@ -168,8 +229,13 @@ int main(int argc, char** argv)
                     SDL_Delay(16);
                     continue;
                 }
-                auto& io = ImGui::GetIO();
                 const ImGuiViewport* viewport = ImGui::GetMainViewport();
+                const bool validViewport = viewport->Size.x > 0 && viewport->Size.y > 0;
+                if (initialZoomPending && validViewport)
+                {
+                    zoom = defaultBoardZoom(viewport->Size.x, viewport->Size.y);
+                    initialZoomPending = false;
+                }
                 SDL_Rect safe{};
                 if (SDL_GetWindowSafeArea(window, &safe) && safe.w > 0 && safe.h > 0)
                 {
@@ -181,105 +247,88 @@ int main(int argc, char** argv)
                     ImGui::SetNextWindowPos(viewport->WorkPos);
                     ImGui::SetNextWindowSize(viewport->WorkSize);
                 }
-                ImGui::Begin("Input lab", nullptr,
+                ImGui::SetNextWindowBgAlpha(menu.open() ? 0.93f : 0.0f);
+                ImGui::Begin("Board controls", nullptr,
                              ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
-                bool controlsHovered = false;
-                auto captureItem = [&]() { controlsHovered = controlsHovered || ImGui::IsItemHovered(); };
-                ImGui::TextColored(ImVec4(0.35f, 0.85f, 1, 1), "VULKAN / INPUT LAB");
-                ImGui::Text("Version: %s", VULKANTEST_VERSION_STRING);
-                ImGui::TextWrapped("GPU: %s", gpuName());
-                if (validationEnabled())
-                    ImGui::Text("%.0f FPS | Validation errors: %u", io.Framerate, validationErrors());
-                else
-                    ImGui::Text("%.0f FPS | Validation layer: disabled", io.Framerate);
-                if (ImGui::Button("Calibrate / neutral", ImVec2(0, 36 * scale)))
-                    input.trigger(Action::Calibrate);
-                captureItem();
-                ImGui::SameLine();
-                if (ImGui::Button("Settings", ImVec2(0, 36 * scale)))
-                    input.trigger(Action::Settings);
-                captureItem();
-                if (settings)
+                const auto commands = menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
+                                                    simulation.frame().goal);
+                if (commands.chooseSource)
                 {
-                    const auto requested = input.requestedSource();
-                    const char* label = requested ? sourceName(*requested) : "Auto";
-                    const bool sourceMenu = ImGui::BeginCombo("Input source", label);
-                    controlsHovered = controlsHovered || sourceMenu; // Capture the selection/close frame too.
-                    captureItem();
-                    if (sourceMenu)
-                    {
-                        if (ImGui::IsWindowAppearing())
-                            availableSources = availableSdlInputSources();
-                        if (ImGui::Selectable("Auto", !requested))
-                            inputChoiceFailed = !input.selectSource(std::nullopt);
-                        for (const auto source : availableSources)
-                        {
-                            if (ImGui::Selectable(sourceName(source), requested == source))
-                                inputChoiceFailed = !input.selectSource(source);
-                        }
-                        ImGui::EndCombo();
-                    }
-                    if (inputChoiceFailed)
-                        ImGui::TextWrapped(
-                            "Source unavailable. Current input kept; connect the device and retry.");
-                    ImGui::TextWrapped(
-                        "One active source. Device loss restores Auto. Choice lasts until exit.");
-                    ImGui::SliderFloat("Full tilt (deg)", &input.maxAngleDegrees, 5, 60, "%.0f");
-                    captureItem();
+                    menu.reportSelection(input.selectSource(*commands.chooseSource));
+                    nextDisplayCheck = 0;
                 }
-                if (ImGui::Button(map ? "Hide map action" : "Map action"))
-                    input.trigger(Action::Map);
-                captureItem();
-                ImGui::SameLine();
-                if (ImGui::Button("Zoom -"))
-                    input.addZoom(-0.1f);
-                captureItem();
-                ImGui::SameLine();
-                if (ImGui::Button("Zoom +"))
-                    input.addZoom(0.1f);
-                captureItem();
-                InputFrame frame =
-                    input.poll(dt, uiInputContext((SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0,
-                                                  rightDrag, controlsHovered));
+                if (commands.maxAngleDegrees)
+                    input.maxAngleDegrees = *commands.maxAngleDegrees;
+                if (commands.calibrate)
+                    input.trigger(Action::Calibrate);
+                const bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+                // The open menu is modal for the mouse, so drags cannot tilt the board behind it.
+                input.addZoom(zoom * (pinch.takeFactor() - 1));
+                const InputFrame frame = input.poll(
+                    dt, uiInputContext(focused, rightDrag, commands.controlsHovered || menu.open()));
                 if (frame.pressed(Action::Quit))
                     running = false;
-                if (frame.pressed(Action::Settings))
-                    settings = !settings;
-                if (frame.pressed(Action::Map))
-                    map = !map;
-                zoom = std::clamp(zoom + frame.zoomDelta, 0.5f, 2.0f);
-                ImGui::TextWrapped("Active: %s | %s", sourceName(frame.source),
-                                   frame.available ? "AVAILABLE" : "NO FRESH INPUT");
-                ImGui::Text("Tilt X %+.3f | Tilt Y %+.3f | Zoom %.2f", frame.tiltX, frame.tiltY, zoom);
-                float width = ImGui::GetContentRegionAvail().x;
-                float height = std::clamp(viewport->WorkSize.y * 0.22f, 120.0f * scale, 220.0f * scale);
-                ImVec2 p = ImGui::GetCursorScreenPos(), end{p.x + width, p.y + height};
-                auto* draw = ImGui::GetWindowDrawList();
-                draw->AddRectFilled(p, end, IM_COL32(14, 25, 41, 255), 12 * scale);
-                ImVec2 center{p.x + width * 0.5f, p.y + height * 0.5f};
-                draw->AddLine(ImVec2(center.x, p.y + 12 * scale), ImVec2(center.x, end.y - 12 * scale),
-                              IM_COL32(55, 75, 95, 255));
-                draw->AddLine(ImVec2(p.x + 12 * scale, center.y), ImVec2(end.x - 12 * scale, center.y),
-                              IM_COL32(55, 75, 95, 255));
-                float radius = 12 * scale;
-                ImVec2 ball{center.x + frame.tiltX * std::max(0.0f, width * 0.5f - radius - 10 * scale),
-                            center.y - frame.tiltY * std::max(0.0f, height * 0.5f - radius - 10 * scale)};
-                draw->AddCircleFilled(ball, radius,
-                                      frame.available ? IM_COL32(80, 220, 240, 255)
-                                                      : IM_COL32(120, 120, 120, 255));
-                ImGui::Dummy(ImVec2(width, height));
-                if (map)
-                    ImGui::TextWrapped("Map action received. No game map in this diagnostic yet.");
-                diagnostic("ACTIVE DEVICE", input.diagnostics());
-                ImGui::SeparatorText("BINDINGS");
-                ImGui::TextWrapped("Selected device only. Keyboard: C/Space neutral, Esc settings, M map, "
-                                   "E/R zoom, Q quit. Controller: Cross neutral, Options settings, Create "
-                                   "map, R1/L1 zoom. Mouse: right-drag, wheel, screen buttons.");
-                ImGui::TextWrapped("Tilt is relative to neutral; no absolute position or yaw. Keep still for "
-                                   "calibration. Phone axes stay portrait.");
+                const bool toggledMenu = commands.toggle || frame.pressed(Action::Settings);
+                if (toggledMenu)
+                {
+                    menu.toggle();
+                    pinch.reset();
+                }
+                const bool newLayout = commands.newLayout;
+                const bool reset = commands.restart || newLayout;
+                if (reset)
+                {
+                    const auto level =
+                        newLayout ? makeRandomLevel(static_cast<std::uint32_t>(now)) : simulation.level();
+                    simulation.reset(level);
+                    initialZoomPending = !validViewport;
+                    if (validViewport)
+                        zoom = defaultBoardZoom(viewport->Size.x, viewport->Size.y);
+                    pinch.reset();
+                    menu.close();
+                }
+                if (!menu.open() && focused && !toggledMenu && !reset)
+                {
+                    zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
+                    accumulator += dt;
+                    while (accumulator >= BoardSimulation::stepSeconds)
+                    {
+                        previous = simulation.frame();
+                        simulation.step(frame.available ? glm::vec2(frame.tiltX, frame.tiltY) : glm::vec2(0),
+                                        input.maxAngleDegrees);
+                        accumulator -= BoardSimulation::stepSeconds;
+                    }
+                }
+                else
+                {
+                    accumulator = 0;
+                    previous = simulation.frame();
+                }
+
+                // A dock can change the physical output while Gamescope retains its logical display.
+                if ((frame.builtInMotion || menu.open()) && now >= nextDisplayCheck)
+                {
+                    display = windowDisplayLocation(window);
+                    nextDisplayCheck = now + SDL_NS_PER_SECOND;
+                }
+                const CameraMode camera = resolveCamera(menu.cameraChoice(), frame.builtInMotion, display);
+                menu.status(frame, input.diagnostics(), simulation.frame(), scale, camera, display,
+                            touchPresent);
                 ImGui::End();
-                renderFrame();
+                WorldFrame visible = simulation.frame();
+                const float alpha = static_cast<float>(accumulator / BoardSimulation::stepSeconds);
+                visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
+                visible.ball.orientation =
+                    glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
+                visible.tiltRadians = glm::mix(previous.tiltRadians, visible.tiltRadians, alpha);
+                const bool sensorInput =
+                    frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion;
+                // A manually selected glass view can be previewed with a stick, mouse or keyboard.
+                const glm::vec2 viewingTilt =
+                    sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
+                                : visible.tiltRadians;
+                renderFrame(simulation.level(), visible, {camera, zoom, viewingTilt});
                 ++frames;
                 if (rendererChecks && frames == 80)
                     SDL_SetWindowSize(window, 900, 700);
@@ -290,10 +339,12 @@ int main(int argc, char** argv)
                     rendererActive = false;
                 }
                 if (frames % 120 == 0)
-                    SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u",
+                    SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
+                            "camera=%s display=%s zoom=%.3f",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
                             input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
-                            validationErrors());
+                            validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
+                            displayLocationName(display), zoom);
                 if (smoke && frames >= 240)
                     running = false;
             }

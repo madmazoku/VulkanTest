@@ -41,6 +41,20 @@ jobs:
           vulkan-query-version: 1.4.363.1
           vulkan-components: Vulkan-Headers, Vulkan-Loader
           vulkan-use-cache: true
+      - name: Install pinned GLSL compiler
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'glslang-16.6.0.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'glslang-16.6.0'
+          $url = 'https://github.com/KhronosGroup/glslang/releases/download/16.6.0/glslang-16.6.0-windows-x86_64-release.zip'
+          curl.exe --fail --location --retry 3 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = '82bf434e69b9bb4829de7e2b4bc2c5e7a7861e53d66cf75e5cc70f5f694a8d9b'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+              throw 'GLSL compiler checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          Join-Path $destination 'bin' | Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8
       - name: Build and test
         shell: pwsh
         run: |
@@ -76,7 +90,7 @@ jobs:
         shell: bash
         run: |
           apt-get update -qq
-          apt-get install -y -qq python3-venv libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libudev-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev
+          apt-get install -y -qq python3-venv glslang-tools libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libudev-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev
           python3 -m venv /tmp/vulkantest-tools
           /tmp/vulkantest-tools/bin/pip install cmake==4.1.2 ninja==1.13.0
           echo /tmp/vulkantest-tools/bin >> "$GITHUB_PATH"

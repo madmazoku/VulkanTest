@@ -24,6 +24,26 @@ int main()
         }
     };
     {
+        using vt::detail::stepKeyboardTilt;
+        const float briefTilt = stepKeyboardTilt(0, 1, 0.05f);
+        check(briefTilt > 0 && briefTilt < 0.2f, "brief keyboard press produces a small tilt");
+        check(stepKeyboardTilt(briefTilt, 1, 0.05f) > briefTilt, "holding the key increases tilt");
+        check(stepKeyboardTilt(briefTilt, 1, 0.5f) == 1, "keyboard tilt saturates at the target");
+        const float releasing = stepKeyboardTilt(1, 0, 0.1f);
+        check(releasing > 0 && releasing < 1, "release levels the board gradually");
+        check(stepKeyboardTilt(releasing, 0, 0.3f) == 0, "releasing settles exactly at neutral");
+        const float reversed = stepKeyboardTilt(1, -1, 0.25f);
+        check(reversed > 0 && reversed < 1 && stepKeyboardTilt(reversed, -1, 1) == -1,
+              "reversing direction passes through neutral instead of snapping");
+        check(std::abs(stepKeyboardTilt(1, -1, 0.1f) - stepKeyboardTilt(1, 0, 0.1f)) < 1e-6f,
+              "braking with the opposite key is as fast as releasing");
+        float smallSteps = 0;
+        for (int i = 0; i < 24; ++i)
+            smallSteps = stepKeyboardTilt(smallSteps, -1, 1.0f / 120.0f);
+        check(std::abs(smallSteps - stepKeyboardTilt(0, -1, 0.2f)) < 1e-5f,
+              "keyboard ramp is consistent across frame rates");
+    }
+    {
         vt::InputSystem keyboard([](auto) { return std::make_unique<vt::KeyboardInput>(); });
         SDL_Event event{};
         event.type = SDL_EVENT_KEY_DOWN;

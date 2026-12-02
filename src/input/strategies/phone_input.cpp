@@ -64,6 +64,7 @@ InputFrame PhoneInput::getFrame(const InputUpdate& update)
 {
     InputFrame frame;
     frame.source = source();
+    frame.builtInMotion = true;
     motion_.update(update.deltaSeconds, SDL_GetTicksNS());
     motion_.applyTilt(frame, update.maxAngleDegrees);
     return frame;

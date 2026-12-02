@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0] - 2026-11-30 (AI-3)
+
+### Added
+
+- Playable 3D Vulkan first board: 120 Hz no-slip rolling ball simulation (`BoardSimulation`), swept wall
+  rebounds, spring-damped goal capture, random board layouts (New layout / Next layout) and interpolated pose/tilt.
+- Perspective 3D board renderer (`BoardRenderer`) with world-space board tilt under fixed room lighting,
+  directional shadow map pass with 3x3 PCF, procedural lit checkerboard floor, football icosahedron shader
+  and separate opaque/overlay Vulkan pipelines.
+- Automatic camera selection by active motion device and display, behind-glass off-axis parallax,
+  manual view overrides, per-controller input selection, two-finger pinch zoom and closer portrait framing.
+- Minimal in-game pause menu and HUD (`GameMenu`) with DPI-scaled progress bar, live input/sensor readout
+  and build-time SPIR-V shader embedding (`tools/embed_shaders.py`).
+
+### Fixed
+
+- Review fixes: keep device-lifetime vertex buffer, uniform buffer and shadow map across swapchain resizes,
+  complete depth subpass synchronization masks, guard zero-extent draws and validate `LevelDefinition` on reset.
+- Review fixes: block mouse board tilt while the pause menu is open, keep status diagnostics non-interactive
+  after input polling, keep board tilt responsive after goal completion and match keyboard reverse-braking
+  speed to neutral release.
+- Review fixes: align `assets/runtime` packaging between Android and desktop and use `glslang-tools` in the
+  Steam Runtime 4 CI container. Windows CI verifies a checksum-pinned Khronos glslang archive before
+  compiling shaders.
+
+### Tests
+
+- Add `BoardChecks` physics/goal/validation suite and `test_embed_shaders.py` SPIR-V header generator checks.
+
 ## [0.2.0] - 2026-11-30 (AI-2)
 
 ### Fixed
