@@ -63,7 +63,9 @@
         "InputChecks",
         "InputContractChecks",
         "UiInputChecks",
-        "SwapchainChecks"
+        "SwapchainChecks",
+        "BoardChecks",
+        "CameraChecks"
       ]
     },
     {
@@ -74,7 +76,9 @@
         "InputChecks",
         "InputContractChecks",
         "UiInputChecks",
-        "SwapchainChecks"
+        "SwapchainChecks",
+        "BoardChecks",
+        "CameraChecks"
       ]
     },
     {
@@ -85,7 +89,9 @@
         "InputChecks",
         "InputContractChecks",
         "UiInputChecks",
-        "SwapchainChecks"
+        "SwapchainChecks",
+        "BoardChecks",
+        "CameraChecks"
       ]
     },
     {
@@ -96,7 +102,9 @@
         "InputChecks",
         "InputContractChecks",
         "UiInputChecks",
-        "SwapchainChecks"
+        "SwapchainChecks",
+        "BoardChecks",
+        "CameraChecks"
       ]
     }
   ],

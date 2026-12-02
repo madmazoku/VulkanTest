@@ -13,8 +13,8 @@ class InputSystem
     explicit InputSystem(InputStrategyFactory factory);
 
     // nullopt selects Auto. An unavailable explicit choice leaves the current strategy intact.
-    bool selectSource(std::optional<InputSource> requested);
-    std::optional<InputSource> requestedSource() const
+    bool selectSource(std::optional<InputSelection> requested);
+    std::optional<InputSelection> requestedSource() const
     {
         return requested_;
     }
@@ -29,7 +29,7 @@ class InputSystem
 
   private:
     InputStrategyFactory factory_;
-    std::optional<InputSource> requested_;
+    std::optional<InputSelection> requested_;
     std::unique_ptr<IInputStrategy> strategy_;
     ActionFlags uiPresses_{};
     float uiZoom_ = 0;

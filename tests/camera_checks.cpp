@@ -1,0 +1,136 @@
+#include "board_camera.h"
+#include "pinch_zoom.h"
+#include <cmath>
+#include <cstdio>
+
+namespace
+{
+int failures = 0;
+void check(bool ok, const char* message)
+{
+    if (!ok)
+    {
+        std::fprintf(stderr, "FAIL: %s\n", message);
+        ++failures;
+    }
+}
+bool near(float a, float b)
+{
+    return std::abs(a - b) < 1e-4f;
+}
+glm::vec3 project(const vt::BoardCamera& camera, glm::vec3 position)
+{
+    const auto clip = camera.viewProjection * camera.board * glm::vec4(position, 1);
+    return glm::vec3(clip) / clip.w;
+}
+
+void cameraChecks()
+{
+    using namespace vt;
+    check(near(defaultBoardZoom(720, 1280), 1.25f) && near(defaultBoardZoom(1280, 720), 1.f) &&
+              near(defaultBoardZoom(720, 720), 1.f),
+          "initial framing follows portrait or landscape viewport");
+    for (auto screen : {DisplayLocation::Unknown, DisplayLocation::External, DisplayLocation::BuiltIn})
+    {
+        for (bool builtIn : {false, true})
+        {
+            check((resolveCamera(CameraChoice::Auto, builtIn, screen) == CameraMode::BehindGlass) ==
+                      (builtIn && screen == DisplayLocation::BuiltIn),
+                  "automatic camera truth table");
+            check(resolveCamera(CameraChoice::BehindGlass, builtIn, screen) == CameraMode::BehindGlass &&
+                      resolveCamera(CameraChoice::TiltBoard, builtIn, screen) == CameraMode::TiltBoard,
+                  "manual camera selection wins independently of input and display");
+        }
+    }
+    LevelDefinition level;
+    WorldFrame world;
+    const glm::vec3 ball{1.4f, -2.2f, level.ball.radius};
+    world.ball.position = ball;
+    world.tiltRadians = {0.25f, -0.35f};
+    for (float aspect : {0.45f, 1.0f, 1.78f})
+    {
+        for (float zoom : {0.65f, 1.0f, 1.9f})
+        {
+            const auto flat = makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {}});
+            const auto lean =
+                makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {0.20f, 0.3f}});
+            const auto opposite =
+                makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {-0.20f, -0.3f}});
+            const auto external = makeBoardCamera(aspect, level, world, {CameraMode::TiltBoard, zoom, {}});
+            for (const auto& cam : {flat, lean, opposite, external})
+            {
+                const auto center = project(cam, ball);
+                check(near(center.x, 0) && near(center.y, 0) && center.z > 0 && center.z < 1,
+                      "ball centered, depth inside Vulkan clip range");
+            }
+            check(flat.board == glm::mat4(1) && lean.board == glm::mat4(1) && external.board != glm::mat4(1),
+                  "behind-glass floor remains parallel to the display");
+            check(near(flat.eye.x, ball.x) && near(flat.eye.y, ball.y), "neutral glass looks straight down");
+            const auto raised = ball + glm::vec3(0, 0, level.ball.radius);
+            const auto floor = ball - glm::vec3(0, 0, level.ball.radius);
+            const auto top = project(lean, raised), bottom = project(lean, floor);
+            check(top.x > 0 && bottom.x < 0 && top.y < 0 && bottom.y > 0,
+                  "lowering right/far edges reveals corresponding wall faces on both screen axes");
+            check(near(top.x, -project(opposite, raised).x) && near(top.y, -project(opposite, raised).y),
+                  "reversing physical tilt reverses depth-dependent displacement");
+            check(project(lean, ball + glm::vec3(0, 1, 0)).y < 0, "board north stays up");
+        }
+    }
+    const auto far = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, .65f, {}});
+    const auto close = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1.9f, {}});
+    check(close.eye.z < far.eye.z &&
+              project(close, ball + glm::vec3(1, 0, 0)).x > project(far, ball + glm::vec3(1, 0, 0)).x,
+          "zoom changes distance to the ball and apparent size");
+}
+
+void pinchChecks()
+{
+    vt::PinchZoom p;
+    p.down(1, 10, {0, 0}, true);
+    p.move(1, 10, {5, 0});
+    check(near(p.takeFactor(), 1), "one finger cannot zoom");
+    p.down(1, 11, {105, 0}, true);
+    check(near(p.takeFactor(), 1), "second touch establishes a baseline without jumping");
+    p.move(1, 11, {205, 0});
+    check(near(p.takeFactor(), 2) && near(p.takeFactor(), 1), "spread doubles zoom exactly once");
+    p.move(1, 11, {105, 0});
+    p.up(1, 11, false);
+    check(near(p.takeFactor(), .5f), "completed inward gesture still delivers its final change");
+    p.down(1, 12, {105, 0}, true);
+    p.move(1, 12, {205, 0});
+    check(near(p.takeFactor(), 1), "replacing a lifted finger requires a fresh gesture");
+    p.reset();
+    p.down(1, 1, {0, 0}, false);
+    p.down(1, 2, {0, 100}, true);
+    p.move(1, 2, {0, 200});
+    check(near(p.takeFactor(), 1), "gesture starting on UI cannot zoom");
+    p.reset();
+    p.down(1, 1, {0, 0}, true);
+    p.down(2, 2, {0, 100}, true);
+    p.move(2, 2, {0, 200});
+    check(near(p.takeFactor(), 1), "fingers on separate touchscreens cannot pair");
+    p.reset();
+    p.down(1, 1, {0, 0}, true);
+    p.down(1, 2, {0, 100}, true);
+    p.move(1, 2, {0, 200});
+    p.down(1, 3, {0, 150}, true);
+    p.up(1, 3, false);
+    p.move(1, 2, {0, 300});
+    check(near(p.takeFactor(), 1), "third finger cancels the sequence until all fingers lift");
+    p.reset();
+    p.down(1, 1, {0, 0}, true);
+    p.down(1, 2, {0, 100}, true);
+    p.move(1, 2, {0, 200});
+    p.up(1, 1, true);
+    check(near(p.takeFactor(), 1), "OS cancellation discards pending zoom");
+    p.reset();
+    p.move(1, 2, {0, 300});
+    check(near(p.takeFactor(), 1), "focus/menu reset clears contacts");
+}
+} // namespace
+int main()
+{
+    cameraChecks();
+    pinchChecks();
+    return failures ? 1 : 0;
+}

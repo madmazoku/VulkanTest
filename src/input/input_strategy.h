@@ -32,9 +32,9 @@ class IInputStrategy
 };
 
 // Enumerates capabilities only when the Settings source menu is opened.
-std::vector<InputSource> availableSdlInputSources();
+std::vector<InputOption> availableSdlInputSources();
 
-using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(std::optional<InputSource>)>;
-std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSource> requested = std::nullopt);
+using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(std::optional<InputSelection>)>;
+std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelection> requested = std::nullopt);
 
 } // namespace vt

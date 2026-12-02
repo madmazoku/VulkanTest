@@ -1,5 +1,6 @@
 // Vulkan bootstrap adapted from Dear ImGui example_sdl3_vulkan (MIT; third_party/imgui/LICENSE.txt).
 #include "renderer.h"
+#include "board_renderer.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_vulkan.h"
@@ -13,6 +14,7 @@
 #include <stdexcept>
 #include <stdio.h> // printf, fprintf
 #include <string>
+#include <vector>
 namespace
 {
 std::atomic<unsigned> g_ValidationErrors{0};
@@ -39,6 +41,14 @@ ImGui_ImplVulkanH_Window g_MainWindowData;
 vt::SwapchainPlan g_SwapchainPlan;
 bool g_SwapChainRebuild = false;
 bool g_SurfaceLost = false;
+vt::BoardRenderer g_BoardRenderer;
+struct DepthBuffer
+{
+    VkImage image = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+};
+std::vector<DepthBuffer> g_DepthBuffers;
 
 struct VulkanError final : std::runtime_error
 {
@@ -259,6 +269,57 @@ void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
     }
 }
 
+VkFormat depthFormat()
+{
+    for (const auto format : {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM})
+    {
+        VkFormatProperties info{};
+        vkGetPhysicalDeviceFormatProperties(g_PhysicalDevice, format, &info);
+        if (info.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)
+            return format;
+    }
+    throw std::runtime_error("No supported Vulkan depth format");
+}
+
+void createDepthBuffer(DepthBuffer& depth, VkExtent2D extent, VkFormat format)
+{
+    VkImageCreateInfo image{};
+    image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    image.imageType = VK_IMAGE_TYPE_2D;
+    image.format = format;
+    image.extent = {extent.width, extent.height, 1};
+    image.mipLevels = image.arrayLayers = 1;
+    image.samples = VK_SAMPLE_COUNT_1_BIT;
+    image.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    check_vk_result(vkCreateImage(g_Device, &image, g_Allocator, &depth.image));
+    VkMemoryRequirements requirements{};
+    vkGetImageMemoryRequirements(g_Device, depth.image, &requirements);
+    VkPhysicalDeviceMemoryProperties memory{};
+    vkGetPhysicalDeviceMemoryProperties(g_PhysicalDevice, &memory);
+    uint32_t index = 0;
+    while (index < memory.memoryTypeCount &&
+           (!(requirements.memoryTypeBits & (1u << index)) ||
+            !(memory.memoryTypes[index].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)))
+        ++index;
+    if (index == memory.memoryTypeCount)
+        throw std::runtime_error("No device-local Vulkan depth memory");
+    VkMemoryAllocateInfo allocation{};
+    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocation.allocationSize = requirements.size;
+    allocation.memoryTypeIndex = index;
+    check_vk_result(vkAllocateMemory(g_Device, &allocation, g_Allocator, &depth.memory));
+    check_vk_result(vkBindImageMemory(g_Device, depth.image, depth.memory, 0));
+    VkImageViewCreateInfo view{};
+    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view.image = depth.image;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = format;
+    view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
+    view.subresourceRange.levelCount = view.subresourceRange.layerCount = 1;
+    check_vk_result(vkCreateImageView(g_Device, &view, g_Allocator, &depth.view));
+}
+
 // Own the swapchain allocations so every VkResult is checked even before ImGui is initialized.
 void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& plan)
 {
@@ -321,7 +382,9 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     wd->FrameSemaphores.resize(wd->SemaphoreCount);
     std::memset(wd->FrameSemaphores.Data, 0, wd->FrameSemaphores.size_in_bytes());
 
-    VkAttachmentDescription attachment{};
+    const VkFormat depth = depthFormat();
+    VkAttachmentDescription attachments[2]{};
+    auto& attachment = attachments[0];
     attachment.format = wd->SurfaceFormat.format;
     attachment.samples = VK_SAMPLE_COUNT_1_BIT;
     attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -330,25 +393,44 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     attachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    auto& depthAttachment = attachments[1];
+    depthAttachment.format = depth;
+    depthAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depthAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    depthAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depthAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    depthAttachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    VkAttachmentReference depthReference{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
     VkAttachmentReference reference{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkSubpassDescription subpass{};
     subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     subpass.colorAttachmentCount = 1;
     subpass.pColorAttachments = &reference;
+    subpass.pDepthStencilAttachment = &depthReference;
     VkSubpassDependency dependency{};
     dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
     dependency.dstSubpass = 0;
-    dependency.srcStageMask = dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    dependency.srcStageMask = dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+                                                        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+                                                        VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+    // Depth images are reused across frames: previous writes must be visible to this pass' tests and clear.
+    dependency.srcAccessMask =
+        VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+                               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                               VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     VkRenderPassCreateInfo renderPass{};
     renderPass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    renderPass.attachmentCount = 1;
-    renderPass.pAttachments = &attachment;
+    renderPass.attachmentCount = 2;
+    renderPass.pAttachments = attachments;
     renderPass.subpassCount = 1;
     renderPass.pSubpasses = &subpass;
     renderPass.dependencyCount = 1;
     renderPass.pDependencies = &dependency;
     check_vk_result(vkCreateRenderPass(g_Device, &renderPass, g_Allocator, &wd->RenderPass));
+    g_DepthBuffers.resize(wd->ImageCount);
     for (uint32_t i = 0; i < wd->ImageCount; ++i)
     {
         auto& frame = wd->Frames[i];
@@ -364,8 +446,10 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
         VkFramebufferCreateInfo framebuffer{};
         framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         framebuffer.renderPass = wd->RenderPass;
-        framebuffer.attachmentCount = 1;
-        framebuffer.pAttachments = &frame.BackbufferView;
+        createDepthBuffer(g_DepthBuffers[i], extent, depth);
+        const VkImageView frameAttachments[] = {frame.BackbufferView, g_DepthBuffers[i].view};
+        framebuffer.attachmentCount = 2;
+        framebuffer.pAttachments = frameAttachments;
         framebuffer.width = extent.width;
         framebuffer.height = extent.height;
         framebuffer.layers = 1;
@@ -392,6 +476,7 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
         check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.ImageAcquiredSemaphore));
         check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.RenderCompleteSemaphore));
     }
+    g_BoardRenderer.createPipelines(g_Device, wd->RenderPass);
     wd->FrameIndex = wd->SemaphoreIndex = 0;
     SDL_Log("Swapchain ready: request=%dx%d extent=%ux%u images=%u", plan.requestedWidth,
             plan.requestedHeight, extent.width, extent.height, wd->ImageCount);
@@ -421,6 +506,16 @@ void CleanupVulkanWindow(bool destroySurface = true) noexcept
             if (semaphores.RenderCompleteSemaphore)
                 vkDestroySemaphore(g_Device, semaphores.RenderCompleteSemaphore, g_Allocator);
         }
+        for (const auto& depth : g_DepthBuffers)
+        {
+            if (depth.view)
+                vkDestroyImageView(g_Device, depth.view, g_Allocator);
+            if (depth.image)
+                vkDestroyImage(g_Device, depth.image, g_Allocator);
+            if (depth.memory)
+                vkFreeMemory(g_Device, depth.memory, g_Allocator);
+        }
+        g_BoardRenderer.destroyPipelines(g_Device);
         if (wd.Pipeline)
             vkDestroyPipeline(g_Device, wd.Pipeline, g_Allocator);
         if (wd.RenderPass)
@@ -428,6 +523,7 @@ void CleanupVulkanWindow(bool destroySurface = true) noexcept
         if (wd.Swapchain)
             vkDestroySwapchainKHR(g_Device, wd.Swapchain, g_Allocator);
     }
+    g_DepthBuffers.clear();
     wd.Frames.clear();
     wd.FrameSemaphores.clear();
     wd.Pipeline = VK_NULL_HANDLE;
@@ -443,6 +539,8 @@ void CleanupVulkanWindow(bool destroySurface = true) noexcept
 
 void CleanupVulkan() noexcept
 {
+    if (g_Device)
+        g_BoardRenderer.destroy(g_Device);
     if (g_Device && g_DescriptorPool)
         vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
     g_DescriptorPool = VK_NULL_HANDLE;
@@ -468,7 +566,8 @@ void CleanupVulkan() noexcept
     g_ValidationActive = false;
 }
 
-bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
+bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
+                 const vt::WorldFrame& world, vt::BoardView view)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
@@ -508,6 +607,9 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
         err = vkBeginCommandBuffer(fd->CommandBuffer, &info);
         check_vk_result(err);
     }
+    g_BoardRenderer.prepare(fd->CommandBuffer,
+                            {static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)}, level,
+                            world, view);
     {
         VkRenderPassBeginInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -515,12 +617,17 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data)
         info.framebuffer = fd->Framebuffer;
         info.renderArea.extent.width = wd->Width;
         info.renderArea.extent.height = wd->Height;
-        info.clearValueCount = 1;
-        info.pClearValues = &wd->ClearValue;
+        VkClearValue clear[2] = {wd->ClearValue, {}};
+        clear[1].depthStencil = {1.0f, 0};
+        info.clearValueCount = 2;
+        info.pClearValues = clear;
         vkCmdBeginRenderPass(fd->CommandBuffer, &info, VK_SUBPASS_CONTENTS_INLINE);
     }
 
-    // Record dear imgui primitives into command buffer
+    // Record the lit board, then the dear imgui overlay, into the main pass.
+    g_BoardRenderer.draw(fd->CommandBuffer,
+                         {static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)}, level, world,
+                         view);
     ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
 
     // Submit command buffer
@@ -611,6 +718,7 @@ bool initRenderer(SDL_Window* window)
         for (Uint32 i = 0; i < count; ++i)
             extensions.push_back(names[i]);
         SetupVulkan(window, extensions);
+        g_BoardRenderer.init(g_PhysicalDevice, g_Device);
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
         snprintf(g_GpuName, sizeof(g_GpuName), "%s", props.deviceName);
@@ -676,14 +784,14 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
         }
         catch (const VulkanError& error)
         {
-            const auto state = swapchainResult(error.result);
-            if (state != SwapchainResult::SurfaceLost && state != SwapchainResult::Retry)
+            const auto recovery = swapchainResult(error.result);
+            if (recovery != SwapchainResult::SurfaceLost && recovery != SwapchainResult::Retry)
                 throw;
             // The surface may disappear after preflight, including inside vkCreateSwapchainKHR.
             if (ImGui::GetIO().BackendRendererUserData)
                 ImGui_ImplVulkan_Shutdown();
             CleanupVulkanWindow(false);
-            g_SurfaceLost = state == SwapchainResult::SurfaceLost;
+            g_SurfaceLost = recovery == SwapchainResult::SurfaceLost;
             g_SwapChainRebuild = true;
             return false;
         }
@@ -693,7 +801,7 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     ImGui::NewFrame();
     return true;
 }
-void renderFrame()
+void renderFrame(const LevelDefinition& level, const WorldFrame& world, BoardView view)
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
@@ -703,7 +811,7 @@ void renderFrame()
     // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
-    if (FrameRender(&g_MainWindowData, drawData))
+    if (FrameRender(&g_MainWindowData, drawData, level, world, view))
         FramePresent(&g_MainWindowData);
 }
 void shutdownRenderer() noexcept

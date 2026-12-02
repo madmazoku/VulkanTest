@@ -1,0 +1,34 @@
+#version 450
+
+layout(location = 0) in vec3 position;
+layout(location = 1) in vec3 normal;
+layout(location = 2) in float opacity;
+
+layout(set = 0, binding = 0) uniform Scene {
+    mat4 viewProjection;
+    mat4 lightViewProjection;
+    vec4 lightDirection; // World-space direction towards the light.
+    vec4 eye;
+} scene;
+
+layout(push_constant) uniform Draw {
+    mat4 model;
+    vec4 color;
+    vec4 options;
+} draw;
+
+layout(location = 0) out vec3 localPosition;
+layout(location = 1) out vec3 localDirection;
+layout(location = 2) out vec3 worldPosition;
+layout(location = 3) out vec3 worldNormal;
+layout(location = 4) out float vertexOpacity;
+
+void main() {
+    vec4 world = draw.model * vec4(position, 1.0);
+    gl_Position = scene.viewProjection * world;
+    localPosition = position;
+    localDirection = normal;
+    worldPosition = world.xyz;
+    worldNormal = normalize(transpose(inverse(mat3(draw.model))) * normal);
+    vertexOpacity = opacity;
+}

@@ -26,7 +26,7 @@ InputSystem::InputSystem(InputStrategyFactory factory)
     noSensors_.name = "No motion sensors for this input";
 }
 
-bool InputSystem::selectSource(std::optional<InputSource> requested)
+bool InputSystem::selectSource(std::optional<InputSelection> requested)
 {
     auto replacement = factory_(requested);
     if (!replacement)
@@ -73,10 +73,12 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
     {
         strategy_->calibrate();
         frame.tiltX = frame.tiltY = 0;
+        frame.physicalTilt = {};
     }
     if (!context.focused || !frame.available)
     {
         frame.tiltX = frame.tiltY = 0;
+        frame.physicalTilt = {};
     }
     if (!context.focused)
     {

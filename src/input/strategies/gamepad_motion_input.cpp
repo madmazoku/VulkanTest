@@ -1,9 +1,47 @@
 #include "gamepad_motion_input.h"
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <filesystem>
+#include <fstream>
+#endif
 
 namespace vt
 {
 
-GamepadMotionInput::GamepadMotionInput(SDL_Gamepad* pad) : GamepadInput(pad)
+namespace
+{
+bool isBuiltInDeckPad(SDL_Gamepad* pad)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    // Pinned SDL identifies the controller built into both Deck revisions as Valve Neptune.
+    if (SDL_GetGamepadVendor(pad) != 0x28de || SDL_GetGamepadProduct(pad) != 0x1205 ||
+        SDL_IsJoystickVirtual(SDL_GetGamepadID(pad)))
+        return false;
+    std::string vendor, product;
+    std::getline(std::ifstream("/sys/class/dmi/id/sys_vendor"), vendor);
+    std::getline(std::ifstream("/sys/class/dmi/id/product_name"), product);
+    if (vendor != "Valve" || (product != "Jupiter" && product != "Galileo"))
+        return false;
+    const char* path = SDL_GetGamepadPath(pad);
+    if (!path)
+        return false;
+    std::filesystem::path device(path), sysClass;
+    if (device.parent_path() == "/dev" && device.filename().string().starts_with("hidraw"))
+        sysClass = "/sys/class/hidraw";
+    else if (device.parent_path() == "/dev/input")
+        sysClass = "/sys/class/input";
+    else
+        return false;
+    std::error_code error;
+    const auto physical = std::filesystem::canonical(sysClass / device.filename() / "device", error);
+    return !error && physical.string().find("/virtual/") == std::string::npos;
+#else
+    (void)pad;
+    return false;
+#endif
+}
+} // namespace
+
+GamepadMotionInput::GamepadMotionInput(SDL_Gamepad* pad) : GamepadInput(pad), builtIn_(isBuiltInDeckPad(pad))
 {
     auto& info = motion_.deviceInfo();
     info.name = deviceInfo_.name;
@@ -55,6 +93,7 @@ void GamepadMotionInput::onEvent(const SDL_Event& event)
 InputFrame GamepadMotionInput::getFrame(const InputUpdate& update)
 {
     InputFrame frame = commandFrame(update);
+    frame.builtInMotion = builtIn_;
     motion_.update(update.deltaSeconds, SDL_GetTicksNS());
     if (frame.available)
     {

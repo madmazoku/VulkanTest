@@ -108,9 +108,8 @@ chmod +x launch.sh
 ./launch.sh 2>&1 | tee deck-input.log
 ```
 
-Открыть Settings → Input source. Сначала Controller stick: индикатор должен следовать левому стику.
-Затем Controller motion: положить Deck ровно, нажать Calibrate и наклонять. Accel/Gyro/Fresh должны
-показывать yes, счётчики Samples — расти. Если вместо датчиков Steam Virtual Gamepad, проверить
+Открыть Menu и выбрать Controller stick в списке источников. На игровом поле шарик должен катиться в сторону отклонения левого стика.
+Затем выбрать Controller motion для встроенного контроллера Deck, нажать Neutral и наклонять устройство. В меню должны меняться Tilt и счётчики Samples. При встроенном экране проверить Behind glass, при переходе на стик или внешний экран — Tilt board. [Привязки и режимы камеры](../controls.md). Если вместо датчиков Steam Virtual Gamepad, проверить
 запуск из Desktop Mode после полного выхода из Steam: Steam Input может предоставлять виртуальный
 контроллер вместо устройства с IMU. При недоступном motion можно проверить Controller stick.
 Ошибка GLIBC/GLIBCXX может означать несовместимость текущего WSL-пакета; сохранить лог и использовать

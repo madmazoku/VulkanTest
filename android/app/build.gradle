@@ -51,7 +51,7 @@ android {
     sourceSets {
         main {
             java.srcDirs += '../../third_party/sdl/android-project/app/src/main/java'
-            assets.srcDirs = ['../../assets']
+            assets.srcDirs = ['../../assets/runtime']
         }
     }
 

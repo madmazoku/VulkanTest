@@ -158,7 +158,7 @@ int checkInputStrategies()
         state->frame.available = true;
         int calls = 0;
         InputSystem input(
-            [&](std::optional<InputSource> requested) -> std::unique_ptr<IInputStrategy>
+            [&](std::optional<InputSelection> requested) -> std::unique_ptr<IInputStrategy>
             {
                 ++calls;
                 if (requested == InputSource::PhoneMotion)
@@ -191,9 +191,19 @@ int checkInputStrategies()
     const SDL_JoystickID motionId = attachPad(true, &sensorProbe);
     check(stickId != 0 && motionId != 0, "virtual controllers attach");
     const auto sources = availableSdlInputSources();
-    check(std::find(sources.begin(), sources.end(), InputSource::Stick) != sources.end() &&
-              std::find(sources.begin(), sources.end(), InputSource::GamepadMotion) != sources.end(),
-          "source menu exposes connected stick and motion capabilities");
+    const auto offers = [&](InputSelection selection)
+    {
+        return std::any_of(sources.begin(), sources.end(),
+                           [&](const auto& option) { return option.selection == selection; });
+    };
+    check(offers({InputSource::Stick, stickId}) && offers({InputSource::GamepadMotion, motionId}) &&
+              offers({InputSource::Stick, motionId}) && !offers({InputSource::GamepadMotion, stickId}),
+          "source menu lists each real device and its capabilities");
+    auto explicitPad = makeSdlInputStrategy(InputSelection{InputSource::Stick, motionId});
+    check(explicitPad && explicitPad->getFrame({}).deviceId == motionId &&
+              !makeSdlInputStrategy(InputSelection{InputSource::GamepadMotion, stickId}),
+          "a manual device choice opens the selected pad only");
+    explicitPad.reset();
     const InputUpdate update{0.016f, 25, {}};
     if (stickId)
     {
@@ -254,7 +264,7 @@ int checkInputStrategies()
         SDL_Gamepad* pad = SDL_OpenGamepad(motionId);
         {
             InputSystem input(
-                [&](std::optional<InputSource> source) -> std::unique_ptr<IInputStrategy>
+                [&](std::optional<InputSelection> source) -> std::unique_ptr<IInputStrategy>
                 {
                     if (source == InputSource::PhoneMotion)
                         return nullptr;
@@ -305,6 +315,16 @@ int checkInputStrategies()
     {
         SDL_DetachVirtualJoystick(motionId);
     }
+
+    MotionDiagnostics measured;
+    measured.ready = true;
+    measured.tilt = {.4f, -.2f};
+    InputFrame narrow, wide;
+    applyMotionTilt(narrow, measured, 5);
+    applyMotionTilt(wide, measured, 50);
+    check(narrow.tiltX != wide.tiltX && narrow.physicalTilt.right == wide.physicalTilt.right &&
+              narrow.physicalTilt.forward == wide.physicalTilt.forward,
+          "camera receives the calibrated angle independently of gameplay sensitivity");
 
     MotionState sensor;
     sensor.acceleration({0, 0, 9.80665f}, 1'000'000'000);

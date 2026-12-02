@@ -1,5 +1,7 @@
 #include "keyboard_input.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <cmath>
 
 namespace vt
 {
@@ -18,6 +20,25 @@ constexpr Binding bindings[] = {{SDL_SCANCODE_C, Action::Calibrate},
                                 {SDL_SCANCODE_Q, Action::Quit}};
 
 } // namespace
+
+float detail::stepKeyboardTilt(float current, float target, float deltaSeconds)
+{
+    constexpr float secondsToFullTilt = 0.5f;
+    constexpr float secondsToNeutral = 0.3f;
+    if (!std::isfinite(deltaSeconds) || deltaSeconds <= 0)
+        return current;
+
+    // Returning towards neutral, including braking with the opposite key, is faster than building tilt.
+    const bool towardsNeutral = target == 0 || current * target < 0;
+    const float duration = towardsNeutral ? secondsToNeutral : secondsToFullTilt;
+    const float step = deltaSeconds / duration;
+    return std::clamp(target, current - step, current + step);
+}
+
+void KeyboardInput::calibrate()
+{
+    tiltX_ = tiltY_ = 0;
+}
 
 void KeyboardInput::onEvent(const SDL_Event& event)
 {
@@ -49,10 +70,21 @@ InputFrame KeyboardInput::getFrame(const InputUpdate& update)
     InputFrame frame;
     frame.source = source();
     frame.available = true;
-    frame.tiltX = float(key(SDL_SCANCODE_D) || key(SDL_SCANCODE_RIGHT)) -
-                  float(key(SDL_SCANCODE_A) || key(SDL_SCANCODE_LEFT));
-    frame.tiltY = float(key(SDL_SCANCODE_W) || key(SDL_SCANCODE_UP)) -
-                  float(key(SDL_SCANCODE_S) || key(SDL_SCANCODE_DOWN));
+    if (enabled)
+    {
+        const float targetX = float(key(SDL_SCANCODE_D) || key(SDL_SCANCODE_RIGHT)) -
+                              float(key(SDL_SCANCODE_A) || key(SDL_SCANCODE_LEFT));
+        const float targetY = float(key(SDL_SCANCODE_W) || key(SDL_SCANCODE_UP)) -
+                              float(key(SDL_SCANCODE_S) || key(SDL_SCANCODE_DOWN));
+        tiltX_ = detail::stepKeyboardTilt(tiltX_, targetX, update.deltaSeconds);
+        tiltY_ = detail::stepKeyboardTilt(tiltY_, targetY, update.deltaSeconds);
+    }
+    else
+    {
+        calibrate();
+    }
+    frame.tiltX = tiltX_;
+    frame.tiltY = tiltY_;
     frame.zoomDelta = (float(key(SDL_SCANCODE_E)) - float(key(SDL_SCANCODE_R))) * update.deltaSeconds;
 
     ActionFlags down{};

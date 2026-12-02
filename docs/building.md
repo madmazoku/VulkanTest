@@ -2,7 +2,7 @@
 
 ## Windows / Visual Studio 2026
 
-Установлены Desktop C++, CMake/Ninja, Windows SDK и Vulkan SDK. Нужен Python 3.10+ для инструментов.
+Установлены Desktop C++, CMake/Ninja, Windows SDK и Vulkan SDK. Нужен Python 3.10+ для инструментов. Шейдеры собирает glslc или glslang из Vulkan SDK.
 Открыть корень проекта через File → Open → Folder, выбрать Windows x64 Debug и startup item
 VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без отладчика.
 
@@ -13,12 +13,12 @@ VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без от�
 ```
 
 Версия читается из VERSION. Для локального prerelease задать VULKANTEST_VERSION, например 0.2.0-dev1.
-Режим --smoke рисует 240 кадров и завершается. Windows Debug использует validation/debug_utils, если они установлены; иначе явно показывает disabled.
+Режим --smoke рисует 240 кадров и завершается. Windows Debug использует validation/debug_utils, если они установлены.
 Режим --renderer-checks дополнительно меняет размер окна, дважды вызывает shutdown и восстанавливает Vulkan.
 
 ## Android
 
-Java 25 (JBR Android Studio либо Temurin), SDK API 37, NDK 30.0.16248370, Android CMake 4.1.2.
+Java 25 (JBR Android Studio либо Temurin), SDK API 37, NDK 30.0.16248370, Android CMake 4.1.2. Компилятор шейдеров glslc входит в NDK.
 Gradle wrapper 9.4.1 и AGP 9.2.1 закреплены в проекте. Нужен Python 3.10+ в PATH (python на Windows, python3 на Linux);
 VULKANTEST_PYTHON задаёт имя команды или полный путь Python для Gradle и упаковки.
 В CMake передаётся абсолютный sys.executable, полученный от этого процесса; virtualenv сохраняется.
@@ -42,7 +42,7 @@ APK и native staging создаются в out/android, готовый APK та
 и development-пакеты SDL для X11/Wayland/udev. Например, на Ubuntu:
 
 ```sh
-sudo apt-get install cmake ninja-build g++ pkg-config libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libudev-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev
+sudo apt-get install cmake ninja-build g++ pkg-config glslang-tools libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libudev-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev
 cmake --preset linux-debug
 cmake --build --preset linux-debug --parallel
 ctest --preset linux-debug
@@ -61,6 +61,9 @@ python -B -m unittest discover -s tests -p "test_*.py" -v
 .\out\build\windows-debug\InputChecks.exe
 .\out\build\windows-debug\InputContractChecks.exe
 .\out\build\windows-debug\UiInputChecks.exe
+.\out\build\windows-debug\SwapchainChecks.exe
+.\out\build\windows-debug\BoardChecks.exe
+.\out\build\windows-debug\CameraChecks.exe
 ```
 
 CTest также доступен через preset соответствующей сборки. C++-проверки не требуют настоящих датчиков:

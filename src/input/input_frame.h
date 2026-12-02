@@ -3,6 +3,7 @@
 #include "motion.h"
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace vt
@@ -17,6 +18,20 @@ enum class InputSource
     Keyboard,
     Count
 };
+struct InputSelection
+{
+    InputSource source;
+    std::uint32_t deviceId; // SDL instance ID for explicit controller choices; zero selects by kind.
+    InputSelection(InputSource source, std::uint32_t deviceId = 0) : source(source), deviceId(deviceId) {}
+    bool operator==(const InputSelection&) const = default;
+};
+
+struct InputOption
+{
+    InputSelection selection;
+    std::string label;
+};
+
 enum class Action
 {
     Settings,
@@ -48,6 +63,9 @@ struct InputFrame
     float tiltY = 0;     // [-1, +1], forward
     float zoomDelta = 0; // change this frame; positive = zoom in
     bool available = false;
+    bool builtInMotion = false; // Active IMU belongs to the host chassis.
+    Angles physicalTilt{};      // Filtered angle relative to calibration, before gameplay sensitivity.
+    std::uint32_t deviceId = 0;
     InputSource source = InputSource::Keyboard;
     ActionStates actions{};
 
