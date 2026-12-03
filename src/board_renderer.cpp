@@ -31,7 +31,10 @@ struct Scene
     glm::mat4 lightViewProjection;
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
+    glm::vec4 boardSize;
+    std::array<glm::vec4, maxBoardHoles> holes; // Match the Scene block in both board shaders.
 };
+static_assert(maxBoardHoles == 4 && sizeof(Scene) == 240);
 
 struct Push
 {
@@ -204,9 +207,15 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
         glm::lookAtRH(lightDirection * radius * 1.5f, glm::vec3(0), glm::vec3(0, 1, 0));
     const glm::mat4 lightProjection = glm::orthoRH_ZO(-radius, radius, -radius, radius, 0.1f, radius * 3.0f);
 
-    return {{camera.viewProjection, lightProjection * lightView, glm::vec4(lightDirection, 0),
-             glm::vec4(camera.eye, 1)},
-            camera.board};
+    Scene scene{camera.viewProjection,
+                lightProjection * lightView,
+                glm::vec4(lightDirection, 0),
+                glm::vec4(camera.eye, 1),
+                glm::vec4(2.0f * level.halfSize, 0, 0),
+                {}};
+    for (std::size_t i = 0; i < level.holes.size(); ++i)
+        scene.holes[i] = {level.holes[i].center, level.holes[i].radius, 0};
+    return {scene, camera.board};
 }
 } // namespace
 
@@ -774,9 +783,14 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
             draw(ring_, {position, .018f}, glm::vec3(radius * .77f), {tint, .74f}, Flat);
         if (kind == PointKind::Goal)
             draw(ring_, {position, .018f}, glm::vec3(radius * .28f), {tint, .55f}, Flat);
-        if (progress > 0)
-            draw(ring_, {position, .022f}, glm::vec3(radius), {tint, 1}, Flat, glm::quat(1, 0, 0, 0),
-                 glm::vec2(0), std::min(progress, 1.0f));
+        if (progress > 0 && (kind == PointKind::Goal || !active))
+        {
+            // Put the fill on its own track so it reads against the static marker ring.
+            const float trackRadius = radius * 1.11f;
+            draw(ring_, {position, .022f}, glm::vec3(trackRadius), {tint, .32f}, Flat);
+            draw(ring_, {position, .025f}, glm::vec3(trackRadius), {glm::mix(tint, glm::vec3(1), .46f), 1},
+                 Flat, glm::quat(1, 0, 0, 0), glm::vec2(0), std::min(progress, 1.0f));
+        }
 
         for (int i = 0; i < 4; ++i)
         {
@@ -784,7 +798,8 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
             const float angle = float(i) * glm::half_pi<float>();
             const glm::vec2 direction{std::cos(angle), std::sin(angle)};
             const auto rotation = glm::angleAxis(angle + (inward ? glm::pi<float>() : 0.0f), up);
-            draw(arrow_, {position + direction * radius * (inward ? 1.56f : 1.10f), .020f}, glm::vec3(radius),
+            const float distance = inward ? 1.75f : kind == PointKind::Start ? 1.10f : 1.20f;
+            draw(arrow_, {position + direction * radius * distance, .020f}, glm::vec3(radius),
                  {tint, active ? .87f : .58f}, Flat, rotation);
         }
     };

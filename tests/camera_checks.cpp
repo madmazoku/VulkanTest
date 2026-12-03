@@ -138,6 +138,23 @@ void cameraChecks()
     const float closeSize = project(close, ball + glm::vec3(1, 0, 0)).x;
     check(close.eye.z < far.eye.z && near(closeSize / farSize, 1.9f / .65f),
           "zoom changes viewing distance and preserves the neutral framing scale");
+
+    auto larger = level;
+    larger.halfSize *= 2;
+    larger.start *= 2;
+    for (auto cameraMode : {CameraMode::BehindGlass, CameraMode::TiltBoard})
+    {
+        const auto base = makeBoardCamera(.45f, level, world, {cameraMode, 1.25f, {}});
+        const auto expanded = makeBoardCamera(.45f, larger, world, {cameraMode, 1.25f, {}});
+        check(base.viewProjection == expanded.viewProjection,
+              "level dimensions must not change ball framing");
+        auto falling = world;
+        falling.falling = true;
+        falling.ball.position.z -= 1.0f;
+        const auto overHole = makeBoardCamera(.45f, larger, falling, {cameraMode, 1.25f, {}});
+        check(expanded.viewProjection == overHole.viewProjection,
+              "the camera stays above the board while the ball drops");
+    }
 }
 
 void pinchChecks()

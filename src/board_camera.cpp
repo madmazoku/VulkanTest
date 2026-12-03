@@ -60,8 +60,9 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
 {
     constexpr float verticalFov = glm::radians(40.0f);
     const float tanHalfFov = std::tan(verticalFov * 0.5f);
-    const glm::vec2 initialExtent = level.halfSize + glm::abs(level.start) + glm::vec2(0.62f);
-    const float halfHeight = std::max(initialExtent.y, initialExtent.x / aspect) / view.zoom;
+    // At neutral and unit zoom, the ball spans about 8% of the viewport's shorter side.
+    constexpr float ballFraction = .08f;
+    const float halfHeight = level.ball.radius / (ballFraction * view.zoom * std::min(aspect, 1.0f));
     const float distance = halfHeight / tanHalfFov;
     if (view.mode == CameraMode::BehindGlass)
         return makeGlassCamera(aspect, level, glm::vec2(world.ball.position), view.viewingTilt, distance,
@@ -74,7 +75,9 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
         const glm::vec2 downhill = world.tiltRadians / angle;
         camera.board = glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
     }
-    const glm::vec3 target = glm::vec3(camera.board * glm::vec4(world.ball.position, 1));
+    const glm::vec3 focus(glm::vec2(world.ball.position),
+                          world.falling ? level.ball.radius : world.ball.position.z);
+    const glm::vec3 target = glm::vec3(camera.board * glm::vec4(focus, 1));
     camera.eye = target + glm::normalize(glm::vec3(0, -0.28f, 1)) * distance;
     auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, 0.5f, distance + 40.0f);
     projection[1][1] *= -1;

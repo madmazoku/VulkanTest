@@ -110,6 +110,26 @@ int main()
     expect(board.frame().goal == vt::GoalState::Complete,
            "The authored board must be completable from spawn using ordinary tilt input");
 
+    vt::BoardSimulation prototype;
+    const auto& largeLevel = prototype.level();
+    expect(largeLevel.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
+    const auto firstHole = largeLevel.holes.front();
+    for (int i = 0; i < 220 && !prototype.frame().falling; ++i)
+        prototype.step({1, 0}, 25);
+    const auto entry = glm::vec2(prototype.frame().ball.position);
+    expect(prototype.frame().falling && glm::distance(entry, firstHole.center) < firstHole.radius,
+           "Entering a visible hole starts the scripted fall");
+    steps(prototype, 20, {-1, 0});
+    expect(prototype.frame().falling && prototype.frame().ball.position.z < largeLevel.ball.radius &&
+               glm::vec2(prototype.frame().ball.position) == entry,
+           "The fall lowers the ball and ignores steering until respawn");
+    steps(prototype, 48);
+    expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
+               prototype.frame().ball.position == glm::vec3(largeLevel.start, largeLevel.ball.radius) &&
+               glm::length(prototype.frame().ball.velocity) == 0 &&
+               glm::length(prototype.frame().ball.angularVelocity) == 0,
+           "The same layout respawns a stationary ball at its start");
+
     for (std::uint32_t seed = 0; seed < 64; ++seed)
     {
         const auto layout = vt::makeRandomLevel(seed);
@@ -118,6 +138,12 @@ int main()
                    glm::abs(layout.goal.x) < edge.x && glm::abs(layout.start.y) < edge.y &&
                    glm::abs(layout.goal.y) < edge.y,
                "Generated markers must be separated and fit inside the board");
+        for (const auto& hole : layout.holes)
+        {
+            expect(glm::distance(layout.start, hole.center) >= hole.radius + layout.ball.radius &&
+                       glm::distance(layout.goal, hole.center) >= hole.radius + layout.goalRadius,
+                   "Generated markers must stay clear of holes");
+        }
     }
 
     const auto rejects = [&](auto change)
@@ -141,6 +167,8 @@ int main()
            "A board narrower than the ball must be rejected");
     expect(rejects([](auto& l) { l.goalRadius = std::nanf(""); }), "A non-finite goal must be rejected");
     expect(rejects([](auto& l) { l.rollingResistance = -.1f; }), "Negative resistance must be rejected");
+    expect(rejects([](auto& l) { l.holes[0] = {{0, 0}, -1}; }), "Negative hole radius must be rejected");
+    expect(rejects([](auto& l) { l.holes[0] = {l.start, .5f}; }), "A hole cannot contain the spawn");
     level = {};
     level.start = {100, -100};
     board.reset(level);

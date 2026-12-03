@@ -12,6 +12,8 @@ layout(set = 0, binding = 0) uniform Scene {
     mat4 lightViewProjection;
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
+    vec4 boardSize;
+    vec4 holes[4]; // Center xy, radius z, in board coordinates.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
@@ -90,6 +92,19 @@ void main() {
     vec3 color = mode > 2.5 ? checkerboard()
                : mode > 1.5 ? football(normalize(localDirection))
                : draw.color.rgb;
+    if (mode > 2.5) {
+        vec2 boardPoint = localPosition.xy * scene.boardSize.xy;
+        for (int i = 0; i < scene.holes.length(); ++i) {
+            vec3 hole = scene.holes[i].xyz;
+            if (hole.z <= 0.0)
+                continue;
+            float distanceToCenter = length(boardPoint - hole.xy);
+            if (distanceToCenter < hole.z)
+                discard;
+            float rim = smoothstep(hole.z, hole.z + 0.13, distanceToCenter);
+            color = mix(vec3(0.12, 0.25, 0.29), color, rim);
+        }
+    }
     if (mode > 0.5) {
         vec3 normal = normalize(worldNormal);
         vec3 light = normalize(scene.lightDirection.xyz);

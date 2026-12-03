@@ -7,7 +7,7 @@
 | UiInputChecks (ui_input_checks.cpp) | Настоящий headless ImGui frame: фон полноэкранной панели пропускает колесо/короткий drag, widget/popup блокируют колесо; right-drag сохраняет владельца при пересечении UI |
 | SwapchainChecks (swapchain_checks.cpp) | Zero/max-zero/dynamic/clamped/rotated extent, requested-size tracking, image-count limits, SurfaceLost/OutOfDate/DeviceLost classification; GPU не нужен |
 | CameraChecks (camera_checks.cpp) | Положение виртуального экрана, совпадение угла взгляда с наклоном по обеим осям, устойчивость у предельного угла, высокие стены под стеклом, параллакс и масштаб при разных aspect. Также проверяет Auto, ручной режим и отмену pinch. |
-| BoardChecks (board_checks.cpp) | Разгон, остановка без удара, вращение, отскок и удержание мяча стенками, быстрый пролёт/захват цели, отклик наклона после победы, маршрут от старта до победы, валидация `LevelDefinition` и границы случайной раскладки |
+| BoardChecks (board_checks.cpp) | Разгон, остановка без удара, вращение, отскок и удержание мяча стенками, быстрый пролёт/захват цели, отклик наклона после победы, маршрут от старта до победы, валидация `LevelDefinition` и границы случайной раскладки; попадание в яму, падение и появление на старте |
 | test_embed_shaders.py | Валидация размера/заголовка SPIR-V, аргументов `NAME=PATH` и генерации C++-массивов шейдеров |
 | test_android_package.py | Упаковка APK отклоняет неверные versionName/versionCode, принимает явный override и пишет checksum |
 | test_versions.py | Числовая база тега, v/суффиксы, Android versionCode и абсолютный Python, включая virtualenv |

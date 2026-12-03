@@ -5,6 +5,7 @@
 namespace vt
 {
 
+LevelDefinition makePrototypeLevel();
 LevelDefinition makeRandomLevel(std::uint32_t seed);
 
 class BoardSimulation
@@ -12,7 +13,7 @@ class BoardSimulation
   public:
     static constexpr float stepSeconds = 1.0f / 120.0f;
 
-    explicit BoardSimulation(LevelDefinition level = {});
+    explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
     void step(glm::vec2 tiltCommand, float maxAngleDegrees);
     const WorldFrame& frame() const
@@ -28,10 +29,12 @@ class BoardSimulation
     void roll(float seconds);
     void moveAgainstWalls();
     void updateGoal();
+    void updateFall();
 
     LevelDefinition level_;
     WorldFrame frame_;
     unsigned settledTicks_ = 0;
+    unsigned fallTicks_ = 0;
 };
 
 } // namespace vt

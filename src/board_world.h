@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
@@ -15,6 +16,13 @@ struct BallSpec
     float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
 };
 
+struct BoardHole
+{
+    glm::vec2 center{0};
+    float radius = 0; // A zero radius disables this slot.
+};
+inline constexpr std::size_t maxBoardHoles = 4;
+
 struct LevelDefinition
 {
     glm::vec2 halfSize{4, 5};
@@ -25,6 +33,7 @@ struct LevelDefinition
     float goalRadius = 0.88f;
     float rollingResistance = 0.035f; // Effective coefficient for this ball/floor pair.
     float wallRestitution = 0.38f;    // Ball/wall pair.
+    std::array<BoardHole, maxBoardHoles> holes{};
 };
 
 struct BallState
@@ -49,6 +58,8 @@ struct WorldFrame
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.
     std::uint64_t tick = 0;
+    std::uint32_t respawns = 0;
+    bool falling = false;
 };
 
 } // namespace vt

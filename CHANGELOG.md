@@ -9,6 +9,9 @@
   framing is preserved and walls and ball remain behind the screen.
 - Refresh start and goal markers with clearer rings and arrows. Draw goal progress on the field
   and add light beacons for the goal and checkpoint preview.
+- Expand the playable board to 16 × 20 and frame the view around the ball at a level-independent scale.
+- Add four visible openings, a short fall and automatic respawn when the ball enters an opening.
+- Add a separate, high-contrast track for goal capture progress.
 
 ### Tests
 

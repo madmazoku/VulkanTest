@@ -325,9 +325,12 @@ int main(int argc, char** argv)
                 ImGui::End();
                 WorldFrame visible = simulation.frame();
                 const float alpha = static_cast<float>(accumulator / BoardSimulation::stepSeconds);
-                visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
-                visible.ball.orientation =
-                    glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
+                if (previous.respawns == visible.respawns)
+                {
+                    visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
+                    visible.ball.orientation =
+                        glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
+                }
                 visible.tiltRadians = glm::mix(previous.tiltRadians, visible.tiltRadians, alpha);
                 const bool sensorInput =
                     frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion;
@@ -360,11 +363,11 @@ int main(int argc, char** argv)
                 }
                 if (frames % 120 == 0)
                     SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
-                            "camera=%s display=%s zoom=%.3f",
+                            "camera=%s display=%s zoom=%.3f respawns=%u",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
                             input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
                             validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
-                            displayLocationName(display), zoom);
+                            displayLocationName(display), zoom, simulation.frame().respawns);
                 if (smoke && frames >= 240)
                     running = false;
             }

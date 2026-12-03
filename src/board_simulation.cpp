@@ -4,6 +4,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <glm/vector_relational.hpp>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -18,6 +19,14 @@ constexpr float goalDamping = 2.0f;
 constexpr float captureRadiusFactor = 0.28f;
 constexpr float captureSpeed = 0.16f;
 constexpr unsigned captureTicks = 36; // 0.3 seconds at 120 Hz.
+constexpr unsigned fallTicks = 66;    // 0.55 seconds at 120 Hz.
+
+bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
+{
+    return std::any_of(
+        level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
+        { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
+}
 
 glm::vec2 finiteTilt(glm::vec2 command, float angle)
 {
@@ -42,12 +51,30 @@ void validate(const LevelDefinition& level)
                        std::isfinite(level.wallRestitution);
     if (!valid)
         throw std::invalid_argument("Invalid board level definition");
+    for (const auto& hole : level.holes)
+    {
+        if (!std::isfinite(hole.radius) || hole.radius < 0 || !finite(hole.center) ||
+            (hole.radius > 0 &&
+             glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
+            throw std::invalid_argument("Invalid board hole");
+    }
 }
 } // namespace
 
-LevelDefinition makeRandomLevel(std::uint32_t seed)
+LevelDefinition makePrototypeLevel()
 {
     LevelDefinition level;
+    level.halfSize = {8, 10};
+    level.start = {-2.5f, -4.5f};
+    level.goal = {3.5f, 6.5f};
+    level.holes = {
+        {{{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}}};
+    return level;
+}
+
+LevelDefinition makeRandomLevel(std::uint32_t seed)
+{
+    auto level = makePrototypeLevel();
     std::mt19937 random(seed);
     // Markers sit at cell centers, one cell away from the walls whenever the board is large enough.
     const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * level.halfSize)));
@@ -57,11 +84,18 @@ LevelDefinition makeRandomLevel(std::uint32_t seed)
     const auto columns = range(cells.x), rows = range(cells.y);
     std::uniform_int_distribution<int> column(columns.first, columns.second), row(rows.first, rows.second);
     auto point = [&]() { return (glm::vec2(column(random), row(random)) + 0.5f) * cell - level.halfSize; };
-    level.start = point();
-    level.goal = point();
-    // A small board may not offer a distant cell; stop after a bounded search.
-    for (int attempt = 0; attempt < 64 && glm::distance(level.start, level.goal) < 3.5f; ++attempt)
-        level.goal = point();
+    for (int attempt = 0; attempt < 64; ++attempt)
+    {
+        const auto start = point();
+        const auto goal = point();
+        if (glm::distance(start, goal) >= 3.5f && !overlapsHole(level, start, level.ball.radius) &&
+            !overlapsHole(level, goal, level.goalRadius))
+        {
+            level.start = start;
+            level.goal = goal;
+            break;
+        }
+    }
     return level;
 }
 
@@ -75,10 +109,13 @@ void BoardSimulation::reset(LevelDefinition level)
     validate(level);
     const glm::vec2 limits = level.halfSize - level.ball.radius;
     level.start = glm::clamp(level.start, -limits, limits);
+    if (overlapsHole(level, level.start, level.ball.radius) ||
+        overlapsHole(level, level.goal, level.goalRadius))
+        throw std::invalid_argument("Start or goal overlaps a hole");
     level_ = level;
     frame_ = {};
     frame_.ball.position = glm::vec3(level_.start, level_.ball.radius);
-    settledTicks_ = 0;
+    settledTicks_ = fallTicks_ = 0;
 }
 
 void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
@@ -88,6 +125,11 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     if (frame_.goal == GoalState::Complete)
         return;
     ++frame_.tick;
+    if (frame_.falling)
+    {
+        updateFall();
+        return;
+    }
     const float angle = glm::length(frame_.tiltRadians);
     glm::vec2 force{0};
     if (angle > 0)
@@ -106,7 +148,32 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     velocity = speed > speedLoss ? velocity * ((speed - speedLoss) / speed) : glm::vec2(0);
 
     moveAgainstWalls();
+    if (overlapsHole(level_, glm::vec2(frame_.ball.position), 0))
+    {
+        frame_.falling = true;
+        frame_.goal = GoalState::Outside;
+        frame_.goalHold = 0;
+        settledTicks_ = fallTicks_ = 0;
+        frame_.ball.velocity = glm::vec2(0);
+        frame_.ball.angularVelocity = glm::vec3(0);
+        return;
+    }
     updateGoal();
+}
+
+void BoardSimulation::updateFall()
+{
+    ++fallTicks_;
+    if (fallTicks_ >= fallTicks)
+    {
+        frame_.ball = {};
+        frame_.ball.position = glm::vec3(level_.start, level_.ball.radius);
+        frame_.falling = false;
+        ++frame_.respawns;
+        return;
+    }
+    const float time = float(fallTicks_) * stepSeconds;
+    frame_.ball.position.z = level_.ball.radius - .5f * gravity * time * time;
 }
 
 void BoardSimulation::roll(float seconds)
