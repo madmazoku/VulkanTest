@@ -52,6 +52,6 @@ class BoardRenderer
     VkDeviceMemory sceneMemory_ = VK_NULL_HANDLE;
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
-    Mesh floor_, holeRim_, wall_, ball_, ring_, arrow_, disk_, beacon_;
+    Mesh floor_, holeRim_, wall_, ball_, ring_, captureRing_, arrow_, doubleArrow_, disk_, beacon_;
 };
 } // namespace vt

@@ -14,13 +14,16 @@ namespace vt
 namespace
 {
 constexpr float gravity = 9.81f;
+constexpr float startRepulsion = 8.0f;
 constexpr float goalSpring = 15.0f;
 constexpr float goalDamping = 2.0f;
 constexpr float captureRadiusFactor = 0.28f;
 constexpr float captureSpeed = 0.16f;
 constexpr unsigned captureTicks = 36;    // 0.3 seconds at 120 Hz.
 constexpr unsigned checkpointTicks = 24; // 0.2 seconds at 120 Hz.
-constexpr unsigned fallTicks = 66;       // 0.55 seconds at 120 Hz.
+constexpr unsigned respawnTicks = 144;   // 1.2 seconds at 120 Hz.
+constexpr float fallPlaybackRate = .55f;
+constexpr float fallSlowdownSeconds = .14f;
 
 bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
 {
@@ -51,15 +54,15 @@ glm::vec2 finiteTilt(glm::vec2 command, float angle)
 void validate(const LevelDefinition& level)
 {
     const auto finite = [](glm::vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); };
-    const bool valid = finite(level.halfSize) && finite(level.start) && finite(level.goal) &&
-                       level.ball.radius > 0 && std::isfinite(level.ball.radius) && level.ball.mass > 0 &&
-                       std::isfinite(level.ball.mass) && level.ball.inertiaRatio >= 0 &&
-                       std::isfinite(level.ball.inertiaRatio) && level.halfSize.x > level.ball.radius &&
-                       level.halfSize.y > level.ball.radius && level.wallHeight > 0 &&
-                       std::isfinite(level.wallHeight) && level.goalRadius > 0 &&
-                       std::isfinite(level.goalRadius) && level.rollingResistance >= 0 &&
-                       std::isfinite(level.rollingResistance) && level.wallRestitution >= 0 &&
-                       std::isfinite(level.wallRestitution);
+    const bool valid =
+        finite(level.halfSize) && finite(level.start) && finite(level.goal) && level.ball.radius > 0 &&
+        std::isfinite(level.ball.radius) && level.ball.mass > 0 && std::isfinite(level.ball.mass) &&
+        level.ball.inertiaRatio >= 0 && std::isfinite(level.ball.inertiaRatio) &&
+        level.halfSize.x > level.ball.radius && level.halfSize.y > level.ball.radius &&
+        level.wallHeight > 0 && std::isfinite(level.wallHeight) && level.startRadius > 0 &&
+        std::isfinite(level.startRadius) && level.goalRadius > 0 && std::isfinite(level.goalRadius) &&
+        level.rollingResistance >= 0 && std::isfinite(level.rollingResistance) &&
+        level.wallRestitution >= 0 && std::isfinite(level.wallRestitution);
     if (!valid)
         throw std::invalid_argument("Invalid board level definition");
     for (const auto& hole : level.holes)
@@ -157,7 +160,17 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     glm::vec2 force{0};
     if (angle > 0)
         force = gravity * level_.ball.mass * std::sin(angle) * (frame_.tiltRadians / angle);
-    const glm::vec2 displacement = level_.goal - glm::vec2(frame_.ball.position);
+    const glm::vec2 position(frame_.ball.position);
+    const glm::vec2 fromStart = position - level_.start;
+    const float startRadiusSquared = level_.startRadius * level_.startRadius;
+    const float startDistanceSquared = glm::dot(fromStart, fromStart);
+    if (startDistanceSquared < startRadiusSquared)
+    {
+        // A shallow hill: no preferred direction at the center, and a smooth transition to flat ground.
+        const float falloff = 1 - startDistanceSquared / startRadiusSquared;
+        force += level_.ball.mass * startRepulsion * falloff * fromStart;
+    }
+    const glm::vec2 displacement = level_.goal - position;
     if (glm::length(displacement) < level_.goalRadius)
         force += level_.ball.mass * (goalSpring * displacement - goalDamping * frame_.ball.velocity);
 
@@ -170,32 +183,31 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     const float speedLoss = resistance / effectiveMass * stepSeconds;
     velocity = speed > speedLoss ? velocity * ((speed - speedLoss) / speed) : glm::vec2(0);
 
-    moveAgainstWalls();
     auto& ball = frame_.ball;
+    const float previousHeight = ball.position.z;
+    moveAgainstWalls();
     const float radius = level_.ball.radius;
-    const glm::vec2 position(ball.position);
+    const glm::vec2 afterRoll(ball.position);
     for (const auto& hole : level_.holes)
     {
-        const float inset = hole.radius - glm::distance(hole.center, position);
+        const float inset = hole.radius - glm::distance(hole.center, afterRoll);
         if (inset <= 0)
             continue;
 
         // Approximate rolling over the lip until the sphere clears the opening.
-        const float rimContact = std::min(inset, radius);
-        const float heightAtContact = std::sqrt(radius * radius - rimContact * rimContact);
-        ball.position.z = glm::mix(radius, heightAtContact, .45f);
+        const float overhang = std::min(inset / radius, 1.0f);
+        ball.position.z = radius * (1 - .45f * overhang * overhang);
         if (inset < radius)
             break;
 
-        fallEntry_ = position;
-        fallCenter_ = hole.center;
+        fallSpeed_ = std::max(0.0f, (previousHeight - ball.position.z) / stepSeconds);
         frame_.falling = true;
+        frame_.fallOrigin = afterRoll;
         frame_.goal = GoalState::Outside;
         frame_.goalHold = 0;
         frame_.chargingCheckpoint.reset();
         frame_.checkpointHold = 0;
         settledTicks_ = fallTicks_ = checkpointTicks_ = 0;
-        ball.velocity = glm::vec2(0);
         return;
     }
     updateCheckpoint();
@@ -205,7 +217,7 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
 void BoardSimulation::updateFall()
 {
     ++fallTicks_;
-    if (fallTicks_ >= fallTicks)
+    if (fallTicks_ >= respawnTicks)
     {
         frame_.ball = {};
         const auto spawn =
@@ -215,12 +227,15 @@ void BoardSimulation::updateFall()
         ++frame_.respawns;
         return;
     }
-    const float time = float(fallTicks_) * stepSeconds;
-    const float inward = std::min(time / .22f, 1.0f);
-    const auto position = glm::mix(fallEntry_, fallCenter_, inward * (2.0f - inward));
-    frame_.ball.position =
-        glm::vec3(position, level_.ball.radius * .55f - (.65f + .5f * gravity * time) * time);
-    advanceSpin(stepSeconds);
+    // Slow the presentation of the fall smoothly while keeping the ballistic trajectory intact.
+    const float elapsed = float(fallTicks_) * stepSeconds;
+    const float playback =
+        glm::mix(1.0f, fallPlaybackRate, glm::smoothstep(0.0f, fallSlowdownSeconds, elapsed));
+    const float seconds = playback * stepSeconds;
+    auto& ball = frame_.ball;
+    ball.position += glm::vec3(ball.velocity, -fallSpeed_ - .5f * gravity * seconds) * seconds;
+    fallSpeed_ += gravity * seconds;
+    advanceSpin(seconds);
 }
 
 void BoardSimulation::roll(float seconds)

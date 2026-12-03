@@ -10,9 +10,10 @@
 - Refresh start and goal markers with clearer rings and arrows. Draw goal progress on the field
   and add light beacons for the goal and checkpoints.
 - Expand the playable board to 16 × 20 and frame the view around the ball at a level-independent scale.
-- Add four beveled holes. The ball dips over the rim before falling, then automatically respawns.
-- Add two playable checkpoints. Capture progress appears on the board, and the last activated
-  checkpoint becomes the respawn point.
+- Add four beveled holes. The ball rolls over the rim, falls into darkness, and respawns after 1.2 seconds.
+- Add two playable checkpoints with double-headed arrows and a capture ring that stays filled
+  at the current respawn point.
+- Give the start marker a soft outward force after the ball begins to move.
 
 ### Tests
 

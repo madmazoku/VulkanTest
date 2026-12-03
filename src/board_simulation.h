@@ -38,8 +38,7 @@ class BoardSimulation
     unsigned settledTicks_ = 0;
     unsigned fallTicks_ = 0;
     unsigned checkpointTicks_ = 0;
-    glm::vec2 fallEntry_{0};
-    glm::vec2 fallCenter_{0};
+    float fallSpeed_ = 0;
 };
 
 } // namespace vt

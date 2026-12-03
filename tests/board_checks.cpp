@@ -48,6 +48,11 @@ int main()
            "After leveling, inertia still moves the ball while resistance slows it");
     board.reset(level);
     steps(board, 36, {1, 0});
+    const auto onStart = board.frame().ball;
+    steps(board, 1);
+    expect(onStart.position.x < level.start.x + level.startRadius &&
+               board.frame().ball.velocity.x > onStart.velocity.x,
+           "A displaced ball accelerates away from the start even after the board is leveled");
     const float coastStart = board.frame().ball.position.x;
     steps(board, 1200);
     expect(board.frame().ball.position.x > coastStart &&
@@ -110,8 +115,9 @@ int main()
     expect(board.frame().goal == vt::GoalState::Complete,
            "The authored board must be completable from spawn using ordinary tilt input");
 
-    vt::BoardSimulation prototype;
-    const auto& largeLevel = prototype.level();
+    auto largeLevel = vt::makePrototypeLevel();
+    largeLevel.start.y += .25f; // Approach the rim on a line that misses the center of the hole.
+    vt::BoardSimulation prototype(largeLevel);
     expect(largeLevel.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
     const auto firstHole = largeLevel.holes.front();
     bool rolledOverLip = false;
@@ -123,18 +129,26 @@ int main()
             firstHole.radius - glm::distance(glm::vec2(frame.ball.position), firstHole.center);
         rolledOverLip |= inset > .06f && !frame.falling && frame.ball.position.z < largeLevel.ball.radius;
     }
-    const auto entry = prototype.frame().ball.position;
-    const float entryDistance = glm::distance(glm::vec2(entry), firstHole.center);
+    const auto entry = prototype.frame().ball;
+    const float entryDistance = glm::distance(glm::vec2(entry.position), firstHole.center);
     expect(rolledOverLip && prototype.frame().falling &&
                entryDistance + largeLevel.ball.radius <= firstHole.radius,
            "The ball rides over the lip and falls only after the whole sphere fits through the opening");
-    steps(prototype, 20, {-1, 0});
-    const auto duringFall = prototype.frame().ball.position;
-    expect(prototype.frame().falling && duringFall.z < entry.z &&
-               glm::distance(glm::vec2(duringFall), firstHole.center) < entryDistance &&
-               glm::length(prototype.frame().ball.angularVelocity) > 0,
-           "The falling ball moves toward the center and keeps spinning independently of steering");
-    steps(prototype, 48);
+    constexpr int airborneSteps = 20;
+    steps(prototype, airborneSteps, {-1, 0});
+    const auto& duringFall = prototype.frame().ball;
+    const auto delta = glm::vec2(duringFall.position - entry.position);
+    expect(prototype.frame().falling && entry.velocity.x > 0 && duringFall.position.z < entry.position.z &&
+               delta.x > 0 &&
+               delta.x < entry.velocity.x * (airborneSteps * vt::BoardSimulation::stepSeconds) &&
+               std::abs(delta.y) < 1e-5f && duringFall.velocity == entry.velocity &&
+               duringFall.angularVelocity == entry.angularVelocity,
+           "The fall plays more slowly while preserving the off-center trajectory and spin");
+    steps(prototype, 100 - airborneSteps);
+    expect(prototype.frame().falling && prototype.frame().respawns == 0 &&
+               prototype.frame().ball.position.z < -largeLevel.ball.radius,
+           "The ball clears the floor before the respawn pause ends");
+    steps(prototype, 44);
     expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
                prototype.frame().ball.position == glm::vec3(largeLevel.start, largeLevel.ball.radius) &&
                glm::length(prototype.frame().ball.velocity) == 0 &&
@@ -143,6 +157,18 @@ int main()
 
     vt::LevelDefinition checkpointLevel;
     checkpointLevel.start = {-2.3f, 0};
+    checkpointLevel.checkpoints[0] = {{0, 0}, .16f};
+    board.reset(checkpointLevel);
+    bool chargedOnPass = false;
+    for (int i = 0; i < 170; ++i)
+    {
+        board.step({1, 0}, 25);
+        chargedOnPass |= board.frame().checkpointHold > 0;
+    }
+    expect(chargedOnPass && !board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
+               board.frame().checkpointHold == 0,
+           "Leaving a checkpoint before the hold completes clears its progress");
+
     checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
     checkpointLevel.checkpoints[1] = {{-.05f, 0}, .60f};
     checkpointLevel.holes[0] = {{1.65f, 0}, .85f};
@@ -159,7 +185,7 @@ int main()
     }
     expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
-    steps(board, 68);
+    steps(board, 144);
     expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
                board.frame().ball.position ==
                    glm::vec3(checkpointLevel.checkpoints[1].center, checkpointLevel.ball.radius),
@@ -210,6 +236,7 @@ int main()
     expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
     expect(rejects([](auto& l) { l.halfSize.x = l.ball.radius; }),
            "A board narrower than the ball must be rejected");
+    expect(rejects([](auto& l) { l.startRadius = 0; }), "A start radius must be positive");
     expect(rejects([](auto& l) { l.goalRadius = std::nanf(""); }), "A non-finite goal must be rejected");
     expect(rejects([](auto& l) { l.rollingResistance = -.1f; }), "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.holes[0] = {{0, 0}, -1}; }), "Negative hole radius must be rejected");

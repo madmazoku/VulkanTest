@@ -150,10 +150,11 @@ void cameraChecks()
               "level dimensions must not change ball framing");
         auto falling = world;
         falling.falling = true;
-        falling.ball.position.z -= 1.0f;
+        falling.fallOrigin = glm::vec2(ball);
+        falling.ball.position += glm::vec3(1.0f, -.6f, -1.0f);
         const auto overHole = makeBoardCamera(.45f, larger, falling, {cameraMode, 1.25f, {}});
         check(expanded.viewProjection == overHole.viewProjection,
-              "the camera stays above the board while the ball drops");
+              "the camera stays over the rim while the ball falls away");
     }
 }
 
