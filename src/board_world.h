@@ -1,10 +1,12 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <optional>
 
 namespace vt
 {
@@ -23,6 +25,12 @@ struct BoardHole
 };
 inline constexpr std::size_t maxBoardHoles = 4;
 
+struct BoardCheckpoint
+{
+    glm::vec2 center{0};
+    float radius = 0; // A zero radius disables this slot.
+};
+
 struct LevelDefinition
 {
     glm::vec2 halfSize{4, 5};
@@ -34,6 +42,7 @@ struct LevelDefinition
     float rollingResistance = 0.035f; // Effective coefficient for this ball/floor pair.
     float wallRestitution = 0.38f;    // Ball/wall pair.
     std::array<BoardHole, maxBoardHoles> holes{};
+    std::array<BoardCheckpoint, 2> checkpoints{};
 };
 
 struct BallState
@@ -60,6 +69,9 @@ struct WorldFrame
     std::uint64_t tick = 0;
     std::uint32_t respawns = 0;
     bool falling = false;
+    std::optional<std::size_t> activeCheckpoint;
+    std::optional<std::size_t> chargingCheckpoint;
+    float checkpointHold = 0;
 };
 
 } // namespace vt

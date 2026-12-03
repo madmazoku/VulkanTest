@@ -76,6 +76,24 @@ void quad(std::vector<Vertex>& vertices, glm::vec3 a, glm::vec3 b, glm::vec3 c, 
         vertices.push_back({p, normal});
 }
 
+void holeRim(std::vector<Vertex>& vertices)
+{
+    constexpr int sides = 64;
+    const auto direction = [](int side)
+    {
+        const float angle = glm::two_pi<float>() * float(side) / sides;
+        return glm::vec2(std::cos(angle), std::sin(angle));
+    };
+    for (int side = 0; side < sides; ++side)
+    {
+        const auto a = direction(side);
+        const auto b = direction(side + 1);
+        const auto normal = glm::vec3(-glm::normalize(a + b), .05f);
+        // The outer edge slightly overlaps the circular floor cutout to hide the tessellation seam.
+        quad(vertices, {1.002f * a, -.001f}, {1.002f * b, -.001f}, {.95f * b, -1}, {.95f * a, -1}, normal);
+    }
+}
+
 void box(std::vector<Vertex>& v)
 {
     constexpr float lo = -0.5f, hi = 0.5f;
@@ -231,6 +249,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
     };
     mesh(floor_,
          [](auto& v) { quad(v, {-.5f, -.5f, 0}, {.5f, -.5f, 0}, {.5f, .5f, 0}, {-.5f, .5f, 0}, up); });
+    mesh(holeRim_, holeRim);
     mesh(wall_, box);
     mesh(ball_, sphere);
     mesh(beacon_,
@@ -707,8 +726,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
 }
 
 void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                         const WorldFrame& world, BoardView view,
-                         std::span<const CheckpointMarker> checkpoints) const
+                         const WorldFrame& world, BoardView view) const
 {
     if (!extent.width || !extent.height)
         return;
@@ -739,6 +757,12 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * half)));
     draw(floor_, glm::vec3(0), {2.0f * half, 1}, glm::vec4(1), Checkerboard, glm::quat(1, 0, 0, 0),
          glm::vec2(cells));
+    for (const auto& hole : level.holes)
+    {
+        if (hole.radius > 0)
+            draw(holeRim_, {hole.center, 0}, {hole.radius, hole.radius, level.ball.radius * .70f},
+                 {.19f, .29f, .32f, 1}, Lit);
+    }
     constexpr glm::vec4 border{.23f, .38f, .45f, 1};
     for (const Box& wall : wallBoxes(level))
         draw(wall_, wall.position, wall.scale, border, Lit);
@@ -804,11 +828,14 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         }
     };
 
-    const bool spawnAtStart = std::none_of(checkpoints.begin(), checkpoints.end(),
-                                           [](const CheckpointMarker& point) { return point.active; });
-    marker(level.start, .61f, PointKind::Start, spawnAtStart, 0);
-    for (const auto& checkpoint : checkpoints)
-        marker(checkpoint.position, .67f, PointKind::Checkpoint, checkpoint.active, checkpoint.progress);
+    marker(level.start, .61f, PointKind::Start, !world.activeCheckpoint, 0);
+    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
+    {
+        const auto& checkpoint = level.checkpoints[i];
+        if (checkpoint.radius > 0)
+            marker(checkpoint.center, checkpoint.radius, PointKind::Checkpoint, world.activeCheckpoint == i,
+                   world.chargingCheckpoint == i ? world.checkpointHold : 0);
+    }
     marker(level.goal, level.goalRadius, PointKind::Goal, world.goal != GoalState::Outside, world.goalHold);
 }
 } // namespace vt

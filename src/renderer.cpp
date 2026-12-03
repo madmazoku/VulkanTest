@@ -567,8 +567,7 @@ void CleanupVulkan() noexcept
 }
 
 bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
-                 const vt::WorldFrame& world, vt::BoardView view,
-                 std::span<const vt::CheckpointMarker> checkpoints)
+                 const vt::WorldFrame& world, vt::BoardView view)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
@@ -628,7 +627,7 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     // Record the lit board, then the dear imgui overlay, into the main pass.
     g_BoardRenderer.draw(fd->CommandBuffer,
                          {static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)}, level, world,
-                         view, checkpoints);
+                         view);
     ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
 
     // Submit command buffer
@@ -802,8 +801,7 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     ImGui::NewFrame();
     return true;
 }
-void renderFrame(const LevelDefinition& level, const WorldFrame& world, BoardView view,
-                 std::span<const CheckpointMarker> checkpoints)
+void renderFrame(const LevelDefinition& level, const WorldFrame& world, BoardView view)
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
@@ -813,7 +811,7 @@ void renderFrame(const LevelDefinition& level, const WorldFrame& world, BoardVie
     // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
-    if (FrameRender(&g_MainWindowData, drawData, level, world, view, checkpoints))
+    if (FrameRender(&g_MainWindowData, drawData, level, world, view))
         FramePresent(&g_MainWindowData);
 }
 void shutdownRenderer() noexcept

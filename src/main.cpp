@@ -10,7 +10,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
-#include <array>
 #include <cstring>
 #include <exception>
 using namespace vt;
@@ -341,17 +340,15 @@ int main(int argc, char** argv)
                 const auto& level = simulation.level();
                 if (previewMarkers)
                 {
-                    const std::array<CheckpointMarker, 2> checkpoints{{
-                        {glm::mix(level.start, level.goal, .28f), 1.0f, true},
-                        {glm::mix(level.start, level.goal, .68f), .56f, false},
-                    }};
+                    visible.activeCheckpoint = 0;
+                    visible.chargingCheckpoint = 1;
+                    visible.checkpointHold = .56f;
                     visible.ball.position = {0, 0, level.ball.radius};
                     visible.goal = GoalState::Attracting;
                     visible.goalHold = .64f;
-                    renderFrame(level, visible, {camera, zoom, viewingTilt}, checkpoints);
+                    visible.falling = false;
                 }
-                else
-                    renderFrame(level, visible, {camera, zoom, viewingTilt});
+                renderFrame(level, visible, {camera, zoom, viewingTilt});
                 ++frames;
                 if (rendererChecks && frames == 80)
                     SDL_SetWindowSize(window, 900, 700);
@@ -362,12 +359,16 @@ int main(int argc, char** argv)
                     rendererActive = false;
                 }
                 if (frames % 120 == 0)
+                {
+                    const auto& state = simulation.frame();
                     SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
-                            "camera=%s display=%s zoom=%.3f respawns=%u",
+                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
                             input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
                             validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
-                            displayLocationName(display), zoom, simulation.frame().respawns);
+                            displayLocationName(display), zoom, state.respawns,
+                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u);
+                }
                 if (smoke && frames >= 240)
                     running = false;
             }

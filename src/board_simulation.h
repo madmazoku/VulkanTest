@@ -27,14 +27,19 @@ class BoardSimulation
 
   private:
     void roll(float seconds);
+    void advanceSpin(float seconds);
     void moveAgainstWalls();
     void updateGoal();
     void updateFall();
+    void updateCheckpoint();
 
     LevelDefinition level_;
     WorldFrame frame_;
     unsigned settledTicks_ = 0;
     unsigned fallTicks_ = 0;
+    unsigned checkpointTicks_ = 0;
+    glm::vec2 fallEntry_{0};
+    glm::vec2 fallCenter_{0};
 };
 
 } // namespace vt

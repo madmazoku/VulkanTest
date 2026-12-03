@@ -18,14 +18,25 @@ constexpr float goalSpring = 15.0f;
 constexpr float goalDamping = 2.0f;
 constexpr float captureRadiusFactor = 0.28f;
 constexpr float captureSpeed = 0.16f;
-constexpr unsigned captureTicks = 36; // 0.3 seconds at 120 Hz.
-constexpr unsigned fallTicks = 66;    // 0.55 seconds at 120 Hz.
+constexpr unsigned captureTicks = 36;    // 0.3 seconds at 120 Hz.
+constexpr unsigned checkpointTicks = 24; // 0.2 seconds at 120 Hz.
+constexpr unsigned fallTicks = 66;       // 0.55 seconds at 120 Hz.
 
 bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
 {
     return std::any_of(
         level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
         { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
+}
+
+bool overlapsCheckpoint(const LevelDefinition& level, glm::vec2 center, float margin)
+{
+    return std::any_of(level.checkpoints.begin(), level.checkpoints.end(),
+                       [center, margin](const BoardCheckpoint& checkpoint)
+                       {
+                           return checkpoint.radius > 0 &&
+                                  glm::distance(checkpoint.center, center) < checkpoint.radius + margin;
+                       });
 }
 
 glm::vec2 finiteTilt(glm::vec2 command, float angle)
@@ -58,6 +69,15 @@ void validate(const LevelDefinition& level)
              glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
             throw std::invalid_argument("Invalid board hole");
     }
+    for (const auto& checkpoint : level.checkpoints)
+    {
+        const float margin = std::max(checkpoint.radius, level.ball.radius);
+        if (!std::isfinite(checkpoint.radius) || checkpoint.radius < 0 || !finite(checkpoint.center) ||
+            (checkpoint.radius > 0 &&
+             (glm::any(glm::greaterThanEqual(glm::abs(checkpoint.center) + margin, level.halfSize)) ||
+              overlapsHole(level, checkpoint.center, margin))))
+            throw std::invalid_argument("Invalid board checkpoint");
+    }
 }
 } // namespace
 
@@ -69,6 +89,7 @@ LevelDefinition makePrototypeLevel()
     level.goal = {3.5f, 6.5f};
     level.holes = {
         {{{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}}};
+    level.checkpoints = {{{{-1.45f, -2.55f}, .77f}, {{.55f, 3.55f}, .77f}}};
     return level;
 }
 
@@ -89,7 +110,9 @@ LevelDefinition makeRandomLevel(std::uint32_t seed)
         const auto start = point();
         const auto goal = point();
         if (glm::distance(start, goal) >= 3.5f && !overlapsHole(level, start, level.ball.radius) &&
-            !overlapsHole(level, goal, level.goalRadius))
+            !overlapsHole(level, goal, level.goalRadius) &&
+            !overlapsCheckpoint(level, start, level.ball.radius) &&
+            !overlapsCheckpoint(level, goal, level.goalRadius))
         {
             level.start = start;
             level.goal = goal;
@@ -115,7 +138,7 @@ void BoardSimulation::reset(LevelDefinition level)
     level_ = level;
     frame_ = {};
     frame_.ball.position = glm::vec3(level_.start, level_.ball.radius);
-    settledTicks_ = fallTicks_ = 0;
+    settledTicks_ = fallTicks_ = checkpointTicks_ = 0;
 }
 
 void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
@@ -148,16 +171,34 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     velocity = speed > speedLoss ? velocity * ((speed - speedLoss) / speed) : glm::vec2(0);
 
     moveAgainstWalls();
-    if (overlapsHole(level_, glm::vec2(frame_.ball.position), 0))
+    auto& ball = frame_.ball;
+    const float radius = level_.ball.radius;
+    const glm::vec2 position(ball.position);
+    for (const auto& hole : level_.holes)
     {
+        const float inset = hole.radius - glm::distance(hole.center, position);
+        if (inset <= 0)
+            continue;
+
+        // Approximate rolling over the lip until the sphere clears the opening.
+        const float rimContact = std::min(inset, radius);
+        const float heightAtContact = std::sqrt(radius * radius - rimContact * rimContact);
+        ball.position.z = glm::mix(radius, heightAtContact, .45f);
+        if (inset < radius)
+            break;
+
+        fallEntry_ = position;
+        fallCenter_ = hole.center;
         frame_.falling = true;
         frame_.goal = GoalState::Outside;
         frame_.goalHold = 0;
-        settledTicks_ = fallTicks_ = 0;
-        frame_.ball.velocity = glm::vec2(0);
-        frame_.ball.angularVelocity = glm::vec3(0);
+        frame_.chargingCheckpoint.reset();
+        frame_.checkpointHold = 0;
+        settledTicks_ = fallTicks_ = checkpointTicks_ = 0;
+        ball.velocity = glm::vec2(0);
         return;
     }
+    updateCheckpoint();
     updateGoal();
 }
 
@@ -167,13 +208,19 @@ void BoardSimulation::updateFall()
     if (fallTicks_ >= fallTicks)
     {
         frame_.ball = {};
-        frame_.ball.position = glm::vec3(level_.start, level_.ball.radius);
+        const auto spawn =
+            frame_.activeCheckpoint ? level_.checkpoints[*frame_.activeCheckpoint].center : level_.start;
+        frame_.ball.position = glm::vec3(spawn, level_.ball.radius);
         frame_.falling = false;
         ++frame_.respawns;
         return;
     }
     const float time = float(fallTicks_) * stepSeconds;
-    frame_.ball.position.z = level_.ball.radius - .5f * gravity * time * time;
+    const float inward = std::min(time / .22f, 1.0f);
+    const auto position = glm::mix(fallEntry_, fallCenter_, inward * (2.0f - inward));
+    frame_.ball.position =
+        glm::vec3(position, level_.ball.radius * .55f - (.65f + .5f * gravity * time) * time);
+    advanceSpin(stepSeconds);
 }
 
 void BoardSimulation::roll(float seconds)
@@ -182,6 +229,12 @@ void BoardSimulation::roll(float seconds)
     const glm::vec3 velocity(ball.velocity, 0.0f);
     ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), velocity) / level_.ball.radius;
     ball.position += velocity * seconds;
+    advanceSpin(seconds);
+}
+
+void BoardSimulation::advanceSpin(float seconds)
+{
+    auto& ball = frame_.ball;
     const float angularSpeed = glm::length(ball.angularVelocity);
     if (angularSpeed > 0 && seconds > 0)
         ball.orientation = glm::normalize(
@@ -221,6 +274,31 @@ void BoardSimulation::moveAgainstWalls()
     const auto clamped = glm::clamp(glm::vec2(ball.position), -limits, limits);
     ball.position = glm::vec3(clamped, level_.ball.radius);
     roll(0); // Refresh the contact-constrained angular velocity after the last impact.
+}
+
+void BoardSimulation::updateCheckpoint()
+{
+    std::optional<std::size_t> charging;
+    for (std::size_t i = 0; i < level_.checkpoints.size(); ++i)
+    {
+        const auto& checkpoint = level_.checkpoints[i];
+        if (frame_.activeCheckpoint != i &&
+            glm::distance(checkpoint.center, glm::vec2(frame_.ball.position)) < checkpoint.radius)
+        {
+            charging = i;
+            break;
+        }
+    }
+    if (charging != frame_.chargingCheckpoint)
+        checkpointTicks_ = 0;
+    frame_.chargingCheckpoint = charging;
+    if (charging && ++checkpointTicks_ == checkpointTicks)
+    {
+        frame_.activeCheckpoint = charging;
+        frame_.chargingCheckpoint.reset();
+        checkpointTicks_ = 0;
+    }
+    frame_.checkpointHold = float(checkpointTicks_) / float(checkpointTicks);
 }
 
 void BoardSimulation::updateGoal()

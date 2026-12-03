@@ -114,21 +114,60 @@ int main()
     const auto& largeLevel = prototype.level();
     expect(largeLevel.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
     const auto firstHole = largeLevel.holes.front();
+    bool rolledOverLip = false;
     for (int i = 0; i < 220 && !prototype.frame().falling; ++i)
+    {
         prototype.step({1, 0}, 25);
-    const auto entry = glm::vec2(prototype.frame().ball.position);
-    expect(prototype.frame().falling && glm::distance(entry, firstHole.center) < firstHole.radius,
-           "Entering a visible hole starts the scripted fall");
+        const auto& frame = prototype.frame();
+        const float inset =
+            firstHole.radius - glm::distance(glm::vec2(frame.ball.position), firstHole.center);
+        rolledOverLip |= inset > .06f && !frame.falling && frame.ball.position.z < largeLevel.ball.radius;
+    }
+    const auto entry = prototype.frame().ball.position;
+    const float entryDistance = glm::distance(glm::vec2(entry), firstHole.center);
+    expect(rolledOverLip && prototype.frame().falling &&
+               entryDistance + largeLevel.ball.radius <= firstHole.radius,
+           "The ball rides over the lip and falls only after the whole sphere fits through the opening");
     steps(prototype, 20, {-1, 0});
-    expect(prototype.frame().falling && prototype.frame().ball.position.z < largeLevel.ball.radius &&
-               glm::vec2(prototype.frame().ball.position) == entry,
-           "The fall lowers the ball and ignores steering until respawn");
+    const auto duringFall = prototype.frame().ball.position;
+    expect(prototype.frame().falling && duringFall.z < entry.z &&
+               glm::distance(glm::vec2(duringFall), firstHole.center) < entryDistance &&
+               glm::length(prototype.frame().ball.angularVelocity) > 0,
+           "The falling ball moves toward the center and keeps spinning independently of steering");
     steps(prototype, 48);
     expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
                prototype.frame().ball.position == glm::vec3(largeLevel.start, largeLevel.ball.radius) &&
                glm::length(prototype.frame().ball.velocity) == 0 &&
                glm::length(prototype.frame().ball.angularVelocity) == 0,
            "The same layout respawns a stationary ball at its start");
+
+    vt::LevelDefinition checkpointLevel;
+    checkpointLevel.start = {-2.3f, 0};
+    checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
+    checkpointLevel.checkpoints[1] = {{-.05f, 0}, .60f};
+    checkpointLevel.holes[0] = {{1.65f, 0}, .85f};
+    board.reset(checkpointLevel);
+    bool showedProgress = false;
+    bool firstActive = false;
+    for (int i = 0; i < 300 && !board.frame().falling; ++i)
+    {
+        board.step({1, 0}, 25);
+        const auto& frame = board.frame();
+        showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
+                          frame.checkpointHold < 1 && !frame.activeCheckpoint;
+        firstActive |= frame.activeCheckpoint == 0;
+    }
+    expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
+           "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
+    steps(board, 68);
+    expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
+               board.frame().ball.position ==
+                   glm::vec3(checkpointLevel.checkpoints[1].center, checkpointLevel.ball.radius),
+           "After the fall, the ball respawns at the most recently activated checkpoint");
+    board.reset(checkpointLevel);
+    expect(!board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
+               board.frame().checkpointHold == 0,
+           "A new run clears checkpoint selection and progress");
 
     for (std::uint32_t seed = 0; seed < 64; ++seed)
     {
@@ -143,6 +182,12 @@ int main()
             expect(glm::distance(layout.start, hole.center) >= hole.radius + layout.ball.radius &&
                        glm::distance(layout.goal, hole.center) >= hole.radius + layout.goalRadius,
                    "Generated markers must stay clear of holes");
+        }
+        for (const auto& checkpoint : layout.checkpoints)
+        {
+            expect(glm::distance(layout.start, checkpoint.center) >= checkpoint.radius + layout.ball.radius &&
+                       glm::distance(layout.goal, checkpoint.center) >= checkpoint.radius + layout.goalRadius,
+                   "Generated markers must stay clear of checkpoints");
         }
     }
 
