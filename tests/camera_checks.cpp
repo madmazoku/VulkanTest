@@ -104,6 +104,21 @@ void cameraChecks()
         }
     }
 
+    WorldFrame centered = world;
+    centered.ball.position.y = 0;
+    constexpr float pitch = glm::radians(30.0f);
+    const auto forward =
+        makeBoardCamera(0.45f, level, centered, {CameraMode::BehindGlass, 1.25f, {0, pitch}});
+    const auto backward =
+        makeBoardCamera(0.45f, level, centered, {CameraMode::BehindGlass, 1.25f, {0, -pitch}});
+    for (float z : {0.0f, level.wallHeight})
+    {
+        const auto farWall = project(forward, {centered.ball.position.x, level.halfSize.y, z});
+        const auto nearWall = project(backward, {centered.ball.position.x, -level.halfSize.y, z});
+        check(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
+              "opposite pitch mirrors the north and south walls at both heights");
+    }
+
     auto tall = level;
     tall.wallHeight = 6 * level.ball.radius; // Three ball diameters.
     const auto tallBoard =
