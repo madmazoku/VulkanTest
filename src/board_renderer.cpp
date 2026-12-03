@@ -31,13 +31,16 @@ struct Scene
     glm::mat4 lightViewProjection;
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
+    glm::vec4 boardSize;
+    std::array<glm::vec4, maxBoardHoles> holes; // Match the Scene block in both board shaders.
 };
+static_assert(maxBoardHoles == 4 && sizeof(Scene) == 240);
 
 struct Push
 {
     glm::mat4 model;
     glm::vec4 color;
-    glm::vec4 options; // x: Surface, yz: checkerboard cells.
+    glm::vec4 options; // x: surface, yz: checkerboard cells, w: angular fill.
 };
 static_assert(sizeof(Push) == 96 && offsetof(Push, color) == 64);
 
@@ -71,6 +74,44 @@ void quad(std::vector<Vertex>& vertices, glm::vec3 a, glm::vec3 b, glm::vec3 c, 
 {
     for (auto p : {a, b, c, a, c, d})
         vertices.push_back({p, normal});
+}
+
+void ring(std::vector<Vertex>& vertices, float innerRadius)
+{
+    constexpr int sides = 64;
+    for (int i = 0; i < sides; ++i)
+    {
+        const float a = glm::two_pi<float>() * float(i) / sides;
+        const float b = glm::two_pi<float>() * float(i + 1) / sides;
+        const glm::vec3 p{std::cos(a), std::sin(a), 0}, q{std::cos(b), std::sin(b), 0};
+        quad(vertices, p * innerRadius, p, q, q * innerRadius, up);
+    }
+}
+
+void arrowhead(std::vector<Vertex>& vertices, float base, float tip)
+{
+    const float width = std::copysign(.17f, tip - base);
+    vertices.push_back({{base, -width, 0}, up});
+    vertices.push_back({{tip, 0, 0}, up});
+    vertices.push_back({{base, width, 0}, up});
+}
+
+void holeRim(std::vector<Vertex>& vertices)
+{
+    constexpr int sides = 64;
+    const auto direction = [](int side)
+    {
+        const float angle = glm::two_pi<float>() * float(side) / sides;
+        return glm::vec2(std::cos(angle), std::sin(angle));
+    };
+    for (int side = 0; side < sides; ++side)
+    {
+        const auto a = direction(side);
+        const auto b = direction(side + 1);
+        const auto normal = glm::vec3(-glm::normalize(a + b), .05f);
+        // The outer edge slightly overlaps the circular floor cutout to hide the tessellation seam.
+        quad(vertices, {1.002f * a, -.001f}, {1.002f * b, -.001f}, {.95f * b, -1}, {.95f * a, -1}, normal);
+    }
 }
 
 void box(std::vector<Vertex>& v)
@@ -204,9 +245,15 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
         glm::lookAtRH(lightDirection * radius * 1.5f, glm::vec3(0), glm::vec3(0, 1, 0));
     const glm::mat4 lightProjection = glm::orthoRH_ZO(-radius, radius, -radius, radius, 0.1f, radius * 3.0f);
 
-    return {{camera.viewProjection, lightProjection * lightView, glm::vec4(lightDirection, 0),
-             glm::vec4(camera.eye, 1)},
-            camera.board};
+    Scene scene{camera.viewProjection,
+                lightProjection * lightView,
+                glm::vec4(lightDirection, 0),
+                glm::vec4(camera.eye, 1),
+                glm::vec4(2.0f * level.halfSize, 0, 0),
+                {}};
+    for (std::size_t i = 0; i < level.holes.size(); ++i)
+        scene.holes[i] = {level.holes[i].center, level.holes[i].radius, 0};
+    return {scene, camera.board};
 }
 } // namespace
 
@@ -222,26 +269,38 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
     };
     mesh(floor_,
          [](auto& v) { quad(v, {-.5f, -.5f, 0}, {.5f, -.5f, 0}, {.5f, .5f, 0}, {-.5f, .5f, 0}, up); });
+    mesh(holeRim_, holeRim);
     mesh(wall_, box);
     mesh(ball_, sphere);
-    mesh(ring_,
+    mesh(beacon_,
          [](auto& v)
          {
-             constexpr int sides = 64;
+             constexpr int sides = 32;
              for (int i = 0; i < sides; ++i)
              {
                  const float a = glm::two_pi<float>() * float(i) / sides;
                  const float b = glm::two_pi<float>() * float(i + 1) / sides;
-                 const glm::vec3 p{std::cos(a), std::sin(a), 0}, q{std::cos(b), std::sin(b), 0};
-                 quad(v, p * 0.91f, p, q, q * 0.91f, up);
+                 const glm::vec2 p{std::cos(a), std::sin(a)}, q{std::cos(b), std::sin(b)};
+                 const Vertex bottomP{{p, 0}, up, 1}, bottomQ{{q, 0}, up, 1};
+                 const Vertex topP{{p * .50f, 1}, up, 0}, topQ{{q * .50f, 1}, up, 0};
+                 for (const auto& vertex : {bottomP, bottomQ, topQ, bottomP, topQ, topP})
+                     v.push_back(vertex);
              }
          });
+    mesh(ring_, [](auto& v) { ring(v, .91f); });
+    mesh(captureRing_, [](auto& v) { ring(v, .76f); });
     mesh(arrow_,
          [](auto& v)
          {
              quad(v, {0, -.065f, 0}, {.28f, -.065f, 0}, {.28f, .065f, 0}, {0, .065f, 0}, up);
-             for (auto p : {glm::vec3(.27f, -.17f, 0), glm::vec3(.52f, 0, 0), glm::vec3(.27f, .17f, 0)})
-                 v.push_back({p, up});
+             arrowhead(v, .27f, .52f);
+         });
+    mesh(doubleArrow_,
+         [](auto& v)
+         {
+             quad(v, {0, -.065f, 0}, {.37f, -.065f, 0}, {.37f, .065f, 0}, {0, .065f, 0}, up);
+             arrowhead(v, .37f, .57f);
+             arrowhead(v, 0, -.20f);
          });
     mesh(disk_,
          [](auto& v)
@@ -678,7 +737,8 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     };
     for (const Box& wall : wallBoxes(level))
         cast(wall_, modelMatrix(pose.board, wall.position, wall.scale));
-    cast(ball_, modelMatrix(pose.board, world.ball.position, glm::vec3(level.ball.radius)));
+    if (world.ball.position.z > -level.ball.radius)
+        cast(ball_, modelMatrix(pose.board, world.ball.position, glm::vec3(level.ball.radius)));
     vkCmdEndRenderPass(commands);
 }
 
@@ -697,11 +757,12 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, Surface surface,
-                    glm::quat orientation = glm::quat(1, 0, 0, 0), glm::vec2 cells = glm::vec2(0))
+                    glm::quat orientation = glm::quat(1, 0, 0, 0), glm::vec2 cells = glm::vec2(0),
+                    float fill = 1.0f)
     {
         const Push push{modelMatrix(pose.board, position, scale, orientation),
                         color,
-                        {float(surface), cells.x, cells.y, 0}};
+                        {float(surface), cells.x, cells.y, fill}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
@@ -713,35 +774,95 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * half)));
     draw(floor_, glm::vec3(0), {2.0f * half, 1}, glm::vec4(1), Checkerboard, glm::quat(1, 0, 0, 0),
          glm::vec2(cells));
+    for (const auto& hole : level.holes)
+    {
+        if (hole.radius > 0)
+            draw(holeRim_, {hole.center, 0}, {hole.radius, hole.radius, level.ball.radius * .70f},
+                 {.19f, .29f, .32f, 1}, Lit);
+    }
     constexpr glm::vec4 border{.23f, .38f, .45f, 1};
     for (const Box& wall : wallBoxes(level))
         draw(wall_, wall.position, wall.scale, border, Lit);
-    draw(ball_, world.ball.position, glm::vec3(level.ball.radius), glm::vec4(1), Football,
-         world.ball.orientation);
+    // Once the ball is fully below the floor, fade it into the darkness seen through the opening.
+    const float ballRadius = level.ball.radius;
+    const float ballOpacity = 1 - glm::smoothstep(ballRadius, 3.5f * ballRadius, -world.ball.position.z);
+    if (ballOpacity < 1)
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
+    if (ballOpacity > 0)
+        draw(ball_, world.ball.position, glm::vec3(ballRadius), {1, 1, 1, ballOpacity}, Football,
+             world.ball.orientation);
 
-    // Overlay pass: translucent markers lie on the floor and are lit and shadowed with it.
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
-    const auto marker = [&](glm::vec2 p, float radius, glm::vec4 tint, bool inward)
+    // Markers and beacons are depth-tested overlays. The opaque board can occlude them.
+    if (ballOpacity == 1)
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
+
+    enum class PointKind
     {
-        draw(ring_, {p, .016f}, glm::vec3(radius), tint, Lit);
+        Start,
+        Goal,
+        Checkpoint
+    };
+    const auto marker = [&](glm::vec2 position, float radius, PointKind kind, bool active, float progress)
+    {
+        glm::vec3 tint;
+        switch (kind)
+        {
+        case PointKind::Start:
+            tint = {.28f, .86f, 1};
+            break;
+        case PointKind::Goal:
+            tint = progress >= 1 ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
+            break;
+        case PointKind::Checkpoint:
+            tint = {.69f, .51f, 1};
+            break;
+        }
+
+        const bool checkpoint = kind == PointKind::Checkpoint;
+        const float fill = active && checkpoint ? 1.0f : std::clamp(progress, 0.0f, 1.0f);
+        if (kind != PointKind::Start)
+        {
+            // The cap stays below the glass, which clears even a low board by one ball radius.
+            const float intensity = checkpoint ? fill : float(active);
+            const float height = level.ball.radius * glm::mix(1.8f, 2.45f, intensity);
+            draw(beacon_, {position, level.ball.radius * .03f}, {radius * .27f, radius * .27f, height},
+                 {tint, glm::mix(.36f, .60f, intensity)}, Flat);
+        }
+        draw(disk_, {position, .010f}, glm::vec3(radius), {tint, active ? .16f : .09f}, Flat);
+        draw(ring_, {position, .016f}, glm::vec3(radius), {tint, active ? .73f : .46f}, Flat);
+        if (active && kind == PointKind::Start)
+            draw(ring_, {position, .018f}, glm::vec3(radius * .77f), {tint, .74f}, Flat);
+        if (kind == PointKind::Goal)
+            draw(ring_, {position, .018f}, glm::vec3(radius * .28f), {tint, .55f}, Flat);
+        if (fill > 0)
+        {
+            const float trackRadius = radius * (checkpoint ? .85f : 1.11f);
+            const Mesh& track = checkpoint ? captureRing_ : ring_;
+            draw(track, {position, .022f}, glm::vec3(trackRadius), {tint, .32f}, Flat);
+            draw(track, {position, .025f}, glm::vec3(trackRadius), {glm::mix(tint, glm::vec3(1), .55f), 1},
+                 Flat, glm::quat(1, 0, 0, 0), glm::vec2(0), fill);
+        }
+
         for (int i = 0; i < 4; ++i)
         {
+            const bool inward = kind == PointKind::Goal;
             const float angle = float(i) * glm::half_pi<float>();
             const glm::vec2 direction{std::cos(angle), std::sin(angle)};
             const auto rotation = glm::angleAxis(angle + (inward ? glm::pi<float>() : 0.0f), up);
-            draw(arrow_, {p + direction * radius * (inward ? 1.56f : 1.10f), .018f}, glm::vec3(radius), tint,
-                 Lit, rotation);
+            const float distance = inward ? 1.75f : checkpoint ? 1.37f : 1.10f;
+            draw(checkpoint ? doubleArrow_ : arrow_, {position + direction * radius * distance, .020f},
+                 glm::vec3(radius), {tint, active ? .87f : .58f}, Flat, rotation);
         }
     };
-    const bool atStart =
-        glm::distance(glm::vec2(world.ball.position), level.start) < level.ball.radius * 1.3f;
-    marker(level.start, .61f, {.4f, .89f, 1, atStart ? .85f : .34f}, false);
-    const glm::vec4 goal = world.goal == GoalState::Complete
-                               ? glm::vec4(.66f, 1, .45f, 1)
-                               : glm::vec4(1, .77f, .29f, world.goal == GoalState::Attracting ? 1 : .76f);
-    draw(disk_, {level.goal, .010f}, glm::vec3(level.goalRadius),
-         {goal.r, goal.g, goal.b, .26f + .56f * world.goalHold}, Lit);
-    marker(level.goal, level.goalRadius, goal, true);
-    draw(ring_, {level.goal, .017f}, glm::vec3(level.goalRadius * .28f), {goal.r, goal.g, goal.b, .52f}, Lit);
+
+    marker(level.start, level.startRadius, PointKind::Start, !world.activeCheckpoint, 0);
+    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
+    {
+        const auto& checkpoint = level.checkpoints[i];
+        if (checkpoint.radius > 0)
+            marker(checkpoint.center, checkpoint.radius, PointKind::Checkpoint, world.activeCheckpoint == i,
+                   world.chargingCheckpoint == i ? world.checkpointHold : 0);
+    }
+    marker(level.goal, level.goalRadius, PointKind::Goal, world.goal != GoalState::Outside, world.goalHold);
 }
 } // namespace vt

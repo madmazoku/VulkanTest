@@ -14,7 +14,16 @@ VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без от�
 
 Версия читается из VERSION. Для локального prerelease задать VULKANTEST_VERSION, например 0.2.0-dev1.
 Режим --smoke рисует 240 кадров и завершается. Windows Debug использует validation/debug_utils, если они установлены.
-Режим --renderer-checks дополнительно меняет размер окна, дважды вызывает shutdown и восстанавливает Vulkan.
+Режим --renderer-checks меняет размер окна, дважды вызывает shutdown и восстанавливает Vulkan.
+Он рисует и демонстрационные маркеры. Для ручного просмотра активного и неактивного чекпоинтов
+запусти игру с `--preview-markers`. На Android передай параметр при запуске через ADB.
+
+```powershell
+adb shell am force-stop org.vulkantest.app
+adb shell am start -n org.vulkantest.app/.MainActivity --ez preview_markers true
+```
+
+Чтобы вернуться к игре на Android, останови приложение и запусти его без параметра.
 
 ## Android
 

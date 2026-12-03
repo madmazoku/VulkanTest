@@ -2,6 +2,7 @@
 #include "pinch_zoom.h"
 #include <cmath>
 #include <cstdio>
+#include <glm/trigonometric.hpp>
 
 namespace
 {
@@ -22,6 +23,12 @@ glm::vec3 project(const vt::BoardCamera& camera, glm::vec3 position)
 {
     const auto clip = camera.viewProjection * camera.board * glm::vec4(position, 1);
     return glm::vec3(clip) / clip.w;
+}
+
+glm::vec3 unprojectNear(const vt::BoardCamera& camera, glm::vec2 position)
+{
+    const auto point = glm::inverse(camera.viewProjection) * glm::vec4(position, 0, 1);
+    return glm::vec3(point) / point.w;
 }
 
 void cameraChecks()
@@ -52,35 +59,103 @@ void cameraChecks()
         for (float zoom : {0.65f, 1.0f, 1.9f})
         {
             const auto flat = makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {}});
-            const auto lean =
-                makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {0.20f, 0.3f}});
-            const auto opposite =
-                makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {-0.20f, -0.3f}});
             const auto external = makeBoardCamera(aspect, level, world, {CameraMode::TiltBoard, zoom, {}});
-            for (const auto& cam : {flat, lean, opposite, external})
+            for (const auto& camera : {flat, external})
             {
-                const auto center = project(cam, ball);
+                const auto center = project(camera, ball);
                 check(near(center.x, 0) && near(center.y, 0) && center.z > 0 && center.z < 1,
-                      "ball centered, depth inside Vulkan clip range");
+                      "ball centered in neutral glass and in tilt-board mode");
             }
-            check(flat.board == glm::mat4(1) && lean.board == glm::mat4(1) && external.board != glm::mat4(1),
-                  "behind-glass floor remains parallel to the display");
+            check(flat.board == glm::mat4(1) && external.board != glm::mat4(1),
+                  "only tilt-board rotates the geometry");
             check(near(flat.eye.x, ball.x) && near(flat.eye.y, ball.y), "neutral glass looks straight down");
-            const auto raised = ball + glm::vec3(0, 0, level.ball.radius);
-            const auto floor = ball - glm::vec3(0, 0, level.ball.radius);
-            const auto top = project(lean, raised), bottom = project(lean, floor);
-            check(top.x > 0 && bottom.x < 0 && top.y < 0 && bottom.y > 0,
-                  "lowering right/far edges reveals corresponding wall faces on both screen axes");
-            check(near(top.x, -project(opposite, raised).x) && near(top.y, -project(opposite, raised).y),
-                  "reversing physical tilt reverses depth-dependent displacement");
-            check(project(lean, ball + glm::vec3(0, 1, 0)).y < 0, "board north stays up");
+
+            const auto screenCenter = unprojectNear(flat, {0, 0});
+            const auto glassCorner = unprojectNear(flat, {1, -1});
+            check(near(screenCenter.x, ball.x) && near(screenCenter.y, ball.y) &&
+                      screenCenter.z > level.wallHeight && screenCenter.z > 2 * level.ball.radius,
+                  "the aperture is centered over the ball and is above the walls and the ball");
+            for (float angle : {glm::radians(15.0f), glm::radians(30.0f)})
+            {
+                const auto lean =
+                    makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {angle, angle}});
+                const auto opposite =
+                    makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {-angle, -angle}});
+                check(lean.board == glm::mat4(1), "physical tilt leaves the floor parallel to the screen");
+                const auto eye = lean.eye - screenCenter;
+                check(near(std::atan2(-eye.x, eye.z), angle) && near(std::atan2(-eye.y, eye.z), angle),
+                      "both physical angles are reproduced without scaling");
+                const auto pinned = project(lean, glassCorner);
+                check(near(pinned.x, 1) && near(pinned.y, -1) && near(pinned.z, 0),
+                      "tilt preserves the fixed glass aperture in Vulkan clip space");
+
+                const auto topOfWall = project(lean, {glm::vec2(ball), level.wallHeight});
+                const auto floor = project(lean, {glm::vec2(ball), 0});
+                const auto center = project(lean, ball);
+                const auto reverse = project(opposite, ball);
+                check(floor.x < center.x && center.x < topOfWall.x && floor.y > center.y &&
+                          center.y > topOfWall.y,
+                      "deeper surfaces move farther across the viewport");
+                check(near(center.x, -reverse.x) && near(center.y, -reverse.y) && center.z > 0 &&
+                          center.z < 1,
+                      "reversing physical tilt reverses the ball's screen displacement");
+                check(project(lean, ball + glm::vec3(0, 1, 0)).y < center.y, "board north stays up");
+            }
         }
     }
+
+    WorldFrame centered = world;
+    centered.ball.position.y = 0;
+    constexpr float pitch = glm::radians(30.0f);
+    const auto forward =
+        makeBoardCamera(0.45f, level, centered, {CameraMode::BehindGlass, 1.25f, {0, pitch}});
+    const auto backward =
+        makeBoardCamera(0.45f, level, centered, {CameraMode::BehindGlass, 1.25f, {0, -pitch}});
+    for (float z : {0.0f, level.wallHeight})
+    {
+        const auto farWall = project(forward, {centered.ball.position.x, level.halfSize.y, z});
+        const auto nearWall = project(backward, {centered.ball.position.x, -level.halfSize.y, z});
+        check(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
+              "opposite pitch mirrors the north and south walls at both heights");
+    }
+
+    auto tall = level;
+    tall.wallHeight = 6 * level.ball.radius; // Three ball diameters.
+    const auto tallBoard =
+        makeBoardCamera(0.45f, tall, world, {CameraMode::BehindGlass, 1.9f, {0.52f, -0.52f}});
+    check(unprojectNear(tallBoard, {0, 0}).z > tall.wallHeight &&
+              project(tallBoard, {glm::vec2(ball), tall.wallHeight}).z > 0,
+          "the entire tall wall fits below the glass at maximum zoom");
+    const auto nearEdgeOn =
+        makeBoardCamera(0.45f, tall, world, {CameraMode::BehindGlass, 1.9f, {1.55f, 1.55f}});
+    const auto projected = project(nearEdgeOn, ball);
+    check(std::isfinite(projected.x) && std::isfinite(projected.y) && projected.z > 0 && projected.z < 1,
+          "near edge-on sensor input still yields a valid camera");
+
     const auto far = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, .65f, {}});
     const auto close = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1.9f, {}});
-    check(close.eye.z < far.eye.z &&
-              project(close, ball + glm::vec3(1, 0, 0)).x > project(far, ball + glm::vec3(1, 0, 0)).x,
-          "zoom changes distance to the ball and apparent size");
+    const float farSize = project(far, ball + glm::vec3(1, 0, 0)).x;
+    const float closeSize = project(close, ball + glm::vec3(1, 0, 0)).x;
+    check(close.eye.z < far.eye.z && near(closeSize / farSize, 1.9f / .65f),
+          "zoom changes viewing distance and preserves the neutral framing scale");
+
+    auto larger = level;
+    larger.halfSize *= 2;
+    larger.start *= 2;
+    for (auto cameraMode : {CameraMode::BehindGlass, CameraMode::TiltBoard})
+    {
+        const auto base = makeBoardCamera(.45f, level, world, {cameraMode, 1.25f, {}});
+        const auto expanded = makeBoardCamera(.45f, larger, world, {cameraMode, 1.25f, {}});
+        check(base.viewProjection == expanded.viewProjection,
+              "level dimensions must not change ball framing");
+        auto falling = world;
+        falling.falling = true;
+        falling.fallOrigin = glm::vec2(ball);
+        falling.ball.position += glm::vec3(1.0f, -.6f, -1.0f);
+        const auto overHole = makeBoardCamera(.45f, larger, falling, {cameraMode, 1.25f, {}});
+        check(expanded.viewProjection == overHole.viewProjection,
+              "the camera stays over the rim while the ball falls away");
+    }
 }
 
 void pinchChecks()

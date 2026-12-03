@@ -38,6 +38,8 @@ public class MainActivity extends SDLActivity
 
     @Override protected String[] getArguments()
     {
+        if (getIntent().getBooleanExtra("preview_markers", false))
+            return new String[] {"--preview-markers"};
         return getIntent().getBooleanExtra("smoke", false) ? new String[] {"--smoke"} : new String[0];
     }
 }

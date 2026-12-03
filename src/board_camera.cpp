@@ -6,6 +6,42 @@
 
 namespace vt
 {
+namespace
+{
+BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec2 focus, glm::vec2 tilt,
+                            float distance, float tanHalfFov)
+{
+    // Screen coordinates share the board's axes. Put the glass above the highest visible surface.
+    const float glassHeight = std::max(level.wallHeight, 2.0f * level.ball.radius) + level.ball.radius;
+    const glm::vec3 screen(focus, glassHeight);
+    const float neutralEyeDistance = std::max(distance - (glassHeight - level.ball.radius), 1.0f);
+    const glm::vec2 halfScreen = neutralEyeDistance * tanHalfFov * glm::vec2(aspect, 1);
+
+    // The two calibrated angles describe slopes against the screen normal. Recover their common
+    // direction, limiting the view only near edge-on where this approximation becomes unstable.
+    constexpr float maxViewingAngle = glm::radians(60.0f);
+    if (!std::isfinite(tilt.x) || !std::isfinite(tilt.y))
+        tilt = glm::vec2(0);
+    glm::vec2 slope = -glm::tan(glm::clamp(tilt, glm::vec2(-maxViewingAngle), glm::vec2(maxViewingAngle)));
+    slope /= std::max(1.0f, glm::length(slope) / std::tan(maxViewingAngle));
+    const glm::vec3 eyeOffset = glm::normalize(glm::vec3(slope, 1)) * neutralEyeDistance;
+
+    BoardCamera camera;
+    camera.eye = screen + eyeOffset;
+    // The screen rectangle is the near plane. The ray through its center moves across the scene
+    // with the estimated eye, while the aperture stays fixed in the device's frame of reference.
+    const glm::vec2 minimum = -halfScreen - glm::vec2(eyeOffset);
+    const glm::vec2 maximum = halfScreen - glm::vec2(eyeOffset);
+    auto projection =
+        glm::frustumRH_ZO(minimum.x, maximum.x, minimum.y, maximum.y, eyeOffset.z, camera.eye.z + 40.0f);
+    // Flip the complete projected Y coordinate, including the off-axis component.
+    projection[1][1] *= -1;
+    projection[2][1] *= -1;
+    camera.viewProjection = projection * glm::translate(glm::mat4(1), -camera.eye);
+    return camera;
+}
+} // namespace
+
 float defaultBoardZoom(float width, float height)
 {
     return width < height ? 1.25f : 1.0f;
@@ -23,42 +59,28 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
                             BoardView view)
 {
     constexpr float verticalFov = glm::radians(40.0f);
-    const glm::vec2 initialExtent = level.halfSize + glm::abs(level.start) + glm::vec2(0.62f);
-    const float halfHeight = std::max(initialExtent.y, initialExtent.x / aspect) / view.zoom;
-    const float distance = halfHeight / std::tan(verticalFov * 0.5f);
-    auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, 0.5f, distance + 40.0f);
-    BoardCamera camera;
-    glm::mat4 viewMatrix;
+    const float tanHalfFov = std::tan(verticalFov * 0.5f);
+    // At neutral and unit zoom, the ball spans about 8% of the viewport's shorter side.
+    constexpr float ballFraction = .08f;
+    const float halfHeight = level.ball.radius / (ballFraction * view.zoom * std::min(aspect, 1.0f));
+    const float distance = halfHeight / tanHalfFov;
+    const glm::vec2 focusXY = world.falling ? world.fallOrigin : glm::vec2(world.ball.position);
     if (view.mode == CameraMode::BehindGlass)
+        return makeGlassCamera(aspect, level, focusXY, view.viewingTilt, distance, tanHalfFov);
+
+    BoardCamera camera;
+    const float angle = glm::length(world.tiltRadians);
+    if (angle > 1e-6f)
     {
-        // Lowering the right/far edge places the viewer left/near in screen coordinates.
-        // Bound the angle radially so diagonals have the same limit as a single axis.
-        const float angle = glm::length(view.viewingTilt);
-        glm::vec2 slope(0);
-        if (angle > 1e-5f)
-            slope = -view.viewingTilt / angle * std::tan(std::min(angle, glm::radians(32.0f))) * 0.8f;
-        camera.eye = world.ball.position + glm::vec3(slope * distance, distance);
-        // Keep axes parallel to the screen. Shift the frustum so the center ray meets the ball.
-        projection[2][0] = -projection[0][0] * slope.x;
-        projection[2][1] = -projection[1][1] * slope.y;
-        viewMatrix = glm::translate(glm::mat4(1), -camera.eye);
+        const glm::vec2 downhill = world.tiltRadians / angle;
+        camera.board = glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
     }
-    else
-    {
-        const float angle = glm::length(world.tiltRadians);
-        if (angle > 1e-6f)
-        {
-            const glm::vec2 downhill = world.tiltRadians / angle;
-            camera.board = glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
-        }
-        const glm::vec3 target = glm::vec3(camera.board * glm::vec4(world.ball.position, 1));
-        camera.eye = target + glm::normalize(glm::vec3(0, -0.28f, 1)) * distance;
-        viewMatrix = glm::lookAtRH(camera.eye, target, {0, 1, 0});
-    }
-    // Vulkan's viewport Y direction applies to the asymmetric projection's offset as well.
+    const glm::vec3 focus(focusXY, world.falling ? level.ball.radius : world.ball.position.z);
+    const glm::vec3 target = glm::vec3(camera.board * glm::vec4(focus, 1));
+    camera.eye = target + glm::normalize(glm::vec3(0, -0.28f, 1)) * distance;
+    auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, 0.5f, distance + 40.0f);
     projection[1][1] *= -1;
-    projection[2][1] *= -1;
-    camera.viewProjection = projection * viewMatrix;
+    camera.viewProjection = projection * glm::lookAtRH(camera.eye, target, {0, 1, 0});
     return camera;
 }
 } // namespace vt

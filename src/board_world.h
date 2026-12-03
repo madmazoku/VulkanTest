@@ -1,9 +1,12 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
+#include <optional>
 
 namespace vt
 {
@@ -15,6 +18,19 @@ struct BallSpec
     float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
 };
 
+struct BoardHole
+{
+    glm::vec2 center{0};
+    float radius = 0; // A zero radius disables this slot.
+};
+inline constexpr std::size_t maxBoardHoles = 4;
+
+struct BoardCheckpoint
+{
+    glm::vec2 center{0};
+    float radius = 0; // A zero radius disables this slot.
+};
+
 struct LevelDefinition
 {
     glm::vec2 halfSize{4, 5};
@@ -22,9 +38,12 @@ struct LevelDefinition
     glm::vec2 goal{2.5f, 3.5f};
     BallSpec ball;
     float wallHeight = 0.64f;
+    float startRadius = 0.61f;
     float goalRadius = 0.88f;
     float rollingResistance = 0.035f; // Effective coefficient for this ball/floor pair.
     float wallRestitution = 0.38f;    // Ball/wall pair.
+    std::array<BoardHole, maxBoardHoles> holes{};
+    std::array<BoardCheckpoint, 2> checkpoints{};
 };
 
 struct BallState
@@ -49,6 +68,12 @@ struct WorldFrame
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.
     std::uint64_t tick = 0;
+    std::uint32_t respawns = 0;
+    bool falling = false;
+    glm::vec2 fallOrigin{0}; // Position at the rim where the ball began to fall.
+    std::optional<std::size_t> activeCheckpoint;
+    std::optional<std::size_t> chargingCheckpoint;
+    float checkpointHold = 0;
 };
 
 } // namespace vt

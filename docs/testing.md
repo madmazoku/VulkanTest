@@ -6,8 +6,8 @@
 | InputContractChecks + input_strategy_checks.cpp | Однократные команды, repeat/UI capture, zoom, mouse tilt, потеря фокуса, одна стратегия, disconnect, ручной выбор/отказ/Auto, список подключённых возможностей; виртуальные SDL геймпады со стиком и IMU; motion → stick/motion/Auto и проверка реального SetSensorsEnabled |
 | UiInputChecks (ui_input_checks.cpp) | Настоящий headless ImGui frame: фон полноэкранной панели пропускает колесо/короткий drag, widget/popup блокируют колесо; right-drag сохраняет владельца при пересечении UI |
 | SwapchainChecks (swapchain_checks.cpp) | Zero/max-zero/dynamic/clamped/rotated extent, requested-size tracking, image-count limits, SurfaceLost/OutOfDate/DeviceLost classification; GPU не нужен |
-| CameraChecks (camera_checks.cpp) | Центрирование и глубина мяча при разных наклонах, aspect и zoom, знак параллакса на обеих осях, матрица Auto/ручного выбора, отказ pinch при захвате UI, третьем пальце и отмене |
-| BoardChecks (board_checks.cpp) | Разгон, остановка без удара, вращение, отскок и удержание мяча стенками, быстрый пролёт/захват цели, отклик наклона после победы, маршрут от старта до победы, валидация `LevelDefinition` и границы случайной раскладки |
+| CameraChecks (camera_checks.cpp) | Положение виртуального экрана, совпадение угла взгляда с наклоном по обеим осям, устойчивость у предельного угла, высокие стены под стеклом, параллакс, масштаб при разных aspect и привязка камеры к кромке при падении. Также проверяет Auto, ручной режим и отмену pinch. |
+| BoardChecks (board_checks.cpp) | Разгон, выталкивание со старта, остановка без удара, вращение, отскок и удержание мяча стенками, быстрый пролёт/захват цели, отклик наклона после победы, маршрут от старта до победы, валидация `LevelDefinition` и границы случайной раскладки; перекатывание через кромку, траектория и длительность падения, заполнение и сброс прогресса, смена чекпоинта, возрождение на старте и чекпоинте |
 | test_embed_shaders.py | Валидация размера/заголовка SPIR-V, аргументов `NAME=PATH` и генерации C++-массивов шейдеров |
 | test_android_package.py | Упаковка APK отклоняет неверные versionName/versionCode, принимает явный override и пишет checksum |
 | test_versions.py | Числовая база тега, v/суффиксы, Android versionCode и абсолютный Python, включая virtualenv |
@@ -33,7 +33,7 @@ python -B tools/check_project.py
 
 Тесты MotionState покрывают отсутствующий, будущий и устаревший timestamp, включая свежий
 акселерометр при устаревшем гироскопе. --renderer-checks выполняется локально с настоящим GPU:
-resize с запросом image count 2 → 4 → 2 (с учётом лимитов GPU), повторный shutdown и восстановление контекста. В логе Swapchain/ImGui image counts должны совпадать. Отсутствие validation layer проверяется
+отрисовка демонстрационных маркеров, дуг и световых столпов, resize с запросом image count 2 → 4 → 2 (с учётом лимитов GPU), повторный shutdown и восстановление контекста. В логе Swapchain/ImGui image counts должны совпадать. Отсутствие validation layer проверяется
 отдельным запуском с пустым VK_LAYER_PATH. Это не инъекция всех возможных Vulkan ошибок:
 DEVICE_LOST/OUT_OF_MEMORY/SUBOPTIMAL требуют отдельной аппаратной либо fault-injection проверки.
 CI запускает actionlint 1.7.12 с проверкой SHA-256 скачанного бинарника; shellcheck отдельно не запускается.

@@ -96,7 +96,7 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
 }
 
 void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                      float scale, CameraMode camera, DisplayLocation display, bool hasTouch) const
+                      CameraMode camera, DisplayLocation display, bool hasTouch) const
 {
     if (open_)
     {
@@ -147,11 +147,13 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
     {
         ImGui::TextColored({.70f, 1, .54f, 1}, "Goal reached!");
     }
+    else if (world.falling)
+    {
+        ImGui::TextColored({1, .61f, .46f, 1}, "Fell in a hole");
+    }
     else if (world.goal == GoalState::Attracting)
     {
         ImGui::TextColored({1, .8f, .42f, 1}, "Level the board to settle");
-        if (world.goalHold > 0)
-            ImGui::ProgressBar(world.goalHold, {140 * scale, 0}, "");
     }
     else
     {

@@ -55,14 +55,17 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 
 int main(int argc, char** argv)
 {
-    bool smoke = false, rendererChecks = false;
+    bool smoke = false, rendererChecks = false, previewMarkers = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
             smoke = true;
         if (std::strcmp(argv[i], "--renderer-checks") == 0)
             smoke = rendererChecks = true;
+        if (std::strcmp(argv[i], "--preview-markers") == 0)
+            previewMarkers = true;
     }
+    previewMarkers |= rendererChecks;
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1");
@@ -313,14 +316,20 @@ int main(int argc, char** argv)
                     nextDisplayCheck = now + SDL_NS_PER_SECOND;
                 }
                 const CameraMode camera = resolveCamera(menu.cameraChoice(), frame.builtInMotion, display);
-                menu.status(frame, input.diagnostics(), simulation.frame(), scale, camera, display,
-                            touchPresent);
+                if (previewMarkers && !menu.open())
+                    ImGui::TextDisabled("Marker preview");
+                else
+                    menu.status(frame, input.diagnostics(), simulation.frame(), camera, display,
+                                touchPresent);
                 ImGui::End();
                 WorldFrame visible = simulation.frame();
                 const float alpha = static_cast<float>(accumulator / BoardSimulation::stepSeconds);
-                visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
-                visible.ball.orientation =
-                    glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
+                if (previous.respawns == visible.respawns)
+                {
+                    visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
+                    visible.ball.orientation =
+                        glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
+                }
                 visible.tiltRadians = glm::mix(previous.tiltRadians, visible.tiltRadians, alpha);
                 const bool sensorInput =
                     frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion;
@@ -328,7 +337,18 @@ int main(int argc, char** argv)
                 const glm::vec2 viewingTilt =
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
                                 : visible.tiltRadians;
-                renderFrame(simulation.level(), visible, {camera, zoom, viewingTilt});
+                const auto& level = simulation.level();
+                if (previewMarkers)
+                {
+                    visible.activeCheckpoint = 0;
+                    visible.chargingCheckpoint = 1;
+                    visible.checkpointHold = .56f;
+                    visible.ball.position = {0, 0, level.ball.radius};
+                    visible.goal = GoalState::Attracting;
+                    visible.goalHold = .64f;
+                    visible.falling = false;
+                }
+                renderFrame(level, visible, {camera, zoom, viewingTilt});
                 ++frames;
                 if (rendererChecks && frames == 80)
                     SDL_SetWindowSize(window, 900, 700);
@@ -339,12 +359,16 @@ int main(int argc, char** argv)
                     rendererActive = false;
                 }
                 if (frames % 120 == 0)
+                {
+                    const auto& state = simulation.frame();
                     SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
-                            "camera=%s display=%s zoom=%.3f",
+                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
                             input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
                             validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
-                            displayLocationName(display), zoom);
+                            displayLocationName(display), zoom, state.respawns,
+                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u);
+                }
                 if (smoke && frames >= 240)
                     running = false;
             }

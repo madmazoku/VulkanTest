@@ -7,6 +7,7 @@
 - [Референс модулей и классов](code-reference.md)
 - [Правила разработки и предпочтения](development.md)
 - [Принятые решения](decisions.md)
+- [План физики и настройки шарика](physics-plan.md)
 - [Сборка, запуск и проверка](building.md)
 - [Релизы, подпись и установка на устройства](releases/README.md)
 - [GitHub, проверки PR и защита master](github.md)

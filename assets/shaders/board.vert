@@ -9,6 +9,8 @@ layout(set = 0, binding = 0) uniform Scene {
     mat4 lightViewProjection;
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
+    vec4 boardSize;
+    vec4 holes[4]; // Center xy, radius z, in board coordinates.
 } scene;
 
 layout(push_constant) uniform Draw {
