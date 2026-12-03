@@ -7,6 +7,8 @@
 - Project the board through a virtual screen above the scene in Behind glass mode. The aperture
   stays attached to the device while calibrated tilt moves the estimated viewpoint. Neutral zoom
   framing is preserved and walls and ball remain behind the screen.
+- Refresh start and goal markers with clearer rings and arrows. Draw goal progress on the field
+  and add light beacons for the goal and checkpoint preview.
 
 ### Tests
 

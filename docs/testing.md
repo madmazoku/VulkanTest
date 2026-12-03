@@ -33,7 +33,7 @@ python -B tools/check_project.py
 
 Тесты MotionState покрывают отсутствующий, будущий и устаревший timestamp, включая свежий
 акселерометр при устаревшем гироскопе. --renderer-checks выполняется локально с настоящим GPU:
-resize с запросом image count 2 → 4 → 2 (с учётом лимитов GPU), повторный shutdown и восстановление контекста. В логе Swapchain/ImGui image counts должны совпадать. Отсутствие validation layer проверяется
+отрисовка демонстрационных маркеров, дуг и световых столпов, resize с запросом image count 2 → 4 → 2 (с учётом лимитов GPU), повторный shutdown и восстановление контекста. В логе Swapchain/ImGui image counts должны совпадать. Отсутствие validation layer проверяется
 отдельным запуском с пустым VK_LAYER_PATH. Это не инъекция всех возможных Vulkan ошибок:
 DEVICE_LOST/OUT_OF_MEMORY/SUBOPTIMAL требуют отдельной аппаратной либо fault-injection проверки.
 CI запускает actionlint 1.7.12 с проверкой SHA-256 скачанного бинарника; shellcheck отдельно не запускается.

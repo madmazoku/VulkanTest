@@ -10,6 +10,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <exception>
 using namespace vt;
@@ -55,14 +56,17 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 
 int main(int argc, char** argv)
 {
-    bool smoke = false, rendererChecks = false;
+    bool smoke = false, rendererChecks = false, previewMarkers = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
             smoke = true;
         if (std::strcmp(argv[i], "--renderer-checks") == 0)
             smoke = rendererChecks = true;
+        if (std::strcmp(argv[i], "--preview-markers") == 0)
+            previewMarkers = true;
     }
+    previewMarkers |= rendererChecks;
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1");
@@ -313,8 +317,11 @@ int main(int argc, char** argv)
                     nextDisplayCheck = now + SDL_NS_PER_SECOND;
                 }
                 const CameraMode camera = resolveCamera(menu.cameraChoice(), frame.builtInMotion, display);
-                menu.status(frame, input.diagnostics(), simulation.frame(), scale, camera, display,
-                            touchPresent);
+                if (previewMarkers && !menu.open())
+                    ImGui::TextDisabled("Marker preview");
+                else
+                    menu.status(frame, input.diagnostics(), simulation.frame(), camera, display,
+                                touchPresent);
                 ImGui::End();
                 WorldFrame visible = simulation.frame();
                 const float alpha = static_cast<float>(accumulator / BoardSimulation::stepSeconds);
@@ -328,7 +335,20 @@ int main(int argc, char** argv)
                 const glm::vec2 viewingTilt =
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
                                 : visible.tiltRadians;
-                renderFrame(simulation.level(), visible, {camera, zoom, viewingTilt});
+                const auto& level = simulation.level();
+                if (previewMarkers)
+                {
+                    const std::array<CheckpointMarker, 2> checkpoints{{
+                        {glm::mix(level.start, level.goal, .28f), 1.0f, true},
+                        {glm::mix(level.start, level.goal, .68f), .56f, false},
+                    }};
+                    visible.ball.position = {0, 0, level.ball.radius};
+                    visible.goal = GoalState::Attracting;
+                    visible.goalHold = .64f;
+                    renderFrame(level, visible, {camera, zoom, viewingTilt}, checkpoints);
+                }
+                else
+                    renderFrame(level, visible, {camera, zoom, viewingTilt});
                 ++frames;
                 if (rendererChecks && frames == 80)
                     SDL_SetWindowSize(window, 900, 700);

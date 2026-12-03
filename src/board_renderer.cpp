@@ -37,7 +37,7 @@ struct Push
 {
     glm::mat4 model;
     glm::vec4 color;
-    glm::vec4 options; // x: Surface, yz: checkerboard cells.
+    glm::vec4 options; // x: surface, yz: checkerboard cells, w: angular fill.
 };
 static_assert(sizeof(Push) == 96 && offsetof(Push, color) == 64);
 
@@ -224,6 +224,21 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
          [](auto& v) { quad(v, {-.5f, -.5f, 0}, {.5f, -.5f, 0}, {.5f, .5f, 0}, {-.5f, .5f, 0}, up); });
     mesh(wall_, box);
     mesh(ball_, sphere);
+    mesh(beacon_,
+         [](auto& v)
+         {
+             constexpr int sides = 32;
+             for (int i = 0; i < sides; ++i)
+             {
+                 const float a = glm::two_pi<float>() * float(i) / sides;
+                 const float b = glm::two_pi<float>() * float(i + 1) / sides;
+                 const glm::vec2 p{std::cos(a), std::sin(a)}, q{std::cos(b), std::sin(b)};
+                 const Vertex bottomP{{p, 0}, up, 1}, bottomQ{{q, 0}, up, 1};
+                 const Vertex topP{{p * .50f, 1}, up, 0}, topQ{{q * .50f, 1}, up, 0};
+                 for (const auto& vertex : {bottomP, bottomQ, topQ, bottomP, topQ, topP})
+                     v.push_back(vertex);
+             }
+         });
     mesh(ring_,
          [](auto& v)
          {
@@ -683,7 +698,8 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
 }
 
 void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                         const WorldFrame& world, BoardView view) const
+                         const WorldFrame& world, BoardView view,
+                         std::span<const CheckpointMarker> checkpoints) const
 {
     if (!extent.width || !extent.height)
         return;
@@ -697,11 +713,12 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     const VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, Surface surface,
-                    glm::quat orientation = glm::quat(1, 0, 0, 0), glm::vec2 cells = glm::vec2(0))
+                    glm::quat orientation = glm::quat(1, 0, 0, 0), glm::vec2 cells = glm::vec2(0),
+                    float fill = 1.0f)
     {
         const Push push{modelMatrix(pose.board, position, scale, orientation),
                         color,
-                        {float(surface), cells.x, cells.y, 0}};
+                        {float(surface), cells.x, cells.y, fill}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
@@ -719,29 +736,64 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     draw(ball_, world.ball.position, glm::vec3(level.ball.radius), glm::vec4(1), Football,
          world.ball.orientation);
 
-    // Overlay pass: translucent markers lie on the floor and are lit and shadowed with it.
+    // Markers and beacons are depth-tested overlays. The opaque board can occlude them.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
-    const auto marker = [&](glm::vec2 p, float radius, glm::vec4 tint, bool inward)
+
+    enum class PointKind
     {
-        draw(ring_, {p, .016f}, glm::vec3(radius), tint, Lit);
+        Start,
+        Goal,
+        Checkpoint
+    };
+    const auto marker = [&](glm::vec2 position, float radius, PointKind kind, bool active, float progress)
+    {
+        glm::vec3 tint;
+        switch (kind)
+        {
+        case PointKind::Start:
+            tint = {.28f, .86f, 1};
+            break;
+        case PointKind::Goal:
+            tint = progress >= 1 ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
+            break;
+        case PointKind::Checkpoint:
+            tint = {.69f, .51f, 1};
+            break;
+        }
+
+        if (kind != PointKind::Start)
+        {
+            // The cap stays below the glass, which clears even a low board by one ball radius.
+            const float height = level.ball.radius * (active ? 2.45f : 1.8f);
+            draw(beacon_, {position, level.ball.radius * .03f}, {radius * .27f, radius * .27f, height},
+                 {tint, active ? .60f : .36f}, Flat);
+        }
+        draw(disk_, {position, .010f}, glm::vec3(radius), {tint, active ? .16f : .09f}, Flat);
+        draw(ring_, {position, .016f}, glm::vec3(radius), {tint, active ? .73f : .46f}, Flat);
+        if (active && kind != PointKind::Goal)
+            draw(ring_, {position, .018f}, glm::vec3(radius * .77f), {tint, .74f}, Flat);
+        if (kind == PointKind::Goal)
+            draw(ring_, {position, .018f}, glm::vec3(radius * .28f), {tint, .55f}, Flat);
+        if (progress > 0)
+            draw(ring_, {position, .022f}, glm::vec3(radius), {tint, 1}, Flat, glm::quat(1, 0, 0, 0),
+                 glm::vec2(0), std::min(progress, 1.0f));
+
         for (int i = 0; i < 4; ++i)
         {
+            const bool inward = kind == PointKind::Goal || (kind == PointKind::Checkpoint && i % 2 == 0);
             const float angle = float(i) * glm::half_pi<float>();
             const glm::vec2 direction{std::cos(angle), std::sin(angle)};
             const auto rotation = glm::angleAxis(angle + (inward ? glm::pi<float>() : 0.0f), up);
-            draw(arrow_, {p + direction * radius * (inward ? 1.56f : 1.10f), .018f}, glm::vec3(radius), tint,
-                 Lit, rotation);
+            draw(arrow_, {position + direction * radius * (inward ? 1.56f : 1.10f), .020f}, glm::vec3(radius),
+                 {tint, active ? .87f : .58f}, Flat, rotation);
         }
     };
-    const bool atStart =
-        glm::distance(glm::vec2(world.ball.position), level.start) < level.ball.radius * 1.3f;
-    marker(level.start, .61f, {.4f, .89f, 1, atStart ? .85f : .34f}, false);
-    const glm::vec4 goal = world.goal == GoalState::Complete
-                               ? glm::vec4(.66f, 1, .45f, 1)
-                               : glm::vec4(1, .77f, .29f, world.goal == GoalState::Attracting ? 1 : .76f);
-    draw(disk_, {level.goal, .010f}, glm::vec3(level.goalRadius),
-         {goal.r, goal.g, goal.b, .26f + .56f * world.goalHold}, Lit);
-    marker(level.goal, level.goalRadius, goal, true);
-    draw(ring_, {level.goal, .017f}, glm::vec3(level.goalRadius * .28f), {goal.r, goal.g, goal.b, .52f}, Lit);
+
+    const bool spawnAtStart = std::none_of(checkpoints.begin(), checkpoints.end(),
+                                           [](const CheckpointMarker& point) { return point.active; });
+    marker(level.start, .61f, PointKind::Start, spawnAtStart, 0);
+    for (const auto& checkpoint : checkpoints)
+        marker(checkpoint.position, .67f, PointKind::Checkpoint, checkpoint.active, checkpoint.progress);
+    marker(level.goal, level.goalRadius, PointKind::Goal, world.goal != GoalState::Outside, world.goalHold);
 }
 } // namespace vt

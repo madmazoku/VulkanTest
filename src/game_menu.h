@@ -34,7 +34,7 @@ class GameMenu
         refreshSources_ = true;
     }
     void status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                float scale, CameraMode camera, DisplayLocation display, bool hasTouch) const;
+                CameraMode camera, DisplayLocation display, bool hasTouch) const;
     bool open() const
     {
         return open_;

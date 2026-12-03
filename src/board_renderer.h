@@ -1,10 +1,18 @@
 #pragma once
 
 #include "board_camera.h"
+#include <span>
 #include <vulkan/vulkan.h>
 
 namespace vt
 {
+struct CheckpointMarker
+{
+    glm::vec2 position;
+    float progress;
+    bool active;
+};
+
 // Draws the board using the selected camera and a fixed world-space light.
 // A depth-only shadow pass runs before the main render pass, so prepare() must precede it.
 class BoardRenderer
@@ -25,7 +33,7 @@ class BoardRenderer
                  const WorldFrame& world, BoardView view) const;
     // Records the lit scene; call inside the main render pass after prepare().
     void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-              const WorldFrame& world, BoardView view) const;
+              const WorldFrame& world, BoardView view, std::span<const CheckpointMarker> checkpoints) const;
 
   private:
     struct Mesh
@@ -52,6 +60,6 @@ class BoardRenderer
     VkDeviceMemory sceneMemory_ = VK_NULL_HANDLE;
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
-    Mesh floor_, wall_, ball_, ring_, arrow_, disk_;
+    Mesh floor_, wall_, ball_, ring_, arrow_, disk_, beacon_;
 };
 } // namespace vt

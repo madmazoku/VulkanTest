@@ -16,6 +16,7 @@ layout(set = 0, binding = 0) uniform Scene {
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
 // options.x: 0 flat decal, 1 lit surface, 2 lit football, 3 lit checkerboard (options.yz = cells).
+// options.w: fraction of the full ring, clockwise from board north.
 layout(push_constant) uniform Draw {
     mat4 model;
     vec4 color;
@@ -78,6 +79,13 @@ float lightVisibility(vec3 normal) {
 }
 
 void main() {
+    if (draw.options.w < 1.0) {
+        // Keep both atan arguments defined at the cardinals.
+        float y = localPosition.y;
+        float angle = atan(localPosition.x, abs(y) < 1e-6 ? 1e-6 : y);
+        if (fract(angle / 6.28318530718) > draw.options.w)
+            discard;
+    }
     float mode = draw.options.x;
     vec3 color = mode > 2.5 ? checkerboard()
                : mode > 1.5 ? football(normalize(localDirection))
