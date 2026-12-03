@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0] - 2026-12-03 (AI-4)
+
+### Changed
+
+- Project the board through a virtual screen above the scene in Behind glass mode. The aperture
+  stays attached to the device while calibrated tilt moves the estimated viewpoint. Neutral zoom
+  framing is preserved and walls and ball remain behind the screen.
+
+### Tests
+
+- Check aperture alignment, angular response, tall walls, parallax and zoom at portrait and desktop aspects.
+
 ## [0.3.0] - 2026-11-30 (AI-3)
 
 ### Added
