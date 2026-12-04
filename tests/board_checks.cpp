@@ -1,7 +1,11 @@
 #include "board_simulation.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
+#include <glm/vector_relational.hpp>
+#include <set>
 #include <stdexcept>
 
 namespace
@@ -42,6 +46,106 @@ RollMeasurement measureRolling(vt::BoardSimulation& board)
     steps(board, 1200);
     expect(glm::length(board.frame().ball.velocity) == 0, "The ball must come to rest on the measuring lane");
     return {travelTicks, board.frame().ball.position.x - coastStart};
+}
+
+void meshChecks()
+{
+    auto level = vt::makePrototypeLevel();
+    const vt::BoardMesh mesh(level);
+    const auto vertices = mesh.vertices();
+    using Edge = std::pair<std::uint32_t, std::uint32_t>;
+    std::set<Edge> floorEdges;
+    std::set<Edge> lipEdges;
+    float floorArea = 0;
+    for (const auto& triangle : mesh.triangles())
+    {
+        const auto& v = triangle.vertices;
+        const auto a = vertices[v[0]], b = vertices[v[1]], c = vertices[v[2]];
+        if (triangle.surface == vt::BoardSurface::Floor)
+        {
+            expect(triangle.normal.z > .99f, "The floor triangles face up");
+            floorArea += glm::cross(b - a, c - a).z * .5f;
+        }
+        for (std::size_t i = 0; i < v.size(); ++i)
+        {
+            const auto next = v[(i + 1) % v.size()];
+            const Edge edge = std::minmax(v[i], next);
+            if (triangle.surface == vt::BoardSurface::Floor)
+                floorEdges.insert(edge);
+            if (triangle.surface == vt::BoardSurface::Hole && vertices[edge.first].z == 0 &&
+                vertices[edge.second].z == 0)
+                lipEdges.insert(edge);
+        }
+    }
+    constexpr float sides = 64;
+    float expectedArea = 4 * level.halfSize.x * level.halfSize.y;
+    for (const auto& hole : level.holes)
+    {
+        expectedArea -= sides * .5f * std::sin(glm::two_pi<float>() / sides) * hole.radius * hole.radius;
+        expect(mesh.candidates({hole.center, 0}, {hole.center, 0}, .03f).empty(),
+               "The center of an opening has no floor triangles");
+    }
+    expect(std::abs(expectedArea - floorArea) < .002f,
+           "The floor area excludes exactly the four polygonal openings");
+    expect(!lipEdges.empty() &&
+               std::includes(floorEdges.begin(), floorEdges.end(), lipEdges.begin(), lipEdges.end()),
+           "The floor and bevel share indexed edges around each hole");
+
+    const float radius = level.ball.radius;
+    const auto compareWithBruteForce = [&](glm::vec3 start, glm::vec3 end)
+    {
+        const auto minimum = glm::min(start, end) - radius;
+        const auto maximum = glm::max(start, end) + radius;
+        std::vector<std::uint32_t> expected;
+        for (std::uint32_t i = 0; i < mesh.triangles().size(); ++i)
+        {
+            const auto& v = mesh.triangles()[i].vertices;
+            bool overlaps = true;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const auto corners = {vertices[v[0]][axis], vertices[v[1]][axis], vertices[v[2]][axis]};
+                overlaps &= *std::min_element(corners.begin(), corners.end()) <= maximum[axis] &&
+                            *std::max_element(corners.begin(), corners.end()) >= minimum[axis];
+            }
+            if (overlaps)
+                expected.push_back(i);
+        }
+        expect(mesh.candidates(start, end, radius) == expected,
+               "Grid queries match the brute force result over the entire swept bounds");
+    };
+    compareWithBruteForce({-7, -9, .4f}, {7, 9, .4f});
+    compareWithBruteForce({-11, 0, 0}, {-7, 0, .1f});
+    for (const auto& hole : level.holes)
+    {
+        compareWithBruteForce({hole.center, .5f}, {hole.center, -3.2f});
+        const auto shaft = mesh.candidates({hole.center - glm::vec2(hole.radius, 0), -1.5f},
+                                           {hole.center + glm::vec2(hole.radius, 0), -1.5f}, radius);
+        expect(!shaft.empty() &&
+                   std::all_of(shaft.begin(), shaft.end(),
+                               [&](auto i) { return mesh.triangles()[i].surface == vt::BoardSurface::Hole; }),
+               "A query under the board can reach the open throat walls without hitting the floor");
+    }
+
+    level.materialRegions[0] = {vt::BoardSurface::Floor, {0, 0}, .9f, vt::BoardMaterial::Grip};
+    level.materialRegions[1] = {vt::BoardSurface::West, {2, .25f}, .18f, vt::BoardMaterial::Grip};
+    level.materialRegions[2] = {vt::BoardSurface::Floor, {.6f, 0}, .10f, vt::BoardMaterial::Border};
+    vt::BoardSimulation board(level);
+    const auto surface = board.mesh();
+    expect(surface->materialAt(vt::BoardSurface::Floor, {0, -.25f, 0}) == vt::BoardMaterial::Grip &&
+               surface->materialAt(vt::BoardSurface::Floor, {0, .25f, 0}) == vt::BoardMaterial::Grip &&
+               surface->materialAt(vt::BoardSurface::Floor, {0, 1, 0}) == vt::BoardMaterial::Checkerboard &&
+               surface->materialAt(vt::BoardSurface::Floor, {.6f, 0, 0}) == vt::BoardMaterial::Border,
+           "Circle coverage crosses floor triangle edges and later regions override earlier ones");
+    expect(surface->materialAt(vt::BoardSurface::West, {-8, 2, .25f}) == vt::BoardMaterial::Grip &&
+               surface->materialAt(vt::BoardSurface::West, {-8, 2, .6f}) == vt::BoardMaterial::Border &&
+               surface->materialAt(vt::BoardSurface::East, {8, 2, .25f}) == vt::BoardMaterial::Border,
+           "A wall region uses its own tangential and vertical coordinates");
+    board.restartWithPhysics(level.physicsSettings());
+    expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");
+    level.holes[0].radius += .1f;
+    board.reset(level);
+    expect(board.mesh() != surface && board.mesh()->matches(level),
+           "An altered hole replaces the shared mesh");
 }
 
 void physicsSettingsChecks()
@@ -126,6 +230,7 @@ void physicsSettingsChecks()
 
 int main()
 {
+    meshChecks();
     physicsSettingsChecks();
     vt::LevelDefinition level;
     vt::BoardSimulation board(level);
@@ -360,6 +465,13 @@ int main()
     expect(rejects([](auto& l) { l.goalRadius = std::nanf(""); }), "A non-finite goal must be rejected");
     expect(rejects([](auto& l) { l.rollingResistance = -.1f; }), "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.holes[0] = {{0, 0}, -1}; }), "Negative hole radius must be rejected");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.holes[0] = {{0, 0}, .6f};
+                   l.holes[1] = {{.5f, 0}, .6f};
+               }),
+           "Overlapping openings must be rejected");
     expect(rejects([](auto& l) { l.holes[0] = {l.start, .5f}; }), "A hole cannot contain the spawn");
     expect(rejects([](auto& l) { l.goal = {l.halfSize.x, 0}; }),
            "A goal outside the board bounds must be rejected");

@@ -22,6 +22,7 @@ struct Vertex
     glm::vec3 position;
     glm::vec3 normal;
     float opacity = 1;
+    glm::vec2 materialPoint{0};
 };
 
 // Shared by every draw of the main pass; matches the Scene block of board.vert/board.frag.
@@ -32,16 +33,17 @@ struct Scene
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
     glm::vec4 boardSize;
-    glm::vec4 boardUp;                          // Board +Z normal in world space.
-    std::array<glm::vec4, maxBoardHoles> holes; // Match the Scene block in both board shaders.
+    glm::vec4 boardUp; // Board +Z normal in world space.
+    std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
+    std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
 };
-static_assert(maxBoardHoles == 4 && sizeof(Scene) == 256);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 320);
 
 struct Push
 {
     glm::mat4 model;
     glm::vec4 color;
-    glm::vec4 options; // x: surface, yz: checkerboard cells, w: angular fill.
+    glm::vec4 options; // x: shading, y: surface chart, w: angular fill.
 };
 static_assert(sizeof(Push) == 96 && offsetof(Push, color) == 64);
 
@@ -57,10 +59,10 @@ constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(Vertex), VK_VE
 constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, position)},
     {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(Vertex, normal)},
-    {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, opacity)}};
+    {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(Vertex, opacity)},
+    {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(Vertex, materialPoint)}};
 
 constexpr uint32_t shadowSize = 2048;
-constexpr float wallThickness = 0.24f;
 constexpr glm::vec3 up{0, 0, 1};
 
 void check(VkResult result)
@@ -93,34 +95,6 @@ void arrowhead(std::vector<Vertex>& vertices, float base, float tip)
     vertices.push_back({{base, -width, 0}, up});
     vertices.push_back({{tip, 0, 0}, up});
     vertices.push_back({{base, width, 0}, up});
-}
-
-void holeRim(std::vector<Vertex>& vertices)
-{
-    constexpr int sides = 64;
-    const auto direction = [](int side)
-    {
-        const float angle = glm::two_pi<float>() * float(side) / sides;
-        return glm::vec2(std::cos(angle), std::sin(angle));
-    };
-    for (int side = 0; side < sides; ++side)
-    {
-        const auto a = direction(side);
-        const auto b = direction(side + 1);
-        const auto normal = glm::vec3(-glm::normalize(a + b), .05f);
-        // The outer edge slightly overlaps the circular floor cutout to hide the tessellation seam.
-        quad(vertices, {1.002f * a, -.001f}, {1.002f * b, -.001f}, {.95f * b, -1}, {.95f * a, -1}, normal);
-    }
-}
-
-void box(std::vector<Vertex>& v)
-{
-    constexpr float lo = -0.5f, hi = 0.5f;
-    quad(v, {lo, lo, 1}, {hi, lo, 1}, {hi, hi, 1}, {lo, hi, 1}, up);
-    quad(v, {lo, lo, 0}, {hi, lo, 0}, {hi, lo, 1}, {lo, lo, 1}, {0, -1, 0});
-    quad(v, {hi, hi, 0}, {lo, hi, 0}, {lo, hi, 1}, {hi, hi, 1}, {0, 1, 0});
-    quad(v, {lo, hi, 0}, {lo, lo, 0}, {lo, lo, 1}, {lo, hi, 1}, {-1, 0, 0});
-    quad(v, {hi, lo, 0}, {hi, hi, 0}, {hi, hi, 1}, {hi, lo, 1}, {1, 0, 0});
 }
 
 void sphere(std::vector<Vertex>& v)
@@ -210,20 +184,20 @@ glm::mat4 modelMatrix(const glm::mat4& board, glm::vec3 position, glm::vec3 scal
     return glm::scale(board * glm::translate(glm::mat4(1), position) * glm::mat4_cast(orientation), scale);
 }
 
-struct Box
+glm::vec4 appearance(BoardMaterial material)
 {
-    glm::vec3 position;
-    glm::vec3 scale;
-};
-
-std::array<Box, 4> wallBoxes(const LevelDefinition& level)
-{
-    const glm::vec2 half = level.halfSize;
-    const float height = level.wallHeight;
-    return {{{{-(half.x + wallThickness / 2), 0, 0}, {wallThickness, 2 * half.y, height}},
-             {{half.x + wallThickness / 2, 0, 0}, {wallThickness, 2 * half.y, height}},
-             {{0, -(half.y + wallThickness / 2), 0}, {2 * (half.x + wallThickness), wallThickness, height}},
-             {{0, half.y + wallThickness / 2, 0}, {2 * (half.x + wallThickness), wallThickness, height}}}};
+    switch (material)
+    {
+    case BoardMaterial::Checkerboard:
+        return {1, 1, 1, 1}; // Alpha selects checkerboard shading in the material overrides.
+    case BoardMaterial::Hole:
+        return {.19f, .29f, .32f, 0};
+    case BoardMaterial::Grip:
+        return {.65f, .48f, .24f, 0};
+    case BoardMaterial::Border:
+        return {.23f, .38f, .45f, 0};
+    }
+    return glm::vec4(1);
 }
 
 struct Pose
@@ -232,14 +206,15 @@ struct Pose
     glm::mat4 board;
 };
 
-Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world, BoardView view)
+Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world, BoardView view,
+              const BoardMesh& mesh)
 {
     const float aspect = extent.width && extent.height ? float(extent.width) / float(extent.height) : 1.0f;
     const auto camera = makeBoardCamera(aspect, level, world, view);
 
     // One orthographic light cascade covers the sphere that bounds the board for any tilt.
-    const float radius =
-        glm::length(glm::vec3(level.halfSize + wallThickness, level.wallHeight + 2 * level.ball.radius));
+    const float radius = glm::length(glm::vec3(level.halfSize + boardWallThickness,
+                                               std::max(3.0f, level.wallHeight + 2 * level.ball.radius)));
     const glm::mat4 lightView =
         glm::lookAtRH(camera.lightDirection * radius * 1.5f, glm::vec3(0), camera.lightUp);
     const glm::mat4 lightProjection =
@@ -251,9 +226,15 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 glm::vec4(camera.eye, 1),
                 glm::vec4(2.0f * level.halfSize, 0, 0),
                 glm::vec4(camera.boardUp, 0),
+                {},
                 {}};
-    for (std::size_t i = 0; i < level.holes.size(); ++i)
-        scene.holes[i] = {level.holes[i].center, level.holes[i].radius, 0};
+    const auto regions = mesh.materialRegions();
+    for (std::size_t i = 0; i < regions.size(); ++i)
+    {
+        const auto& region = regions[i];
+        scene.materialRegions[i] = {region.center, region.radius, float(region.surface)};
+        scene.regionAppearance[i] = appearance(region.material);
+    }
     return {scene, camera.board};
 }
 } // namespace
@@ -268,10 +249,6 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         generate(geometry);
         range.count = static_cast<uint32_t>(geometry.size()) - range.first;
     };
-    mesh(floor_,
-         [](auto& v) { quad(v, {-.5f, -.5f, 0}, {.5f, -.5f, 0}, {.5f, .5f, 0}, {-.5f, .5f, 0}, up); });
-    mesh(holeRim_, holeRim);
-    mesh(wall_, box);
     mesh(ball_, sphere);
     mesh(beacon_,
          [](auto& v)
@@ -538,6 +515,66 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
     vkDestroyShaderModule(device, shadowShader, nullptr);
 }
 
+void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
+                            const std::shared_ptr<const BoardMesh>& mesh)
+{
+    if (mesh == mesh_)
+        return;
+
+    // Expand the indexed CPU mesh once, keeping the face normals and surface coordinates for shading.
+    std::vector<Vertex> vertices;
+    vertices.reserve(mesh->triangles().size() * 3);
+    auto ranges = surfaceRanges_;
+    for (std::size_t i = 0; i < ranges.size(); ++i)
+    {
+        const auto surface = static_cast<BoardSurface>(i);
+        const auto first = static_cast<std::uint32_t>(vertices.size());
+        for (const auto& triangle : mesh->triangles())
+        {
+            if (triangle.surface != surface)
+                continue;
+            for (const auto index : triangle.vertices)
+            {
+                const auto point = mesh->vertices()[index];
+                vertices.push_back({point, triangle.normal, 1, surfaceCoordinates(surface, point)});
+            }
+        }
+        ranges[i] = {first, static_cast<std::uint32_t>(vertices.size()) - first};
+    }
+
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    try
+    {
+        const VkDeviceSize bytes = vertices.size() * sizeof(Vertex);
+        createBuffer(physicalDevice, device, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, buffer,
+                     memory);
+        void* mapped = nullptr;
+        check(vkMapMemory(device, memory, 0, bytes, 0, &mapped));
+        std::memcpy(mapped, vertices.data(), static_cast<std::size_t>(bytes));
+        vkUnmapMemory(device, memory);
+        if (surfaceVertices_)
+            check(vkDeviceWaitIdle(device));
+    }
+    catch (...)
+    {
+        if (buffer)
+            vkDestroyBuffer(device, buffer, nullptr);
+        if (memory)
+            vkFreeMemory(device, memory, nullptr);
+        throw;
+    }
+    if (surfaceVertices_)
+        vkDestroyBuffer(device, surfaceVertices_, nullptr);
+    if (surfaceMemory_)
+        vkFreeMemory(device, surfaceMemory_, nullptr);
+    surfaceVertices_ = buffer;
+    surfaceMemory_ = memory;
+    surfaceRanges_ = ranges;
+    mesh_ = mesh;
+}
+
 void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
 {
     destroyPipelines(device);
@@ -559,7 +596,7 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
         input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
         input.vertexBindingDescriptionCount = 1;
         input.pVertexBindingDescriptions = &vertexBinding;
-        input.vertexAttributeDescriptionCount = 3;
+        input.vertexAttributeDescriptionCount = std::size(vertexAttributes);
         input.pVertexAttributeDescriptions = vertexAttributes;
         VkPipelineInputAssemblyStateCreateInfo assembly{};
         assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -692,6 +729,13 @@ void BoardRenderer::destroy(VkDevice device) noexcept
     sceneMemory_ = VK_NULL_HANDLE;
     vertices_ = VK_NULL_HANDLE;
     verticesMemory_ = VK_NULL_HANDLE;
+    if (surfaceVertices_)
+        vkDestroyBuffer(device, surfaceVertices_, nullptr);
+    if (surfaceMemory_)
+        vkFreeMemory(device, surfaceMemory_, nullptr);
+    surfaceVertices_ = VK_NULL_HANDLE;
+    surfaceMemory_ = VK_NULL_HANDLE;
+    mesh_.reset();
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
@@ -699,7 +743,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
 {
     if (!extent.width || !extent.height)
         return;
-    const Pose pose = makePose(extent, level, world, view);
+    const Pose pose = makePose(extent, level, world, view, *mesh_);
     board_ = pose.board;
     lightViewProjection_ = pose.scene.lightViewProjection;
 
@@ -733,15 +777,17 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     vkCmdSetScissor(commands, 0, 1, &scissor);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
     const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
-    auto cast = [&](Mesh mesh, const glm::mat4& model)
+    auto cast = [&](Mesh range, const glm::mat4& model)
     {
         const glm::mat4 mvp = lightViewProjection_ * model;
         vkCmdPushConstants(commands, shadowLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(mvp), &mvp);
-        vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
+        vkCmdDraw(commands, range.count, 1, range.first, 0);
     };
-    for (const Box& wall : wallBoxes(level))
-        cast(wall_, modelMatrix(board_, wall.position, wall.scale));
+    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &offset);
+    for (const Mesh range : surfaceRanges_)
+        if (range.count)
+            cast(range, board_);
+    vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     if (world.ball.position.z > -level.ball.radius)
         cast(ball_, modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
     vkCmdEndRenderPass(commands);
@@ -759,14 +805,11 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
                             nullptr);
     const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, Surface surface,
-                    glm::quat orientation = glm::quat(1, 0, 0, 0), glm::vec2 cells = glm::vec2(0),
-                    float fill = 1.0f)
+                    glm::quat orientation = glm::quat(1, 0, 0, 0), float chart = -1, float fill = 1.0f)
     {
-        const Push push{modelMatrix(board_, position, scale, orientation),
-                        color,
-                        {float(surface), cells.x, cells.y, fill}};
+        const Push push{
+            modelMatrix(board_, position, scale, orientation), color, {float(surface), chart, 0, fill}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
@@ -774,19 +817,17 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
 
     // Opaque pass: floor, walls and ball write depth.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, opaquePipeline_);
-    const glm::vec2 half = level.halfSize;
-    const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * half)));
-    draw(floor_, glm::vec3(0), {2.0f * half, 1}, glm::vec4(1), Checkerboard, glm::quat(1, 0, 0, 0),
-         glm::vec2(cells));
-    for (const auto& hole : level.holes)
+    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &offset);
+    for (std::size_t i = 0; i < surfaceRanges_.size(); ++i)
     {
-        if (hole.radius > 0)
-            draw(holeRim_, {hole.center, 0}, {hole.radius, hole.radius, level.ball.radius * .70f},
-                 {.19f, .29f, .32f, 1}, Lit);
+        if (!surfaceRanges_[i].count)
+            continue;
+        const auto material = baseMaterial(static_cast<BoardSurface>(i));
+        const auto shading = material == BoardMaterial::Checkerboard ? Checkerboard : Lit;
+        draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1}, shading,
+             glm::quat(1, 0, 0, 0), float(i));
     }
-    constexpr glm::vec4 border{.23f, .38f, .45f, 1};
-    for (const Box& wall : wallBoxes(level))
-        draw(wall_, wall.position, wall.scale, border, Lit);
+    vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     // Once the ball is fully below the floor, fade it into the darkness seen through the opening.
     const float ballRadius = level.ball.radius;
     const float ballOpacity = 1 - glm::smoothstep(ballRadius, 3.5f * ballRadius, -world.ball.position.z);
@@ -844,7 +885,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
             const Mesh& track = checkpoint ? captureRing_ : ring_;
             draw(track, {position, .022f}, glm::vec3(trackRadius), {tint, .32f}, Flat);
             draw(track, {position, .025f}, glm::vec3(trackRadius), {glm::mix(tint, glm::vec3(1), .55f), 1},
-                 Flat, glm::quat(1, 0, 0, 0), glm::vec2(0), fill);
+                 Flat, glm::quat(1, 0, 0, 0), -1, fill);
         }
 
         for (int i = 0; i < 4; ++i)

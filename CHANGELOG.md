@@ -5,6 +5,9 @@
 - Add physics settings, replay with the same layout, and a live readout for tilt and ball motion.
 - Add a repeatable rolling baseline for starting angle, travel time and coasting distance.
 - Align the Tilt board camera with world vertical for symmetric forward and backward pitch.
+- Share one indexed surface mesh between Vulkan and CPU collision queries. The floor, walls, and open
+  shafts use the same geometry in the main and shadow passes.
+- Support circular surface material regions that extend across triangle edges.
 
 ## [0.4.0] - 2026-12-03 (AI-4)
 

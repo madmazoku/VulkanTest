@@ -5,6 +5,7 @@ layout(location = 1) in vec3 localDirection;
 layout(location = 2) in vec3 worldPosition;
 layout(location = 3) in vec3 worldNormal;
 layout(location = 4) in float vertexOpacity;
+layout(location = 5) in vec2 materialPoint;
 layout(location = 0) out vec4 pixel;
 
 layout(set = 0, binding = 0) uniform Scene {
@@ -13,12 +14,13 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
     vec4 boardSize;
-    vec4 boardUp; // Board +Z normal in world space.
-    vec4 holes[4]; // Center xy, radius z, in board coordinates.
+    vec4 boardUp;
+    vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
+    vec4 regionAppearance[4]; // RGB tint or, when w is set, checkerboard.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
-// options.x: 0 flat decal, 1 lit surface, 2 lit football, 3 lit checkerboard (options.yz = cells).
+// options.x: 0 flat decal, 1 lit surface, 2 lit football, 3 lit checkerboard (options.y is the board surface chart).
 // options.w: fraction of the full ring, clockwise from board north.
 layout(push_constant) uniform Draw {
     mat4 model;
@@ -61,7 +63,8 @@ vec3 football(vec3 direction) {
 }
 
 vec3 checkerboard() {
-    vec2 cell = floor((localPosition.xy + 0.5) * draw.options.yz);
+    vec2 cells = max(vec2(1.0), round(scene.boardSize.xy));
+    vec2 cell = floor((materialPoint / scene.boardSize.xy + 0.5) * cells);
     bool odd = mod(cell.x + cell.y, 2.0) > 0.5;
     return odd ? vec3(0.29, 0.48, 0.43) : vec3(0.39, 0.58, 0.51);
 }
@@ -93,17 +96,14 @@ void main() {
     vec3 color = mode > 2.5 ? checkerboard()
                : mode > 1.5 ? football(normalize(localDirection))
                : draw.color.rgb;
-    if (mode > 2.5) {
-        vec2 boardPoint = localPosition.xy * scene.boardSize.xy;
-        for (int i = 0; i < scene.holes.length(); ++i) {
-            vec3 hole = scene.holes[i].xyz;
-            if (hole.z <= 0.0)
-                continue;
-            float distanceToCenter = length(boardPoint - hole.xy);
-            if (distanceToCenter < hole.z)
-                discard;
-            float rim = smoothstep(hole.z, hole.z + 0.13, distanceToCenter);
-            color = mix(vec3(0.12, 0.25, 0.29), color, rim);
+    // Match BoardMesh::materialAt: the last matching region takes precedence.
+    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
+        vec4 region = scene.materialRegions[i];
+        if (region.w == draw.options.y && region.z > 0.0 &&
+            distance(materialPoint, region.xy) <= region.z) {
+            vec4 appearance = scene.regionAppearance[i];
+            color = appearance.w > 0.5 ? checkerboard() : appearance.rgb;
+            break;
         }
     }
     if (mode > 0.5) {
@@ -111,9 +111,10 @@ void main() {
         vec3 light = normalize(scene.lightDirection.xyz);
         float facing = max(0.0, dot(normal, light));
         float visible = facing > 0.0 ? lightVisibility(normal) : 1.0;
-        // The solid floor is not in the shadow map; smoothly shade hole interiors and falling balls.
+        // Ambient illumination fades down the open shaft.
         float boardHeight = dot(worldPosition, scene.boardUp.xyz);
         visible *= smoothstep(-0.22, 0.0, boardHeight);
+        color *= mix(0.20, 1.0, smoothstep(-0.95, 0.0, boardHeight));
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
         if (mode > 1.5 && mode < 2.5) {

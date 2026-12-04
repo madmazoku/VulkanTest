@@ -74,6 +74,22 @@ void validate(const LevelDefinition& level)
              glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
             throw std::invalid_argument("Invalid board hole");
     }
+    for (std::size_t i = 0; i < level.holes.size(); ++i)
+    {
+        const auto& hole = level.holes[i];
+        for (std::size_t j = i + 1; j < level.holes.size(); ++j)
+        {
+            const auto& other = level.holes[j];
+            if (hole.radius > 0 && other.radius > 0 &&
+                glm::distance(hole.center, other.center) < hole.radius + other.radius)
+                throw std::invalid_argument("Board holes overlap");
+        }
+    }
+    for (const auto& region : level.materialRegions)
+        if (!finite(region.center) || !std::isfinite(region.radius) || region.radius < 0 ||
+            region.surface >= BoardSurface::Count || region.material > BoardMaterial::Grip)
+            throw std::invalid_argument("Invalid board material region");
+
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
         const auto& checkpoint = level.checkpoints[i];
@@ -154,6 +170,8 @@ void BoardSimulation::reset(LevelDefinition level)
     if (overlapsHole(level, level.start, level.ball.radius) ||
         overlapsHole(level, level.goal, level.goalRadius))
         throw std::invalid_argument("Start or goal overlaps a hole");
+    if (!mesh_ || !mesh_->matches(level))
+        mesh_ = std::make_shared<const BoardMesh>(level);
     level_ = level;
     frame_ = {};
     frame_.ball.position = glm::vec3(level_.start, level_.ball.radius);

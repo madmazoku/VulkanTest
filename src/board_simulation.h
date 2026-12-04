@@ -1,6 +1,7 @@
 #pragma once
 
-#include "board_world.h"
+#include "board_mesh.h"
+#include <memory>
 
 namespace vt
 {
@@ -26,6 +27,11 @@ class BoardSimulation
         return level_;
     }
 
+    const std::shared_ptr<const BoardMesh>& mesh() const
+    {
+        return mesh_;
+    }
+
   private:
     void roll(float seconds);
     void advanceSpin(float seconds);
@@ -35,6 +41,7 @@ class BoardSimulation
     void updateCheckpoint();
 
     LevelDefinition level_;
+    std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
     unsigned settledTicks_ = 0;
     unsigned fallTicks_ = 0;

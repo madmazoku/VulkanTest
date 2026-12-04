@@ -111,6 +111,13 @@ int main(int argc, char** argv)
             RightDragOwner rightDrag = RightDragOwner::None;
             GameMenu menu;
             BoardSimulation simulation;
+            if (previewMarkers)
+            {
+                auto preview = simulation.level();
+                preview.materialRegions.front() = {
+                    BoardSurface::Floor, {-1.4f, -1.0f}, 0.9f, BoardMaterial::Grip};
+                simulation.reset(preview);
+            }
             const auto defaultPhysics = simulation.level().physicsSettings();
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
@@ -372,10 +379,17 @@ int main(int argc, char** argv)
                     visible.goalHold = .64f;
                     visible.falling = false;
                 }
-                renderFrame(level, visible, {camera, zoom, viewingTilt});
+                const CameraMode renderedCamera =
+                    rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
+                renderFrame(level, simulation.mesh(), visible, {renderedCamera, zoom, viewingTilt});
                 ++frames;
                 if (rendererChecks && frames == 80)
+                {
+                    auto replacement = simulation.level();
+                    replacement.holes.front().radius += .1f;
+                    simulation.reset(replacement);
                     SDL_SetWindowSize(window, 900, 700);
+                }
                 if (rendererChecks && frames == 160)
                 {
                     shutdownRenderer();

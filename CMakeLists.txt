@@ -120,7 +120,7 @@ add_custom_command(OUTPUT "${_shader_header}"
         "${_shader_header}" ${_shader_embeds}
     DEPENDS ${_shader_inputs} tools/embed_shaders.py
     VERBATIM)
-add_library(vulkantest_world STATIC src/board_simulation.cpp)
+add_library(vulkantest_world STATIC src/board_simulation.cpp src/board_mesh.cpp)
 set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)

@@ -25,10 +25,42 @@ struct BoardPhysicsSettings
     float wallRestitution = 0.38f;
 };
 
+enum class BoardSurface : std::uint8_t
+{
+    Floor,
+    West,
+    East,
+    South,
+    North,
+    Hole,
+    Count
+};
+
+enum class BoardMaterial : std::uint8_t
+{
+    Checkerboard,
+    Border,
+    Hole,
+    Grip
+};
+
+struct BoardMaterialRegion
+{
+    BoardSurface surface = BoardSurface::Floor;
+    glm::vec2 center{0};
+    float radius = 0;
+    BoardMaterial material = BoardMaterial::Grip;
+    bool operator==(const BoardMaterialRegion&) const = default;
+};
+
+inline constexpr std::size_t maxBoardMaterialRegions = 4;
+inline constexpr float boardWallThickness = .24f;
+
 struct BoardHole
 {
     glm::vec2 center{0};
     float radius = 0; // A zero radius disables this slot.
+    bool operator==(const BoardHole&) const = default;
 };
 inline constexpr std::size_t maxBoardHoles = 4;
 
@@ -51,6 +83,7 @@ struct LevelDefinition
     float wallRestitution = BoardPhysicsSettings{}.wallRestitution;     // Ball/wall pair.
     std::array<BoardHole, maxBoardHoles> holes{};
     std::array<BoardCheckpoint, 2> checkpoints{};
+    std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 
     BoardPhysicsSettings physicsSettings() const
     {

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "board_camera.h"
+#include "board_mesh.h"
+#include <memory>
 #include <vulkan/vulkan.h>
 
 namespace vt
@@ -16,6 +18,8 @@ class BoardRenderer
 
     // Device-lifetime resources: geometry, shadow map and scene uniforms.
     void init(VkPhysicalDevice physicalDevice, VkDevice device);
+    void setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
+                 const std::shared_ptr<const BoardMesh>& mesh);
     // Swapchain-lifetime resources: pipelines compatible with the main render pass.
     void createPipelines(VkDevice device, VkRenderPass renderPass);
     void destroyPipelines(VkDevice device) noexcept;
@@ -54,7 +58,11 @@ class BoardRenderer
     VkDeviceMemory sceneMemory_ = VK_NULL_HANDLE;
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
-    Mesh floor_, holeRim_, wall_, ball_, ring_, captureRing_, arrow_, doubleArrow_, disk_, beacon_;
+    VkBuffer surfaceVertices_ = VK_NULL_HANDLE;
+    VkDeviceMemory surfaceMemory_ = VK_NULL_HANDLE;
+    std::shared_ptr<const BoardMesh> mesh_;
+    std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
+    Mesh ball_, ring_, captureRing_, arrow_, doubleArrow_, disk_, beacon_;
     glm::mat4 lightViewProjection_{1};
 };
 } // namespace vt
