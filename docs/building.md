@@ -12,7 +12,7 @@ VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без от�
 .\tools\build-windows.cmd windows-release
 ```
 
-Версия читается из VERSION. Для локального prerelease задать VULKANTEST_VERSION, например 0.2.0-dev1.
+Версия читается из VERSION. Для локального prerelease задать VULKANTEST_VERSION, например 0.4.0-dev1.
 Режим --smoke рисует 240 кадров и завершается. Windows Debug использует validation/debug_utils, если они установлены.
 Режим --renderer-checks меняет размер окна, дважды вызывает shutdown и восстанавливает Vulkan.
 Он рисует и демонстрационные маркеры. Для ручного просмотра активного и неактивного чекпоинтов

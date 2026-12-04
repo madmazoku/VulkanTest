@@ -51,6 +51,11 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     ImGui::SeparatorText("Controls");
     ImGui::TextUnformatted("Input source");
     ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, 390 * scale));
+    if (refreshSources_ || (sources_.empty() && requested))
+    {
+        sources_ = availableSdlInputSources();
+        refreshSources_ = false;
+    }
     const auto selected = std::find_if(sources_.begin(), sources_.end(),
                                        [&](const auto& option) { return requested == option.selection; });
     const char* label = selected != sources_.end() ? selected->label.c_str()

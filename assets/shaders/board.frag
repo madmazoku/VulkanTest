@@ -13,6 +13,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
     vec4 boardSize;
+    vec4 boardUp; // Board +Z normal in world space.
     vec4 holes[4]; // Center xy, radius z, in board coordinates.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
@@ -67,7 +68,7 @@ vec3 checkerboard() {
 
 // Percentage-closer filtering over the 3x3 neighborhood of the light-space texel.
 float lightVisibility(vec3 normal) {
-    vec4 light = scene.lightViewProjection * vec4(worldPosition + normal * 0.03, 1.0);
+    vec4 light = scene.lightViewProjection * vec4(worldPosition + normal * 0.008, 1.0);
     vec3 projected = light.xyz / light.w;
     vec3 coordinate = vec3(projected.xy * 0.5 + 0.5, projected.z);
     if (any(lessThan(coordinate.xy, vec2(0.0))) || any(greaterThan(coordinate.xy, vec2(1.0))) || coordinate.z > 1.0)
@@ -110,6 +111,9 @@ void main() {
         vec3 light = normalize(scene.lightDirection.xyz);
         float facing = max(0.0, dot(normal, light));
         float visible = facing > 0.0 ? lightVisibility(normal) : 1.0;
+        // The solid floor is not in the shadow map; smoothly shade hole interiors and falling balls.
+        float boardHeight = dot(worldPosition, scene.boardUp.xyz);
+        visible *= smoothstep(-0.22, 0.0, boardHeight);
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
         if (mode > 1.5 && mode < 2.5) {

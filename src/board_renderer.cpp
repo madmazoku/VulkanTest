@@ -32,9 +32,10 @@ struct Scene
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
     glm::vec4 boardSize;
+    glm::vec4 boardUp;                          // Board +Z normal in world space.
     std::array<glm::vec4, maxBoardHoles> holes; // Match the Scene block in both board shaders.
 };
-static_assert(maxBoardHoles == 4 && sizeof(Scene) == 240);
+static_assert(maxBoardHoles == 4 && sizeof(Scene) == 256);
 
 struct Push
 {
@@ -61,8 +62,6 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
 constexpr uint32_t shadowSize = 2048;
 constexpr float wallThickness = 0.24f;
 constexpr glm::vec3 up{0, 0, 1};
-// Fixed room light, expressed in world space, towards the light.
-const glm::vec3 lightDirection = glm::normalize(glm::vec3(-0.45f, 0.55f, 0.82f));
 
 void check(VkResult result)
 {
@@ -242,14 +241,16 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
     const float radius =
         glm::length(glm::vec3(level.halfSize + wallThickness, level.wallHeight + 2 * level.ball.radius));
     const glm::mat4 lightView =
-        glm::lookAtRH(lightDirection * radius * 1.5f, glm::vec3(0), glm::vec3(0, 1, 0));
-    const glm::mat4 lightProjection = glm::orthoRH_ZO(-radius, radius, -radius, radius, 0.1f, radius * 3.0f);
+        glm::lookAtRH(camera.lightDirection * radius * 1.5f, glm::vec3(0), camera.lightUp);
+    const glm::mat4 lightProjection =
+        glm::orthoRH_ZO(-radius, radius, -radius, radius, radius * 0.25f, radius * 2.75f);
 
     Scene scene{camera.viewProjection,
                 lightProjection * lightView,
-                glm::vec4(lightDirection, 0),
+                glm::vec4(camera.lightDirection, 0),
                 glm::vec4(camera.eye, 1),
                 glm::vec4(2.0f * level.halfSize, 0, 0),
+                glm::vec4(camera.boardUp, 0),
                 {}};
     for (std::size_t i = 0; i < level.holes.size(); ++i)
         scene.holes[i] = {level.holes[i].center, level.holes[i].radius, 0};
@@ -392,7 +393,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         dependencies[0].dstSubpass = 0;
         dependencies[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
         dependencies[0].dstStageMask = depthStages;
-        dependencies[0].dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        dependencies[0].dstAccessMask =
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
         // Make the map visible to the fragment shaders of the main pass.
         dependencies[1].srcSubpass = 0;
         dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
@@ -496,8 +498,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         raster.polygonMode = VK_POLYGON_MODE_FILL;
         raster.cullMode = VK_CULL_MODE_NONE;
         raster.depthBiasEnable = VK_TRUE;
-        raster.depthBiasConstantFactor = 1.25f;
-        raster.depthBiasSlopeFactor = 1.75f;
+        raster.depthBiasConstantFactor = 0.6f;
+        raster.depthBiasSlopeFactor = 1.1f;
         raster.lineWidth = 1;
         VkPipelineMultisampleStateCreateInfo samples{};
         samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -613,10 +615,11 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
         config.pDynamicState = &dynamic;
         config.layout = layout_;
         config.renderPass = renderPass;
-        // Opaque geometry writes depth; blended decals test against it without writing.
+        // Opaque geometry writes depth; blended decals and beacons test against it without writing.
         check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &opaquePipeline_));
         blend.blendEnable = VK_TRUE;
         depth.depthWriteEnable = VK_FALSE;
+        raster.cullMode = VK_CULL_MODE_NONE;
         check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &overlayPipeline_));
     }
     catch (...)
@@ -692,11 +695,13 @@ void BoardRenderer::destroy(VkDevice device) noexcept
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                            const WorldFrame& world, BoardView view) const
+                            const WorldFrame& world, BoardView view)
 {
     if (!extent.width || !extent.height)
         return;
     const Pose pose = makePose(extent, level, world, view);
+    board_ = pose.board;
+    lightViewProjection_ = pose.scene.lightViewProjection;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.
     VkMemoryBarrier barrier{};
@@ -731,23 +736,22 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     auto cast = [&](Mesh mesh, const glm::mat4& model)
     {
-        const glm::mat4 mvp = pose.scene.lightViewProjection * model;
+        const glm::mat4 mvp = lightViewProjection_ * model;
         vkCmdPushConstants(commands, shadowLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(mvp), &mvp);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
     };
     for (const Box& wall : wallBoxes(level))
-        cast(wall_, modelMatrix(pose.board, wall.position, wall.scale));
+        cast(wall_, modelMatrix(board_, wall.position, wall.scale));
     if (world.ball.position.z > -level.ball.radius)
-        cast(ball_, modelMatrix(pose.board, world.ball.position, glm::vec3(level.ball.radius)));
+        cast(ball_, modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
     vkCmdEndRenderPass(commands);
 }
 
 void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                         const WorldFrame& world, BoardView view) const
+                         const WorldFrame& world, BoardView) const
 {
     if (!extent.width || !extent.height)
         return;
-    const Pose pose = makePose(extent, level, world, view);
     const VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, 1};
     const VkRect2D scissor{{0, 0}, extent};
     vkCmdSetViewport(commands, 0, 1, &viewport);
@@ -760,7 +764,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
                     glm::quat orientation = glm::quat(1, 0, 0, 0), glm::vec2 cells = glm::vec2(0),
                     float fill = 1.0f)
     {
-        const Push push{modelMatrix(pose.board, position, scale, orientation),
+        const Push push{modelMatrix(board_, position, scale, orientation),
                         color,
                         {float(surface), cells.x, cells.y, fill}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,

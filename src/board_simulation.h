@@ -39,6 +39,7 @@ class BoardSimulation
     unsigned fallTicks_ = 0;
     unsigned checkpointTicks_ = 0;
     float fallSpeed_ = 0;
+    BoardHole fallingHole_{};
 };
 
 } // namespace vt

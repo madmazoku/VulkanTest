@@ -65,6 +65,8 @@ void validate(const LevelDefinition& level)
         level.wallRestitution >= 0 && std::isfinite(level.wallRestitution);
     if (!valid)
         throw std::invalid_argument("Invalid board level definition");
+    if (glm::any(glm::greaterThanEqual(glm::abs(level.goal) + level.goalRadius, level.halfSize)))
+        throw std::invalid_argument("Invalid board goal");
     for (const auto& hole : level.holes)
     {
         if (!std::isfinite(hole.radius) || hole.radius < 0 || !finite(hole.center) ||
@@ -72,14 +74,25 @@ void validate(const LevelDefinition& level)
              glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
             throw std::invalid_argument("Invalid board hole");
     }
-    for (const auto& checkpoint : level.checkpoints)
+    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
+        const auto& checkpoint = level.checkpoints[i];
         const float margin = std::max(checkpoint.radius, level.ball.radius);
         if (!std::isfinite(checkpoint.radius) || checkpoint.radius < 0 || !finite(checkpoint.center) ||
             (checkpoint.radius > 0 &&
              (glm::any(glm::greaterThanEqual(glm::abs(checkpoint.center) + margin, level.halfSize)) ||
-              overlapsHole(level, checkpoint.center, margin))))
+              overlapsHole(level, checkpoint.center, margin) ||
+              glm::distance(checkpoint.center, level.goal) < checkpoint.radius + level.goalRadius)))
             throw std::invalid_argument("Invalid board checkpoint");
+        if (checkpoint.radius <= 0)
+            continue;
+        for (std::size_t j = i + 1; j < level.checkpoints.size(); ++j)
+        {
+            const auto& other = level.checkpoints[j];
+            if (other.radius > 0 &&
+                glm::distance(checkpoint.center, other.center) < checkpoint.radius + other.radius)
+                throw std::invalid_argument("Checkpoints overlap");
+        }
     }
 }
 } // namespace
@@ -142,6 +155,8 @@ void BoardSimulation::reset(LevelDefinition level)
     frame_ = {};
     frame_.ball.position = glm::vec3(level_.start, level_.ball.radius);
     settledTicks_ = fallTicks_ = checkpointTicks_ = 0;
+    fallSpeed_ = 0;
+    fallingHole_ = {};
 }
 
 void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
@@ -173,6 +188,23 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     const glm::vec2 displacement = level_.goal - position;
     if (glm::length(displacement) < level_.goalRadius)
         force += level_.ball.mass * (goalSpring * displacement - goalDamping * frame_.ball.velocity);
+    // Pull the ball inward along the bevel slope z(inset) = R * (1 - 0.45 * (inset / R)^2)
+    // so it cannot stall mid-air on the hole lip.
+    for (const auto& hole : level_.holes)
+    {
+        if (hole.radius <= 0)
+            continue;
+        const glm::vec2 toCenter = hole.center - position;
+        const float distance = glm::length(toCenter);
+        const float inset = hole.radius - distance;
+        if (inset > 0 && distance > 1e-6f)
+        {
+            const float overhang = std::min(inset / level_.ball.radius, 1.0f);
+            force +=
+                level_.ball.mass * gravity * std::cos(angle) * (0.90f * overhang) * (toCenter / distance);
+            break;
+        }
+    }
 
     // The floor constrains this prototype to no-slip rolling. Its reaction couples translation and spin.
     const float effectiveMass = level_.ball.mass * (1.0f + level_.ball.inertiaRatio);
@@ -203,6 +235,7 @@ void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
         fallSpeed_ = std::max(0.0f, (previousHeight - ball.position.z) / stepSeconds);
         frame_.falling = true;
         frame_.fallOrigin = afterRoll;
+        fallingHole_ = hole;
         frame_.goal = GoalState::Outside;
         frame_.goalHold = 0;
         frame_.chargingCheckpoint.reset();
@@ -235,6 +268,20 @@ void BoardSimulation::updateFall()
     auto& ball = frame_.ball;
     ball.position += glm::vec3(ball.velocity, -fallSpeed_ - .5f * gravity * seconds) * seconds;
     fallSpeed_ += gravity * seconds;
+    // Keep the falling sphere inside the cylindrical hole throat so it cannot clip under the floor.
+    const float throat = std::max(0.0f, fallingHole_.radius - level_.ball.radius);
+    const glm::vec2 offset = glm::vec2(ball.position) - fallingHole_.center;
+    const float distance = glm::length(offset);
+    if (distance > throat && distance > 1e-6f)
+    {
+        const glm::vec2 normal = offset / distance;
+        const glm::vec2 clamped = fallingHole_.center + normal * throat;
+        ball.position.x = clamped.x;
+        ball.position.y = clamped.y;
+        const float outward = glm::dot(ball.velocity, normal);
+        if (outward > 0)
+            ball.velocity -= (1.0f + level_.wallRestitution) * outward * normal;
+    }
     advanceSpin(seconds);
 }
 

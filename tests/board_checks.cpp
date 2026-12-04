@@ -134,20 +134,23 @@ int main()
     expect(rolledOverLip && prototype.frame().falling &&
                entryDistance + largeLevel.ball.radius <= firstHole.radius,
            "The ball rides over the lip and falls only after the whole sphere fits through the opening");
-    constexpr int airborneSteps = 20;
+    constexpr int airborneSteps = 8;
     steps(prototype, airborneSteps, {-1, 0});
     const auto& duringFall = prototype.frame().ball;
     const auto delta = glm::vec2(duringFall.position - entry.position);
     expect(prototype.frame().falling && entry.velocity.x > 0 && duringFall.position.z < entry.position.z &&
                delta.x > 0 &&
                delta.x < entry.velocity.x * (airborneSteps * vt::BoardSimulation::stepSeconds) &&
-               std::abs(delta.y) < 1e-5f && duringFall.velocity == entry.velocity &&
+               entry.velocity.y < 0 && delta.y < 0 && duringFall.velocity == entry.velocity &&
                duringFall.angularVelocity == entry.angularVelocity,
            "The fall plays more slowly while preserving the off-center trajectory and spin");
     steps(prototype, 100 - airborneSteps);
     expect(prototype.frame().falling && prototype.frame().respawns == 0 &&
                prototype.frame().ball.position.z < -largeLevel.ball.radius,
            "The ball clears the floor before the respawn pause ends");
+    expect(glm::distance(glm::vec2(prototype.frame().ball.position), firstHole.center) <=
+               firstHole.radius - largeLevel.ball.radius + 1e-5f,
+           "Falling ball remains contained inside the hole throat");
     steps(prototype, 44);
     expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
                prototype.frame().ball.position == glm::vec3(largeLevel.start, largeLevel.ball.radius) &&
@@ -195,6 +198,22 @@ int main()
                board.frame().checkpointHold == 0,
            "A new run clears checkpoint selection and progress");
 
+    // A ball that reaches the hole bevel before the board levels must roll into the hole, not hover.
+    vt::LevelDefinition lipLevel;
+    lipLevel.start = {-1.0f, 0};
+    lipLevel.holes[0] = {{1.5f, 0}, 0.90f};
+    board.reset(lipLevel);
+    while (!board.frame().falling &&
+           lipLevel.holes[0].radius -
+                   glm::distance(glm::vec2(board.frame().ball.position), lipLevel.holes[0].center) <=
+               0.12f)
+    {
+        board.step({1, 0}, 20);
+    }
+    expect(!board.frame().falling, "The ball should still be on the bevel when the board levels");
+    steps(board, 120);
+    expect(board.frame().falling, "A ball on the hole bevel must roll into the hole even on a level board");
+
     for (std::uint32_t seed = 0; seed < 64; ++seed)
     {
         const auto layout = vt::makeRandomLevel(seed);
@@ -241,6 +260,17 @@ int main()
     expect(rejects([](auto& l) { l.rollingResistance = -.1f; }), "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.holes[0] = {{0, 0}, -1}; }), "Negative hole radius must be rejected");
     expect(rejects([](auto& l) { l.holes[0] = {l.start, .5f}; }), "A hole cannot contain the spawn");
+    expect(rejects([](auto& l) { l.goal = {l.halfSize.x, 0}; }),
+           "A goal outside the board bounds must be rejected");
+    expect(rejects([](auto& l) { l.checkpoints[0] = {l.goal, 0.5f}; }),
+           "A checkpoint overlapping the goal must be rejected");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.checkpoints[0] = {{-1.0f, 0}, 0.6f};
+                   l.checkpoints[1] = {{-0.5f, 0}, 0.6f};
+               }),
+           "Overlapping checkpoints must be rejected");
     level = {};
     level.start = {100, -100};
     board.reset(level);

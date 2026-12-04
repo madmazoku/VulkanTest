@@ -104,6 +104,28 @@ void cameraChecks()
         }
     }
 
+    // Room light direction must stay anchored to the room when the device tilts in BehindGlass mode.
+    const auto neutralGlass = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1, {}});
+    const auto neutralTilt = makeBoardCamera(1, level, world, {CameraMode::TiltBoard, 1, {}});
+    check(near(glm::length(neutralGlass.lightDirection), 1.0f) &&
+              glm::distance(neutralGlass.lightDirection, neutralTilt.lightDirection) < 1e-4f,
+          "neutral glass and tilt-board share the same room light direction");
+    for (glm::vec2 tilt : {glm::vec2(glm::radians(25.0f), 0), glm::vec2(0, glm::radians(-20.0f)),
+                           glm::vec2(glm::radians(18.0f), glm::radians(-14.0f))})
+    {
+        WorldFrame tilted = world;
+        tilted.tiltRadians = tilt;
+        const auto glass = makeBoardCamera(1, level, tilted, {CameraMode::BehindGlass, 1, tilt});
+        const auto tiltBoard = makeBoardCamera(1, level, tilted, {CameraMode::TiltBoard, 1, tilt});
+        const glm::vec3 expectedDeviceLight =
+            glm::vec3(glm::inverse(tiltBoard.board) * glm::vec4(tiltBoard.lightDirection, 0));
+        check(glm::distance(glass.lightDirection, expectedDeviceLight) < 1e-4f,
+              "BehindGlass light direction matches the inverse device tilt in room space");
+        check(near(glm::dot(glass.lightDirection, glass.lightUp),
+                   glm::dot(tiltBoard.lightDirection, tiltBoard.lightUp)),
+              "BehindGlass lightUp preserves the light-to-up angle under any device tilt");
+    }
+
     WorldFrame centered = world;
     centered.ball.position.y = 0;
     constexpr float pitch = glm::radians(30.0f);
@@ -207,5 +229,6 @@ int main()
 {
     cameraChecks();
     pinchChecks();
+    std::printf("Camera checks: %s\n", failures ? "FAILED" : "passed");
     return failures ? 1 : 0;
 }

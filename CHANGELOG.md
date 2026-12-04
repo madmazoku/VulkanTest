@@ -18,6 +18,16 @@
 ### Tests
 
 - Check aperture alignment, angular response, tall walls, parallax and zoom at portrait and desktop aspects.
+- Verify room-locked light orientation in `BehindGlass`, hole lip roll-in, hole throat containment during fall,
+  and goal/checkpoint overlap validation.
+
+### Fixed
+
+- Review v0.4.0: rotate room light and shadow up-vector into device space in `BehindGlass` mode, shade hole
+  interiors below floor level, reduce shadow peter-panning bias, add depth read access to `shadowPass_`,
+  disable back-face culling on translucent overlay beacons, and cache frame `Pose` in `prepare()`.
+- Review v0.4.0: add radial hole lip slope gravity, contain falling balls inside the cylindrical hole throat,
+  validate goal bounds and checkpoint overlaps, and refresh `GameMenu` input source preview on hotplug.
 
 ## [0.3.0] - 2026-11-30 (AI-3)
 

@@ -22,7 +22,7 @@ class BoardRenderer
     void destroy(VkDevice device) noexcept;
     // Records scene upload and the shadow pass; call outside any render pass.
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                 const WorldFrame& world, BoardView view) const;
+                 const WorldFrame& world, BoardView view);
     // Records the lit scene; call inside the main render pass after prepare().
     void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
               const WorldFrame& world, BoardView view) const;
@@ -33,6 +33,8 @@ class BoardRenderer
         uint32_t first = 0;
         uint32_t count = 0;
     };
+
+    glm::mat4 board_{1};
 
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline opaquePipeline_ = VK_NULL_HANDLE;
@@ -53,5 +55,6 @@ class BoardRenderer
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
     Mesh floor_, holeRim_, wall_, ball_, ring_, captureRing_, arrow_, doubleArrow_, disk_, beacon_;
+    glm::mat4 lightViewProjection_{1};
 };
 } // namespace vt

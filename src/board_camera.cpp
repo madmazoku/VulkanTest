@@ -8,6 +8,20 @@ namespace vt
 {
 namespace
 {
+// Fixed room light, expressed in room space, towards the light.
+const glm::vec3 roomLightDirection = glm::normalize(glm::vec3(-0.45f, 0.55f, 0.82f));
+
+glm::mat4 tiltMatrix(glm::vec2 tilt)
+{
+    if (!std::isfinite(tilt.x) || !std::isfinite(tilt.y))
+        return glm::mat4(1);
+    const float angle = glm::length(tilt);
+    if (!(angle > 1e-6f))
+        return glm::mat4(1);
+    const glm::vec2 downhill = tilt / angle;
+    return glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
+}
+
 BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec2 focus, glm::vec2 tilt,
                             float distance, float tanHalfFov)
 {
@@ -38,6 +52,10 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     projection[1][1] *= -1;
     projection[2][1] *= -1;
     camera.viewProjection = projection * glm::translate(glm::mat4(1), -camera.eye);
+    // The device tilts in the room while the room light stays fixed; express the light in device space.
+    const glm::mat3 roomToDevice = glm::transpose(glm::mat3(tiltMatrix(tilt)));
+    camera.lightDirection = glm::normalize(roomToDevice * roomLightDirection);
+    camera.lightUp = glm::normalize(roomToDevice * glm::vec3(0, 1, 0));
     return camera;
 }
 } // namespace
@@ -69,12 +87,9 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
         return makeGlassCamera(aspect, level, focusXY, view.viewingTilt, distance, tanHalfFov);
 
     BoardCamera camera;
-    const float angle = glm::length(world.tiltRadians);
-    if (angle > 1e-6f)
-    {
-        const glm::vec2 downhill = world.tiltRadians / angle;
-        camera.board = glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
-    }
+    camera.board = tiltMatrix(world.tiltRadians);
+    camera.lightDirection = roomLightDirection;
+    camera.boardUp = glm::normalize(glm::vec3(camera.board * glm::vec4(0, 0, 1, 0)));
     const glm::vec3 focus(focusXY, world.falling ? level.ball.radius : world.ball.position.z);
     const glm::vec3 target = glm::vec3(camera.board * glm::vec4(focus, 1));
     camera.eye = target + glm::normalize(glm::vec3(0, -0.28f, 1)) * distance;
