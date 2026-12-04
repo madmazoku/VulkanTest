@@ -18,6 +18,13 @@ struct BallSpec
     float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
 };
 
+struct BoardPhysicsSettings
+{
+    BallSpec ball;
+    float rollingResistance = 0.035f;
+    float wallRestitution = 0.38f;
+};
+
 struct BoardHole
 {
     glm::vec2 center{0};
@@ -40,10 +47,22 @@ struct LevelDefinition
     float wallHeight = 0.64f;
     float startRadius = 0.61f;
     float goalRadius = 0.88f;
-    float rollingResistance = 0.035f; // Effective coefficient for this ball/floor pair.
-    float wallRestitution = 0.38f;    // Ball/wall pair.
+    float rollingResistance = BoardPhysicsSettings{}.rollingResistance; // Ball/floor pair.
+    float wallRestitution = BoardPhysicsSettings{}.wallRestitution;     // Ball/wall pair.
     std::array<BoardHole, maxBoardHoles> holes{};
     std::array<BoardCheckpoint, 2> checkpoints{};
+
+    BoardPhysicsSettings physicsSettings() const
+    {
+        return {ball, rollingResistance, wallRestitution};
+    }
+
+    void setPhysicsSettings(const BoardPhysicsSettings& settings)
+    {
+        ball = settings.ball;
+        rollingResistance = settings.rollingResistance;
+        wallRestitution = settings.wallRestitution;
+    }
 };
 
 struct BallState

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 #include <exception>
+#include <stdexcept>
 using namespace vt;
 
 namespace
@@ -110,6 +111,7 @@ int main(int argc, char** argv)
             RightDragOwner rightDrag = RightDragOwner::None;
             GameMenu menu;
             BoardSimulation simulation;
+            const auto defaultPhysics = simulation.level().physicsSettings();
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
             bool running = true, background = false;
@@ -251,11 +253,17 @@ int main(int argc, char** argv)
                     ImGui::SetNextWindowSize(viewport->WorkSize);
                 }
                 ImGui::SetNextWindowBgAlpha(menu.open() ? 0.93f : 0.0f);
-                ImGui::Begin("Board controls", nullptr,
-                             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
+                ImGuiWindowFlags controlsFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
+                                                 ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
+                                                 ImGuiWindowFlags_NoSavedSettings;
+                if (!menu.open())
+                    controlsFlags |= ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+                ImGui::Begin("Board controls", nullptr, controlsFlags);
+                if (!menu.open())
+                    ImGui::SetScrollY(0);
                 const auto commands = menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
-                                                    simulation.frame().goal);
+                                                    simulation.frame().goal,
+                                                    simulation.level().physicsSettings(), defaultPhysics);
                 if (commands.chooseSource)
                 {
                     menu.reportSelection(input.selectSource(*commands.chooseSource));
@@ -279,12 +287,28 @@ int main(int argc, char** argv)
                     pinch.reset();
                 }
                 const bool newLayout = commands.newLayout;
-                const bool reset = commands.restart || newLayout;
+                bool reset = commands.restart || newLayout;
                 if (reset)
                 {
-                    const auto level =
-                        newLayout ? makeRandomLevel(static_cast<std::uint32_t>(now)) : simulation.level();
+                    const auto level = newLayout ? makeRandomLevel(static_cast<std::uint32_t>(now),
+                                                                   simulation.level().physicsSettings())
+                                                 : simulation.level();
                     simulation.reset(level);
+                }
+                else if (commands.restartWithPhysics)
+                {
+                    try
+                    {
+                        simulation.restartWithPhysics(*commands.restartWithPhysics);
+                        reset = true;
+                    }
+                    catch (const std::invalid_argument& error)
+                    {
+                        menu.reportPhysicsError(error.what());
+                    }
+                }
+                if (reset)
+                {
                     initialZoomPending = !validViewport;
                     if (validViewport)
                         zoom = defaultBoardZoom(viewport->Size.x, viewport->Size.y);

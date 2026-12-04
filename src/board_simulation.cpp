@@ -109,9 +109,11 @@ LevelDefinition makePrototypeLevel()
     return level;
 }
 
-LevelDefinition makeRandomLevel(std::uint32_t seed)
+LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& settings)
 {
     auto level = makePrototypeLevel();
+    level.setPhysicsSettings(settings);
+    const float spawnRadius = std::max(level.ball.radius, BallSpec{}.radius);
     std::mt19937 random(seed);
     // Markers sit at cell centers, one cell away from the walls whenever the board is large enough.
     const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * level.halfSize)));
@@ -125,9 +127,10 @@ LevelDefinition makeRandomLevel(std::uint32_t seed)
     {
         const auto start = point();
         const auto goal = point();
-        if (glm::distance(start, goal) >= 3.5f && !overlapsHole(level, start, level.ball.radius) &&
-            !overlapsHole(level, goal, level.goalRadius) &&
-            !overlapsCheckpoint(level, start, level.ball.radius) &&
+        if (glm::distance(start, goal) >= 3.5f &&
+            glm::all(glm::lessThanEqual(glm::abs(start) + spawnRadius, level.halfSize)) &&
+            !overlapsHole(level, start, spawnRadius) && !overlapsHole(level, goal, level.goalRadius) &&
+            !overlapsCheckpoint(level, start, spawnRadius) &&
             !overlapsCheckpoint(level, goal, level.goalRadius))
         {
             level.start = start;
@@ -157,6 +160,22 @@ void BoardSimulation::reset(LevelDefinition level)
     settledTicks_ = fallTicks_ = checkpointTicks_ = 0;
     fallSpeed_ = 0;
     fallingHole_ = {};
+}
+
+void BoardSimulation::restartWithPhysics(const BoardPhysicsSettings& settings)
+{
+    auto candidate = level_;
+    candidate.setPhysicsSettings(settings);
+    const float radius = candidate.ball.radius;
+    if (radius >= candidate.wallHeight ||
+        glm::any(glm::greaterThan(glm::abs(candidate.start) + radius, candidate.halfSize)))
+        throw std::invalid_argument("The ball does not fit at the start or inside the walls.");
+    if (std::any_of(candidate.holes.begin(), candidate.holes.end(),
+                    [radius](const BoardHole& hole) { return hole.radius > 0 && hole.radius <= radius; }))
+        throw std::invalid_argument("The ball is too large for a hole.");
+    if (candidate.wallRestitution > 1)
+        throw std::invalid_argument("Wall restitution must be between 0 and 1.");
+    reset(candidate);
 }
 
 void BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)

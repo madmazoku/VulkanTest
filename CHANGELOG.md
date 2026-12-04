@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0] - Unreleased (AI-5)
+
+- Add physics settings, replay with the same layout, and a live readout for tilt and ball motion.
+- Add a repeatable rolling baseline for starting angle, travel time and coasting distance.
+- Align the Tilt board camera with world vertical for symmetric forward and backward pitch.
+
 ## [0.4.0] - 2026-12-03 (AI-4)
 
 ### Changed

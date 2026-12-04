@@ -6,7 +6,7 @@ namespace vt
 {
 
 LevelDefinition makePrototypeLevel();
-LevelDefinition makeRandomLevel(std::uint32_t seed);
+LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& settings = {});
 
 class BoardSimulation
 {
@@ -15,6 +15,7 @@ class BoardSimulation
 
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
+    void restartWithPhysics(const BoardPhysicsSettings& settings);
     void step(glm::vec2 tiltCommand, float maxAngleDegrees);
     const WorldFrame& frame() const
     {

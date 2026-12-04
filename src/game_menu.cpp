@@ -5,6 +5,7 @@
 #include "vulkantest_version.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 
 namespace vt
 {
@@ -17,7 +18,8 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 }
 
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
-                                GoalState goal)
+                                GoalState goal, const BoardPhysicsSettings& physics,
+                                const BoardPhysicsSettings& defaults)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -97,6 +99,36 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     commands.restart = button("Restart");
     ImGui::SameLine();
     commands.newLayout = button("New layout");
+
+    if (ImGui::CollapsingHeader("Physics"))
+    {
+        if (!physicsDraft_)
+            physicsDraft_ = physics;
+        auto& draft = *physicsDraft_;
+        const auto slider =
+            [&](const char* label, float& value, float minimum, float maximum, const char* format)
+        {
+            ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 280 * scale));
+            ImGui::SliderFloat(label, &value, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp);
+        };
+        slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
+        slider("Ball radius", draft.ball.radius, .15f, .60f, "%.2f u");
+        slider("Inertia ratio", draft.ball.inertiaRatio, .10f, 1.0f, "%.2f");
+        slider("Rolling resistance", draft.rollingResistance, 0.0f, .15f, "%.3f");
+        slider("Wall restitution", draft.wallRestitution, 0.0f, 1.0f, "%.2f");
+        ImGui::Checkbox("Show live measurements", &showPhysicsReadout_);
+        if (button("Apply and replay"))
+            commands.restartWithPhysics = draft;
+        if (ImGui::GetContentRegionAvail().x >= 330 * scale)
+            ImGui::SameLine();
+        if (button("Reset and replay"))
+        {
+            draft = defaults;
+            commands.restartWithPhysics = draft;
+        }
+        if (!physicsError_.empty())
+            ImGui::TextWrapped("%s", physicsError_.c_str());
+    }
     return commands;
 }
 
@@ -147,6 +179,17 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         ImGui::Text("Samples A/G  %u / %u", diagnostics.accelSamples, diagnostics.gyroSamples);
         ImGui::TextDisabled("VulkanTest %s", VULKANTEST_VERSION_STRING);
         return;
+    }
+    if (showPhysicsReadout_)
+    {
+        if (frame.available &&
+            (frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion))
+            ImGui::Text("Device tilt %+.1f / %+.1f deg", glm::degrees(frame.physicalTilt.right),
+                        glm::degrees(frame.physicalTilt.forward));
+        const glm::vec2 tilt = glm::degrees(world.tiltRadians);
+        ImGui::Text("Board tilt %+.1f / %+.1f deg", tilt.x, tilt.y);
+        ImGui::Text("Speed %.2f u/s | Spin %.2f rad/s", glm::length(world.ball.velocity),
+                    glm::length(world.ball.angularVelocity));
     }
     if (world.goal == GoalState::Complete)
     {

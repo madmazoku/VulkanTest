@@ -69,6 +69,10 @@ void cameraChecks()
             check(flat.board == glm::mat4(1) && external.board != glm::mat4(1),
                   "only tilt-board rotates the geometry");
             check(near(flat.eye.x, ball.x) && near(flat.eye.y, ball.y), "neutral glass looks straight down");
+            const glm::vec3 target = glm::vec3(external.board * glm::vec4(ball, 1));
+            check(near(external.eye.x, target.x) && near(external.eye.y, target.y) &&
+                      external.eye.z > target.z,
+                  "tilt-board looks down the world Z axis through the ball");
 
             const auto screenCenter = unprojectNear(flat, {0, 0});
             const auto glassCorner = unprojectNear(flat, {1, -1});
@@ -139,6 +143,22 @@ void cameraChecks()
         const auto nearWall = project(backward, {centered.ball.position.x, -level.halfSize.y, z});
         check(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
               "opposite pitch mirrors the north and south walls at both heights");
+    }
+
+    for (float angle : {glm::radians(10.0f), glm::radians(30.0f)})
+    {
+        centered.tiltRadians = {0, angle};
+        const auto forwardTilt = makeBoardCamera(1.78f, level, centered, {CameraMode::TiltBoard, 1, {}});
+        centered.tiltRadians = {0, -angle};
+        const auto backwardTilt = makeBoardCamera(1.78f, level, centered, {CameraMode::TiltBoard, 1, {}});
+        for (float height : {0.0f, level.wallHeight})
+        {
+            const auto farWall = project(forwardTilt, {centered.ball.position.x, level.halfSize.y, height});
+            const auto nearWall =
+                project(backwardTilt, {centered.ball.position.x, -level.halfSize.y, height});
+            check(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
+                  "equal and opposite board pitch gives mirrored wall projections");
+        }
     }
 
     auto tall = level;

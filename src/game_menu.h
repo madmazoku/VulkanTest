@@ -3,6 +3,7 @@
 #include "board_camera.h"
 #include "input/input_frame.h"
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace vt
@@ -12,6 +13,7 @@ struct MenuCommands
 {
     std::optional<std::optional<InputSelection>> chooseSource;
     std::optional<float> maxAngleDegrees;
+    std::optional<BoardPhysicsSettings> restartWithPhysics;
     bool calibrate = false;
     bool toggle = false;
     bool restart = false;
@@ -23,7 +25,8 @@ class GameMenu
 {
   public:
     MenuCommands controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
-                          GoalState goal);
+                          GoalState goal, const BoardPhysicsSettings& physics,
+                          const BoardPhysicsSettings& defaults);
     CameraChoice cameraChoice() const
     {
         return camera_;
@@ -41,15 +44,25 @@ class GameMenu
     }
     void toggle()
     {
-        open_ = !open_;
+        if (open_)
+            close();
+        else
+            open_ = true;
     }
     void close()
     {
         open_ = false;
+        physicsDraft_.reset();
+        physicsError_.clear();
     }
     void reportSelection(bool succeeded)
     {
         selectionFailed_ = !succeeded;
+    }
+
+    void reportPhysicsError(const char* message)
+    {
+        physicsError_ = message;
     }
 
   private:
@@ -58,6 +71,9 @@ class GameMenu
     CameraChoice camera_ = CameraChoice::Auto;
     std::vector<InputOption> sources_;
     bool refreshSources_ = false;
+    bool showPhysicsReadout_ = false;
+    std::optional<BoardPhysicsSettings> physicsDraft_;
+    std::string physicsError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.
     std::vector<glm::vec4> hudButtons_;
 };
