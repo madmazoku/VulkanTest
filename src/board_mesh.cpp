@@ -129,7 +129,7 @@ BoardMaterial baseMaterial(BoardSurface surface)
 
 BoardMesh::BoardMesh(const LevelDefinition& level)
     : halfSize_(level.halfSize), wallHeight_(level.wallHeight), holes_(level.holes),
-      regions_(level.materialRegions)
+      regions_(level.materialRegions), floorPatternSeed_(level.floorPatternSeed), floorPattern_(level)
 {
     MeshBuilder mesh{vertices_, triangles_, {}};
     std::vector<float> rows{-halfSize_.y, halfSize_.y};
@@ -208,6 +208,27 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     mesh.border(BoardSurface::North, {-halfSize_.x, halfSize_.y}, {halfSize_.x, halfSize_.y},
                 {-outer.x, outer.y}, {outer.x, outer.y}, wallHeight_);
 
+    // A sphere can touch a face or wrap around an exposed edge. Interior seams and
+    // concave corners already have covering faces and must not create cylindrical bumps.
+    using Edge = std::pair<std::uint32_t, std::uint32_t>;
+    std::map<Edge, std::pair<std::size_t, int>> owners;
+    for (std::size_t i = 0; i < triangles_.size(); ++i)
+    {
+        auto& tri = triangles_[i];
+        for (int e = 0; e < 3; ++e)
+        {
+            const auto key = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
+            auto [it, first] = owners.try_emplace(key, i, e);
+            tri.exposedEdges[e] = first;
+            if (first)
+                continue;
+            auto& adjacent = triangles_[it->second.first];
+            const auto edge = vertices_[tri.vertices[(e + 1) % 3]] - vertices_[tri.vertices[e]];
+            const bool convex =
+                glm::dot(glm::cross(adjacent.normal, tri.normal), edge) < -1e-5f * glm::length(edge);
+            adjacent.exposedEdges[it->second.second] = tri.exposedEdges[e] = convex;
+        }
+    }
     gridHalfSize_ = outer;
     gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
     grid_.resize(std::size_t(gridSize_.x) * gridSize_.y);
@@ -230,7 +251,7 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
 bool BoardMesh::matches(const LevelDefinition& level) const
 {
     return halfSize_ == level.halfSize && wallHeight_ == level.wallHeight && holes_ == level.holes &&
-           regions_ == level.materialRegions;
+           regions_ == level.materialRegions && floorPatternSeed_ == level.floorPatternSeed;
 }
 
 BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) const
@@ -240,6 +261,8 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         if (region->surface == surface && region->radius > 0 &&
             glm::distance(region->center, point) <= region->radius)
             return region->material;
+    if (surface == BoardSurface::Floor && floorPatternSeed_ && floorPattern_.roughAt(point))
+        return BoardMaterial::Grip;
     return baseMaterial(surface);
 }
 

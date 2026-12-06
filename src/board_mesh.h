@@ -1,6 +1,6 @@
 #pragma once
 
-#include "board_world.h"
+#include "floor_pattern.h"
 #include <array>
 #include <span>
 #include <vector>
@@ -13,6 +13,7 @@ struct BoardMeshTriangle
     std::array<std::uint32_t, 3> vertices;
     glm::vec3 normal;
     BoardSurface surface;
+    std::array<bool, 3> exposedEdges{}; // Open boundaries and convex creases for sphere sweeps.
 };
 
 glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position);
@@ -37,6 +38,11 @@ class BoardMesh
         return regions_;
     }
 
+    const FloorPattern& floorPattern() const
+    {
+        return floorPattern_;
+    }
+
     // Later regions override earlier regions on the same surface.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
     // Broad phase only. Returns triangle indices whose bounds touch the swept sphere's AABB.
@@ -56,6 +62,8 @@ class BoardMesh
     float wallHeight_;
     std::array<BoardHole, maxBoardHoles> holes_;
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> regions_;
+    std::optional<std::uint32_t> floorPatternSeed_;
+    FloorPattern floorPattern_;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
     std::vector<Bounds> bounds_;

@@ -1,3 +1,4 @@
+#include "ball_haptics.h"
 #include "board_simulation.h"
 #include "display_location.h"
 #include "game_menu.h"
@@ -108,16 +109,10 @@ int main(int argc, char** argv)
         bool rendererActive = false;
         {
             InputSystem input;
+            BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
             GameMenu menu;
             BoardSimulation simulation;
-            if (previewMarkers)
-            {
-                auto preview = simulation.level();
-                preview.materialRegions.front() = {
-                    BoardSurface::Floor, {-1.4f, -1.0f}, 0.9f, BoardMaterial::Grip};
-                simulation.reset(preview);
-            }
             const auto defaultPhysics = simulation.level().physicsSettings();
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
@@ -165,10 +160,14 @@ int main(int argc, char** argv)
                     if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_GAMEPAD_REMOVED ||
                         e.type == SDL_EVENT_GAMEPAD_REMAPPED)
                         menu.devicesChanged();
+                    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WINDOW_MINIMIZED ||
+                        e.type == SDL_EVENT_GAMEPAD_REMOVED)
+                        haptics.stop();
                     if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                         running = false;
                     if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND)
                     {
+                        haptics.stop();
                         background = true;
                         pinch.reset();
                         accumulator = 0;
@@ -206,6 +205,7 @@ int main(int argc, char** argv)
                 if (rendererActive && rendererSurfaceLost())
                 {
                     pinch.reset();
+                    haptics.stop();
                     shutdownRenderer();
                     rendererActive = false;
                 }
@@ -238,6 +238,7 @@ int main(int argc, char** argv)
                 const uint32_t minimumImages = rendererChecks && frames >= 80 && frames < 160 ? 4 : 2;
                 if (!beginRendererFrame(window, minimumImages))
                 {
+                    haptics.stop();
                     SDL_Delay(16);
                     continue;
                 }
@@ -273,6 +274,7 @@ int main(int argc, char** argv)
                                                     simulation.level().physicsSettings(), defaultPhysics);
                 if (commands.chooseSource)
                 {
+                    haptics.stop();
                     menu.reportSelection(input.selectSource(*commands.chooseSource));
                     nextDisplayCheck = 0;
                 }
@@ -325,17 +327,26 @@ int main(int argc, char** argv)
                 if (!menu.open() && focused && !toggledMenu && !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
+                    float impactImpulse = 0;
                     accumulator += dt;
                     while (accumulator >= BoardSimulation::stepSeconds)
                     {
                         previous = simulation.frame();
-                        simulation.step(frame.available ? glm::vec2(frame.tiltX, frame.tiltY) : glm::vec2(0),
-                                        input.maxAngleDegrees);
+                        const float stepImpulse = simulation.step(
+                            frame.available ? glm::vec2(frame.tiltX, frame.tiltY) : glm::vec2(0),
+                            input.maxAngleDegrees);
+                        impactImpulse = std::max(impactImpulse, stepImpulse);
                         accumulator -= BoardSimulation::stepSeconds;
                     }
+                    if (menu.vibrationEnabled() && running && !smoke && !previewMarkers)
+                        haptics.update(frame, simulation.frame(), simulation.level(), impactImpulse,
+                                       SDL_NS_TO_MS(now));
+                    else
+                        haptics.stop();
                 }
                 else
                 {
+                    haptics.stop();
                     accumulator = 0;
                     previous = simulation.frame();
                 }
@@ -387,12 +398,15 @@ int main(int argc, char** argv)
                 {
                     auto replacement = simulation.level();
                     replacement.holes.front().radius += .1f;
+                    replacement.materialRegions = {};
+                    replacement.floorPatternSeed = 913u;
                     simulation.reset(replacement);
                     SDL_SetWindowSize(window, 900, 700);
                 }
                 if (rendererChecks && frames == 160)
                 {
                     shutdownRenderer();
+                    haptics.stop();
                     shutdownRenderer();
                     rendererActive = false;
                 }

@@ -90,7 +90,7 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     camera.board = tiltMatrix(world.tiltRadians);
     camera.lightDirection = roomLightDirection;
     camera.boardUp = glm::normalize(glm::vec3(camera.board * glm::vec4(0, 0, 1, 0)));
-    const glm::vec3 focus(focusXY, world.falling ? level.ball.radius : world.ball.position.z);
+    const glm::vec3 focus(focusXY, std::max(level.ball.radius, world.ball.position.z));
     const glm::vec3 target = glm::vec3(camera.board * glm::vec4(focus, 1));
     camera.eye = target + glm::vec3(0, 0, distance);
     auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, 0.5f, distance + 40.0f);

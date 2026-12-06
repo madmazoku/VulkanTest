@@ -8,6 +8,16 @@
 - Share one indexed surface mesh between Vulkan and CPU collision queries. The floor, walls, and open
   shafts use the same geometry in the main and shadow passes.
 - Support circular surface material regions that extend across triangle edges.
+- Simulate the spinning sphere against the visible mesh, including slip, rebound, free flight
+  and recovery on the far rim of an opening. Checkpoints and the goal require floor contact.
+- Tune ball and surface materials separately in Settings. Both floor finishes retain the checkerboard.
+  Their rolling resistance controls visible grain and gloss. New layouts use seeded Perlin patches,
+  while the starting layout keeps a fixed patch for repeatable comparisons.
+- Add rolling and collision feedback for the active gamepad, Steam Deck controls and the Android chassis.
+  Rolling pulses track floor contact, surface rolling resistance and speed. A collision produces a
+  pulse whose amplitude and duration (28–108 ms) scale with normal impulse. The default ball retains
+  distinct impact levels up to a head-on speed of about 10 board units/s. Rolling resumes after a
+  45 ms gap. The Controls menu can disable all vibration.
 
 ## [0.4.0] - 2026-12-03 (AI-4)
 

@@ -15,10 +15,49 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 eye;
     vec4 boardSize;
     vec4 boardUp;
+    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
-    vec4 regionAppearance[4]; // RGB tint or, when w is set, checkerboard.
+    vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
+
+// The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
+// 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
+layout(std140, set = 0, binding = 2) uniform FloorPattern {
+    vec4 packedSamples[256];
+} pattern;
+
+float node(ivec2 p) {
+    int i = p.y * 32 + p.x;
+    return pattern.packedSamples[i / 4][i % 4];
+}
+
+bool roughAt(vec2 p) {
+    vec2 grid = clamp(p / scene.boardSize.xy + 0.5, 0.0, 1.0) * 31.0;
+    ivec2 cell = min(ivec2(grid), ivec2(30));
+    vec2 f = grid - vec2(cell);
+    return mix(mix(node(cell), node(cell + ivec2(1, 0)), f.x),
+               mix(node(cell + ivec2(0, 1)), node(cell + ivec2(1)), f.x), f.y) > 0.0;
+}
+
+// Analytic gradient of a stationary, smoothly interpolated grain height field.
+float grainHeight(ivec2 p) {
+    uvec2 v = uvec2(p);
+    uint h = v.x * 1597334677u ^ v.y * 3812015801u;
+    h = (h ^ (h >> 16)) * 2246822519u;
+    h = (h ^ (h >> 13)) * 3266489917u;
+    h ^= h >> 16;
+    return float(h >> 8) / 16777216.0;
+}
+
+vec2 grainSlope(vec2 p) {
+    ivec2 cell = ivec2(floor(p));
+    vec2 f = fract(p);
+    vec2 t = f * f * (3.0 - 2.0 * f);
+    float a = grainHeight(cell), b = grainHeight(cell + ivec2(1, 0));
+    float c = grainHeight(cell + ivec2(0, 1)), d = grainHeight(cell + ivec2(1));
+    return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, t.y), mix(c-a, d-b, t.x));
+}
 
 // options.x: 0 flat decal, 1 lit surface, 2 lit football, 3 lit checkerboard (options.y is the board surface chart).
 // options.w: fraction of the full ring, clockwise from board north.
@@ -96,27 +135,56 @@ void main() {
     vec3 color = mode > 2.5 ? checkerboard()
                : mode > 1.5 ? football(normalize(localDirection))
                : draw.color.rgb;
+    float finish = mode > 2.5 ? 1.0 : 0.0;
+    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
+        finish = 2.0;
+    // Derivatives are evaluated before per-pixel material selection to filter subpixel grain.
+    vec2 footprint = fwidth(materialPoint);
     // Match BoardMesh::materialAt: the last matching region takes precedence.
     for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
         vec4 region = scene.materialRegions[i];
         if (region.w == draw.options.y && region.z > 0.0 &&
             distance(materialPoint, region.xy) <= region.z) {
             vec4 appearance = scene.regionAppearance[i];
-            color = appearance.w > 0.5 ? checkerboard() : appearance.rgb;
+            finish = appearance.w;
+            color = finish > 0.5 ? checkerboard() : appearance.rgb;
             break;
         }
     }
     if (mode > 0.5) {
         vec3 normal = normalize(worldNormal);
         vec3 light = normalize(scene.lightDirection.xyz);
+        float visible = dot(normal, light) > 0.0 ? lightVisibility(normal) : 0.0;
+        float roughness = 0.0;
+        if (finish > 0.5) {
+            float resistance = finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
+            roughness = smoothstep(0.0, 0.15, resistance);
+            // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
+            const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+            float pixelWidth = max(footprint.x, footprint.y);
+            vec2 resolved = 1.0 - smoothstep(vec2(0.35), vec2(1.0), pixelWidth * vec2(19.0, 29.0));
+            vec2 slope = roughness * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
+                       + 0.44 * resolved.y * transpose(turn) * grainSlope(turn * materialPoint * 29.0));
+            vec3 perturbation = vec3(slope, 0);
+            if (draw.options.y == 1.0 || draw.options.y == 2.0) perturbation = vec3(0, slope);
+            if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);
+            normal = normalize(normal - mat3(draw.model) * perturbation);
+            // Diffuse finish remains legible at overview zoom, after fine grain filters away.
+            float luminance = dot(color, vec3(0.21, 0.72, 0.07));
+            color = mix(color, vec3(luminance), 0.24 * roughness) * (1.0 - 0.17 * roughness);
+        }
         float facing = max(0.0, dot(normal, light));
-        float visible = facing > 0.0 ? lightVisibility(normal) : 1.0;
         // Ambient illumination fades down the open shaft.
         float boardHeight = dot(worldPosition, scene.boardUp.xyz);
         visible *= smoothstep(-0.22, 0.0, boardHeight);
         color *= mix(0.20, 1.0, smoothstep(-0.95, 0.0, boardHeight));
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
+        if (finish > 0.5) {
+            vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
+            float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
+            color += vec3(mix(0.16, 0.035, roughness) * gloss * visible);
+        }
         if (mode > 1.5 && mode < 2.5) {
             vec3 toEye = normalize(scene.eye.xyz - worldPosition);
             float highlight = pow(max(0.0, dot(normal, normalize(light + toEye))), 48.0);

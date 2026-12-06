@@ -1,3 +1,4 @@
+#include "ball_contacts.h"
 #include "board_simulation.h"
 #include <algorithm>
 #include <cmath>
@@ -46,6 +47,69 @@ RollMeasurement measureRolling(vt::BoardSimulation& board)
     steps(board, 1200);
     expect(glm::length(board.frame().ball.velocity) == 0, "The ball must come to rest on the measuring lane");
     return {travelTicks, board.frame().ball.position.x - coastStart};
+}
+
+void floorPatternChecks()
+{
+    using namespace vt;
+    auto prototype = makePrototypeLevel();
+    BoardSimulation board(prototype);
+    const auto& patch = prototype.materialRegions.front();
+    expect(board.mesh()->materialAt(BoardSurface::Floor, {patch.center, 0}) == BoardMaterial::Grip &&
+               board.mesh()->materialAt(BoardSurface::Floor, {prototype.start, 0}) ==
+                   BoardMaterial::Checkerboard,
+           "The starting layout has a repeatable comparison patch");
+
+    float lowest = 1, highest = 0;
+    for (std::uint32_t seed = 0; seed < 16; ++seed)
+    {
+        auto layout = makeRandomLevel(seed);
+        board.reset(layout);
+        const auto mesh = board.mesh();
+        int playable = 0, rough = 0;
+        for (int y = 0; y < 90; ++y)
+            for (int x = 0; x < 80; ++x)
+            {
+                const auto p =
+                    ((glm::vec2(x + .37f, y + .63f) / glm::vec2(80, 90)) * 2.f - 1.f) * layout.halfSize;
+                if (std::any_of(layout.holes.begin(), layout.holes.end(), [&](BoardHole h)
+                                { return h.radius > 0 && glm::distance(p, h.center) < h.radius; }))
+                    continue;
+                ++playable;
+                if (mesh->materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Grip)
+                    ++rough;
+            }
+        const float fraction = float(rough) / playable;
+        lowest = std::min(lowest, fraction);
+        highest = std::max(highest, fraction);
+        expect(fraction >= .15f && fraction <= .20f &&
+                   mesh->materialAt(BoardSurface::West, {}) == BoardMaterial::Border,
+               "Generated roughness occupies the target fraction of playable floor only");
+        auto tuned = layout.physicsSettings();
+        tuned.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance = .14f;
+        tuned.ball.material.rollingResistance = .09f;
+        board.restartWithPhysics(tuned);
+        expect(mesh == board.mesh(), "Changing a finish or ball preserves the layout");
+    }
+    const auto layout = makeRandomLevel(0);
+    const BoardMesh original(layout), replay(makeRandomLevel(0)), another(makeRandomLevel(1));
+    expect(original.floorPattern().samples() == replay.floorPattern().samples() &&
+               original.floorPattern().samples() != another.floorPattern().samples(),
+           "Equal seeds reconstruct the field and different seeds change the surface pattern");
+    auto overridden = layout;
+    overridden.materialRegions[0] = {BoardSurface::Floor, {0, 0}, 40, BoardMaterial::Checkerboard};
+    const BoardMesh overrideMesh(overridden);
+    bool found = false;
+    for (auto vertex : original.vertices())
+        if (original.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Grip)
+        {
+            found = true;
+            expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Checkerboard,
+                   "Authored regions override generated patches");
+            break;
+        }
+    expect(found, "The override test must actually find generated rough floor");
+    std::printf("Generated rough floor over 16 layouts: %.1f to %.1f percent\n", 100 * lowest, 100 * highest);
 }
 
 void meshChecks()
@@ -148,6 +212,204 @@ void meshChecks()
            "An altered hole replaces the shared mesh");
 }
 
+void contactChecks()
+{
+    using namespace vt;
+    constexpr float dt = BoardSimulation::stepSeconds;
+    const glm::vec3 gravity{0, 0, -9.81f};
+    LevelDefinition level;
+    level.halfSize = {12, 6};
+    level.materialRegions[0] = {BoardSurface::Floor, {0, 2}, 3, BoardMaterial::Grip};
+    const BoardMesh plane(level);
+    const auto rolling = [&](glm::vec3 position, glm::vec3 velocity)
+    {
+        BallState ball;
+        ball.position = position;
+        ball.velocity = velocity;
+        ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), velocity) / level.ball.radius;
+        return ball;
+    };
+
+    // Start on the floor without spin, so slip and translation are initially independent.
+    BallState sliding;
+    sliding.position = {-4, -2, level.ball.radius};
+    sliding.velocity = {2, 0, 0};
+    advanceBall(plane, level, sliding, gravity, dt);
+    expect(sliding.velocity.x > 1.8f && sliding.angularVelocity.y > 0 &&
+               sliding.angularVelocity.y * level.ball.radius < .1f,
+           "Kinetic friction spins the sphere up gradually");
+    for (int i = 0; i < 100; ++i)
+        advanceBall(plane, level, sliding, gravity, dt);
+    expect(sliding.velocity.x > .5f &&
+               std::abs(sliding.velocity.x - sliding.angularVelocity.y * level.ball.radius) < 1e-4f,
+           "Sliding converges to rolling at the contact point");
+
+    auto floorBall = rolling({-1, -3, level.ball.radius}, {1, 0, 0});
+    auto gripBall = rolling({-1, 2, level.ball.radius}, {1, 0, 0});
+    std::optional<FloorContact> floor, grip;
+    for (int i = 0; i < 120; ++i)
+    {
+        floor = advanceBall(plane, level, floorBall, gravity, dt).floor;
+        grip = advanceBall(plane, level, gripBall, gravity, dt).floor;
+    }
+    expect(floor && grip && floor->material == BoardMaterial::Checkerboard &&
+               grip->material == BoardMaterial::Grip &&
+               std::abs(floor->tangentialSpeed - floorBall.velocity.x) < 1e-5f &&
+               std::abs(grip->tangentialSpeed - gripBall.velocity.x) < 1e-5f,
+           "Floor contact reports the actual finish and speed along its surface");
+    expect(gripBall.velocity.x + .2f < floorBall.velocity.x, "The same ball slows more on the Grip region");
+    const auto pair = combineMaterials(level.ball.material, level.surfaces[1]);
+    const auto reverse = combineMaterials(level.surfaces[1], level.ball.material);
+    expect(std::abs(pair.restitution - .38f) < 1e-6f && pair.staticFriction == reverse.staticFriction &&
+               pair.slidingFriction == reverse.slidingFriction && pair.restitution == reverse.restitution &&
+               pair.rollingResistance == reverse.rollingResistance,
+           "Contact material mixing is symmetric and preserves the baseline wall restitution");
+
+    // Hit the wall obliquely in one step, then integrate the remaining fraction on the rebound.
+    auto impact = rolling({10, 0, .42f}, {430, 7, 0});
+    impact.angularVelocity = {0, 0, 2};
+    advanceBall(plane, level, impact, {}, dt);
+    expect(impact.velocity.x < -100 && impact.velocity.y > 0 && impact.position.x < 11.2f,
+           "A fast oblique hit resolves before the wall and advances the residual time");
+    const auto wallImpact = [&](const LevelDefinition& settings, glm::vec3 velocity)
+    {
+        auto ball = rolling({level.halfSize.x - level.ball.radius - .001f, 0, .42f}, velocity);
+        return advanceBall(plane, settings, ball, {}, dt).impactImpulse;
+    };
+    const float headOn = wallImpact(level, {4, 0, 0});
+    const float glancing = wallImpact(level, {1, std::sqrt(15.f), 0});
+    expect(std::abs(headOn - level.ball.mass * 4 * (1 + pair.restitution)) < 1e-5f &&
+               std::abs(4 * glancing - headOn) < 1e-5f,
+           "At equal speed, wall impact impulse follows the normal velocity");
+    auto heavier = level;
+    heavier.ball.mass *= 2;
+    expect(std::abs(wallImpact(heavier, {4, 0, 0}) - 2 * headOn) < 1e-5f,
+           "A heavier sphere transfers proportionally more momentum");
+    auto landing = rolling({0, -3, level.ball.radius + .001f}, {0, 0, -2});
+    const auto rebound = advanceBall(plane, level, landing, {}, dt);
+    expect(!rebound.floor && rebound.impactImpulse > 0 && landing.velocity.z > 0,
+           "A rebound reports impact even when the final pose is airborne");
+    expect(advanceBall(plane, level, landing, {}, dt).impactImpulse == 0,
+           "A step after rebound does not replay the collision");
+    auto pressed = rolling({level.halfSize.x - level.ball.radius, 0, level.ball.radius}, {0, 0, 0});
+    float pressingImpulse = 0;
+    for (int i = 0; i < 120; ++i)
+        pressingImpulse =
+            std::max(pressingImpulse, advanceBall(plane, level, pressed, {3, 0, -9}, dt).impactImpulse);
+    expect(pressingImpulse == 0, "Sustained pressure against the floor and wall generates no impacts");
+
+    auto alongWall = rolling({level.halfSize.x - level.ball.radius, -3, level.ball.radius}, {0, 6, 0});
+    float grazingImpulse = 0;
+    for (int i = 0; i < 60; ++i)
+        grazingImpulse =
+            std::max(grazingImpulse, advanceBall(plane, level, alongWall, {3, 0, -9}, dt).impactImpulse);
+    expect(alongWall.position.y > -1 && grazingImpulse == 0,
+           "Rolling along a wall under steady sideways load does not repeat impact events");
+
+    auto corner = rolling({11.58f, 5.58f, level.ball.radius}, {5, 5, 0});
+    for (int i = 0; i < 120; ++i)
+        advanceBall(plane, level, corner, {3, 3, -9}, dt);
+    expect(corner.position.x <= 11.6001f && corner.position.y <= 5.6001f &&
+               corner.position.z >= level.ball.radius - 1e-4f,
+           "Multiple floor and wall contacts retain a valid pose");
+    // Aim directly at a convex corner from outside all three face projections.
+    const glm::vec3 vertex{level.halfSize + boardWallThickness, level.wallHeight};
+    const glm::vec3 diagonal = glm::normalize(glm::vec3(1));
+    BallState vertexHit;
+    vertexHit.position = vertex + diagonal * (level.ball.radius + .25f);
+    vertexHit.velocity = -100.0f * diagonal;
+    advanceBall(plane, level, vertexHit, {}, dt);
+    expect(glm::dot(vertexHit.velocity, diagonal) > 35 &&
+               glm::length(glm::cross(vertexHit.velocity, diagonal)) < .01f,
+           "A swept vertex impact uses the sphere-to-vertex normal");
+    BallState overlap;
+    overlap.position.z = level.ball.radius - .003f;
+    advanceBall(plane, level, overlap, gravity, dt);
+    expect(std::abs(overlap.position.z - level.ball.radius) < 1e-5f && glm::length(overlap.velocity) < 1e-5f,
+           "An initial shallow penetration is recovered without launching the ball");
+
+    auto flight = rolling({0, 0, 2}, {1, -2, 0});
+    flight.angularVelocity = {2, 4, -3};
+    const auto spin = flight.angularVelocity;
+    for (int i = 0; i < 24; ++i)
+        expect(!advanceBall(plane, level, flight, gravity, dt).floor,
+               "A free-flying ball has no floor support");
+    expect(std::abs(flight.velocity.z + 9.81f * .2f) < 1e-4f && flight.angularVelocity == spin &&
+               std::abs(glm::dot(flight.orientation,
+                                 glm::angleAxis(glm::length(spin) * .2f, glm::normalize(spin)))) > .99999f,
+           "Flight integrates gravity and independent spin");
+
+    for (float radius : {.56f, 1.65f})
+    {
+        level.holes[0] = {{0, 0}, radius};
+        const BoardMesh mesh(level);
+        auto crossing = rolling({-radius - .1f, 0, level.ball.radius}, {6, 0, 0});
+        bool airborne = false, recovered = false, touchedThroat = false;
+        for (int i = 0; i < 230; ++i)
+        {
+            const float vx = crossing.velocity.x;
+            bool supported = advanceBall(mesh, level, crossing, gravity, dt).floor.has_value();
+            airborne |= !supported;
+            recovered |= airborne && supported && crossing.position.x > radius;
+            touchedThroat |= crossing.position.z < 0 && vx > 0 && crossing.velocity.x < 0;
+            if (crossing.position.z < -3)
+                break;
+        }
+        expect(airborne && (radius < 1 ? recovered : crossing.position.z < -2),
+               "At identical entry speed the far lip recovers a narrow crossing and the wider opening loses "
+               "the ball");
+        if (radius > 1)
+            expect(touchedThroat, "The far shaft wall changes horizontal velocity during a deep fall");
+    }
+
+    // Approach a small opening under ordinary player input, level the board at the rim,
+    // then fly through a checkpoint for longer than the capture time.
+    LevelDefinition route;
+    route.halfSize = {12, 6};
+    route.start = {-8, 0};
+    route.goal = {7, 3};
+    route.holes[0] = {{0, 0}, .56f};
+    route.checkpoints[0] = {{1.65f, 0}, .78f};
+    BoardSimulation run(route);
+    int airborneCheckpointTicks = 0;
+    bool crossed = false;
+    for (int i = 0; i < 600 && !crossed; ++i)
+    {
+        const auto x = run.frame().ball.position.x;
+        run.step(x < -.65f ? glm::vec2(1, 0) : glm::vec2(0), 25);
+        const auto& frame = run.frame();
+        if (glm::distance(glm::vec2(frame.ball.position), route.checkpoints[0].center) <
+                route.checkpoints[0].radius &&
+            frame.ball.position.z > route.ball.radius + .01f)
+        {
+            ++airborneCheckpointTicks;
+            expect(frame.checkpointHold == 0 && !frame.chargingCheckpoint && !frame.activeCheckpoint,
+                   "Crossing a checkpoint in the air never charges it");
+        }
+        crossed = frame.ball.position.x > 2.5f && frame.ball.position.z <= route.ball.radius + .001f;
+    }
+    expect(airborneCheckpointTicks >= 24 && crossed && !run.frame().falling && !run.frame().respawns,
+           "A playable flight over a checkpoint rejoins the floor with no loss or capture");
+
+    // Roll across many triangle seams and compare with the same pass on a simple flat board.
+    const BoardMesh withSeams(makePrototypeLevel());
+    auto smoothLevel = makePrototypeLevel();
+    smoothLevel.holes = {};
+    const BoardMesh smoothMesh(smoothLevel);
+    auto smooth = rolling({-6, -6, level.ball.radius}, {0, 5, 0});
+    auto tessellated = smooth;
+    for (int i = 0; i < 240; ++i)
+    {
+        advanceBall(smoothMesh, smoothLevel, smooth, gravity, dt);
+        advanceBall(withSeams, level, tessellated, gravity, dt);
+        expect(std::abs(tessellated.velocity.z) < 1e-5f &&
+                   std::abs(tessellated.position.z - level.ball.radius) < 1e-5f,
+               "Crossing a coplanar seam never creates a vertical kick");
+    }
+    expect(glm::distance(tessellated.position, smooth.position) < 1e-4f,
+           "Flat motion is independent of the triangles used to tile the floor");
+}
+
 void physicsSettingsChecks()
 {
     vt::LevelDefinition lane;
@@ -164,6 +426,9 @@ void physicsSettingsChecks()
 
     board.reset(lane);
     const auto reference = measureRolling(board);
+    expect(std::abs(reference.travelTicks * vt::BoardSimulation::stepSeconds - 1.35f) < .015f &&
+               std::abs(reference.coastDistance - 2.964f) < .03f,
+           "The default material pair reproduces the measured 2A travel and coast");
     board.restartWithPhysics(defaults);
     const auto replay = measureRolling(board);
     expect(reference.travelTicks == replay.travelTicks && reference.coastDistance == replay.coastDistance,
@@ -184,7 +449,7 @@ void physicsSettingsChecks()
            "Lower rotational inertia reduces the time to the measuring line");
 
     settings = defaults;
-    settings.rollingResistance = .08f;
+    settings.ball.material.rollingResistance = .08f;
     board.restartWithPhysics(settings);
     const auto rougher = measureRolling(board);
     expect(rougher.travelTicks > reference.travelTicks && rougher.coastDistance < reference.coastDistance,
@@ -231,6 +496,8 @@ void physicsSettingsChecks()
 int main()
 {
     meshChecks();
+    floorPatternChecks();
+    contactChecks();
     physicsSettingsChecks();
     vt::LevelDefinition level;
     vt::BoardSimulation board(level);
@@ -315,7 +582,7 @@ int main()
     {
         const auto& ball = board.frame().ball;
         const glm::vec2 offset = level.goal - glm::vec2(ball.position);
-        const glm::vec2 steer = glm::clamp(0.40f * offset - 0.72f * ball.velocity, -1.0f, 1.0f);
+        const glm::vec2 steer = glm::clamp(0.40f * offset - 0.72f * glm::vec2(ball.velocity), -1.0f, 1.0f);
         board.step(steer, 25);
     }
     expect(board.frame().goal == vt::GoalState::Complete,
@@ -336,28 +603,19 @@ int main()
         rolledOverLip |= inset > .06f && !frame.falling && frame.ball.position.z < largeLevel.ball.radius;
     }
     const auto entry = prototype.frame().ball;
-    const float entryDistance = glm::distance(glm::vec2(entry.position), firstHole.center);
-    expect(rolledOverLip && prototype.frame().falling &&
-               entryDistance + largeLevel.ball.radius <= firstHole.radius,
-           "The ball rides over the lip and falls only after the whole sphere fits through the opening");
-    constexpr int airborneSteps = 8;
-    steps(prototype, airborneSteps, {-1, 0});
-    const auto& duringFall = prototype.frame().ball;
-    const auto delta = glm::vec2(duringFall.position - entry.position);
-    expect(prototype.frame().falling && entry.velocity.x > 0 && duringFall.position.z < entry.position.z &&
-               delta.x > 0 &&
-               delta.x < entry.velocity.x * (airborneSteps * vt::BoardSimulation::stepSeconds) &&
-               entry.velocity.y < 0 && delta.y < 0 && duringFall.velocity == entry.velocity &&
-               duringFall.angularVelocity == entry.angularVelocity,
-           "The fall plays more slowly while preserving the off-center trajectory and spin");
-    steps(prototype, 100 - airborneSteps);
-    expect(prototype.frame().falling && prototype.frame().respawns == 0 &&
-               prototype.frame().ball.position.z < -largeLevel.ball.radius,
-           "The ball clears the floor before the respawn pause ends");
-    expect(glm::distance(glm::vec2(prototype.frame().ball.position), firstHole.center) <=
-               firstHole.radius - largeLevel.ball.radius + 1e-5f,
-           "Falling ball remains contained inside the hole throat");
-    steps(prototype, 44);
+    expect(rolledOverLip && prototype.frame().falling && entry.position.z < -largeLevel.ball.radius &&
+               entry.velocity.z < 0,
+           "Loss is confirmed only below the mouth after a continuous descent over the rim");
+    steps(prototype, 8);
+    expect(prototype.frame().falling && prototype.frame().ball.position.z < entry.position.z,
+           "A confirmed loss continues along the simulated trajectory");
+    int waiting = 8;
+    while (!prototype.frame().respawns && waiting < 145)
+    {
+        prototype.step({}, 25);
+        ++waiting;
+    }
+    expect(waiting >= 36 && waiting < 144, "Fall presentation includes time already spent below the rim");
     expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
                prototype.frame().ball.position == glm::vec3(largeLevel.start, largeLevel.ball.radius) &&
                glm::length(prototype.frame().ball.velocity) == 0 &&
@@ -394,7 +652,8 @@ int main()
     }
     expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
-    steps(board, 144);
+    for (int i = 0; i < 145 && !board.frame().respawns; ++i)
+        board.step({}, 25);
     expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
                board.frame().ball.position ==
                    glm::vec3(checkpointLevel.checkpoints[1].center, checkpointLevel.ball.radius),
@@ -409,13 +668,12 @@ int main()
     lipLevel.start = {-1.0f, 0};
     lipLevel.holes[0] = {{1.5f, 0}, 0.90f};
     board.reset(lipLevel);
-    while (!board.frame().falling &&
-           lipLevel.holes[0].radius -
-                   glm::distance(glm::vec2(board.frame().ball.position), lipLevel.holes[0].center) <=
-               0.12f)
-    {
+    for (int i = 0; i < 300 && !board.frame().falling &&
+                    lipLevel.holes[0].radius -
+                            glm::distance(glm::vec2(board.frame().ball.position), lipLevel.holes[0].center) <=
+                        .12f;
+         ++i)
         board.step({1, 0}, 20);
-    }
     expect(!board.frame().falling, "The ball should still be on the bevel when the board levels");
     steps(board, 120);
     expect(board.frame().falling, "A ball on the hole bevel must roll into the hole even on a level board");
@@ -458,12 +716,18 @@ int main()
     };
     expect(rejects([](auto& l) { l.ball.radius = 0; }), "A ball without radius must be rejected");
     expect(rejects([](auto& l) { l.ball.mass = -1; }), "A ball without mass must be rejected");
+    expect(rejects([](auto& l) { l.ball.inertiaRatio = 0; }), "Zero inertia must be rejected");
+    expect(rejects([](auto& l) { l.surfaces[0].restitution = 1.1f; }),
+           "Unbounded restitution must be rejected");
+    expect(rejects([](auto& l) { l.ball.material.slidingFriction = 1.0f; }),
+           "Sliding friction above static friction must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
     expect(rejects([](auto& l) { l.halfSize.x = l.ball.radius; }),
            "A board narrower than the ball must be rejected");
     expect(rejects([](auto& l) { l.startRadius = 0; }), "A start radius must be positive");
     expect(rejects([](auto& l) { l.goalRadius = std::nanf(""); }), "A non-finite goal must be rejected");
-    expect(rejects([](auto& l) { l.rollingResistance = -.1f; }), "Negative resistance must be rejected");
+    expect(rejects([](auto& l) { l.ball.material.rollingResistance = -.1f; }),
+           "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.holes[0] = {{0, 0}, -1}; }), "Negative hole radius must be rejected");
     expect(rejects(
                [](auto& l)

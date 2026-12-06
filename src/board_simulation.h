@@ -17,7 +17,8 @@ class BoardSimulation
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
     void restartWithPhysics(const BoardPhysicsSettings& settings);
-    void step(glm::vec2 tiltCommand, float maxAngleDegrees);
+    // Returns the strongest collision impulse (N·s) for this step.
+    float step(glm::vec2 tiltCommand, float maxAngleDegrees);
     const WorldFrame& frame() const
     {
         return frame_;
@@ -33,11 +34,8 @@ class BoardSimulation
     }
 
   private:
-    void roll(float seconds);
-    void advanceSpin(float seconds);
-    void moveAgainstWalls();
+    void spawnBall(glm::vec2 spawn);
     void updateGoal();
-    void updateFall();
     void updateCheckpoint();
 
     LevelDefinition level_;
@@ -46,8 +44,7 @@ class BoardSimulation
     unsigned settledTicks_ = 0;
     unsigned fallTicks_ = 0;
     unsigned checkpointTicks_ = 0;
-    float fallSpeed_ = 0;
-    BoardHole fallingHole_{};
+    unsigned lossTicks_ = 0;
 };
 
 } // namespace vt

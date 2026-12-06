@@ -33,11 +33,16 @@ struct Scene
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
     glm::vec4 boardSize;
-    glm::vec4 boardUp; // Board +Z normal in world space.
+    glm::vec4 boardUp;     // Board +Z normal in world space.
+    glm::vec4 floorFinish; // Smooth and rough rolling resistance, generated-pattern flag.
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 320);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 336);
+
+// The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
+static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
+constexpr VkDeviceSize surfaceVertexOffset = sizeof(FloorPattern::Samples);
 
 struct Push
 {
@@ -193,7 +198,7 @@ glm::vec4 appearance(BoardMaterial material)
     case BoardMaterial::Hole:
         return {.19f, .29f, .32f, 0};
     case BoardMaterial::Grip:
-        return {.65f, .48f, .24f, 0};
+        return {1, 1, 1, 2}; // Rough checkerboard. Both floor finishes share one physical scale.
     case BoardMaterial::Border:
         return {.23f, .38f, .45f, 0};
     }
@@ -226,6 +231,9 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 glm::vec4(camera.eye, 1),
                 glm::vec4(2.0f * level.halfSize, 0, 0),
                 glm::vec4(camera.boardUp, 0),
+                {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
+                 level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
+                 level.floorPatternSeed ? 1.f : 0.f, 0.f},
                 {},
                 {}};
     const auto regions = mesh.materialRegions();
@@ -401,13 +409,14 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         const VkDescriptorSetLayoutBinding bindings[] = {
             {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
              VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo setLayout{};
         setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        setLayout.bindingCount = 2;
+        setLayout.bindingCount = 3;
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
-        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
+        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
                                               {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -546,13 +555,16 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
     VkDeviceMemory memory = VK_NULL_HANDLE;
     try
     {
-        const VkDeviceSize bytes = vertices.size() * sizeof(Vertex);
-        createBuffer(physicalDevice, device, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
+        const VkDeviceSize vertexBytes = vertices.size() * sizeof(Vertex);
+        const VkDeviceSize bytes = surfaceVertexOffset + vertexBytes;
+        createBuffer(physicalDevice, device, bytes,
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, buffer,
                      memory);
         void* mapped = nullptr;
         check(vkMapMemory(device, memory, 0, bytes, 0, &mapped));
-        std::memcpy(mapped, vertices.data(), static_cast<std::size_t>(bytes));
+        std::memcpy(mapped, mesh->floorPattern().samples().data(), surfaceVertexOffset);
+        std::memcpy(static_cast<std::byte*>(mapped) + surfaceVertexOffset, vertices.data(), vertexBytes);
         vkUnmapMemory(device, memory);
         if (surfaceVertices_)
             check(vkDeviceWaitIdle(device));
@@ -569,6 +581,15 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
         vkDestroyBuffer(device, surfaceVertices_, nullptr);
     if (surfaceMemory_)
         vkFreeMemory(device, surfaceMemory_, nullptr);
+    const VkDescriptorBufferInfo patternInfo{buffer, 0, surfaceVertexOffset};
+    VkWriteDescriptorSet write{};
+    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    write.dstSet = descriptors_;
+    write.dstBinding = 2;
+    write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    write.descriptorCount = 1;
+    write.pBufferInfo = &patternInfo;
+    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     surfaceVertices_ = buffer;
     surfaceMemory_ = memory;
     surfaceRanges_ = ranges;
@@ -783,7 +804,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
         vkCmdPushConstants(commands, shadowLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(mvp), &mvp);
         vkCmdDraw(commands, range.count, 1, range.first, 0);
     };
-    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &offset);
+    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset);
     for (const Mesh range : surfaceRanges_)
         if (range.count)
             cast(range, board_);
@@ -817,7 +838,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
 
     // Opaque pass: floor, walls and ball write depth.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, opaquePipeline_);
-    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &offset);
+    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset);
     for (std::size_t i = 0; i < surfaceRanges_.size(); ++i)
     {
         if (!surfaceRanges_[i].count)

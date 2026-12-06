@@ -95,6 +95,9 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
         camera_ = static_cast<CameraChoice>(choice);
     capture();
 
+    ImGui::Checkbox("Vibration", &vibrationEnabled_);
+    capture();
+
     ImGui::SeparatorText("Level");
     commands.restart = button("Restart");
     ImGui::SameLine();
@@ -114,8 +117,16 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
         slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
         slider("Ball radius", draft.ball.radius, .15f, .60f, "%.2f u");
         slider("Inertia ratio", draft.ball.inertiaRatio, .10f, 1.0f, "%.2f");
-        slider("Rolling resistance", draft.rollingResistance, 0.0f, .15f, "%.3f");
-        slider("Wall restitution", draft.wallRestitution, 0.0f, 1.0f, "%.2f");
+        constexpr const char* materials[] = {"Ball", "Smooth floor", "Border", "Hole", "Rough floor"};
+        static_assert(IM_ARRAYSIZE(materials) == 1 + defaultSurfaceMaterials.size());
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 280 * scale));
+        ImGui::Combo("Material", &physicsMaterial_, materials, IM_ARRAYSIZE(materials));
+        auto& material = physicsMaterial_ == 0 ? draft.ball.material : draft.surfaces[physicsMaterial_ - 1];
+        slider("Static friction", material.staticFriction, 0, 1.5f, "%.2f");
+        slider("Sliding friction", material.slidingFriction, 0, material.staticFriction, "%.2f");
+        material.slidingFriction = std::min(material.staticFriction, material.slidingFriction);
+        slider("Rolling resistance", material.rollingResistance, 0, .15f, "%.3f");
+        slider("Restitution", material.restitution, 0, 1, "%.2f");
         ImGui::Checkbox("Show live measurements", &showPhysicsReadout_);
         if (button("Apply and replay"))
             commands.restartWithPhysics = draft;
@@ -197,7 +208,7 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
     }
     else if (world.falling)
     {
-        ImGui::TextColored({1, .61f, .46f, 1}, "Fell in a hole");
+        ImGui::TextColored({1, .61f, .46f, 1}, "Ball lost");
     }
     else if (world.goal == GoalState::Attracting)
     {

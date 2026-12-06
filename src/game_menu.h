@@ -31,6 +31,10 @@ class GameMenu
     {
         return camera_;
     }
+    bool vibrationEnabled() const
+    {
+        return vibrationEnabled_;
+    }
     bool touchOnField(glm::vec2 point) const;
     void devicesChanged()
     {
@@ -71,6 +75,8 @@ class GameMenu
     CameraChoice camera_ = CameraChoice::Auto;
     std::vector<InputOption> sources_;
     bool refreshSources_ = false;
+    int physicsMaterial_ = 0;
+    bool vibrationEnabled_ = true;
     bool showPhysicsReadout_ = false;
     std::optional<BoardPhysicsSettings> physicsDraft_;
     std::string physicsError_;
