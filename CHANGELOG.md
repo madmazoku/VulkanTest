@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.5.0] - Unreleased (AI-5)
+
+- Add physics settings, replay with the same layout, and a live readout for tilt and ball motion.
+- Add a repeatable rolling baseline for starting angle, travel time and coasting distance.
+- Align the Tilt board camera with world vertical for symmetric forward and backward pitch.
+- Share one indexed surface mesh between Vulkan and CPU collision queries. The floor, walls, and open
+  shafts use the same geometry in the main and shadow passes.
+- Support circular surface material regions that extend across triangle edges.
+- Simulate the spinning sphere against the visible mesh, including slip, rebound, free flight
+  and recovery on the far rim of an opening. Checkpoints and the goal require floor contact.
+- Tune ball and surface materials separately in Settings. Both floor finishes retain the checkerboard.
+  Their rolling resistance controls visible grain and gloss. New layouts use seeded Perlin patches,
+  while the starting layout keeps a fixed patch for repeatable comparisons.
+- Add rolling and collision feedback for the active gamepad, Steam Deck controls and the Android chassis.
+  Rolling pulses track floor contact, surface rolling resistance and speed. A collision produces a
+  pulse whose amplitude and duration (28–108 ms) scale with normal impulse. The default ball retains
+  distinct impact levels up to a head-on speed of about 10 board units/s. Rolling resumes after a
+  45 ms gap. The Controls menu can disable all vibration.
+
+- Shape the start hill and finish cup in the shared collision and render mesh. The cup bottom has its
+  own braking material across 80% of the cup radius. The floor uses angle-weighted shading normals
+  and markings follow the slopes. Travelling pulses light the lava fissures, low translucent curtains
+  and shaft walls. Lava flares where the ball touches it.
+- Add independent controls for background relief (0–2 standard ball radii) and feature size
+  (8–32 radii). Replay preserves the route and finish map. The perimeter shares one top elevation.
+
+- Preserve floor contact through concave seams and reject balls that cannot clear lava shafts.
+- Prefer hardware Vulkan devices, preserve shadows on painted markers, hide submerged balls and
+  improve clipping at extreme zoom or during high bounces.
+
+- Average sensor readings within a frame and support dragging the open settings menu on touchscreens.
+- Report a missing formatter or CMake when Visual Studio tool discovery returns no usable path.
+
 ## [0.4.0] - 2026-12-03 (AI-4)
 
 ### Changed
@@ -18,6 +51,16 @@
 ### Tests
 
 - Check aperture alignment, angular response, tall walls, parallax and zoom at portrait and desktop aspects.
+- Verify room-locked light orientation in `BehindGlass`, hole lip roll-in, hole throat containment during fall,
+  and goal/checkpoint overlap validation.
+
+### Fixed
+
+- Review v0.4.0: rotate room light and shadow up-vector into device space in `BehindGlass` mode, shade hole
+  interiors below floor level, reduce shadow peter-panning bias, add depth read access to `shadowPass_`,
+  disable back-face culling on translucent overlay beacons, and cache frame `Pose` in `prepare()`.
+- Review v0.4.0: add radial hole lip slope gravity, contain falling balls inside the cylindrical hole throat,
+  validate goal bounds and checkpoint overlaps, and refresh `GameMenu` input source preview on hotplug.
 
 ## [0.3.0] - 2026-11-30 (AI-3)
 

@@ -1,12 +1,13 @@
 #pragma once
 
-#include "board_world.h"
+#include "board_mesh.h"
+#include <memory>
 
 namespace vt
 {
 
 LevelDefinition makePrototypeLevel();
-LevelDefinition makeRandomLevel(std::uint32_t seed);
+LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& settings = {});
 
 class BoardSimulation
 {
@@ -15,7 +16,9 @@ class BoardSimulation
 
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
-    void step(glm::vec2 tiltCommand, float maxAngleDegrees);
+    void restartWithPhysics(const BoardPhysicsSettings& settings);
+    // Returns the strongest collision impulse (N·s) for this step.
+    float step(glm::vec2 tiltCommand, float maxAngleDegrees);
     const WorldFrame& frame() const
     {
         return frame_;
@@ -25,20 +28,23 @@ class BoardSimulation
         return level_;
     }
 
+    const std::shared_ptr<const BoardMesh>& mesh() const
+    {
+        return mesh_;
+    }
+
   private:
-    void roll(float seconds);
-    void advanceSpin(float seconds);
-    void moveAgainstWalls();
+    void spawnBall(glm::vec2 spawn);
     void updateGoal();
-    void updateFall();
     void updateCheckpoint();
 
     LevelDefinition level_;
+    std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
     unsigned settledTicks_ = 0;
     unsigned fallTicks_ = 0;
     unsigned checkpointTicks_ = 0;
-    float fallSpeed_ = 0;
+    unsigned lossTicks_ = 0;
 };
 
 } // namespace vt

@@ -1,0 +1,20 @@
+#pragma once
+
+#include "board_mesh.h"
+
+namespace vt
+{
+
+ContactMaterial combineMaterials(const ContactMaterial& a, const ContactMaterial& b);
+
+struct BallContacts
+{
+    std::optional<FloorContact> floor; // Support at the final pose.
+    float impactImpulse = 0;           // Largest normal collision impulse in this step (N·s).
+};
+
+// Integrate one sphere against the static mesh.
+BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, BallState& ball,
+                         glm::vec3 acceleration, float seconds);
+
+} // namespace vt

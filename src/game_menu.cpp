@@ -5,9 +5,25 @@
 #include "vulkantest_version.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 
 namespace vt
 {
+
+void GameMenu::scrollByTouch()
+{
+    const auto& io = ImGui::GetIO();
+    if (!open_ || io.MouseSource != ImGuiMouseSource_TouchScreen ||
+        !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    {
+        touchScroll_ = false;
+        return;
+    }
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        touchScroll_ = ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && !ImGui::IsAnyItemActive();
+    if (touchScroll_ && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+}
 
 bool GameMenu::touchOnField(glm::vec2 point) const
 {
@@ -17,7 +33,8 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 }
 
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
-                                GoalState goal)
+                                GoalState goal, const BoardPhysicsSettings& physics,
+                                const BoardPhysicsSettings& defaults, float appliedMaxSlope)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -51,6 +68,11 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     ImGui::SeparatorText("Controls");
     ImGui::TextUnformatted("Input source");
     ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, 390 * scale));
+    if (refreshSources_ || (sources_.empty() && requested))
+    {
+        sources_ = availableSdlInputSources();
+        refreshSources_ = false;
+    }
     const auto selected = std::find_if(sources_.begin(), sources_.end(),
                                        [&](const auto& option) { return requested == option.selection; });
     const char* label = selected != sources_.end() ? selected->label.c_str()
@@ -88,10 +110,55 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
         camera_ = static_cast<CameraChoice>(choice);
     capture();
 
+    ImGui::Checkbox("Vibration", &vibrationEnabled_);
+    capture();
+
     ImGui::SeparatorText("Level");
     commands.restart = button("Restart");
     ImGui::SameLine();
     commands.newLayout = button("New layout");
+
+    if (ImGui::CollapsingHeader("Physics"))
+    {
+        if (!physicsDraft_)
+            physicsDraft_ = physics;
+        auto& draft = *physicsDraft_;
+        const auto slider =
+            [&](const char* label, float& value, float minimum, float maximum, const char* format)
+        {
+            ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 280 * scale));
+            ImGui::SliderFloat(label, &value, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp);
+        };
+        slider("Terrain relief", draft.terrain.relief, 0, 2, "%.2f R");
+        slider("Feature size", draft.terrain.scale, 8, 32, "%.1f R");
+        ImGui::Text("Applied max terrain slope: %.1f deg", appliedMaxSlope);
+        slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
+        slider("Ball radius", draft.ball.radius, .15f, .60f, "%.2f u");
+        slider("Inertia ratio", draft.ball.inertiaRatio, .10f, 1.0f, "%.2f");
+        constexpr const char* materials[] = {"Ball", "Smooth floor", "Border",
+                                             "Hole", "Rough floor",  "Cup bottom"};
+        static_assert(IM_ARRAYSIZE(materials) == 1 + defaultSurfaceMaterials.size());
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 280 * scale));
+        ImGui::Combo("Material", &physicsMaterial_, materials, IM_ARRAYSIZE(materials));
+        auto& material = physicsMaterial_ == 0 ? draft.ball.material : draft.surfaces[physicsMaterial_ - 1];
+        slider("Static friction", material.staticFriction, 0, 1.5f, "%.2f");
+        slider("Sliding friction", material.slidingFriction, 0, material.staticFriction, "%.2f");
+        material.slidingFriction = std::min(material.staticFriction, material.slidingFriction);
+        slider("Rolling resistance", material.rollingResistance, 0, .15f, "%.3f");
+        slider("Restitution", material.restitution, 0, 1, "%.2f");
+        ImGui::Checkbox("Show live measurements", &showPhysicsReadout_);
+        if (button("Apply and replay"))
+            commands.restartWithPhysics = draft;
+        if (ImGui::GetContentRegionAvail().x >= 330 * scale)
+            ImGui::SameLine();
+        if (button("Reset and replay"))
+        {
+            draft = defaults;
+            commands.restartWithPhysics = draft;
+        }
+        if (!physicsError_.empty())
+            ImGui::TextWrapped("%s", physicsError_.c_str());
+    }
     return commands;
 }
 
@@ -143,15 +210,26 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         ImGui::TextDisabled("VulkanTest %s", VULKANTEST_VERSION_STRING);
         return;
     }
+    if (showPhysicsReadout_)
+    {
+        if (frame.available &&
+            (frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion))
+            ImGui::Text("Device tilt %+.1f / %+.1f deg", glm::degrees(frame.physicalTilt.right),
+                        glm::degrees(frame.physicalTilt.forward));
+        const glm::vec2 tilt = glm::degrees(world.tiltRadians);
+        ImGui::Text("Board tilt %+.1f / %+.1f deg", tilt.x, tilt.y);
+        ImGui::Text("Speed %.2f u/s | Spin %.2f rad/s", glm::length(world.ball.velocity),
+                    glm::length(world.ball.angularVelocity));
+    }
     if (world.goal == GoalState::Complete)
     {
         ImGui::TextColored({.70f, 1, .54f, 1}, "Goal reached!");
     }
     else if (world.falling)
     {
-        ImGui::TextColored({1, .61f, .46f, 1}, "Fell in a hole");
+        ImGui::TextColored({1, .61f, .46f, 1}, "Ball lost");
     }
-    else if (world.goal == GoalState::Attracting)
+    else if (world.goal == GoalState::InGoal)
     {
         ImGui::TextColored({1, .8f, .42f, 1}, "Level the board to settle");
     }

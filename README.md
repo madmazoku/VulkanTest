@@ -73,5 +73,5 @@ python -B -m unittest discover -s tests -p "test_*.py" -v
 
 Основная ветка master. Изменения через PR, содержащий текущий master и прошедший CI;
 [репозиторный навык add-to-master](.agents/skills/add-to-master/SKILL.md) описывает процедуру.
-Release теги сверяются с числовой основой VERSION, например v0.3.0-dev1 при VERSION=0.3.0.
+Release теги сверяются с числовой основой VERSION, например v0.4.0-dev1 при VERSION=0.4.0.
 [Changelog](CHANGELOG.md).

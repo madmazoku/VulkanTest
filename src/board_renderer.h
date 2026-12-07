@@ -1,6 +1,8 @@
 #pragma once
 
 #include "board_camera.h"
+#include "board_mesh.h"
+#include <memory>
 #include <vulkan/vulkan.h>
 
 namespace vt
@@ -16,13 +18,15 @@ class BoardRenderer
 
     // Device-lifetime resources: geometry, shadow map and scene uniforms.
     void init(VkPhysicalDevice physicalDevice, VkDevice device);
+    void setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
+                 const std::shared_ptr<const BoardMesh>& mesh);
     // Swapchain-lifetime resources: pipelines compatible with the main render pass.
     void createPipelines(VkDevice device, VkRenderPass renderPass);
     void destroyPipelines(VkDevice device) noexcept;
     void destroy(VkDevice device) noexcept;
     // Records scene upload and the shadow pass; call outside any render pass.
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                 const WorldFrame& world, BoardView view) const;
+                 const WorldFrame& world, BoardView view);
     // Records the lit scene; call inside the main render pass after prepare().
     void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
               const WorldFrame& world, BoardView view) const;
@@ -34,9 +38,12 @@ class BoardRenderer
         uint32_t count = 0;
     };
 
+    glm::mat4 board_{1};
+
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline opaquePipeline_ = VK_NULL_HANDLE;
     VkPipeline overlayPipeline_ = VK_NULL_HANDLE;
+    VkPipeline glowPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout shadowLayout_ = VK_NULL_HANDLE;
     VkPipeline shadowPipeline_ = VK_NULL_HANDLE;
     VkRenderPass shadowPass_ = VK_NULL_HANDLE;
@@ -52,6 +59,11 @@ class BoardRenderer
     VkDeviceMemory sceneMemory_ = VK_NULL_HANDLE;
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
-    Mesh floor_, holeRim_, wall_, ball_, ring_, captureRing_, arrow_, doubleArrow_, disk_, beacon_;
+    VkBuffer surfaceVertices_ = VK_NULL_HANDLE;
+    VkDeviceMemory surfaceMemory_ = VK_NULL_HANDLE;
+    std::shared_ptr<const BoardMesh> mesh_;
+    std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
+    Mesh ball_, beacon_, glow_;
+    glm::mat4 lightViewProjection_{1};
 };
 } // namespace vt

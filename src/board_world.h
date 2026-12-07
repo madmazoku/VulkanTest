@@ -11,17 +11,90 @@
 namespace vt
 {
 
+struct ContactMaterial
+{
+    float staticFriction = .65f;
+    float slidingFriction = .45f;
+    float rollingResistance = .015f;
+    float restitution = .8f;
+};
+
+inline constexpr float standardBallRadius = .40f;
+inline constexpr float lavaHeight = -3 * standardBallRadius;
+inline constexpr float cupMaterialRadiusFactor = .80f;
+inline constexpr float throatScale = .84f;
+inline constexpr int holeCircleHalfSegments = 32;
+
 struct BallSpec
 {
-    float radius = 0.40f;
+    float radius = standardBallRadius;
     float mass = 0.43f;
     float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
+    ContactMaterial material;
 };
+
+enum class BoardSurface : std::uint8_t
+{
+    Floor,
+    West,
+    East,
+    South,
+    North,
+    Hole,
+    Lava,
+    Count
+};
+
+enum class BoardMaterial : std::uint8_t
+{
+    Checkerboard,
+    Border,
+    Hole,
+    Grip,
+    Cup
+};
+
+// Entries follow BoardMaterial order and rollingResistance also drives floor grain and gloss.
+using SurfaceMaterials = std::array<ContactMaterial, static_cast<std::size_t>(BoardMaterial::Cup) + 1>;
+inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
+    {.65f, .45f, .020f, .25f},  // Checkerboard
+    {.10f, .07f, .010f, .475f}, // Border
+    {.46f, .30f, .014f, .30f},  // Hole
+    {.95f, .75f, .075f, .20f},  // Grip
+    {.85f, .65f, .11f, .12f},   // Cup bottom
+}};
+
+struct TerrainSettings
+{
+    float relief = 0; // Total background relief, in standard ball radii.
+    float scale = 16; // Perlin lattice spacing, in standard ball radii.
+    bool operator==(const TerrainSettings&) const = default;
+};
+
+struct BoardPhysicsSettings
+{
+    BallSpec ball;
+    SurfaceMaterials surfaces = defaultSurfaceMaterials;
+    TerrainSettings terrain;
+};
+
+struct BoardMaterialRegion
+{
+    BoardSurface surface = BoardSurface::Floor;
+    glm::vec2 center{0};
+    float radius = 0;
+    BoardMaterial material = BoardMaterial::Grip;
+    bool operator==(const BoardMaterialRegion&) const = default;
+};
+
+inline constexpr std::size_t maxBoardMaterialRegions = 4;
+inline constexpr float boardWallThickness = .24f;
 
 struct BoardHole
 {
     glm::vec2 center{0};
     float radius = 0; // A zero radius disables this slot.
+    bool operator==(const BoardHole&) const = default;
 };
 inline constexpr std::size_t maxBoardHoles = 4;
 
@@ -29,6 +102,7 @@ struct BoardCheckpoint
 {
     glm::vec2 center{0};
     float radius = 0; // A zero radius disables this slot.
+    bool operator==(const BoardCheckpoint&) const = default;
 };
 
 struct LevelDefinition
@@ -37,40 +111,64 @@ struct LevelDefinition
     glm::vec2 start{-2.5f, -3.5f};
     glm::vec2 goal{2.5f, 3.5f};
     BallSpec ball;
-    float wallHeight = 0.64f;
+    float wallHeight = 5 * standardBallRadius;
+    float startHeight = 0;
+    float goalDepth = 0;
     float startRadius = 0.61f;
     float goalRadius = 0.88f;
-    float rollingResistance = 0.035f; // Effective coefficient for this ball/floor pair.
-    float wallRestitution = 0.38f;    // Ball/wall pair.
+    SurfaceMaterials surfaces = defaultSurfaceMaterials;
+    TerrainSettings terrain;
+    std::optional<std::uint32_t> floorPatternSeed;
     std::array<BoardHole, maxBoardHoles> holes{};
     std::array<BoardCheckpoint, 2> checkpoints{};
+    std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
+
+    BoardPhysicsSettings physicsSettings() const
+    {
+        return {ball, surfaces, terrain};
+    }
+
+    void setPhysicsSettings(const BoardPhysicsSettings& settings)
+    {
+        ball = settings.ball;
+        surfaces = settings.surfaces;
+        terrain = settings.terrain;
+    }
 };
 
 struct BallState
 {
     glm::vec3 position{0};
     glm::quat orientation{1, 0, 0, 0};
-    glm::vec2 velocity{0};
+    glm::vec3 velocity{0};
     glm::vec3 angularVelocity{0};
 };
 
 enum class GoalState
 {
     Outside,
-    Attracting,
+    InGoal,
     Complete
+};
+
+struct FloorContact
+{
+    BoardMaterial material;
+    float tangentialSpeed; // Speed along the supporting surface in board units per second.
 };
 
 struct WorldFrame
 {
     BallState ball;
+    std::optional<FloorContact> floorContact;
     glm::vec2 tiltRadians{0};
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.
     std::uint64_t tick = 0;
     std::uint32_t respawns = 0;
     bool falling = false;
-    glm::vec2 fallOrigin{0}; // Position at the rim where the ball began to fall.
+    float lavaFlash = 0;
+    glm::vec2 fallOrigin{0}; // Camera anchor on confirmation of a loss.
     std::optional<std::size_t> activeCheckpoint;
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;

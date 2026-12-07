@@ -82,11 +82,11 @@ void GamepadMotionInput::onEvent(const SDL_Event& event)
     const Vec3 values{event.gsensor.data[0], event.gsensor.data[1], event.gsensor.data[2]};
     if (event.gsensor.sensor == SDL_SENSOR_ACCEL)
     {
-        motion_.acceleration(values, SDL_GetTicksNS());
+        motion_.acceleration(values, event.gsensor.timestamp);
     }
     else if (event.gsensor.sensor == SDL_SENSOR_GYRO)
     {
-        motion_.angularVelocity(values, SDL_GetTicksNS());
+        motion_.angularVelocity(values, event.gsensor.timestamp);
     }
 }
 

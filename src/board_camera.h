@@ -27,6 +27,7 @@ struct BoardView
     CameraMode mode = CameraMode::TiltBoard;
     float zoom = 1;
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
+    float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
 };
 
 struct BoardCamera
@@ -34,6 +35,9 @@ struct BoardCamera
     glm::mat4 board{1};
     glm::mat4 viewProjection{1};
     glm::vec3 eye{0};
+    // Room light direction and up vector expressed in the shader's world space.
+    glm::vec3 lightDirection{0, 0, 1};
+    glm::vec3 lightUp{0, 1, 0};
 };
 
 float defaultBoardZoom(float width, float height);

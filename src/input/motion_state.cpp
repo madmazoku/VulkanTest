@@ -5,29 +5,66 @@
 
 namespace vt
 {
+namespace
+{
+constexpr std::uint64_t maxSampleAgeNs = 500'000'000;
+}
+
+void MotionState::Samples::add(const Vec3& value, std::uint64_t timestampNs)
+{
+    const auto lastValid = std::max(pendingTimestamp, heldTimestamp);
+    if (!timestampNs || timestampNs < lastValid || !std::isfinite(value.x) || !std::isfinite(value.y) ||
+        !std::isfinite(value.z))
+        return;
+    if (count && timestampNs - pendingTimestamp >= maxSampleAgeNs)
+        discard();
+    sum += glm::dvec3(value);
+    ++count;
+    pendingTimestamp = timestampNs;
+}
+
+void MotionState::Samples::consume(Vec3& heldValue)
+{
+    if (count == 0)
+        return;
+    heldValue = Vec3(sum / double(count));
+    heldTimestamp = pendingTimestamp;
+    discard();
+}
+
+void MotionState::Samples::discard()
+{
+    sum = glm::dvec3(0);
+    count = 0;
+    pendingTimestamp = 0;
+}
 
 void MotionState::acceleration(const Vec3& value, std::uint64_t timestampNs)
 {
-    diagnostics_.acceleration = value;
-    lastAcceleration_ = timestampNs;
+    acceleration_.add(value, timestampNs);
     ++diagnostics_.accelSamples;
 }
 
 void MotionState::angularVelocity(const Vec3& value, std::uint64_t timestampNs)
 {
-    diagnostics_.angularVelocity = value;
-    lastGyro_ = timestampNs;
+    gyro_.add(value, timestampNs);
     ++diagnostics_.gyroSamples;
 }
 
 void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
 {
-    auto age = [nowNs](std::uint64_t timestamp)
-    { return timestamp ? static_cast<float>(nowNs >= timestamp ? nowNs - timestamp : 0) * 1e-9f : -1.0f; };
-    diagnostics_.accelAgeSeconds = age(lastAcceleration_);
-    diagnostics_.gyroAgeSeconds = age(lastGyro_);
-    const bool freshAcceleration = lastAcceleration_ && diagnostics_.accelAgeSeconds < 0.5f;
-    const bool freshGyro = lastGyro_ && diagnostics_.gyroAgeSeconds < 0.5f;
+    acceleration_.consume(diagnostics_.acceleration);
+    gyro_.consume(diagnostics_.angularVelocity);
+    const auto elapsed = [nowNs](std::uint64_t timestamp)
+    { return nowNs >= timestamp ? nowNs - timestamp : 0; };
+    const auto age = [&](std::uint64_t timestamp)
+    { return timestamp ? float(elapsed(timestamp)) * 1e-9f : -1.f; };
+    const auto fresh = [&](std::uint64_t timestamp)
+    { return timestamp && elapsed(timestamp) < maxSampleAgeNs; };
+    diagnostics_.accelAgeSeconds = age(acceleration_.heldTimestamp);
+    diagnostics_.gyroAgeSeconds = age(gyro_.heldTimestamp);
+    const bool freshAcceleration = fresh(acceleration_.heldTimestamp);
+    const bool freshGyro = fresh(gyro_.heldTimestamp);
 
     if (!freshAcceleration)
     {
@@ -41,6 +78,8 @@ void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
 
 void MotionState::calibrate()
 {
+    acceleration_.discard();
+    gyro_.discard();
     estimator_.calibrate();
     diagnostics_.tilt = {};
 }
