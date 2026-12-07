@@ -6,6 +6,7 @@
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vector_relational.hpp>
+#include <numbers>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -85,6 +86,12 @@ void validate(const LevelDefinition& level)
             (hole.radius > 0 &&
              glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
             throw std::invalid_argument("Invalid board hole");
+        // The throat is an inscribed polygon. The ball must clear its faces, not just its vertices.
+        constexpr float clearance = .0001f;
+        const float throatApothem =
+            hole.radius * throatScale * std::cos(std::numbers::pi_v<float> / (2 * holeCircleHalfSegments));
+        if (hole.radius > 0 && level.ball.radius + clearance >= throatApothem)
+            throw std::invalid_argument("Ball radius is too large to pass through a hole.");
     }
     for (std::size_t i = 0; i < level.holes.size(); ++i)
     {

@@ -12,6 +12,8 @@ namespace
 constexpr double skin = 2e-6;
 constexpr double edgeTolerance = 1e-8;
 constexpr float bounceThreshold = .25f;
+constexpr float supportDistance = 1e-4f;
+constexpr float supportDeparture = .001f;
 
 struct Hit
 {
@@ -36,7 +38,8 @@ double entryTime(glm::dvec3 offset, glm::dvec3 travel, double radius)
     return discriminant >= 0 ? c / (closing + std::sqrt(discriminant)) : 2;
 }
 
-Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius, bool floorOnly = false)
+Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius, bool floorOnly = false,
+          const glm::vec3* supportingVelocity = nullptr)
 {
     Hit hit;
     const glm::dvec3 start(origin), travel(delta);
@@ -54,6 +57,12 @@ Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius
         {
             if (floorOnly && normal.z < .5)
                 return;
+            if (supportingVelocity)
+            {
+                const double speed = glm::dot(glm::dvec3(*supportingVelocity), normal);
+                if (speed < -bounceThreshold || speed > supportDeparture)
+                    return;
+            }
             if (glm::dot(normal, n) < -edgeTolerance || (depth <= skin && glm::dot(travel, normal) >= -1e-10))
                 return;
             // At simultaneous intersections prefer the deeper overlap, otherwise keep mesh order.
@@ -126,14 +135,13 @@ void advancePose(BallState& ball, float seconds)
             glm::normalize(glm::angleAxis(spin * seconds, ball.angularVelocity / spin) * ball.orientation);
 }
 
-float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactMaterial& contact)
+float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactMaterial& contact, bool impact)
 {
     // All impulses below are per unit mass. With I = k*m*r², m cancels for a single sphere
     // colliding with an immovable surface. Changing k still changes the angular response.
     const float approach = -glm::dot(ball.velocity, n);
     if (approach <= 0)
         return 0;
-    const bool impact = approach > bounceThreshold;
     const float normalImpulse = approach * (impact ? 1 + contact.restitution : 1);
     ball.velocity += normalImpulse * n;
     const glm::vec3 arm = -spec.radius * n;
@@ -196,18 +204,28 @@ BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, Ba
         remaining -= elapsed;
         if (hit.penetration > skin)
             ball.position += (hit.penetration + float(skin)) * hit.normal;
+        bool impact = -glm::dot(ball.velocity, hit.normal) > bounceThreshold;
+        if (impact && hit.surface == BoardSurface::Floor)
+        {
+            // A concave transition can close quickly against the next face while the
+            // sphere is still supported by its previous face. A landing has no such support.
+            const auto support =
+                sweep(mesh, ball.position, {0, 0, -supportDistance}, level.ball.radius, true, &ball.velocity);
+            impact = support.time > 1;
+        }
         const auto material = mesh.materialAt(hit.surface, hit.point);
-        const float impulse = resolve(
-            ball, level.ball, hit.normal,
-            combineMaterials(level.ball.material, level.surfaces[static_cast<std::size_t>(material)]));
+        const float impulse =
+            resolve(ball, level.ball, hit.normal,
+                    combineMaterials(level.ball.material, level.surfaces[static_cast<std::size_t>(material)]),
+                    impact);
         contacts.impactImpulse = std::max(contacts.impactImpulse, impulse);
         // If a contact manifold consumes the budget, leave the body at its last safe pose.
     }
-    const auto support = sweep(mesh, ball.position, {0, 0, -1e-4f}, level.ball.radius, true);
+    const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, level.ball.radius, true);
     if (support.time <= 1)
     {
         const float normalSpeed = glm::dot(ball.velocity, support.normal);
-        if (normalSpeed <= .001f)
+        if (normalSpeed <= supportDeparture)
             contacts.floor = FloorContact{mesh.materialAt(support.surface, support.point),
                                           glm::length(ball.velocity - normalSpeed * support.normal)};
     }

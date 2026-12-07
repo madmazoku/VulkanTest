@@ -15,7 +15,6 @@ namespace vt
 namespace
 {
 
-constexpr int circleHalfSegments = 32;
 constexpr float bevelDepth = .28f;
 constexpr float throatDepth = 3.0f;
 // Fade background relief out around designed surfaces so rims and respawn pads stay level.
@@ -88,7 +87,7 @@ struct HoleOutline
 {
     glm::vec2 center;
     // x is half the width. y increases from the south tip to the north tip.
-    std::array<glm::vec2, circleHalfSegments + 1> rows;
+    std::array<glm::vec2, holeCircleHalfSegments + 1> rows;
 
     glm::vec2 rangeAt(float y) const
     {
@@ -223,10 +222,11 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
             continue;
         auto& outline = outlines.emplace_back();
         outline.center = hole.center;
-        for (int i = 0; i <= circleHalfSegments; ++i)
+        for (int i = 0; i <= holeCircleHalfSegments; ++i)
         {
-            const float angle = glm::pi<float>() * float(i) / circleHalfSegments;
-            const float halfWidth = i == 0 || i == circleHalfSegments ? 0.0f : hole.radius * std::sin(angle);
+            const float angle = glm::pi<float>() * float(i) / holeCircleHalfSegments;
+            const float halfWidth =
+                i == 0 || i == holeCircleHalfSegments ? 0.0f : hole.radius * std::sin(angle);
             auto& row = outline.rows[i];
             row = {halfWidth, hole.center.y - hole.radius * std::cos(angle)};
             rows.push_back(row.y);

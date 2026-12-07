@@ -246,6 +246,36 @@ void cupEntryChecks()
     }
 }
 
+void cupSeamChecks()
+{
+    using namespace vt;
+    const auto level = makePrototypeLevel();
+    const BoardMesh mesh(level);
+    const glm::vec2 approach = level.goal - glm::vec2(level.goalRadius + .12f, 0);
+    BallState ball;
+    ball.position = {approach, level.ball.radius};
+    ball.velocity = {2, 0, 0};
+    ball.angularVelocity = {0, 2 / level.ball.radius, 0};
+
+    bool crossedCenter = false, supported = false;
+    int supportedSteps = 0;
+    float seamImpulse = 0;
+    for (int tick = 0; tick < 100 && !crossedCenter; ++tick)
+    {
+        const auto distance = glm::distance(glm::vec2(ball.position), level.goal);
+        const auto contacts = advanceBall(mesh, level, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+        if (distance < .65f * level.goalRadius && supported)
+        {
+            ++supportedSteps;
+            seamImpulse = std::max(seamImpulse, contacts.impactImpulse);
+        }
+        supported = contacts.floor.has_value();
+        crossedCenter = ball.position.x >= level.goal.x;
+    }
+    expect(crossedCenter && supportedSteps >= 4 && seamImpulse == 0,
+           "A rolling ball crosses the supported cup faces without reporting an impact");
+}
+
 void boardVisualChecks()
 {
     using namespace vt;
@@ -696,6 +726,7 @@ int main()
 {
     meshChecks();
     cupEntryChecks();
+    cupSeamChecks();
     boardVisualChecks();
     terrainChecks();
     floorPatternChecks();
@@ -921,6 +952,41 @@ int main()
         }
         return false;
     };
+    auto narrowThroat = vt::LevelDefinition{};
+    narrowThroat.holes[0] = {{0, 0}, .60f};
+    board.reset(narrowThroat);
+    steps(board, 3);
+    const auto savedMesh = board.mesh();
+    const auto savedTick = board.frame().tick;
+    auto tooLarge = narrowThroat.physicsSettings();
+    tooLarge.ball.radius = .55f;
+    bool applyRejected = false;
+    try
+    {
+        board.restartWithPhysics(tooLarge);
+    }
+    catch (const std::invalid_argument&)
+    {
+        applyRejected = true;
+    }
+    expect(applyRejected && board.mesh() == savedMesh && board.frame().tick == savedTick &&
+               board.level().ball.radius == narrowThroat.ball.radius,
+           "Applying an oversized sphere preserves the current level and run");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.holes[0] = {{0, 0}, .60f};
+                   l.ball.radius = .55f;
+               }),
+           "A sphere larger than the throat must be rejected");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.holes[0] = {{0, 0}, .60f};
+                   l.ball.radius = .5038f;
+               }),
+           "The sphere must clear the inscribed faces of the throat");
+
     expect(rejects([](auto& l) { l.terrain.scale = 0; }), "Zero terrain wavelength is invalid");
     expect(rejects([](auto& l) { l.terrain.relief = 2.1f; }), "Out-of-range relief is rejected");
     expect(rejects([](auto& l) { l.ball.radius = 0; }), "A ball without radius must be rejected");
