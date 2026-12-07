@@ -223,6 +223,7 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         ImGui::Text("Board tilt %+.1f / %+.1f deg", tilt.x, tilt.y);
         ImGui::Text("Speed %.2f u/s | Spin %.2f rad/s", glm::length(world.ball.velocity),
                     glm::length(world.ball.angularVelocity));
+        ImGui::Text("Spin Z %+.2f rad/s", world.ball.angularVelocity.z);
     }
     if (world.goal == GoalState::Complete)
     {

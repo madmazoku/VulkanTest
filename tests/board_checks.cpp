@@ -459,6 +459,45 @@ void contactChecks()
         return ball;
     };
 
+    // A wall can impart English to the ball. On level ground either spin direction
+    // must decay under load even when the contact point has no linear slip.
+    for (float sign : {-1.f, 1.f})
+    {
+        BallState top;
+        top.position = {0, -4, level.ball.radius};
+        top.angularVelocity.z = sign * 8.f;
+        bool dissipative = true;
+        int stopped = 0;
+        for (int tick = 1; tick <= 600; ++tick)
+        {
+            const float before = sign * top.angularVelocity.z;
+            advanceBall(plane, level, top, gravity, dt);
+            const float after = sign * top.angularVelocity.z;
+            dissipative &= after >= 0 && after <= before && (tick != 1 || (after > 0 && after < before));
+            if (after == 0)
+            {
+                stopped = tick;
+                break;
+            }
+        }
+        if (sign > 0 && stopped > 0)
+            std::printf("Pure spin baseline (8 rad/s, smooth floor): %.3f s to rest\n", stopped * dt);
+        expect(dissipative && stopped > 1 && glm::length(top.velocity) < 1e-5f &&
+                   glm::distance(glm::vec2(top.position), glm::vec2(0, -4)) < 1e-5f,
+               "Pure contact spin dissipates gradually without drift or reversal");
+    }
+    {
+        auto frictionless = level;
+        frictionless.ball.material = {0, 0, 0, 0};
+        frictionless.surfaces[0] = {0, 0, 0, 0};
+        BallState top;
+        top.position = {0, -4, level.ball.radius};
+        top.angularVelocity.z = 8;
+        for (int tick = 0; tick < 120; ++tick)
+            advanceBall(plane, frictionless, top, gravity, dt);
+        expect(top.angularVelocity.z == 8.f, "A frictionless contact conserves normal spin");
+    }
+
     // Start on the floor without spin, so slip and translation are initially independent.
     BallState sliding;
     sliding.position = {-4, -2, level.ball.radius};
@@ -497,7 +536,17 @@ void contactChecks()
     // Hit the wall obliquely in one step, then integrate the remaining fraction on the rebound.
     auto impact = rolling({10, 0, .42f}, {430, 7, 0});
     impact.angularVelocity = {0, 0, 2};
+    const auto kineticEnergy = [&](const BallState& body)
+    {
+        const float inertia =
+            level.ball.mass * level.ball.inertiaRatio * level.ball.radius * level.ball.radius;
+        return .5f * (level.ball.mass * glm::dot(body.velocity, body.velocity) +
+                      inertia * glm::dot(body.angularVelocity, body.angularVelocity));
+    };
+    const float energyBeforeImpact = kineticEnergy(impact);
     advanceBall(plane, level, impact, {}, dt);
+    expect(kineticEnergy(impact) <= energyBeforeImpact && std::abs(impact.angularVelocity.z - 2.f) > .1f,
+           "A glancing wall impact transfers spin without gaining kinetic energy");
     expect(impact.velocity.x < -100 && impact.velocity.y > 0 && impact.position.x < 11.2f,
            "A fast oblique hit resolves before the wall and advances the residual time");
     const auto wallImpact = [&](const LevelDefinition& settings, glm::vec3 velocity)
