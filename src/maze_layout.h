@@ -1,0 +1,26 @@
+#pragma once
+#include <glm/vec2.hpp>
+#include <memory>
+#include <vector>
+
+namespace vt
+{
+struct LevelDefinition;
+
+struct MazeSegment
+{
+    glm::vec2 a, b;
+};
+
+// The shape in board coordinates is shared across physics restarts and both views.
+struct MazeLayout
+{
+    static constexpr float halfWidth = .18f;
+    static constexpr float fillet = .08f;
+    std::vector<MazeSegment> axes;
+    std::vector<MazeSegment> passages; // A clear connection through every selected portal.
+};
+
+float distanceTo(glm::vec2 p, const MazeSegment& segment);
+void generateMaze(LevelDefinition& level, unsigned seed);
+} // namespace vt

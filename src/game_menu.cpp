@@ -34,7 +34,8 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                                 GoalState goal, const BoardPhysicsSettings& physics,
-                                const BoardPhysicsSettings& defaults, float appliedMaxSlope)
+                                const BoardPhysicsSettings& defaults, float appliedMaxSlope,
+                                std::optional<std::uint32_t> seed)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -114,6 +115,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
+    if (seed)
+        ImGui::Text("Seed %u", *seed);
     commands.restart = button("Restart");
     ImGui::SameLine();
     commands.newLayout = button("New layout");

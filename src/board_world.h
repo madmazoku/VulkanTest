@@ -1,5 +1,6 @@
 #pragma once
 
+#include "maze_layout.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,6 +43,8 @@ enum class BoardSurface : std::uint8_t
     North,
     Hole,
     Lava,
+    InnerWall,
+    WallTop,
     Count
 };
 
@@ -96,7 +99,6 @@ struct BoardHole
     float radius = 0; // A zero radius disables this slot.
     bool operator==(const BoardHole&) const = default;
 };
-inline constexpr std::size_t maxBoardHoles = 4;
 
 struct BoardCheckpoint
 {
@@ -111,6 +113,7 @@ struct LevelDefinition
     glm::vec2 start{-2.5f, -3.5f};
     glm::vec2 goal{2.5f, 3.5f};
     BallSpec ball;
+    std::shared_ptr<const MazeLayout> maze;
     float wallHeight = 5 * standardBallRadius;
     float startHeight = 0;
     float goalDepth = 0;
@@ -119,7 +122,7 @@ struct LevelDefinition
     SurfaceMaterials surfaces = defaultSurfaceMaterials;
     TerrainSettings terrain;
     std::optional<std::uint32_t> floorPatternSeed;
-    std::array<BoardHole, maxBoardHoles> holes{};
+    std::vector<BoardHole> holes;
     std::array<BoardCheckpoint, 2> checkpoints{};
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 

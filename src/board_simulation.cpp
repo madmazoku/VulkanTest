@@ -7,7 +7,6 @@
 #include <glm/trigonometric.hpp>
 #include <glm/vector_relational.hpp>
 #include <numbers>
-#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -35,16 +34,6 @@ bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
     return std::any_of(
         level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
         { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
-}
-
-bool overlapsCheckpoint(const LevelDefinition& level, glm::vec2 center, float margin)
-{
-    return std::any_of(level.checkpoints.begin(), level.checkpoints.end(),
-                       [center, margin](const BoardCheckpoint& checkpoint)
-                       {
-                           return checkpoint.radius > 0 &&
-                                  glm::distance(checkpoint.center, center) < checkpoint.radius + margin;
-                       });
 }
 
 glm::vec2 finiteTilt(glm::vec2 command, float angle)
@@ -141,7 +130,7 @@ LevelDefinition makePrototypeLevel()
     level.start = {-2.5f, -4.5f};
     level.goal = {3.5f, 6.5f};
     level.holes = {
-        {{{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}}};
+        {{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}};
     level.materialRegions.front() = {BoardSurface::Floor, {-1.4f, -1.0f}, .9f, BoardMaterial::Grip};
     level.checkpoints = {{{{-1.45f, -2.55f}, .77f}, {{.55f, 3.55f}, .77f}}};
     return level;
@@ -153,31 +142,7 @@ LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& 
     level.setPhysicsSettings(settings);
     level.materialRegions = {};
     level.floorPatternSeed = seed;
-    const float spawnRadius = std::max(level.ball.radius, level.startRadius);
-    std::mt19937 random(seed);
-    // Markers sit at cell centers, one cell away from the walls whenever the board is large enough.
-    const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * level.halfSize)));
-    const glm::vec2 cell = 2.0f * level.halfSize / glm::vec2(cells);
-    const auto range = [](int count)
-    { return count >= 3 ? std::pair{1, count - 2} : std::pair{0, count - 1}; };
-    const auto columns = range(cells.x), rows = range(cells.y);
-    std::uniform_int_distribution<int> column(columns.first, columns.second), row(rows.first, rows.second);
-    auto point = [&]() { return (glm::vec2(column(random), row(random)) + 0.5f) * cell - level.halfSize; };
-    for (int attempt = 0; attempt < 64; ++attempt)
-    {
-        const auto start = point();
-        const auto goal = point();
-        if (glm::distance(start, goal) >= 3.5f &&
-            glm::all(glm::lessThanEqual(glm::abs(start) + spawnRadius, level.halfSize)) &&
-            !overlapsHole(level, start, spawnRadius) && !overlapsHole(level, goal, level.goalRadius) &&
-            !overlapsCheckpoint(level, start, spawnRadius) &&
-            !overlapsCheckpoint(level, goal, level.goalRadius))
-        {
-            level.start = start;
-            level.goal = goal;
-            break;
-        }
-    }
+    generateMaze(level, seed);
     return level;
 }
 

@@ -112,7 +112,8 @@ int main(int argc, char** argv)
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
             GameMenu menu;
-            BoardSimulation simulation;
+            BoardSimulation simulation((rendererChecks || previewMarkers) ? makePrototypeLevel()
+                                                                          : makeRandomLevel(SDL_rand_bits()));
             const auto defaultPhysics = simulation.level().physicsSettings();
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
@@ -269,10 +270,10 @@ int main(int argc, char** argv)
                 ImGui::Begin("Board controls", nullptr, controlsFlags);
                 if (!menu.open())
                     ImGui::SetScrollY(0);
-                const auto commands =
-                    menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
-                                  simulation.frame().goal, simulation.level().physicsSettings(),
-                                  defaultPhysics, simulation.mesh()->maxTerrainSlope());
+                const auto commands = menu.controls(
+                    scale, input.requestedSource(), input.maxAngleDegrees, simulation.frame().goal,
+                    simulation.level().physicsSettings(), defaultPhysics,
+                    simulation.mesh()->maxTerrainSlope(), simulation.level().floorPatternSeed);
                 if (commands.chooseSource)
                 {
                     haptics.stop();
@@ -400,11 +401,9 @@ int main(int argc, char** argv)
                 ++frames;
                 if (rendererChecks && frames == 80)
                 {
-                    auto replacement = simulation.level();
-                    replacement.holes.front().radius += .1f;
-                    replacement.terrain = {2, 8};
-                    replacement.materialRegions = {};
-                    replacement.floorPatternSeed = 913u;
+                    auto settings = simulation.level().physicsSettings();
+                    settings.terrain = {2, 8};
+                    auto replacement = makeRandomLevel(913u, settings);
                     simulation.reset(replacement);
                     previous = simulation.frame();
                     accumulator = 0;
