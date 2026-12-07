@@ -1,5 +1,6 @@
 #include "ball_contacts.h"
 #include "board_simulation.h"
+#include "board_visual_geometry.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -120,14 +121,14 @@ void meshChecks()
     using Edge = std::pair<std::uint32_t, std::uint32_t>;
     std::set<Edge> floorEdges;
     std::set<Edge> lipEdges;
-    float floorArea = 0;
+    double floorArea = 0;
     for (const auto& triangle : mesh.triangles())
     {
         const auto& v = triangle.vertices;
         const auto a = vertices[v[0]], b = vertices[v[1]], c = vertices[v[2]];
         if (triangle.surface == vt::BoardSurface::Floor)
         {
-            expect(triangle.normal.z > .99f, "The floor triangles face up");
+            expect(triangle.normal.z > .5f, "The floor triangles face up");
             floorArea += glm::cross(b - a, c - a).z * .5f;
         }
         for (std::size_t i = 0; i < v.size(); ++i)
@@ -182,8 +183,8 @@ void meshChecks()
     for (const auto& hole : level.holes)
     {
         compareWithBruteForce({hole.center, .5f}, {hole.center, -3.2f});
-        const auto shaft = mesh.candidates({hole.center - glm::vec2(hole.radius, 0), -1.5f},
-                                           {hole.center + glm::vec2(hole.radius, 0), -1.5f}, radius);
+        const auto shaft = mesh.candidates({hole.center - glm::vec2(hole.radius, 0), -2.f},
+                                           {hole.center + glm::vec2(hole.radius, 0), -2.f}, radius);
         expect(!shaft.empty() &&
                    std::all_of(shaft.begin(), shaft.end(),
                                [&](auto i) { return mesh.triangles()[i].surface == vt::BoardSurface::Hole; }),
@@ -210,6 +211,204 @@ void meshChecks()
     board.reset(level);
     expect(board.mesh() != surface && board.mesh()->matches(level),
            "An altered hole replaces the shared mesh");
+}
+
+void cupEntryChecks()
+{
+    using namespace vt;
+    const auto level = makePrototypeLevel();
+    const BoardMesh mesh(level);
+    for (float speed : {1.5f, 2.f})
+    {
+        const glm::vec2 approach = level.goal - glm::vec2(level.goalRadius + .12f, 0);
+        BallState ball;
+        ball.position = {approach, mesh.floorHeight(approach) + level.ball.radius};
+        ball.velocity = {speed, 0, 0};
+        ball.angularVelocity = {0, speed / level.ball.radius, 0};
+        bool entered = false, exited = false;
+        for (int tick = 0; tick < 840; ++tick)
+        {
+            advanceBall(mesh, level, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+            const float offset = glm::distance(glm::vec2(ball.position), level.goal);
+            entered |= offset < level.goalRadius;
+            exited |= entered && offset > level.goalRadius;
+            if (exited)
+                break;
+        }
+        if (speed < 2.f)
+            expect(entered && !exited &&
+                       glm::distance(glm::vec2(ball.position), level.goal) < .28f * level.goalRadius &&
+                       glm::length(ball.velocity) < .16f,
+                   "The cup settles a moderate approach on a level board");
+        else
+            expect(exited && ball.position.x > level.goal.x,
+                   "A fast approach still exits across the far lip");
+    }
+}
+
+void boardVisualChecks()
+{
+    using namespace vt;
+    auto level = makePrototypeLevel();
+    BoardMesh mesh(level);
+    const auto normals = floorShadingNormals(mesh);
+    bool smooth = false, unit = true;
+    for (const auto& tri : mesh.triangles())
+        if (tri.surface == BoardSurface::Floor)
+            for (auto index : tri.vertices)
+            {
+                unit &= std::abs(glm::length(normals[index]) - 1.f) < .0001f && normals[index].z > 0;
+                smooth |= glm::distance(normals[index], tri.normal) > .05f;
+            }
+    expect(unit && smooth, "Curved floor lighting uses shared unit normals independent of collision faces");
+    level.holes = {};
+    std::vector<BoardVertex> glow;
+    appendLavaGlow(glow, level.holes);
+    expect(glow.empty(), "Disabled holes emit no geometry");
+    level.holes[0] = {{.3f, -.2f}, .8f};
+    appendLavaGlow(glow, level.holes);
+    bool inside = true, upright = false;
+    for (const auto& vertex : glow)
+        if (vertex.materialPoint.y >= 0)
+        {
+            inside &= glm::distance(glm::vec2(vertex.position), level.holes[0].center) <=
+                          level.holes[0].radius * throatScale + .0001f &&
+                      vertex.position.z >= lavaHeight && vertex.position.z < 0;
+            upright |= vertex.materialPoint.y == 1 && vertex.position.z > lavaHeight + .25f;
+        }
+    expect(inside && upright, "The crack curtains have height and stay inside the shaft below its rim");
+}
+
+void terrainChecks()
+{
+    using namespace vt;
+    auto level = makeRandomLevel(41);
+    BoardSimulation board(level);
+    const auto flat = board.mesh();
+    expect(std::abs(flat->floorHeight(level.start) - level.startHeight) < .01f &&
+               std::abs(flat->floorHeight(level.goal) + level.goalDepth) < .02f &&
+               flat->maxTerrainSlope() < .01f,
+           "Zero background relief preserves the authored start hill and goal bowl");
+    expect(flat->materialAt(BoardSurface::Floor, {level.goal, 0}) == BoardMaterial::Cup,
+           "The goal bottom has a braking material independent of background roughness");
+    expect(flat->materialAt(BoardSurface::Floor, {level.goal + glm::vec2(.79f * level.goalRadius, 0), 0}) ==
+                   BoardMaterial::Cup &&
+               flat->materialAt(BoardSurface::Floor, {level.goal + glm::vec2(.81f * level.goalRadius, 0),
+                                                      0}) != BoardMaterial::Cup,
+           "The braking material covers the inner eighty percent of the cup radius");
+    steps(board, 120);
+    expect(glm::distance(glm::vec2(board.frame().ball.position), level.start) < .001f,
+           "A neutral ball stays on the small summit until input moves it");
+
+    auto settings = level.physicsSettings();
+    settings.terrain = {1, 8};
+    board.restartWithPhysics(settings);
+    const auto medium = board.mesh();
+    settings.terrain.relief = 2;
+    board.restartWithPhysics(settings);
+    const auto strong = board.mesh();
+    expect(medium != strong && medium->vertices().size() == strong->vertices().size() &&
+               flat->floorPattern().samples() == strong->floorPattern().samples() &&
+               board.level().start == level.start && board.level().checkpoints == level.checkpoints,
+           "Changing relief preserves layout, surface materials and sampling positions");
+    float low = 0, high = 0, scalingError = 0;
+    bool finiteNormals = true, uniformWalls = true;
+    for (const auto& triangle : strong->triangles())
+    {
+        finiteNormals &=
+            std::isfinite(triangle.normal.z) && std::abs(glm::length(triangle.normal) - 1) < .001f;
+        for (auto index : triangle.vertices)
+        {
+            const auto v = strong->vertices()[index];
+            if (triangle.surface == BoardSurface::Floor &&
+                glm::distance(glm::vec2(v), level.start) > level.startRadius &&
+                glm::distance(glm::vec2(v), level.goal) > level.goalRadius)
+            {
+                low = std::min(low, v.z);
+                high = std::max(high, v.z);
+                scalingError = std::max(scalingError, std::abs(v.z - 2 * medium->vertices()[index].z));
+            }
+            if (triangle.surface >= BoardSurface::West && triangle.surface <= BoardSurface::North)
+                uniformWalls &= (v.z < -standardBallRadius || v.z == level.wallHeight);
+        }
+    }
+    expect(finiteNormals && scalingError < .0001f && std::abs(low + standardBallRadius) < .001f &&
+               std::abs(high - standardBallRadius) < .001f,
+           "Doubling relief doubles the same background heights up to the specified crest and trough");
+    expect(uniformWalls && level.wallHeight - high >= 4 * standardBallRadius - .001f,
+           "All four walls have one top elevation at least four standard radii above every crest");
+    expect(strong->maxTerrainSlope() > medium->maxTerrainSlope() && strong->maxTerrainSlope() < 60,
+           "The applied slope readout responds to actual terrain gradients");
+    bool safe = true;
+    for (const auto& pad : level.checkpoints)
+        for (float delta : {-.75f, 0.f, .75f})
+            safe &= std::abs(strong->floorHeight(pad.center + glm::vec2(delta * pad.radius, 0))) < .002f;
+    expect(safe, "Checkpoint respawn pads stay level at full relief");
+    settings.terrain.scale = 32;
+    board.restartWithPhysics(settings);
+    float different = 0;
+    for (int y = -8; y <= 8; ++y)
+        for (int x = -6; x <= 6; ++x)
+            different += std::abs(strong->floorHeight({x + .13f, y + .23f}) -
+                                  board.mesh()->floorHeight({x + .13f, y + .23f}));
+    expect(different > 1 && board.mesh()->floorPattern().samples() == strong->floorPattern().samples(),
+           "Feature size changes the terrain while keeping the floor finish map");
+    board.reset(level);
+    settings.terrain.scale = 8;
+    board.restartWithPhysics(settings);
+    expect(std::equal(board.mesh()->vertices().begin(), board.mesh()->vertices().end(),
+                      strong->vertices().begin(), strong->vertices().end()),
+           "Reapplying relief and feature size reproduces the mesh exactly");
+
+    for (const float relief : {0.f, 2.f})
+    {
+        auto route = makePrototypeLevel();
+        route.terrain = {relief, 8};
+        board.reset(route);
+        bool visited = true;
+        for (std::size_t i = 0; i < route.checkpoints.size(); ++i)
+        {
+            for (int tick = 0; tick < 1200 && board.frame().activeCheckpoint != i; ++tick)
+            {
+                const auto& ball = board.frame().ball;
+                const glm::vec2 command =
+                    (route.checkpoints[i].center - glm::vec2(ball.position)) - glm::vec2(ball.velocity);
+                board.step(command, 35);
+            }
+            visited &= board.frame().activeCheckpoint == i;
+        }
+        for (int tick = 0; tick < 1800 && board.frame().goal != GoalState::Complete; ++tick)
+        {
+            const auto& ball = board.frame().ball;
+            board.step((route.goal - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35);
+        }
+        expect(visited && board.frame().goal == GoalState::Complete && board.frame().respawns == 0,
+               "Normal tilt can visit both checkpoints and settle in the authored cup on flat and maximum "
+               "terrain");
+    }
+
+    LevelDefinition enclosure;
+    enclosure.halfSize = {4, 4};
+    enclosure.start = {0, 0};
+    enclosure.goal = {-2.8f, 2.8f};
+    enclosure.ball.radius = .60f;
+    enclosure.terrain = {2, 8};
+    board.reset(enclosure);
+    for (const auto direction :
+         {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(1, 1)})
+    {
+        board.reset(enclosure);
+        bool inside = true;
+        for (int i = 0; i < 300; ++i)
+        {
+            board.step(direction, 60);
+            inside &= glm::all(
+                glm::lessThanEqual(glm::abs(glm::vec2(board.frame().ball.position)) + enclosure.ball.radius,
+                                   enclosure.halfSize + glm::vec2(.001f)));
+        }
+        expect(inside && glm::dot(glm::vec2(board.frame().ball.position), glm::normalize(direction)) > 3,
+               "At maximum relief and tilt the large ball reaches the perimeter and stays inside");
+    }
 }
 
 void contactChecks()
@@ -496,6 +695,9 @@ void physicsSettingsChecks()
 int main()
 {
     meshChecks();
+    cupEntryChecks();
+    boardVisualChecks();
+    terrainChecks();
     floorPatternChecks();
     contactChecks();
     physicsSettingsChecks();
@@ -524,8 +726,8 @@ int main()
     const auto onStart = board.frame().ball;
     steps(board, 1);
     expect(onStart.position.x < level.start.x + level.startRadius &&
-               board.frame().ball.velocity.x > onStart.velocity.x,
-           "A displaced ball accelerates away from the start even after the board is leveled");
+               board.frame().ball.velocity.x < onStart.velocity.x,
+           "A flat start marker exerts no outward force after the board is leveled");
     const float coastStart = board.frame().ball.position.x;
     steps(board, 1200);
     expect(board.frame().ball.position.x > coastStart &&
@@ -549,11 +751,11 @@ int main()
     expect(bounced, "A direct hit must rebound from the wall");
     expect(level.wallHeight > level.ball.radius, "The visible wall must extend above the center of the ball");
 
+    level.goalDepth = .6f * vt::standardBallRadius;
     level.start = level.goal + glm::vec2(-.58f, 0);
     board.reset(level);
     steps(board, 1);
-    expect(board.frame().goal == vt::GoalState::Attracting && board.frame().ball.velocity.x > 0,
-           "A slow ball inside the goal must be pulled toward its center");
+    expect(board.frame().ball.velocity.x > 0, "A slow ball rolls down the bowl toward its center");
     steps(board, 900);
     expect(board.frame().goal == vt::GoalState::Complete && board.frame().goalHold == 1,
            "The goal must catch and settle a slow ball");
@@ -570,9 +772,9 @@ int main()
     for (int i = 0; i < 330; ++i)
     {
         board.step({1, 0}, 55);
-        entered |= board.frame().goal == vt::GoalState::Attracting;
+        entered |= glm::distance(glm::vec2(board.frame().ball.position), level.goal) < level.goalRadius;
         passedThrough |= entered && board.frame().goal == vt::GoalState::Outside &&
-                         board.frame().ball.position.x > level.goal.x;
+                         board.frame().ball.position.x > level.goal.x + level.goalRadius;
     }
     expect(passedThrough, "A fast ball must be able to cross the goal without being awarded a win");
 
@@ -606,6 +808,9 @@ int main()
     expect(rolledOverLip && prototype.frame().falling && entry.position.z < -largeLevel.ball.radius &&
                entry.velocity.z < 0,
            "Loss is confirmed only below the mouth after a continuous descent over the rim");
+    expect(prototype.frame().lavaFlash > .9f && entry.position.z - largeLevel.ball.radius <= vt::lavaHeight &&
+               glm::distance(prototype.frame().fallOrigin, firstHole.center) < firstHole.radius,
+           "Only a hit on the lava surface triggers the localized loss flash");
     steps(prototype, 8);
     expect(prototype.frame().falling && prototype.frame().ball.position.z < entry.position.z,
            "A confirmed loss continues along the simulated trajectory");
@@ -617,7 +822,9 @@ int main()
     }
     expect(waiting >= 36 && waiting < 144, "Fall presentation includes time already spent below the rim");
     expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
-               prototype.frame().ball.position == glm::vec3(largeLevel.start, largeLevel.ball.radius) &&
+               prototype.frame().ball.position ==
+                   glm::vec3(largeLevel.start,
+                             prototype.mesh()->floorHeight(largeLevel.start) + largeLevel.ball.radius) &&
                glm::length(prototype.frame().ball.velocity) == 0 &&
                glm::length(prototype.frame().ball.angularVelocity) == 0,
            "The same layout respawns a stationary ball at its start");
@@ -627,7 +834,7 @@ int main()
     checkpointLevel.checkpoints[0] = {{0, 0}, .16f};
     board.reset(checkpointLevel);
     bool chargedOnPass = false;
-    for (int i = 0; i < 170; ++i)
+    for (int i = 0; i < 260 && board.frame().ball.position.x < 1.f; ++i)
     {
         board.step({1, 0}, 25);
         chargedOnPass |= board.frame().checkpointHold > 0;
@@ -642,7 +849,7 @@ int main()
     board.reset(checkpointLevel);
     bool showedProgress = false;
     bool firstActive = false;
-    for (int i = 0; i < 300 && !board.frame().falling; ++i)
+    for (int i = 0; i < 520 && !board.frame().falling; ++i)
     {
         board.step({1, 0}, 25);
         const auto& frame = board.frame();
@@ -714,6 +921,8 @@ int main()
         }
         return false;
     };
+    expect(rejects([](auto& l) { l.terrain.scale = 0; }), "Zero terrain wavelength is invalid");
+    expect(rejects([](auto& l) { l.terrain.relief = 2.1f; }), "Out-of-range relief is rejected");
     expect(rejects([](auto& l) { l.ball.radius = 0; }), "A ball without radius must be rejected");
     expect(rejects([](auto& l) { l.ball.mass = -1; }), "A ball without mass must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = 0; }), "Zero inertia must be rejected");

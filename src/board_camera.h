@@ -27,6 +27,7 @@ struct BoardView
     CameraMode mode = CameraMode::TiltBoard;
     float zoom = 1;
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
+    float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
 };
 
 struct BoardCamera

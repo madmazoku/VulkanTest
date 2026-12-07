@@ -18,6 +18,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
+    vec4 markers[4];
+    vec4 markerState;
+    vec4 lava;
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
@@ -59,8 +62,7 @@ vec2 grainSlope(vec2 p) {
     return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, t.y), mix(c-a, d-b, t.x));
 }
 
-// options.x: 0 flat decal, 1 lit surface, 2 lit football, 3 lit checkerboard (options.y is the board surface chart).
-// options.w: fraction of the full ring, clockwise from board north.
+// options.x: 0 beacon, 1 lit surface, 2 football, 3 checkerboard, 4 additive lava light.
 layout(push_constant) uniform Draw {
     mat4 model;
     vec4 color;
@@ -123,21 +125,109 @@ float lightVisibility(vec3 normal) {
     return visible / 9.0;
 }
 
-void main() {
-    if (draw.options.w < 1.0) {
-        // Keep both atan arguments defined at the cardinals.
-        float y = localPosition.y;
-        float angle = atan(localPosition.x, abs(y) < 1e-6 ? 1e-6 : y);
-        if (fract(angle / 6.28318530718) > draw.options.w)
-            discard;
+// Fine fissures in the vertical shaft wall.
+float fissure(vec2 p) {
+    vec2 cell = floor(p), f = fract(p);
+    float nearest = 8.0, second = 8.0;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            vec2 offset = vec2(x, y), id = cell + offset;
+            vec2 jitter = fract(sin(vec2(dot(id, vec2(127.1, 311.7)), dot(id, vec2(269.5, 183.3)))) * 43758.5);
+            vec2 delta = offset + 0.22 + 0.56 * jitter - f;
+            float d = dot(delta, delta);
+            second = min(second, max(nearest, d));
+            nearest = min(nearest, d);
+        }
     }
+    float gap = second - nearest;
+    return 1.0 - smoothstep(0.025, 0.045 + clamp(fwidth(gap), 0.015, 0.09), gap);
+}
+
+float ringCoverage(float r, float center, float width, float aa) {
+    return 1.0 - smoothstep(width, width + aa, abs(r - center));
+}
+
+vec3 fieldPaint(vec3 base) {
+    for (int i = 0; i < scene.markers.length(); ++i) {
+        vec4 marker = scene.markers[i];
+        if (marker.z <= 0.0) continue;
+        vec2 p = (materialPoint - marker.xy) / marker.z;
+        float r = length(p);
+        float aa = clamp(fwidth(r), 0.003, 0.08);
+        if (r > 1.85) continue;
+
+        bool start = i == 0, goal = i == 1;
+        vec3 tint = start ? vec3(0.28, 0.86, 1.0) : vec3(0.69, 0.51, 1.0);
+        if (goal) tint = mix(vec3(1.0, 0.77, 0.29), vec3(0.65, 1.0, 0.45), step(1.0, marker.w));
+        float highlighted = start ? scene.markerState.x : goal ? scene.markerState.y : step(1.0, marker.w);
+        float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12,
+                          ringCoverage(r, 0.96, 0.030, aa) * mix(0.55, 0.86, highlighted));
+        if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
+        if (goal) paint = max(paint, 0.65 * ringCoverage(r, 0.28, 0.025, aa));
+        if (!start && marker.w > 0.0) {
+            float arc = fract(atan(p.x, abs(p.y) < 1e-6 ? 1e-6 : p.y) / 6.2831853);
+            float track = ringCoverage(r, goal ? 1.08 : 0.79, 0.055, aa);
+            paint = max(paint, track * (arc <= marker.w ? 1.0 : 0.30));
+        }
+
+        // Fold all four cardinal arrows onto one axis, then add the appropriate heads.
+        vec2 q = abs(p);
+        float x = max(q.x, q.y), y = min(q.x, q.y);
+        float arrow = max(max(1.14 - x, x - 1.67), y - 0.058);
+        float headLength = start || goal ? 0.39 : 0.24;
+        float headSlope = start || goal ? 0.52 : 0.78;
+        if (!goal) arrow = min(arrow, max(max(1.81 - headLength - x, x - 1.81), y - (1.81 - x) * headSlope));
+        if (!start) arrow = min(arrow, max(max(1.07 - x, x - 1.07 - headLength), y - (x - 1.07) * headSlope));
+        paint = max(paint, 0.84 * (1.0 - smoothstep(0.0, aa, arrow)));
+        base = mix(base, tint, paint);
+    }
+    return base;
+}
+
+// All parts of the emission sample one travelling heat wave in board coordinates.
+float lavaHeat(vec2 xy) {
+    float t = scene.lava.w;
+    float wave = 0.68 * sin(t * 2.35 - dot(xy, vec2(5.2, 2.6)) + 0.65 * sin(2.1 * xy.y))
+               + 0.32 * sin(t * 1.63 + dot(xy, vec2(-2.7, 4.4)));
+    return smoothstep(-0.68, 0.68, wave);
+}
+
+float impactGlow(vec2 xy) {
+    return scene.lava.z * exp(-3.0 * distance(xy, scene.lava.xy));
+}
+
+vec4 crackLight(vec2 xy, vec2 uv) {
+    float heat = lavaHeat(xy);
+    float flash = impactGlow(xy);
+    vec3 ember = mix(vec3(0.35, 0.025, 0.015), vec3(1.0, 0.39, 0.07), heat);
+    if (uv.y < 0.0) {
+        float d = abs(uv.x);
+        float aa = clamp(fwidth(uv.x), 0.02, 0.5);
+        float core = 1.0 - smoothstep(0.08, 0.16 + aa, d);
+        float halo = exp2(-4.0 * d) * (1.0 - smoothstep(0.65, 1.0, d));
+        return vec4(ember * core + vec3(0.48, 0.065, 0.018) * halo * (0.22 + 0.78 * heat)
+                    + vec3(0.45, 0.22, 0.055) * halo * flash, 1.0);
+    }
+    float height = mix(0.40, 1.0, heat);
+    float fade = 1.0 - smoothstep(0.0, height, uv.y);
+    float opacity = fade * fade * (0.14 + 0.66 * heat + 0.22 * flash);
+    return vec4(ember + vec3(0.2, 0.12, 0.03) * flash, opacity);
+}
+
+void main() {
     float mode = draw.options.x;
+    if (mode == 4.0) {
+        pixel = crackLight(localPosition.xy, materialPoint);
+        return;
+    }
     vec3 color = mode > 2.5 ? checkerboard()
                : mode > 1.5 ? football(normalize(localDirection))
                : draw.color.rgb;
     float finish = mode > 2.5 ? 1.0 : 0.0;
     if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
         finish = 2.0;
+    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.markerState.z)
+        finish = 3.0;
     // Derivatives are evaluated before per-pixel material selection to filter subpixel grain.
     vec2 footprint = fwidth(materialPoint);
     // Match BoardMesh::materialAt: the last matching region takes precedence.
@@ -151,13 +241,14 @@ void main() {
             break;
         }
     }
+    if (finish > 2.5) color = mix(color, vec3(0.46, 0.34, 0.12), 0.45);
     if (mode > 0.5) {
         vec3 normal = normalize(worldNormal);
         vec3 light = normalize(scene.lightDirection.xyz);
         float visible = dot(normal, light) > 0.0 ? lightVisibility(normal) : 0.0;
         float roughness = 0.0;
         if (finish > 0.5) {
-            float resistance = finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
+            float resistance = finish > 2.5 ? scene.markerState.w : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
             roughness = smoothstep(0.0, 0.15, resistance);
             // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
             const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
@@ -174,10 +265,8 @@ void main() {
             color = mix(color, vec3(luminance), 0.24 * roughness) * (1.0 - 0.17 * roughness);
         }
         float facing = max(0.0, dot(normal, light));
-        // Ambient illumination fades down the open shaft.
-        float boardHeight = dot(worldPosition, scene.boardUp.xyz);
-        visible *= smoothstep(-0.22, 0.0, boardHeight);
-        color *= mix(0.20, 1.0, smoothstep(-0.95, 0.0, boardHeight));
+        bool shaft = draw.options.y == 5.0, lava = draw.options.y == 6.0;
+        if (shaft) color *= mix(0.20, 1.0, smoothstep(-0.95, 0.0, localPosition.z));
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
         if (finish > 0.5) {
@@ -185,6 +274,20 @@ void main() {
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
             color += vec3(mix(0.16, 0.035, roughness) * gloss * visible);
         }
+        if (shaft || lava) {
+            float heat = lavaHeat(localPosition.xy);
+            float flash = impactGlow(localPosition.xy);
+            if (lava) {
+                color = vec3(0.068, 0.017, 0.022) + vec3(0.022, 0.006, 0.002) * heat
+                      + vec3(0.32, 0.07, 0.01) * flash;
+            } else {
+                vec2 p = (localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0;
+                float bounce = 1.0 - smoothstep(-1.20, -0.35, localPosition.z);
+                color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * fissure(p))
+                       * (0.15 + 0.85 * heat + flash);
+            }
+        }
+        if (draw.options.y == 0.0) color = fieldPaint(color);
         if (mode > 1.5 && mode < 2.5) {
             vec3 toEye = normalize(scene.eye.xyz - worldPosition);
             float highlight = pow(max(0.0, dot(normal, normalize(light + toEye))), 48.0);

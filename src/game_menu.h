@@ -26,7 +26,7 @@ class GameMenu
   public:
     MenuCommands controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                           GoalState goal, const BoardPhysicsSettings& physics,
-                          const BoardPhysicsSettings& defaults);
+                          const BoardPhysicsSettings& defaults, float appliedMaxSlope);
     CameraChoice cameraChoice() const
     {
         return camera_;

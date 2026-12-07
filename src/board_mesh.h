@@ -23,6 +23,11 @@ class BoardMesh
 {
   public:
     explicit BoardMesh(const LevelDefinition& level);
+    float floorHeight(glm::vec2 position) const;
+    float maxTerrainSlope() const
+    {
+        return maxTerrainSlope_;
+    }
     bool matches(const LevelDefinition& level) const;
 
     std::span<const glm::vec3> vertices() const
@@ -36,6 +41,11 @@ class BoardMesh
     std::span<const BoardMaterialRegion> materialRegions() const
     {
         return regions_;
+    }
+
+    std::span<const BoardHole> holes() const
+    {
+        return holes_;
     }
 
     const FloorPattern& floorPattern() const
@@ -60,6 +70,11 @@ class BoardMesh
 
     glm::vec2 halfSize_;
     float wallHeight_;
+    TerrainSettings terrain_;
+    glm::vec2 start_, goal_;
+    float startHeight_, goalDepth_, startRadius_, goalRadius_;
+    std::array<BoardCheckpoint, 2> checkpoints_;
+    float maxTerrainSlope_ = 0;
     std::array<BoardHole, maxBoardHoles> holes_;
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> regions_;
     std::optional<std::uint32_t> floorPatternSeed_;

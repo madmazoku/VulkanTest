@@ -43,6 +43,8 @@ Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius
     for (auto index : mesh.candidates(origin, origin + delta, radius + float(skin)))
     {
         const auto& tri = mesh.triangles()[index];
+        if (tri.surface == BoardSurface::Lava)
+            continue; // The hazard consumes the ball on contact.
         if (floorOnly && tri.surface != BoardSurface::Floor)
             continue;
         const glm::dvec3 n(tri.normal);

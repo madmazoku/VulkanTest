@@ -19,7 +19,7 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                                 GoalState goal, const BoardPhysicsSettings& physics,
-                                const BoardPhysicsSettings& defaults)
+                                const BoardPhysicsSettings& defaults, float appliedMaxSlope)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -114,10 +114,14 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
             ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 280 * scale));
             ImGui::SliderFloat(label, &value, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp);
         };
+        slider("Terrain relief", draft.terrain.relief, 0, 2, "%.2f R");
+        slider("Feature size", draft.terrain.scale, 8, 32, "%.1f R");
+        ImGui::Text("Applied max terrain slope: %.1f deg", appliedMaxSlope);
         slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
         slider("Ball radius", draft.ball.radius, .15f, .60f, "%.2f u");
         slider("Inertia ratio", draft.ball.inertiaRatio, .10f, 1.0f, "%.2f");
-        constexpr const char* materials[] = {"Ball", "Smooth floor", "Border", "Hole", "Rough floor"};
+        constexpr const char* materials[] = {"Ball", "Smooth floor", "Border",
+                                             "Hole", "Rough floor",  "Cup bottom"};
         static_assert(IM_ARRAYSIZE(materials) == 1 + defaultSurfaceMaterials.size());
         ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 280 * scale));
         ImGui::Combo("Material", &physicsMaterial_, materials, IM_ARRAYSIZE(materials));
@@ -210,7 +214,7 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
     {
         ImGui::TextColored({1, .61f, .46f, 1}, "Ball lost");
     }
-    else if (world.goal == GoalState::Attracting)
+    else if (world.goal == GoalState::InGoal)
     {
         ImGui::TextColored({1, .8f, .42f, 1}, "Level the board to settle");
     }

@@ -19,9 +19,14 @@ struct ContactMaterial
     float restitution = .8f;
 };
 
+inline constexpr float standardBallRadius = .40f;
+inline constexpr float lavaHeight = -3 * standardBallRadius;
+inline constexpr float cupMaterialRadiusFactor = .80f;
+inline constexpr float throatScale = .84f;
+
 struct BallSpec
 {
-    float radius = 0.40f;
+    float radius = standardBallRadius;
     float mass = 0.43f;
     float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
     ContactMaterial material;
@@ -35,6 +40,7 @@ enum class BoardSurface : std::uint8_t
     South,
     North,
     Hole,
+    Lava,
     Count
 };
 
@@ -43,22 +49,32 @@ enum class BoardMaterial : std::uint8_t
     Checkerboard,
     Border,
     Hole,
-    Grip
+    Grip,
+    Cup
 };
 
 // Entries follow BoardMaterial order and rollingResistance also drives floor grain and gloss.
-using SurfaceMaterials = std::array<ContactMaterial, static_cast<std::size_t>(BoardMaterial::Grip) + 1>;
+using SurfaceMaterials = std::array<ContactMaterial, static_cast<std::size_t>(BoardMaterial::Cup) + 1>;
 inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
     {.65f, .45f, .020f, .25f},  // Checkerboard
     {.10f, .07f, .010f, .475f}, // Border
     {.46f, .30f, .014f, .30f},  // Hole
     {.95f, .75f, .075f, .20f},  // Grip
+    {.85f, .65f, .11f, .12f},   // Cup bottom
 }};
+
+struct TerrainSettings
+{
+    float relief = 0; // Total background relief, in standard ball radii.
+    float scale = 16; // Perlin lattice spacing, in standard ball radii.
+    bool operator==(const TerrainSettings&) const = default;
+};
 
 struct BoardPhysicsSettings
 {
     BallSpec ball;
     SurfaceMaterials surfaces = defaultSurfaceMaterials;
+    TerrainSettings terrain;
 };
 
 struct BoardMaterialRegion
@@ -85,6 +101,7 @@ struct BoardCheckpoint
 {
     glm::vec2 center{0};
     float radius = 0; // A zero radius disables this slot.
+    bool operator==(const BoardCheckpoint&) const = default;
 };
 
 struct LevelDefinition
@@ -93,10 +110,13 @@ struct LevelDefinition
     glm::vec2 start{-2.5f, -3.5f};
     glm::vec2 goal{2.5f, 3.5f};
     BallSpec ball;
-    float wallHeight = 0.64f;
+    float wallHeight = 5 * standardBallRadius;
+    float startHeight = 0;
+    float goalDepth = 0;
     float startRadius = 0.61f;
     float goalRadius = 0.88f;
     SurfaceMaterials surfaces = defaultSurfaceMaterials;
+    TerrainSettings terrain;
     std::optional<std::uint32_t> floorPatternSeed;
     std::array<BoardHole, maxBoardHoles> holes{};
     std::array<BoardCheckpoint, 2> checkpoints{};
@@ -104,13 +124,14 @@ struct LevelDefinition
 
     BoardPhysicsSettings physicsSettings() const
     {
-        return {ball, surfaces};
+        return {ball, surfaces, terrain};
     }
 
     void setPhysicsSettings(const BoardPhysicsSettings& settings)
     {
         ball = settings.ball;
         surfaces = settings.surfaces;
+        terrain = settings.terrain;
     }
 };
 
@@ -125,7 +146,7 @@ struct BallState
 enum class GoalState
 {
     Outside,
-    Attracting,
+    InGoal,
     Complete
 };
 
@@ -145,6 +166,7 @@ struct WorldFrame
     std::uint64_t tick = 0;
     std::uint32_t respawns = 0;
     bool falling = false;
+    float lavaFlash = 0;
     glm::vec2 fallOrigin{0}; // Camera anchor on confirmation of a loss.
     std::optional<std::size_t> activeCheckpoint;
     std::optional<std::size_t> chargingCheckpoint;

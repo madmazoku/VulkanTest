@@ -15,9 +15,6 @@ namespace vt
 namespace
 {
 constexpr float gravity = 9.81f;
-constexpr float startRepulsion = 8.0f;
-constexpr float goalSpring = 15.0f;
-constexpr float goalDamping = 2.0f;
 constexpr float captureRadiusFactor = 0.28f;
 constexpr float captureSpeed = 0.16f;
 constexpr unsigned captureTicks = 36;     // 0.3 seconds at 120 Hz.
@@ -26,6 +23,11 @@ constexpr unsigned respawnTicks = 144;    // 1.2 seconds at 120 Hz.
 constexpr unsigned minimumLossTicks = 36; // Keep a late loss visible for at least 0.3 seconds.
 constexpr float fallPlaybackRate = .55f;
 constexpr float fallSlowdownSeconds = .14f;
+
+bool validTerrain(const TerrainSettings& terrain)
+{
+    return terrain.relief >= 0 && terrain.relief <= 2 && terrain.scale >= 8 && terrain.scale <= 32;
+}
 
 bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
 {
@@ -70,7 +72,9 @@ void validate(const LevelDefinition& level)
                std::isfinite(m.rollingResistance) && m.rollingResistance >= 0 && m.restitution >= 0 &&
                m.restitution <= 1;
     };
-    if (!valid || !validMaterial(level.ball.material) ||
+    if (!valid || !validTerrain(level.terrain) ||
+        !(level.startHeight >= 0 && std::isfinite(level.startHeight)) ||
+        !(level.goalDepth >= 0 && std::isfinite(level.goalDepth)) || !validMaterial(level.ball.material) ||
         !std::all_of(level.surfaces.begin(), level.surfaces.end(), validMaterial))
         throw std::invalid_argument("Invalid board level definition");
     if (glm::any(glm::greaterThanEqual(glm::abs(level.goal) + level.goalRadius, level.halfSize)))
@@ -95,7 +99,7 @@ void validate(const LevelDefinition& level)
     }
     for (const auto& region : level.materialRegions)
         if (!finite(region.center) || !std::isfinite(region.radius) || region.radius < 0 ||
-            region.surface >= BoardSurface::Count || region.material > BoardMaterial::Grip)
+            region.surface >= BoardSurface::Count || region.material > BoardMaterial::Cup)
             throw std::invalid_argument("Invalid board material region");
 
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
@@ -125,6 +129,8 @@ LevelDefinition makePrototypeLevel()
 {
     LevelDefinition level;
     level.halfSize = {8, 10};
+    level.startHeight = .4f * standardBallRadius;
+    level.goalDepth = .6f * standardBallRadius;
     level.start = {-2.5f, -4.5f};
     level.goal = {3.5f, 6.5f};
     level.holes = {
@@ -140,7 +146,7 @@ LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& 
     level.setPhysicsSettings(settings);
     level.materialRegions = {};
     level.floorPatternSeed = seed;
-    const float spawnRadius = std::max(level.ball.radius, BallSpec{}.radius);
+    const float spawnRadius = std::max(level.ball.radius, level.startRadius);
     std::mt19937 random(seed);
     // Markers sit at cell centers, one cell away from the walls whenever the board is large enough.
     const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * level.halfSize)));
@@ -178,7 +184,9 @@ void BoardSimulation::reset(LevelDefinition level)
     validate(level);
     const glm::vec2 limits = level.halfSize - level.ball.radius;
     level.start = glm::clamp(level.start, -limits, limits);
-    if (overlapsHole(level, level.start, level.ball.radius) ||
+    if (overlapsHole(level, level.start,
+                     level.startHeight > 0 ? std::max(level.startRadius, level.ball.radius)
+                                           : level.ball.radius) ||
         overlapsHole(level, level.goal, level.goalRadius))
         throw std::invalid_argument("Start or goal overlaps a hole");
     if (!mesh_ || !mesh_->matches(level))
@@ -192,7 +200,8 @@ void BoardSimulation::reset(LevelDefinition level)
 void BoardSimulation::spawnBall(glm::vec2 spawn)
 {
     frame_.ball = {};
-    frame_.ball.position = glm::vec3(spawn, level_.ball.radius);
+    frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + level_.ball.radius);
+    frame_.lavaFlash = 0;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0};
 }
 
@@ -218,39 +227,39 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     glm::vec3 acceleration{0, 0, -gravity * std::cos(angle)};
     if (angle > 0)
         acceleration += glm::vec3(gravity * std::sin(angle) * frame_.tiltRadians / angle, 0);
-    const glm::vec2 position(frame_.ball.position);
-    if (frame_.floorContact && !frame_.falling)
-    {
-        const glm::vec2 offset = position - level_.start;
-        const float distanceSquared = glm::dot(offset, offset);
-        if (distanceSquared < level_.startRadius * level_.startRadius)
-            acceleration += glm::vec3(
-                startRepulsion * (1 - distanceSquared / (level_.startRadius * level_.startRadius)) * offset,
-                0);
-        const glm::vec2 toGoal = level_.goal - position;
-        if (glm::length(toGoal) < level_.goalRadius)
-            acceleration += glm::vec3(goalSpring * toGoal - goalDamping * glm::vec2(frame_.ball.velocity), 0);
-    }
+    const glm::vec3 previous = frame_.ball.position;
     const float playback =
         frame_.falling ? glm::mix(1.0f, fallPlaybackRate,
                                   glm::smoothstep(0.f, fallSlowdownSeconds, float(lossTicks_) * stepSeconds))
                        : 1.f;
     const auto contacts = advanceBall(*mesh_, level_, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
-    if (!frame_.falling && (frame_.floorContact || frame_.ball.position.z >= level_.ball.radius))
+    const auto& ball = frame_.ball;
+    if (!frame_.falling && (frame_.floorContact || ball.position.z >= level_.ball.radius ||
+                            !overlapsHole(level_, glm::vec2(ball.position), 0)))
         fallTicks_ = 0;
     else
-    {
         ++fallTicks_;
-        // Losing support at the near lip permits a recovery. Confirm only after the
-        // descending sphere has passed entirely below the floor.
-        if (!frame_.falling && frame_.ball.position.z < -level_.ball.radius && frame_.ball.velocity.z < 0)
-        {
-            frame_.falling = true;
-            frame_.fallOrigin = position;
-            lossTicks_ = 0;
-        }
-        if (frame_.falling && ++lossTicks_ >= minimumLossTicks && fallTicks_ >= respawnTicks)
+
+    if (!frame_.falling && ball.velocity.z < 0 && ball.position.z - level_.ball.radius <= lavaHeight)
+    {
+        const float dz = previous.z - ball.position.z;
+        const float fraction =
+            dz > 0 ? glm::clamp((previous.z - level_.ball.radius - lavaHeight) / dz, 0.f, 1.f) : 1.f;
+        const glm::vec2 contact = glm::mix(previous, ball.position, fraction);
+        for (const auto& hole : level_.holes)
+            if (hole.radius > 0 && glm::distance(hole.center, contact) <= hole.radius * throatScale)
+            {
+                frame_.falling = true;
+                frame_.fallOrigin = contact;
+                break;
+            }
+    }
+    if (frame_.falling)
+    {
+        ++lossTicks_;
+        frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) * stepSeconds / .32f);
+        if (lossTicks_ >= minimumLossTicks && fallTicks_ >= respawnTicks)
         {
             const auto spawn =
                 frame_.activeCheckpoint ? level_.checkpoints[*frame_.activeCheckpoint].center : level_.start;
@@ -294,10 +303,9 @@ void BoardSimulation::updateCheckpoint()
 void BoardSimulation::updateGoal()
 {
     const float distance = glm::distance(glm::vec2(frame_.ball.position), level_.goal);
-    frame_.goal = frame_.floorContact && !frame_.falling && distance < level_.goalRadius
-                      ? GoalState::Attracting
-                      : GoalState::Outside;
-    const bool settled = frame_.goal == GoalState::Attracting &&
+    frame_.goal = frame_.floorContact && !frame_.falling && distance < level_.goalRadius ? GoalState::InGoal
+                                                                                         : GoalState::Outside;
+    const bool settled = frame_.goal == GoalState::InGoal &&
                          distance < level_.goalRadius * captureRadiusFactor &&
                          glm::length(frame_.ball.velocity) <= captureSpeed;
     settledTicks_ = settled ? settledTicks_ + 1 : 0;

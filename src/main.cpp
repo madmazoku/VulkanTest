@@ -269,9 +269,10 @@ int main(int argc, char** argv)
                 ImGui::Begin("Board controls", nullptr, controlsFlags);
                 if (!menu.open())
                     ImGui::SetScrollY(0);
-                const auto commands = menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
-                                                    simulation.frame().goal,
-                                                    simulation.level().physicsSettings(), defaultPhysics);
+                const auto commands =
+                    menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
+                                  simulation.frame().goal, simulation.level().physicsSettings(),
+                                  defaultPhysics, simulation.mesh()->maxTerrainSlope());
                 if (commands.chooseSource)
                 {
                     haptics.stop();
@@ -386,18 +387,20 @@ int main(int argc, char** argv)
                     visible.chargingCheckpoint = 1;
                     visible.checkpointHold = .56f;
                     visible.ball.position = {0, 0, level.ball.radius};
-                    visible.goal = GoalState::Attracting;
+                    visible.goal = GoalState::InGoal;
                     visible.goalHold = .64f;
                     visible.falling = false;
                 }
                 const CameraMode renderedCamera =
                     rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
-                renderFrame(level, simulation.mesh(), visible, {renderedCamera, zoom, viewingTilt});
+                renderFrame(level, simulation.mesh(), visible,
+                            {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)});
                 ++frames;
                 if (rendererChecks && frames == 80)
                 {
                     auto replacement = simulation.level();
                     replacement.holes.front().radius += .1f;
+                    replacement.terrain = {2, 8};
                     replacement.materialRegions = {};
                     replacement.floorPatternSeed = 913u;
                     simulation.reset(replacement);

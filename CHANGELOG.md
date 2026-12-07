@@ -19,6 +19,13 @@
   distinct impact levels up to a head-on speed of about 10 board units/s. Rolling resumes after a
   45 ms gap. The Controls menu can disable all vibration.
 
+- Shape the start hill and finish cup in the shared collision and render mesh. The cup bottom has its
+  own braking material across 80% of the cup radius. The floor uses angle-weighted shading normals
+  and markings follow the slopes. Travelling pulses light the lava fissures, low translucent curtains
+  and shaft walls. Lava flares where the ball touches it.
+- Add independent controls for background relief (0–2 standard ball radii) and feature size
+  (8–32 radii). Replay preserves the route and finish map. The perimeter shares one top elevation.
+
 ## [0.4.0] - 2026-12-03 (AI-4)
 
 ### Changed

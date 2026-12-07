@@ -43,6 +43,7 @@ class BoardRenderer
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline opaquePipeline_ = VK_NULL_HANDLE;
     VkPipeline overlayPipeline_ = VK_NULL_HANDLE;
+    VkPipeline glowPipeline_ = VK_NULL_HANDLE;
     VkPipelineLayout shadowLayout_ = VK_NULL_HANDLE;
     VkPipeline shadowPipeline_ = VK_NULL_HANDLE;
     VkRenderPass shadowPass_ = VK_NULL_HANDLE;
@@ -62,7 +63,7 @@ class BoardRenderer
     VkDeviceMemory surfaceMemory_ = VK_NULL_HANDLE;
     std::shared_ptr<const BoardMesh> mesh_;
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
-    Mesh ball_, ring_, captureRing_, arrow_, doubleArrow_, disk_, beacon_;
+    Mesh ball_, beacon_, glow_;
     glm::mat4 lightViewProjection_{1};
 };
 } // namespace vt
