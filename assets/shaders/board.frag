@@ -14,7 +14,6 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
     vec4 boardSize;
-    vec4 boardUp;
     vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
@@ -105,7 +104,12 @@ vec3 football(vec3 direction) {
 
 vec3 checkerboard() {
     vec2 cells = max(vec2(1.0), round(scene.boardSize.xy));
-    vec2 cell = floor((materialPoint / scene.boardSize.xy + 0.5) * cells);
+    vec2 coordinates = (materialPoint / scene.boardSize.xy + 0.5) * cells;
+    if (draw.options.y >= 1.0 && draw.options.y <= 4.0) {
+        float span = draw.options.y <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
+        coordinates = vec2((materialPoint.x / span + 0.5) * max(1.0, round(span)), materialPoint.y);
+    }
+    vec2 cell = floor(coordinates);
     bool odd = mod(cell.x + cell.y, 2.0) > 0.5;
     return odd ? vec3(0.29, 0.48, 0.43) : vec3(0.39, 0.58, 0.51);
 }
@@ -264,6 +268,7 @@ void main() {
             float luminance = dot(color, vec3(0.21, 0.72, 0.07));
             color = mix(color, vec3(luminance), 0.24 * roughness) * (1.0 - 0.17 * roughness);
         }
+        if (draw.options.y == 0.0) color = fieldPaint(color);
         float facing = max(0.0, dot(normal, light));
         bool shaft = draw.options.y == 5.0, lava = draw.options.y == 6.0;
         if (shaft) color *= mix(0.20, 1.0, smoothstep(-0.95, 0.0, localPosition.z));
@@ -287,7 +292,6 @@ void main() {
                        * (0.15 + 0.85 * heat + flash);
             }
         }
-        if (draw.options.y == 0.0) color = fieldPaint(color);
         if (mode > 1.5 && mode < 2.5) {
             vec3 toEye = normalize(scene.eye.xyz - worldPosition);
             float highlight = pow(max(0.0, dot(normal, normalize(light + toEye))), 48.0);

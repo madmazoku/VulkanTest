@@ -26,7 +26,6 @@ struct Scene
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
     glm::vec4 boardSize;
-    glm::vec4 boardUp;     // Board +Z normal in world space.
     glm::vec4 floorFinish; // Smooth and rough rolling resistance, generated-pattern flag.
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
@@ -34,7 +33,7 @@ struct Scene
     glm::vec4 markerState;            // start active, goal active, cup radius, cup rolling resistance.
     glm::vec4 lava;                   // impact xy, flash intensity, animation time.
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 432);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 416);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -66,6 +65,11 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
 
 constexpr uint32_t shadowSize = 2048;
 constexpr glm::vec3 up{0, 0, 1};
+
+bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world)
+{
+    return world.ball.position.z + level.ball.radius > lavaHeight;
+}
 
 void check(VkResult result)
 {
@@ -203,7 +207,6 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 glm::vec4(camera.lightDirection, 0),
                 glm::vec4(camera.eye, 1),
                 glm::vec4(2.0f * level.halfSize, 0, 0),
-                glm::vec4(camera.boardUp, 0),
                 {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
                  level.floorPatternSeed ? 1.f : 0.f, 0.f},
@@ -488,6 +491,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
 void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
                             const std::shared_ptr<const BoardMesh>& mesh)
 {
+    if (!mesh)
+        throw std::invalid_argument("BoardRenderer requires a mesh");
     if (mesh == mesh_)
         return;
 
@@ -730,6 +735,8 @@ void BoardRenderer::destroy(VkDevice device) noexcept
         vkFreeMemory(device, surfaceMemory_, nullptr);
     surfaceVertices_ = VK_NULL_HANDLE;
     surfaceMemory_ = VK_NULL_HANDLE;
+    surfaceRanges_ = {};
+    glow_ = {};
     mesh_.reset();
 }
 
@@ -783,7 +790,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
         if (range.count)
             cast(range, board_);
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
-    if (world.ball.position.z + level.ball.radius > lavaHeight)
+    if (ballAboveLava(level, world))
         cast(ball_, modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
     vkCmdEndRenderPass(commands);
 }
@@ -823,8 +830,9 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
              glm::quat(1, 0, 0, 0), float(i));
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
-    draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, Football,
-         world.ball.orientation);
+    if (ballAboveLava(level, world))
+        draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, Football,
+             world.ball.orientation);
     if (glow_.count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);

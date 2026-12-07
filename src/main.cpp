@@ -386,7 +386,8 @@ int main(int argc, char** argv)
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
                     visible.checkpointHold = .56f;
-                    visible.ball.position = {0, 0, level.ball.radius};
+                    visible.ball.position = {0, 0,
+                                             simulation.mesh()->floorHeight({0, 0}) + level.ball.radius};
                     visible.goal = GoalState::InGoal;
                     visible.goalHold = .64f;
                     visible.falling = false;
@@ -404,6 +405,8 @@ int main(int argc, char** argv)
                     replacement.materialRegions = {};
                     replacement.floorPatternSeed = 913u;
                     simulation.reset(replacement);
+                    previous = simulation.frame();
+                    accumulator = 0;
                     SDL_SetWindowSize(window, 900, 700);
                 }
                 if (rendererChecks && frames == 160)

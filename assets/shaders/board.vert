@@ -11,7 +11,6 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
     vec4 boardSize;
-    vec4 boardUp;
     vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.

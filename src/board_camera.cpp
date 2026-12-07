@@ -22,8 +22,13 @@ glm::mat4 tiltMatrix(glm::vec2 tilt)
     return glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
 }
 
+float boardTop(const LevelDefinition& level)
+{
+    return std::max({level.wallHeight, level.startHeight, .5f * level.terrain.relief * standardBallRadius});
+}
+
 BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec2 focus, glm::vec2 tilt,
-                            float distance, float tanHalfFov)
+                            float distance, float tanHalfFov, float ballTop)
 {
     // Screen coordinates share the board's axes. Put the glass above the highest visible surface.
     const float highestFloor = std::max(level.startHeight, .5f * level.terrain.relief * standardBallRadius);
@@ -44,12 +49,16 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
 
     BoardCamera camera;
     camera.eye = screen + eyeOffset;
-    // The screen rectangle is the near plane. The ray through its center moves across the scene
-    // with the estimated eye, while the aperture stays fixed in the device's frame of reference.
-    const glm::vec2 minimum = -halfScreen - glm::vec2(eyeOffset);
-    const glm::vec2 maximum = halfScreen - glm::vec2(eyeOffset);
+    constexpr float clearance = .08f;
+    camera.eye.z = std::max(camera.eye.z, ballTop + 2 * clearance);
+    const float apertureDistance = camera.eye.z - screen.z;
+    const float nearPlane = std::min(apertureDistance, camera.eye.z - ballTop - clearance);
+    // Shift depth clipping for a high bounce while projecting through the fixed screen rectangle.
+    const float nearScale = nearPlane / apertureDistance;
+    const glm::vec2 minimum = (-halfScreen - glm::vec2(eyeOffset)) * nearScale;
+    const glm::vec2 maximum = (halfScreen - glm::vec2(eyeOffset)) * nearScale;
     auto projection =
-        glm::frustumRH_ZO(minimum.x, maximum.x, minimum.y, maximum.y, eyeOffset.z, camera.eye.z + 40.0f);
+        glm::frustumRH_ZO(minimum.x, maximum.x, minimum.y, maximum.y, nearPlane, camera.eye.z + 40.0f);
     // Flip the complete projected Y coordinate, including the off-axis component.
     projection[1][1] *= -1;
     projection[2][1] *= -1;
@@ -86,12 +95,14 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     const float distance = halfHeight / tanHalfFov;
     const glm::vec2 focusXY = world.falling ? world.fallOrigin : glm::vec2(world.ball.position);
     if (view.mode == CameraMode::BehindGlass)
-        return makeGlassCamera(aspect, level, focusXY, view.viewingTilt, distance, tanHalfFov);
+    {
+        const float ballTop = world.falling ? 0.f : world.ball.position.z + level.ball.radius;
+        return makeGlassCamera(aspect, level, focusXY, view.viewingTilt, distance, tanHalfFov, ballTop);
+    }
 
     BoardCamera camera;
     camera.board = tiltMatrix(world.tiltRadians);
     camera.lightDirection = roomLightDirection;
-    camera.boardUp = glm::normalize(glm::vec3(camera.board * glm::vec4(0, 0, 1, 0)));
     const bool overShaft =
         world.falling ||
         (!world.floorContact &&
@@ -100,8 +111,15 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     const glm::vec3 focus(focusXY, overShaft ? std::max(world.ball.position.z, level.ball.radius)
                                              : world.ball.position.z);
     const glm::vec3 target = glm::vec3(camera.board * glm::vec4(focus, 1));
-    camera.eye = target + glm::vec3(0, 0, distance);
-    auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, 0.5f, distance + 40.0f);
+    constexpr float nearPlane = .10f;
+    // At close zoom keep the whole near rectangle above the board, even on the uphill side.
+    const glm::vec3 verticalInBoard{camera.board[0].z, camera.board[1].z, camera.board[2].z};
+    const float nearTilt =
+        nearPlane * tanHalfFov * glm::dot(glm::abs(glm::vec2(verticalInBoard)), glm::vec2(aspect, 1));
+    const float minDistance = nearPlane + (boardTop(level) - focus.z + nearTilt + .01f) / verticalInBoard.z;
+    const float eyeDistance = std::max(distance, minDistance);
+    camera.eye = target + glm::vec3(0, 0, eyeDistance);
+    auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, nearPlane, eyeDistance + 40.0f);
     projection[1][1] *= -1;
     camera.viewProjection = projection * glm::lookAtRH(camera.eye, target, {0, 1, 0});
     return camera;

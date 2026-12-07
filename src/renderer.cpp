@@ -88,6 +88,23 @@ bool IsExtensionAvailable(const ImVector<VkExtensionProperties>& properties, con
     return false;
 }
 
+int deviceRank(VkPhysicalDeviceType type)
+{
+    switch (type)
+    {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU:
+        return 4;
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU:
+        return 3;
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU:
+        return 2;
+    case VK_PHYSICAL_DEVICE_TYPE_CPU:
+        return 0;
+    default:
+        return 1;
+    }
+}
+
 void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
 {
     VkResult err;
@@ -178,6 +195,7 @@ void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
     ImVector<VkPhysicalDevice> devices;
     devices.resize(gpuCount);
     check_vk_result(vkEnumeratePhysicalDevices(g_Instance, &gpuCount, devices.Data));
+    int bestRank = -1;
     for (uint32_t i = 0; i < gpuCount; ++i)
     {
         auto device = devices[i];
@@ -203,10 +221,12 @@ void SetupVulkan(SDL_Window* window, ImVector<const char*> instance_extensions)
             {
                 VkPhysicalDeviceProperties properties{};
                 vkGetPhysicalDeviceProperties(device, &properties);
-                if (!g_PhysicalDevice || properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
+                const int rank = deviceRank(properties.deviceType);
+                if (rank > bestRank)
                 {
                     g_PhysicalDevice = device;
                     g_QueueFamily = q;
+                    bestRank = rank;
                 }
                 break;
             }

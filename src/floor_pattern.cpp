@@ -23,6 +23,8 @@ float interpolate(const FloorPattern::Samples& samples, int x, int y, glm::vec2 
 // A strict comparison against this sample admits at most 'allowed' entries.
 float cutoff(std::vector<float>& values, std::size_t allowed)
 {
+    if (values.empty())
+        return 2.f;
     auto it = values.end() - 1 - static_cast<std::ptrdiff_t>(std::min(allowed, values.size() - 1));
     std::nth_element(values.begin(), it, values.end());
     return *it;

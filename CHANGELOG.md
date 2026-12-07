@@ -26,6 +26,10 @@
 - Add independent controls for background relief (0–2 standard ball radii) and feature size
   (8–32 radii). Replay preserves the route and finish map. The perimeter shares one top elevation.
 
+- Preserve floor contact through concave seams and reject balls that cannot clear lava shafts.
+- Prefer hardware Vulkan devices, preserve shadows on painted markers, hide submerged balls and
+  improve clipping at extreme zoom or during high bounces.
+
 ## [0.4.0] - 2026-12-03 (AI-4)
 
 ### Changed

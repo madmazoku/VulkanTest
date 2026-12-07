@@ -1,4 +1,5 @@
 #include "board_camera.h"
+#include "board_simulation.h"
 #include "pinch_zoom.h"
 #include <cmath>
 #include <cstdio>
@@ -173,6 +174,28 @@ void cameraChecks()
     const auto projected = project(nearEdgeOn, ball);
     check(std::isfinite(projected.x) && std::isfinite(projected.y) && projected.z > 0 && projected.z < 1,
           "near edge-on sensor input still yields a valid camera");
+
+    auto airborne = world;
+    airborne.ball.position.z = level.wallHeight + .6f;
+    const BoardView tiltedGlass{CameraMode::BehindGlass, 1.9f, {0, .5f}};
+    const auto beforeBounce = makeBoardCamera(.45f, level, world, tiltedGlass);
+    const auto duringBounce = makeBoardCamera(.45f, level, airborne, tiltedGlass);
+    const auto ballTop = project(duringBounce, airborne.ball.position + glm::vec3(0, 0, level.ball.radius));
+    const auto floorBefore = project(beforeBounce, {glm::vec2(ball), 0});
+    const auto floorDuring = project(duringBounce, {glm::vec2(ball), 0});
+    check(ballTop.z > 0 && ballTop.z < 1 && near(floorBefore.x, floorDuring.x) &&
+              near(floorBefore.y, floorDuring.y),
+          "high bounce stays visible without shifting the glass projection on the floor");
+
+    auto small = makePrototypeLevel();
+    small.ball.radius = .15f;
+    WorldFrame againstBoard;
+    againstBoard.ball.position = {0, small.halfSize.y - 2.f, small.ball.radius};
+    againstBoard.tiltRadians = {0, -glm::radians(60.f)};
+    const auto uphillView = makeBoardCamera(1.3f, small, againstBoard, {CameraMode::TiltBoard, 1.9f, {}});
+    const auto wallFace = project(uphillView, {0, small.halfSize.y, 1.48f});
+    check(wallFace.z > 0 && wallFace.z < 1 && std::abs(wallFace.y) < 1,
+          "full tilt and closest zoom preserve the nearby uphill wall in the visible frame");
 
     const auto far = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, .65f, {}});
     const auto close = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1.9f, {}});
