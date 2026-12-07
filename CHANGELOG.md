@@ -30,6 +30,9 @@
 - Prefer hardware Vulkan devices, preserve shadows on painted markers, hide submerged balls and
   improve clipping at extreme zoom or during high bounces.
 
+- Average sensor readings within a frame and support dragging the open settings menu on touchscreens.
+- Report a missing formatter or CMake when Visual Studio tool discovery returns no usable path.
+
 ## [0.4.0] - 2026-12-03 (AI-4)
 
 ### Changed

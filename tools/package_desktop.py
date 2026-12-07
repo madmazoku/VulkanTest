@@ -25,10 +25,19 @@ def main():
     if stage.exists():
         raise SystemExit(f"Staging directory already exists: {stage}; choose a new version or remove it explicitly")
     cmake = shutil.which("cmake")
-    if not cmake and os.name == "nt":
-        vswhere = Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
-        installation = subprocess.check_output([str(vswhere), "-latest", "-products", "*", "-property", "installationPath"], text=True).strip()
-        cmake = str(Path(installation) / "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe")
+    program_files = os.environ.get("ProgramFiles(x86)")
+    if not cmake and os.name == "nt" and program_files:
+        vswhere = Path(program_files) / "Microsoft Visual Studio/Installer/vswhere.exe"
+        if vswhere.is_file():
+            result = subprocess.run(
+                [str(vswhere), "-latest", "-products", "*", "-property", "installationPath"],
+                capture_output=True, text=True, check=False,
+            )
+            installation = result.stdout.strip()
+            if result.returncode == 0 and installation and Path(installation).is_absolute():
+                candidate = Path(installation) / "Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe"
+                if candidate.is_file():
+                    cmake = str(candidate)
     if not cmake:
         raise SystemExit("cmake not found")
     subprocess.run([cmake, "--install", str(args.build), "--config", "Release", "--prefix", str(stage)], check=True)
