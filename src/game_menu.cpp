@@ -10,6 +10,21 @@
 namespace vt
 {
 
+void GameMenu::scrollByTouch()
+{
+    const auto& io = ImGui::GetIO();
+    if (!open_ || io.MouseSource != ImGuiMouseSource_TouchScreen ||
+        !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    {
+        touchScroll_ = false;
+        return;
+    }
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        touchScroll_ = ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() && !ImGui::IsAnyItemActive();
+    if (touchScroll_ && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+}
+
 bool GameMenu::touchOnField(glm::vec2 point) const
 {
     return !open_ && !hudButtons_.empty() &&

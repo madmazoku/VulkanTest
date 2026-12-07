@@ -516,6 +516,27 @@ int checkInputStrategies()
     check(sensor.diagnostics().ready && sensor.diagnostics().gyroAgeSeconds > 0.5f &&
               std::abs(sensor.diagnostics().tilt.right) < 1e-5f,
           "stale gyro is ignored while fresh acceleration remains usable");
+    sensor.reset();
+    sensor.acceleration({0, 0, 9.80665f}, 1'000'000'000);
+    sensor.update(.016f, 1'010'000'000);
+    sensor.acceleration({2, 0, 9.80665f}, 1'011'000'000);
+    sensor.angularVelocity({0, 8, 0}, 1'011'000'000);
+    sensor.acceleration({-2, 0, 9.80665f}, 1'015'000'000);
+    sensor.angularVelocity({0, -8, 0}, 1'015'000'000);
+    sensor.acceleration({5, 0, 9.80665f}, 1'013'000'000); // Late event.
+    sensor.acceleration({std::nanf(""), 0, 0}, 1'017'000'000);
+    sensor.update(.016f, 1'020'000'000);
+    check(sensor.diagnostics().acceleration == Vec3(0, 0, 9.80665f) &&
+              sensor.diagnostics().angularVelocity == Vec3(0) &&
+              std::abs(sensor.diagnostics().tilt.right) < 1e-5f,
+          "opposite IMU samples cancel across the frame and late or invalid readings do not bias them");
+    sensor.acceleration({0, 0, 9.80665f}, 1'601'000'000);
+    sensor.calibrate(); // Drop the unconsumed sample rather than refreshing held data.
+    sensor.acceleration({std::nanf(""), 0, 0}, 1'605'000'000);
+    sensor.update(.016f, 1'610'000'000);
+    check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds > .5f,
+          "calibration clears pending data and an invalid reading does not refresh the held sample");
+
     std::printf("Strategy checks: %s\n", failures ? "FAILED" : "passed");
     return failures;
 }

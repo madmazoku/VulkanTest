@@ -364,6 +364,7 @@ int main(int argc, char** argv)
                 else
                     menu.status(frame, input.diagnostics(), simulation.frame(), camera, display,
                                 touchPresent);
+                menu.scrollByTouch();
                 ImGui::End();
                 WorldFrame visible = simulation.frame();
                 const float alpha = static_cast<float>(accumulator / BoardSimulation::stepSeconds);

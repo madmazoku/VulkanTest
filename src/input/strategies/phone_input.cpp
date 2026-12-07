@@ -49,14 +49,13 @@ void PhoneInput::onEvent(const SDL_Event& event)
         return;
     }
     const Vec3 values{event.sensor.data[0], event.sensor.data[1], event.sensor.data[2]};
-    const Uint64 now = SDL_GetTicksNS();
     if (acceleration_ && event.sensor.which == SDL_GetSensorID(acceleration_))
     {
-        motion_.acceleration(values, now);
+        motion_.acceleration(values, event.sensor.timestamp);
     }
     if (gyro_ && event.sensor.which == SDL_GetSensorID(gyro_))
     {
-        motion_.angularVelocity(values, now);
+        motion_.angularVelocity(values, event.sensor.timestamp);
     }
 }
 

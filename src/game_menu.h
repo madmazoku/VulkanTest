@@ -36,9 +36,11 @@ class GameMenu
         return vibrationEnabled_;
     }
     bool touchOnField(glm::vec2 point) const;
+    void scrollByTouch();
     void devicesChanged()
     {
         refreshSources_ = true;
+        selectionFailed_ = false;
     }
     void status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
                 CameraMode camera, DisplayLocation display, bool hasTouch) const;
@@ -56,6 +58,8 @@ class GameMenu
     void close()
     {
         open_ = false;
+        selectionFailed_ = false;
+        touchScroll_ = false;
         physicsDraft_.reset();
         physicsError_.clear();
     }
@@ -72,6 +76,7 @@ class GameMenu
   private:
     bool open_ = false;
     bool selectionFailed_ = false;
+    bool touchScroll_ = false;
     CameraChoice camera_ = CameraChoice::Auto;
     std::vector<InputOption> sources_;
     bool refreshSources_ = false;

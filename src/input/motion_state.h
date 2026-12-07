@@ -8,7 +8,7 @@ namespace vt
 
 void applyMotionTilt(InputFrame& frame, const MotionDiagnostics& motion, float maxAngleDegrees);
 
-// Sensor transport writes raw samples. This component owns only estimation/freshness.
+// Sensor transport writes raw samples. This component averages and estimates once per frame.
 class MotionState
 {
   public:
@@ -30,8 +30,20 @@ class MotionState
   private:
     MotionDiagnostics diagnostics_;
     MotionEstimator estimator_;
-    std::uint64_t lastAcceleration_ = 0;
-    std::uint64_t lastGyro_ = 0;
+    struct Samples
+    {
+        void add(const Vec3& value, std::uint64_t timestampNs);
+        void consume(Vec3& heldValue);
+        void discard();
+
+        glm::dvec3 sum{0};
+        unsigned count = 0;
+        std::uint64_t pendingTimestamp = 0;
+        std::uint64_t heldTimestamp = 0;
+    };
+
+    Samples acceleration_;
+    Samples gyro_;
 };
 
 } // namespace vt
