@@ -75,7 +75,7 @@ class BoardMesh
     float startHeight_, goalDepth_, startRadius_, goalRadius_;
     std::array<BoardCheckpoint, 2> checkpoints_;
     float maxTerrainSlope_ = 0;
-    std::array<BoardHole, maxBoardHoles> holes_;
+    std::vector<BoardHole> holes_;
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> regions_;
     std::optional<std::uint32_t> floorPatternSeed_;
     FloorPattern floorPattern_;

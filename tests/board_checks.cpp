@@ -295,7 +295,7 @@ void boardVisualChecks()
     std::vector<BoardVertex> glow;
     appendLavaGlow(glow, level.holes);
     expect(glow.empty(), "Disabled holes emit no geometry");
-    level.holes[0] = {{.3f, -.2f}, .8f};
+    level.holes.push_back({{.3f, -.2f}, .8f});
     appendLavaGlow(glow, level.holes);
     bool inside = true, upright = false;
     for (const auto& vertex : glow)
@@ -570,7 +570,7 @@ void contactChecks()
 
     for (float radius : {.56f, 1.65f})
     {
-        level.holes[0] = {{0, 0}, radius};
+        level.holes = {{{0, 0}, radius}};
         const BoardMesh mesh(level);
         auto crossing = rolling({-radius - .1f, 0, level.ball.radius}, {6, 0, 0});
         bool airborne = false, recovered = false, touchedThroat = false;
@@ -597,7 +597,7 @@ void contactChecks()
     route.halfSize = {12, 6};
     route.start = {-8, 0};
     route.goal = {7, 3};
-    route.holes[0] = {{0, 0}, .56f};
+    route.holes.push_back({{0, 0}, .56f});
     route.checkpoints[0] = {{1.65f, 0}, .78f};
     BoardSimulation run(route);
     int airborneCheckpointTicks = 0;
@@ -688,7 +688,7 @@ void physicsSettingsChecks()
 
     vt::LevelDefinition nearHole;
     nearHole.start = {-1.38f, 0};
-    nearHole.holes[0] = {{0, 0}, .9f};
+    nearHole.holes.push_back({{0, 0}, .9f});
     board.reset(nearHole);
     steps(board, 12, {-1, 0});
     const auto before = board.frame();
@@ -876,7 +876,7 @@ int main()
 
     checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
     checkpointLevel.checkpoints[1] = {{-.05f, 0}, .60f};
-    checkpointLevel.holes[0] = {{1.65f, 0}, .85f};
+    checkpointLevel.holes.push_back({{1.65f, 0}, .85f});
     board.reset(checkpointLevel);
     bool showedProgress = false;
     bool firstActive = false;
@@ -904,7 +904,7 @@ int main()
     // A ball that reaches the hole bevel before the board levels must roll into the hole, not hover.
     vt::LevelDefinition lipLevel;
     lipLevel.start = {-1.0f, 0};
-    lipLevel.holes[0] = {{1.5f, 0}, 0.90f};
+    lipLevel.holes.push_back({{1.5f, 0}, 0.90f});
     board.reset(lipLevel);
     for (int i = 0; i < 300 && !board.frame().falling &&
                     lipLevel.holes[0].radius -
@@ -916,9 +916,16 @@ int main()
     steps(board, 120);
     expect(board.frame().falling, "A ball on the hole bevel must roll into the hole even on a level board");
 
-    for (std::uint32_t seed = 0; seed < 64; ++seed)
+    for (std::uint32_t seed = 0; seed < 1000; ++seed)
     {
         const auto layout = vt::makeRandomLevel(seed);
+        expect(layout.maze && layout.halfSize == glm::vec2(16, 20) && layout.holes.size() >= 12 &&
+                   layout.holes.size() <= 16,
+               "Each seed includes a full maze and its hazards");
+        for (const auto& passage : layout.maze->passages)
+            for (const auto& hole : layout.holes)
+                expect(vt::distanceTo(hole.center, passage) > hole.radius + .60f,
+                       "A maximum-radius ball can cross each selected portal without jumping a pit");
         const auto edge = layout.halfSize - layout.goalRadius;
         expect(glm::distance(layout.start, layout.goal) >= 3.5f && glm::abs(layout.start.x) < edge.x &&
                    glm::abs(layout.goal.x) < edge.x && glm::abs(layout.start.y) < edge.y &&
@@ -953,7 +960,7 @@ int main()
         return false;
     };
     auto narrowThroat = vt::LevelDefinition{};
-    narrowThroat.holes[0] = {{0, 0}, .60f};
+    narrowThroat.holes.push_back({{0, 0}, .60f});
     board.reset(narrowThroat);
     steps(board, 3);
     const auto savedMesh = board.mesh();
@@ -975,14 +982,14 @@ int main()
     expect(rejects(
                [](auto& l)
                {
-                   l.holes[0] = {{0, 0}, .60f};
+                   l.holes.push_back({{0, 0}, .60f});
                    l.ball.radius = .55f;
                }),
            "A sphere larger than the throat must be rejected");
     expect(rejects(
                [](auto& l)
                {
-                   l.holes[0] = {{0, 0}, .60f};
+                   l.holes.push_back({{0, 0}, .60f});
                    l.ball.radius = .5038f;
                }),
            "The sphere must clear the inscribed faces of the throat");
@@ -1003,15 +1010,16 @@ int main()
     expect(rejects([](auto& l) { l.goalRadius = std::nanf(""); }), "A non-finite goal must be rejected");
     expect(rejects([](auto& l) { l.ball.material.rollingResistance = -.1f; }),
            "Negative resistance must be rejected");
-    expect(rejects([](auto& l) { l.holes[0] = {{0, 0}, -1}; }), "Negative hole radius must be rejected");
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, -1}); }),
+           "Negative hole radius must be rejected");
     expect(rejects(
                [](auto& l)
                {
-                   l.holes[0] = {{0, 0}, .6f};
-                   l.holes[1] = {{.5f, 0}, .6f};
+                   l.holes.push_back({{0, 0}, .6f});
+                   l.holes.push_back({{.5f, 0}, .6f});
                }),
            "Overlapping openings must be rejected");
-    expect(rejects([](auto& l) { l.holes[0] = {l.start, .5f}; }), "A hole cannot contain the spawn");
+    expect(rejects([](auto& l) { l.holes.push_back({l.start, .5f}); }), "A hole cannot contain the spawn");
     expect(rejects([](auto& l) { l.goal = {l.halfSize.x, 0}; }),
            "A goal outside the board bounds must be rejected");
     expect(rejects([](auto& l) { l.checkpoints[0] = {l.goal, 0.5f}; }),

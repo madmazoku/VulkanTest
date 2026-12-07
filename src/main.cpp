@@ -112,7 +112,8 @@ int main(int argc, char** argv)
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
             GameMenu menu;
-            BoardSimulation simulation;
+            BoardSimulation simulation((rendererChecks || previewMarkers) ? makePrototypeLevel()
+                                                                          : makeRandomLevel(SDL_rand_bits()));
             const auto defaultPhysics = simulation.level().physicsSettings();
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
@@ -269,10 +270,10 @@ int main(int argc, char** argv)
                 ImGui::Begin("Board controls", nullptr, controlsFlags);
                 if (!menu.open())
                     ImGui::SetScrollY(0);
-                const auto commands =
-                    menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
-                                  simulation.frame().goal, simulation.level().physicsSettings(),
-                                  defaultPhysics, simulation.mesh()->maxTerrainSlope());
+                const auto commands = menu.controls(
+                    scale, input.requestedSource(), input.maxAngleDegrees, simulation.frame().goal,
+                    simulation.level().physicsSettings(), defaultPhysics,
+                    simulation.mesh()->maxTerrainSlope(), simulation.level().floorPatternSeed);
                 if (commands.chooseSource)
                 {
                     haptics.stop();

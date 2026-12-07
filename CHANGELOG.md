@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0] - Unreleased (AI-6)
+
+- Generate a seeded 32 × 40 maze with checkpoints, open shafts and a connected rolling route.
+
 ## [0.5.0] - Unreleased (AI-5)
 
 - Add physics settings, replay with the same layout, and a live readout for tilt and ball motion.
