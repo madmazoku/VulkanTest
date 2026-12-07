@@ -724,6 +724,26 @@ void physicsSettingsChecks()
 
 int main()
 {
+    // Exercise a junction and a rounded free end on the actual shared wall mesh.
+    vt::LevelDefinition practice;
+    auto maze = std::make_shared<vt::MazeLayout>();
+    maze->axes = {{{0, -3}, {0, 3}}, {{0, 0}, {2, 0}}};
+    practice.maze = maze;
+    vt::BoardMesh barrier(practice);
+    expect(!barrier.wallOutline().empty(), "Inner walls expose a closed footprint");
+    vt::BallState kicked;
+    kicked.position = {-1, 1, practice.ball.radius};
+    kicked.velocity = {9, 0, 0};
+    float furthest = kicked.position.x;
+    for (int i = 0; i < 45; ++i)
+    {
+        vt::advanceBall(barrier, practice, kicked, {0, 0, -9.81f}, vt::BoardSimulation::stepSeconds);
+        furthest = std::max(furthest, kicked.position.x);
+    }
+    expect(furthest < -.48f, "A fast ball rebounds from the inner wall");
+    for (const auto& tri : barrier.triangles())
+        if (tri.surface == vt::BoardSurface::WallTop)
+            expect(tri.normal.z > .999f, "Wall crowns share a level top");
     meshChecks();
     cupEntryChecks();
     cupSeamChecks();

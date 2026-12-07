@@ -511,7 +511,9 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
             for (const auto index : triangle.vertices)
             {
                 const auto point = mesh->vertices()[index];
-                const auto normal = surface == BoardSurface::Floor ? normals[index] : triangle.normal;
+                const auto normal = (surface == BoardSurface::Floor || surface == BoardSurface::InnerWall)
+                                        ? normals[index]
+                                        : triangle.normal;
                 vertices.push_back({point, normal, 1, surfaceCoordinates(surface, point)});
             }
         }

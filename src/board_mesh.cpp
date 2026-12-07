@@ -1,4 +1,5 @@
 #include "board_mesh.h"
+#include "wall_footprint.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -207,8 +208,8 @@ BoardMaterial baseMaterial(BoardSurface surface)
 }
 
 BoardMesh::BoardMesh(const LevelDefinition& level)
-    : halfSize_(level.halfSize), wallHeight_(level.wallHeight), terrain_(level.terrain), start_(level.start),
-      goal_(level.goal), startHeight_(level.startHeight), goalDepth_(level.goalDepth),
+    : maze_(level.maze), halfSize_(level.halfSize), wallHeight_(level.wallHeight), terrain_(level.terrain),
+      start_(level.start), goal_(level.goal), startHeight_(level.startHeight), goalDepth_(level.goalDepth),
       startRadius_(level.startRadius), goalRadius_(level.goalRadius), checkpoints_(level.checkpoints),
       holes_(level.holes), regions_(level.materialRegions), floorPatternSeed_(level.floorPatternSeed),
       floorPattern_(level)
@@ -318,6 +319,40 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     if (shaped)
         maxTerrainSlope_ = shapeFloor(level, vertices_, triangles_);
 
+    gridHalfSize_ = outer;
+    gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
+    grid_.resize(std::size_t(gridSize_.x) * gridSize_.y);
+    if (maze_)
+    {
+        // The wall foot samples the same piecewise-linear floor as the ball.
+        indexNewTriangles();
+        const auto footprint = buildWallFootprint(*maze_, halfSize_);
+        MeshBuilder walls{vertices_, triangles_, {}};
+        for (auto top : footprint.top)
+            walls.triangle(BoardSurface::WallTop, {top[0], wallHeight_}, {top[1], wallHeight_},
+                           {top[2], wallHeight_});
+        wallOutline_.reserve(footprint.rims.size());
+        for (const auto& rim : footprint.rims)
+        {
+            wallOutline_.push_back(rim.edge);
+            auto profile = [&](glm::vec2 p, glm::vec2 normal)
+            {
+                std::array<glm::vec3, 5> points;
+                for (int j = 0; j < 4; ++j)
+                {
+                    float angle = j * glm::half_pi<float>() / 3;
+                    const auto xy = p + normal * (1 - std::sin(angle)) * MazeLayout::fillet;
+                    points[j] = {xy, (terrain_.relief > 0 ? floorHeight(xy) : 0.f) +
+                                         (1 - std::cos(angle)) * MazeLayout::fillet - (j == 0 ? .003f : 0.f)};
+                }
+                points[4] = {p, wallHeight_};
+                return points;
+            };
+            const auto a = profile(rim.edge.a, rim.normalA), b = profile(rim.edge.b, rim.normalB);
+            for (int j = 0; j < 4; ++j)
+                walls.quad(BoardSurface::InnerWall, a[j], b[j], b[j + 1], a[j + 1]);
+        }
+    }
     // A sphere can touch a face or wrap around an exposed edge. Interior seams and
     // concave corners already have covering faces and must not create cylindrical bumps.
     using Edge = std::pair<std::uint32_t, std::uint32_t>;
@@ -339,12 +374,15 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
             adjacent.exposedEdges[it->second.second] = tri.exposedEdges[e] = convex;
         }
     }
-    gridHalfSize_ = outer;
-    gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
-    grid_.resize(std::size_t(gridSize_.x) * gridSize_.y);
+    indexNewTriangles();
+}
+
+void BoardMesh::indexNewTriangles()
+{
     bounds_.reserve(triangles_.size());
-    for (const auto& triangle : triangles_)
+    for (std::size_t i = bounds_.size(); i < triangles_.size(); ++i)
     {
+        const auto& triangle = triangles_[i];
         const auto a = vertices_[triangle.vertices[0]];
         const auto b = vertices_[triangle.vertices[1]];
         const auto c = vertices_[triangle.vertices[2]];
@@ -360,7 +398,7 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
 
 bool BoardMesh::matches(const LevelDefinition& level) const
 {
-    return terrain_ == level.terrain && start_ == level.start && goal_ == level.goal &&
+    return maze_ == level.maze && terrain_ == level.terrain && start_ == level.start && goal_ == level.goal &&
            startHeight_ == level.startHeight && goalDepth_ == level.goalDepth &&
            startRadius_ == level.startRadius && goalRadius_ == level.goalRadius &&
            checkpoints_ == level.checkpoints && halfSize_ == level.halfSize &&

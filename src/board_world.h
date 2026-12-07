@@ -43,6 +43,8 @@ enum class BoardSurface : std::uint8_t
     North,
     Hole,
     Lava,
+    InnerWall,
+    WallTop,
     Count
 };
 

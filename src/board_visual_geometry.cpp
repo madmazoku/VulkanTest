@@ -11,7 +11,7 @@ std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)
     std::vector<glm::vec3> normals(mesh.vertices().size(), glm::vec3(0));
     for (const auto& triangle : mesh.triangles())
     {
-        if (triangle.surface != BoardSurface::Floor)
+        if (triangle.surface != BoardSurface::Floor && triangle.surface != BoardSurface::InnerWall)
             continue;
         const auto& corners = triangle.vertices;
         for (int i = 0; i < 3; ++i)
@@ -24,7 +24,7 @@ std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)
         }
     }
     for (auto& normal : normals)
-        if (normal.z > 0)
+        if (glm::dot(normal, normal) > 0)
             normal = glm::normalize(normal);
     return normals;
 }

@@ -23,6 +23,10 @@ class BoardMesh
 {
   public:
     explicit BoardMesh(const LevelDefinition& level);
+    std::span<const MazeSegment> wallOutline() const
+    {
+        return wallOutline_;
+    }
     float floorHeight(glm::vec2 position) const;
     float maxTerrainSlope() const
     {
@@ -68,6 +72,9 @@ class BoardMesh
     glm::ivec2 cell(glm::vec2 point) const;
     std::size_t cellIndex(glm::ivec2 coordinates) const;
 
+    void indexNewTriangles();
+    std::shared_ptr<const MazeLayout> maze_;
+    std::vector<MazeSegment> wallOutline_;
     glm::vec2 halfSize_;
     float wallHeight_;
     TerrainSettings terrain_;

@@ -401,11 +401,9 @@ int main(int argc, char** argv)
                 ++frames;
                 if (rendererChecks && frames == 80)
                 {
-                    auto replacement = simulation.level();
-                    replacement.holes.front().radius += .1f;
-                    replacement.terrain = {2, 8};
-                    replacement.materialRegions = {};
-                    replacement.floorPatternSeed = 913u;
+                    auto settings = simulation.level().physicsSettings();
+                    settings.terrain = {2, 8};
+                    auto replacement = makeRandomLevel(913u, settings);
                     simulation.reset(replacement);
                     previous = simulation.frame();
                     accumulator = 0;
