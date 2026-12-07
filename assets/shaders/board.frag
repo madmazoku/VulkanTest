@@ -218,8 +218,30 @@ vec4 crackLight(vec2 xy, vec2 uv) {
     return vec4(ember + vec3(0.2, 0.12, 0.03) * flash, opacity);
 }
 
+float skyHash(vec2 p) {
+    vec3 h = fract(p.xyx * vec3(.1031, .11369, .13787));
+    h += dot(h, h.yzx + 19.19);
+    return fract((h.x + h.y) * h.z);
+}
+
+vec3 nightSky(vec2 p) {
+    float t = scene.lava.w;
+    float band = p.y + .36 * p.x + .17 * sin(3.1 * p.x + 1.7 * p.y);
+    vec3 color = vec3(.021,.031,.059) + vec3(.027,.026,.052) * exp(-4.0 * band * band);
+    vec2 grid = p * 31.0;
+    vec2 cell = floor(grid);
+    float seed = skyHash(cell);
+    vec2 center = .22 + .56 * vec2(skyHash(cell+13.1), skyHash(cell+27.0));
+    vec2 star = fract(grid) - center;
+    star.x += .018 * sin(1.3*t+seed*28.0) * sin(9.0*star.y);
+    float glow = exp(-dot(star,star*vec2(1.0,.76))*420.0);
+    float twinkle = .84 + .16*sin(t*(.45+seed) + 50.0*seed);
+    return color + vec3(.44,.53,.68) * glow * smoothstep(.90,1.0,seed) * twinkle;
+}
+
 void main() {
     float mode = draw.options.x;
+    if (mode == 5.0) { pixel = vec4(nightSky(materialPoint), 1.0); return; }
     if (mode == 4.0) {
         pixel = crackLight(localPosition.xy, materialPoint);
         return;

@@ -53,7 +53,8 @@ enum Surface : int
     Lit = 1,
     Football = 2,
     Checkerboard = 3,
-    LavaGlow = 4
+    LavaGlow = 4,
+    Sky = 5
 };
 
 constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
@@ -835,6 +836,8 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     if (ballAboveLava(level, world))
         draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, Football,
              world.ball.orientation);
+    draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky, glm::quat(1, 0, 0, 0),
+         float(extent.width) / extent.height);
     if (glow_.count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);
