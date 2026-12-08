@@ -7,8 +7,8 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/noise.hpp>
 #include <glm/vector_relational.hpp>
-#include <map>
-#include <tuple>
+#include <unordered_map>
+
 #include <utility>
 
 namespace vt
@@ -102,16 +102,24 @@ struct HoleOutline
     }
 };
 
+struct PointHash
+{
+    std::size_t operator()(const glm::vec3& p) const noexcept
+    {
+        const std::hash<float> hash;
+        return (hash(p.x) * 73856093u ^ hash(p.y) * 19349663u ^ hash(p.z) * 83492791u);
+    }
+};
+
 struct MeshBuilder
 {
     std::vector<glm::vec3>& vertices;
     std::vector<BoardMeshTriangle>& triangles;
-    std::map<std::tuple<float, float, float>, std::uint32_t> indices;
+    std::unordered_map<glm::vec3, std::uint32_t, PointHash> indices;
 
     std::uint32_t index(glm::vec3 position)
     {
-        auto [entry, inserted] = indices.try_emplace({position.x, position.y, position.z},
-                                                     static_cast<std::uint32_t>(vertices.size()));
+        auto [entry, inserted] = indices.try_emplace(position, static_cast<std::uint32_t>(vertices.size()));
         if (inserted)
             vertices.push_back(position);
         return entry->second;
@@ -187,6 +195,191 @@ struct MeshBuilder
     }
 };
 
+void sortUnique(std::vector<float>& points)
+{
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+}
+
+struct FloorPatch
+{
+    glm::ivec2 lo, hi; // Indices of the outer grid lines, inclusive.
+    std::vector<HoleOutline> holes;
+    std::vector<float> rows;
+};
+
+std::vector<float> floorAxis(const LevelDefinition& level, int axis)
+{
+    const float half = level.halfSize[axis], spacing = .5f * standardBallRadius;
+    std::vector<float> lines{-half, half};
+    for (int i = 1; i * spacing < 2 * half; ++i)
+    {
+        const float p = -half + i * spacing;
+        if (level.terrain.relief > 0 || (!level.holes.empty() && i % 5 == 0) ||
+            (level.startHeight > 0 && std::abs(p - level.start[axis]) <= level.startRadius + 2 * spacing) ||
+            (level.goalDepth > 0 && std::abs(p - level.goal[axis]) <= level.goalRadius + 2 * spacing))
+            lines.push_back(p);
+    }
+    sortUnique(lines);
+    return lines;
+}
+
+std::vector<FloorPatch> holePatches(const LevelDefinition& level, const std::vector<float>& x,
+                                    const std::vector<float>& y)
+{
+    std::vector<FloorPatch> patches;
+    for (const auto& hole : level.holes)
+    {
+        if (hole.radius <= 0)
+            continue;
+        FloorPatch patch;
+        const auto bounds = [&](const std::vector<float>& axis, float c)
+        {
+            // Keep the circular lip strictly inside its patch, even when tangent to a grid line.
+            int lo = int(std::lower_bound(axis.begin(), axis.end(), c - hole.radius) - axis.begin()) - 1;
+            int hi = int(std::upper_bound(axis.begin(), axis.end(), c + hole.radius) - axis.begin());
+            return std::pair{std::max(0, lo), std::min(int(axis.size() - 1), hi)};
+        };
+        const auto [x0, x1] = bounds(x, hole.center.x);
+        const auto [y0, y1] = bounds(y, hole.center.y);
+        patch.lo = {x0, y0};
+        patch.hi = {x1, y1};
+        auto& outline = patch.holes.emplace_back();
+        outline.center = hole.center;
+        for (int i = 0; i <= holeCircleHalfSegments; ++i)
+        {
+            const float angle = glm::pi<float>() * float(i) / holeCircleHalfSegments;
+            float rowY = hole.center.y - hole.radius * std::cos(angle);
+            // Coincident circle/grid rows must share a vertex even at cos(pi/2) roundoff.
+            const auto gridRow = std::lower_bound(y.begin(), y.end(), rowY - 1.e-5f);
+            if (gridRow != y.end() && std::abs(*gridRow - rowY) < 1.e-5f)
+                rowY = *gridRow;
+            outline.rows[i] = {i == 0 || i == holeCircleHalfSegments ? 0.f : hole.radius * std::sin(angle),
+                               rowY};
+        }
+        // Merge touching boxes, including any box newly touched by the enlarged rectangle.
+        for (size_t i = 0; i < patches.size();)
+        {
+            const auto& other = patches[i];
+            if (patch.hi.x < other.lo.x || other.hi.x < patch.lo.x || patch.hi.y < other.lo.y ||
+                other.hi.y < patch.lo.y)
+            {
+                ++i;
+                continue;
+            }
+            patch.lo = glm::min(patch.lo, other.lo);
+            patch.hi = glm::max(patch.hi, other.hi);
+            patch.holes.insert(patch.holes.end(), other.holes.begin(), other.holes.end());
+            patches.erase(patches.begin() + i);
+            i = 0;
+        }
+        patches.push_back(std::move(patch));
+    }
+    return patches;
+}
+
+void cutHoles(MeshBuilder& mesh, FloorPatch& patch, const std::vector<float>& x, const std::vector<float>& y)
+{
+    auto& rows = patch.rows;
+    rows.assign(y.begin() + patch.lo.y, y.begin() + patch.hi.y + 1);
+    for (const auto& h : patch.holes)
+        for (auto r : h.rows)
+            rows.push_back(r.y);
+    sortUnique(rows);
+    const auto rowCuts = [&](float row)
+    {
+        std::vector<float> cuts(x.begin() + patch.lo.x, x.begin() + patch.hi.x + 1);
+        for (const auto& h : patch.holes)
+            if (row >= h.rows.front().y && row <= h.rows.back().y)
+            {
+                const auto range = h.rangeAt(row);
+                cuts.push_back(range.x);
+                cuts.push_back(range.y);
+            }
+        sortUnique(cuts);
+        return cuts;
+    };
+    std::sort(patch.holes.begin(), patch.holes.end(),
+              [](const auto& a, const auto& b) { return a.center.x < b.center.x; });
+    auto southCuts = rowCuts(rows.front());
+    for (size_t j = 1; j < rows.size(); ++j)
+    {
+        const float south = rows[j - 1], north = rows[j];
+        auto northCuts = rowCuts(north);
+        glm::vec2 left(x[patch.lo.x]);
+        for (const auto& h : patch.holes)
+        {
+            if (south < h.rows.front().y || north > h.rows.back().y)
+                continue;
+            const auto a = h.rangeAt(south), b = h.rangeAt(north);
+            mesh.floorStrip(south, north, left, {a.x, b.x}, southCuts, northCuts);
+            mesh.shaftSegment({b.x, north}, {a.x, south}, h.center);
+            mesh.shaftSegment({a.y, south}, {b.y, north}, h.center);
+            left = {a.y, b.y};
+        }
+        mesh.floorStrip(south, north, left, glm::vec2(x[patch.hi.x]), southCuts, northCuts);
+        southCuts = std::move(northCuts);
+    }
+}
+
+// Stitch fine vertical patch edges to their immediate neighbours. All other cells have two triangles.
+void buildFloor(MeshBuilder& mesh, const LevelDefinition& level)
+{
+    const auto xs = floorAxis(level, 0), ys = floorAxis(level, 1);
+    const int nx = int(xs.size()) - 1, ny = int(ys.size()) - 1;
+    mesh.indices.reserve(xs.size() * ys.size() + level.holes.size() * 200);
+    auto patches = holePatches(level, xs, ys);
+    std::vector<int> owner(nx * ny, -1);
+    for (size_t i = 0; i < patches.size(); ++i)
+    {
+        auto& p = patches[i];
+        cutHoles(mesh, p, xs, ys);
+        for (int y = p.lo.y; y < p.hi.y; ++y)
+            for (int x = p.lo.x; x < p.hi.x; ++x)
+                owner[y * nx + x] = int(i);
+    }
+    for (int y = 0; y < ny; ++y)
+        for (int x = 0; x < nx; ++x)
+        {
+            if (owner[y * nx + x] >= 0)
+                continue;
+            const float bottom = ys[y], top = ys[y + 1], x0 = xs[x], x1 = xs[x + 1];
+            const int l = x ? owner[y * nx + x - 1] : -1, r = x + 1 < nx ? owner[y * nx + x + 1] : -1;
+            if (l < 0 && r < 0)
+            {
+                mesh.quad(BoardSurface::Floor, {x0, bottom, 0}, {x1, bottom, 0}, {x1, top, 0}, {x0, top, 0});
+                continue;
+            }
+            const auto side = [&](int id)
+            {
+                if (id < 0)
+                    return std::span<const float>(&ys[y + 1], 1);
+                const auto& rows = patches[id].rows;
+                return std::span<const float>(std::upper_bound(rows.begin(), rows.end(), bottom),
+                                              std::upper_bound(rows.begin(), rows.end(), top));
+            };
+            auto left = side(l), right = side(r);
+            glm::vec3 a{x0, bottom, 0}, b{x1, bottom, 0};
+            while (!left.empty() || !right.empty())
+            {
+                if (right.empty() || (!left.empty() && left.front() < right.front()))
+                {
+                    glm::vec3 c{x0, left.front(), 0};
+                    mesh.triangle(BoardSurface::Floor, a, b, c);
+                    a = c;
+                    left = left.subspan(1);
+                }
+                else
+                {
+                    glm::vec3 c{x1, right.front(), 0};
+                    mesh.triangle(BoardSurface::Floor, a, b, c);
+                    b = c;
+                    right = right.subspan(1);
+                }
+            }
+        }
+}
+
 } // namespace
 
 glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position)
@@ -215,102 +408,13 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
       floorPattern_(level)
 {
     MeshBuilder mesh{vertices_, triangles_, {}};
-    std::vector<float> rows{-halfSize_.y, halfSize_.y};
-    std::vector<HoleOutline> outlines;
-    for (const auto& hole : holes_)
-    {
-        if (hole.radius <= 0)
-            continue;
-        auto& outline = outlines.emplace_back();
-        outline.center = hole.center;
-        for (int i = 0; i <= holeCircleHalfSegments; ++i)
-        {
-            const float angle = glm::pi<float>() * float(i) / holeCircleHalfSegments;
-            const float halfWidth =
-                i == 0 || i == holeCircleHalfSegments ? 0.0f : hole.radius * std::sin(angle);
-            auto& row = outline.rows[i];
-            row = {halfWidth, hole.center.y - hole.radius * std::cos(angle)};
-            rows.push_back(row.y);
-        }
-    }
-    std::vector<float> columns;
     const bool shaped = level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
-    if (shaped)
-    {
-        constexpr float spacing = standardBallRadius * .5f;
-        const auto needsDetail = [&](float coordinate, int axis)
-        {
-            return terrain_.relief > 0 ||
-                   (startHeight_ > 0 && std::abs(coordinate - start_[axis]) <= startRadius_ + 2 * spacing) ||
-                   (goalDepth_ > 0 && std::abs(coordinate - goal_[axis]) <= goalRadius_ + 2 * spacing);
-        };
-        for (int x = 1; x * spacing < 2 * halfSize_.x; ++x)
-            if (needsDetail(-halfSize_.x + x * spacing, 0))
-                columns.push_back(-halfSize_.x + x * spacing);
-        const auto holeRows = rows;
-        for (int y = 1; y * spacing < 2 * halfSize_.y; ++y)
-        {
-            const float row = -halfSize_.y + y * spacing;
-            if (needsDetail(row, 1) && std::none_of(holeRows.begin(), holeRows.end(),
-                                                    [&](float r) { return std::abs(r - row) < .01f; }))
-                rows.push_back(row);
-        }
-    }
-    std::sort(rows.begin(), rows.end());
-    rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
-
-    const auto rowCuts = [&](float y)
-    {
-        auto cuts = columns;
-        for (const auto& hole : outlines)
-        {
-            if (y >= hole.rows.front().y && y <= hole.rows.back().y)
-            {
-                const auto range = hole.rangeAt(y);
-                cuts.push_back(range.x);
-                if (range.y != range.x)
-                    cuts.push_back(range.y);
-            }
-        }
-        std::sort(cuts.begin(), cuts.end());
-        cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
-        return cuts;
-    };
-
+    buildFloor(mesh, level);
     const glm::vec2 outer = halfSize_ + boardWallThickness;
-    auto southCuts = rowCuts(rows.front());
-    for (std::size_t i = 1; i < rows.size(); ++i)
-    {
-        const float south = rows[i - 1], north = rows[i];
-        auto northCuts = rowCuts(north);
-        std::vector<const HoleOutline*> active;
-        for (const auto& hole : outlines)
-            if (south >= hole.rows.front().y && north <= hole.rows.back().y)
-                active.push_back(&hole);
-        std::sort(active.begin(), active.end(),
-                  [](const HoleOutline* a, const HoleOutline* b) { return a->center.x < b->center.x; });
-
-        glm::vec2 left(-halfSize_.x);
-        for (const auto* hole : active)
-        {
-            const auto a = hole->rangeAt(south);
-            const auto b = hole->rangeAt(north);
-            const glm::vec2 right{a.x, b.x};
-            mesh.floorStrip(south, north, left, right, southCuts, northCuts);
-            mesh.shaftSegment({b.x, north}, {a.x, south}, hole->center);
-            mesh.shaftSegment({a.y, south}, {b.y, north}, hole->center);
-            left = {a.y, b.y};
-        }
-        mesh.floorStrip(south, north, left, glm::vec2(halfSize_.x), southCuts, northCuts);
-        southCuts = std::move(northCuts);
-
-        const float outerSouth = i == 1 ? -outer.y : south;
-        const float outerNorth = i + 1 == rows.size() ? outer.y : north;
-        mesh.border(BoardSurface::West, {-halfSize_.x, south}, {-halfSize_.x, north}, {-outer.x, outerSouth},
-                    {-outer.x, outerNorth}, wallHeight_);
-        mesh.border(BoardSurface::East, {halfSize_.x, north}, {halfSize_.x, south}, {outer.x, outerNorth},
-                    {outer.x, outerSouth}, wallHeight_);
-    }
+    mesh.border(BoardSurface::West, {-halfSize_.x, -halfSize_.y}, {-halfSize_.x, halfSize_.y}, -outer,
+                {-outer.x, outer.y}, wallHeight_);
+    mesh.border(BoardSurface::East, {halfSize_.x, halfSize_.y}, {halfSize_.x, -halfSize_.y}, outer,
+                {outer.x, -outer.y}, wallHeight_);
     mesh.border(BoardSurface::South, {halfSize_.x, -halfSize_.y}, {-halfSize_.x, -halfSize_.y},
                 {outer.x, -outer.y}, {-outer.x, -outer.y}, wallHeight_);
     mesh.border(BoardSurface::North, {-halfSize_.x, halfSize_.y}, {halfSize_.x, halfSize_.y},
@@ -328,41 +432,50 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
         indexNewTriangles();
         const auto footprint = buildWallFootprint(*maze_, halfSize_);
         MeshBuilder walls{vertices_, triangles_, {}};
+        walls.indices.reserve(footprint.top.size() + footprint.rims.size() * 4);
         for (auto top : footprint.top)
             walls.triangle(BoardSurface::WallTop, {top[0], wallHeight_}, {top[1], wallHeight_},
                            {top[2], wallHeight_});
         wallOutline_.reserve(footprint.rims.size());
+        using Profile = std::array<glm::vec3, 5>;
+        std::unordered_map<std::uint32_t, Profile> profiles;
+        profiles.reserve(footprint.rims.size());
+        auto profile = [&](glm::vec2 p, glm::vec2 normal) -> const Profile&
+        {
+            auto [it, fresh] = profiles.try_emplace(walls.index({p, wallHeight_}));
+            auto& points = it->second;
+            if (!fresh)
+                return points;
+            for (int j = 0; j < 4; ++j)
+            {
+                float angle = j * glm::half_pi<float>() / 3;
+                const auto xy = p + normal * (1 - std::sin(angle)) * MazeLayout::fillet;
+                points[j] = {xy, (terrain_.relief > 0 ? floorHeight(xy) : 0.f) +
+                                     (1 - std::cos(angle)) * MazeLayout::fillet - (j == 0 ? .003f : 0.f)};
+            }
+            points[4] = {p, wallHeight_};
+            return points;
+        };
         for (const auto& rim : footprint.rims)
         {
             wallOutline_.push_back(rim.edge);
-            auto profile = [&](glm::vec2 p, glm::vec2 normal)
-            {
-                std::array<glm::vec3, 5> points;
-                for (int j = 0; j < 4; ++j)
-                {
-                    float angle = j * glm::half_pi<float>() / 3;
-                    const auto xy = p + normal * (1 - std::sin(angle)) * MazeLayout::fillet;
-                    points[j] = {xy, (terrain_.relief > 0 ? floorHeight(xy) : 0.f) +
-                                         (1 - std::cos(angle)) * MazeLayout::fillet - (j == 0 ? .003f : 0.f)};
-                }
-                points[4] = {p, wallHeight_};
-                return points;
-            };
-            const auto a = profile(rim.edge.a, rim.normalA), b = profile(rim.edge.b, rim.normalB);
+            const auto& a = profile(rim.edge.a, rim.normalA);
+            const auto& b = profile(rim.edge.b, rim.normalB);
             for (int j = 0; j < 4; ++j)
                 walls.quad(BoardSurface::InnerWall, a[j], b[j], b[j + 1], a[j + 1]);
         }
     }
     // A sphere can touch a face or wrap around an exposed edge. Interior seams and
     // concave corners already have covering faces and must not create cylindrical bumps.
-    using Edge = std::pair<std::uint32_t, std::uint32_t>;
-    std::map<Edge, std::pair<std::size_t, int>> owners;
+    std::unordered_map<std::uint64_t, std::pair<std::size_t, int>> owners;
+    owners.reserve(triangles_.size() * 2);
     for (std::size_t i = 0; i < triangles_.size(); ++i)
     {
         auto& tri = triangles_[i];
         for (int e = 0; e < 3; ++e)
         {
-            const auto key = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
+            const auto [low, high] = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
+            const auto key = (std::uint64_t(low) << 32) | high;
             auto [it, first] = owners.try_emplace(key, i, e);
             tri.exposedEdges[e] = first;
             if (first)

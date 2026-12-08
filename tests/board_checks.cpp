@@ -7,6 +7,7 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
+#include <map>
 #include <set>
 #include <stdexcept>
 
@@ -769,6 +770,37 @@ void physicsSettingsChecks()
                "Level defaults still fit at a random spawn generated with a smaller ball");
     }
 }
+void floorPatchChecks()
+{
+    // Local hole patches must meet both one another and the coarse floor without T-junctions.
+    vt::LevelDefinition stitched;
+    stitched.terrain = {1, 8};
+    stitched.holes = {{{-2, -1.1f}, .85f}, {{-.6f, .12f}, .83f}, {{2.1f, 2}, .76f}};
+    const vt::BoardMesh stitchedMesh(stitched);
+    using FloorEdge = std::pair<std::uint32_t, std::uint32_t>;
+    std::map<FloorEdge, int> floorUses;
+    std::set<FloorEdge> shaftEdges;
+    for (const auto& tri : stitchedMesh.triangles())
+    {
+        for (int i = 0; i < 3; ++i)
+        {
+            const FloorEdge edge = std::minmax(tri.vertices[i], tri.vertices[(i + 1) % 3]);
+            if (tri.surface == vt::BoardSurface::Floor)
+                ++floorUses[edge];
+            else if (tri.surface == vt::BoardSurface::Hole)
+                shaftEdges.insert(edge);
+        }
+    }
+    bool watertight = true;
+    for (const auto& [edge, uses] : floorUses)
+    {
+        const auto a = stitchedMesh.vertices()[edge.first], b = stitchedMesh.vertices()[edge.second];
+        const bool outer = (a.x == b.x && std::abs(a.x) == stitched.halfSize.x) ||
+                           (a.y == b.y && std::abs(a.y) == stitched.halfSize.y);
+        watertight &= uses == (outer || shaftEdges.contains(edge) ? 1 : 2);
+    }
+    expect(watertight, "Neighbouring patches share every floor seam, including dense hole scan lines");
+}
 } // namespace
 
 int main()
@@ -793,6 +825,7 @@ int main()
     for (const auto& tri : barrier.triangles())
         if (tri.surface == vt::BoardSurface::WallTop)
             expect(tri.normal.z > .999f, "Wall crowns share a level top");
+    floorPatchChecks();
     meshChecks();
     cupEntryChecks();
     cupSeamChecks();

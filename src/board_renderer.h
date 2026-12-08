@@ -1,7 +1,7 @@
 #pragma once
 
 #include "board_camera.h"
-#include "board_mesh.h"
+#include "board_visual_geometry.h"
 #include <memory>
 #include <vulkan/vulkan.h>
 
@@ -18,8 +18,7 @@ class BoardRenderer
 
     // Device-lifetime resources: geometry, shadow map and scene uniforms.
     void init(VkPhysicalDevice physicalDevice, VkDevice device);
-    void setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
-                 const std::shared_ptr<const BoardMesh>& mesh);
+    void setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing);
     // Swapchain-lifetime resources: pipelines compatible with the main render pass.
     void createPipelines(VkDevice device, VkRenderPass renderPass);
     void destroyPipelines(VkDevice device) noexcept;
@@ -32,11 +31,7 @@ class BoardRenderer
               const WorldFrame& world, BoardView view) const;
 
   private:
-    struct Mesh
-    {
-        uint32_t first = 0;
-        uint32_t count = 0;
-    };
+    using Mesh = BoardDrawRange;
 
     glm::mat4 board_{1};
 

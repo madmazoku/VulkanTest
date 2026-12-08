@@ -489,42 +489,12 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
     vkDestroyShaderModule(device, shadowShader, nullptr);
 }
 
-void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
-                            const std::shared_ptr<const BoardMesh>& mesh)
+void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing)
 {
-    if (!mesh)
-        throw std::invalid_argument("BoardRenderer requires a mesh");
+    const auto& mesh = drawing.mesh;
     if (mesh == mesh_)
         return;
-
-    const auto normals = floorShadingNormals(*mesh);
-    std::vector<BoardVertex> vertices;
-    vertices.reserve(mesh->triangles().size() * 3);
-    auto ranges = surfaceRanges_;
-    for (std::size_t i = 0; i < ranges.size(); ++i)
-    {
-        const auto surface = static_cast<BoardSurface>(i);
-        const auto first = static_cast<std::uint32_t>(vertices.size());
-        for (const auto& triangle : mesh->triangles())
-        {
-            if (triangle.surface != surface)
-                continue;
-            for (const auto index : triangle.vertices)
-            {
-                const auto point = mesh->vertices()[index];
-                const auto normal = (surface == BoardSurface::Floor || surface == BoardSurface::InnerWall)
-                                        ? normals[index]
-                                        : triangle.normal;
-                vertices.push_back({point, normal, 1, surfaceCoordinates(surface, point)});
-            }
-        }
-        ranges[i] = {first, static_cast<std::uint32_t>(vertices.size()) - first};
-    }
-
-    const auto glowFirst = static_cast<std::uint32_t>(vertices.size());
-    appendLavaGlow(vertices, mesh->holes());
-    const Mesh glowRange{glowFirst, static_cast<std::uint32_t>(vertices.size()) - glowFirst};
-
+    const auto& vertices = drawing.vertices;
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     try
@@ -566,8 +536,8 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
     vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     surfaceVertices_ = buffer;
     surfaceMemory_ = memory;
-    surfaceRanges_ = ranges;
-    glow_ = glowRange;
+    surfaceRanges_ = drawing.ranges;
+    glow_ = drawing.glow;
     mesh_ = mesh;
 }
 

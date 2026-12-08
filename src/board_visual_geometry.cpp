@@ -6,6 +6,37 @@
 namespace vt
 {
 
+BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::move(source))
+{
+    for (const auto& tri : mesh->triangles())
+        ranges[static_cast<size_t>(tri.surface)].count += 3;
+    std::array<std::uint32_t, static_cast<size_t>(BoardSurface::Count)> cursor;
+    std::uint32_t total = 0;
+    for (size_t i = 0; i < ranges.size(); ++i)
+    {
+        ranges[i].first = cursor[i] = total;
+        total += ranges[i].count;
+    }
+    vertices.resize(total);
+    const auto normals = floorShadingNormals(*mesh);
+    for (const auto& tri : mesh->triangles())
+    {
+        const auto surface = tri.surface;
+        auto& next = cursor[static_cast<size_t>(surface)];
+        for (auto index : tri.vertices)
+        {
+            const auto point = mesh->vertices()[index];
+            const auto normal = (surface == BoardSurface::Floor || surface == BoardSurface::InnerWall)
+                                    ? normals[index]
+                                    : tri.normal;
+            vertices[next++] = {point, normal, 1, surfaceCoordinates(surface, point)};
+        }
+    }
+    glow.first = total;
+    appendLavaGlow(vertices, mesh->holes());
+    glow.count = static_cast<std::uint32_t>(vertices.size()) - total;
+}
+
 std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)
 {
     std::vector<glm::vec3> normals(mesh.vertices().size(), glm::vec3(0));
