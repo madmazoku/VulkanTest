@@ -28,6 +28,19 @@ class BoardMesh
         return wallOutline_;
     }
     float floorHeight(glm::vec2 position) const;
+    glm::vec3 floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const;
+    std::span<const glm::vec4> wallNormals() const
+    {
+        return wallNormals_;
+    }
+    glm::vec2 halfSize() const
+    {
+        return halfSize_;
+    }
+    float wallHeight() const
+    {
+        return wallHeight_;
+    }
     float maxTerrainSlope() const
     {
         return maxTerrainSlope_;
@@ -72,6 +85,8 @@ class BoardMesh
     glm::ivec2 cell(glm::vec2 point) const;
     std::size_t cellIndex(glm::ivec2 coordinates) const;
 
+    const BoardMeshTriangle* floorTriangle(glm::vec2 p) const;
+    std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
     void indexNewTriangles();
     std::shared_ptr<const MazeLayout> maze_;
     std::vector<MazeSegment> wallOutline_;

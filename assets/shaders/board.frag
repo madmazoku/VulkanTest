@@ -301,6 +301,11 @@ void main() {
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
             color += vec3(mix(0.16, 0.035, roughness) * gloss * visible);
         }
+        bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || draw.options.y == 7.0 || draw.options.y == 8.0;
+        if (wall && finish < 0.5) {
+            vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
+            color += vec3(0.075 * pow(max(0.0, dot(normal, halfDirection)), 14.0) * visible);
+        }
         if (shaft || lava) {
             float heat = lavaHeat(localPosition.xy);
             float flash = impactGlow(localPosition.xy);

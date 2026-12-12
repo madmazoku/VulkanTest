@@ -2,6 +2,7 @@
 #include "board_world.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <map>
 #include <numeric>
@@ -10,6 +11,29 @@
 
 namespace vt
 {
+std::optional<MazeSegment> clipSegment(MazeSegment edge, glm::vec2 halfSize)
+{
+    float enter = 0, leave = 1;
+    const auto delta = edge.b - edge.a;
+    for (int axis = 0; axis < 2; ++axis)
+    {
+        if (delta[axis] == 0)
+        {
+            if (std::abs(edge.a[axis]) > halfSize[axis])
+                return std::nullopt;
+            continue;
+        }
+        const float t0 = (-halfSize[axis] - edge.a[axis]) / delta[axis],
+                    t1 = (halfSize[axis] - edge.a[axis]) / delta[axis];
+        enter = std::max(enter, std::min(t0, t1));
+        leave = std::min(leave, std::max(t0, t1));
+    }
+    if (enter >= leave)
+        return std::nullopt;
+    return MazeSegment{glm::clamp(glm::mix(edge.a, edge.b, enter), -halfSize, halfSize),
+                       glm::clamp(glm::mix(edge.a, edge.b, leave), -halfSize, halfSize)};
+}
+
 float distanceTo(glm::vec2 p, const MazeSegment& e)
 {
     const auto d = e.b - e.a;

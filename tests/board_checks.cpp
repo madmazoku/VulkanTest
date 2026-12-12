@@ -68,6 +68,20 @@ void floorPatternChecks()
         auto layout = makeRandomLevel(seed);
         board.reset(layout);
         const auto mesh = board.mesh();
+        const auto profiles = mesh->wallNormals();
+        const auto first = mesh->vertices().size() - profiles.size();
+        bool outward = true;
+        for (const auto& t : mesh->triangles())
+        {
+            if (t.surface == BoardSurface::WallTop)
+                outward &= t.normal.z > .999f;
+            if (t.surface != BoardSurface::InnerWall)
+                continue;
+            const auto [a, b, c] = t.vertices;
+            outward &= glm::dot(t.normal, glm::vec3(profiles[a - first] + profiles[b - first] +
+                                                    profiles[c - first])) >= -.005f;
+        }
+        expect(outward, "Generated wall profiles must face outward at tight junctions");
         int playable = 0, rough = 0;
         for (int y = 0; y < 90; ++y)
             for (int x = 0; x < 80; ++x)
@@ -360,7 +374,8 @@ void terrainChecks()
                 scalingError = std::max(scalingError, std::abs(v.z - 2 * medium->vertices()[index].z));
             }
             if (triangle.surface >= BoardSurface::West && triangle.surface <= BoardSurface::North)
-                uniformWalls &= (v.z < -standardBallRadius || v.z == level.wallHeight);
+                uniformWalls &= (v.z < -standardBallRadius ||
+                                 (v.z >= level.wallHeight - .046f && v.z <= level.wallHeight));
         }
     }
     expect(finiteNormals && scalingError < .0001f && std::abs(low + standardBallRadius) < .001f &&
@@ -770,6 +785,68 @@ void physicsSettingsChecks()
                "Level defaults still fit at a random spawn generated with a smaller ball");
     }
 }
+void wallProfileChecks()
+{
+    using namespace vt;
+    LevelDefinition level;
+    level.start = {-.35f, -1.5f};
+    level.startRadius = .96f;
+    level.startHeight = .32f;
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}};
+    level.maze = maze;
+    BoardMesh mesh(level);
+    const auto shading = floorShadingNormals(mesh);
+    bool unit = true, inside = true, vertical = true, smoothToe = true, raisedToe = false, hasBevel = false,
+         oriented = true;
+    using Edge = std::pair<std::uint32_t, std::uint32_t>;
+    std::map<Edge, unsigned> uses;
+    for (const auto& t : mesh.triangles())
+    {
+        if (t.surface != BoardSurface::InnerWall && t.surface != BoardSurface::WallTop)
+            continue;
+        const auto [a, b, c] = t.vertices;
+        if (t.surface == BoardSurface::InnerWall)
+            oriented &= glm::dot(t.normal, shading[a] + shading[b] + shading[c]) >= -.001f;
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto i = t.vertices[k];
+            const auto p = mesh.vertices()[i], n = shading[i];
+            inside &= glm::all(glm::lessThanEqual(glm::abs(glm::vec2(p)), level.halfSize));
+            unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
+            if (t.surface == BoardSurface::InnerWall && std::abs(p.x + MazeLayout::halfWidth) < .003f &&
+                p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < level.wallHeight - .001f)
+                vertical &= std::abs(n.z) < .001f && n.x < -.999f;
+            hasBevel |= p.z > level.wallHeight - MazeLayout::crownRadius && p.z < level.wallHeight &&
+                        n.z > .1f && n.z < .999f;
+            if (p.y > -2.5f && p.y < -.8f && p.x < 0 && std::abs(p.z - mesh.floorHeight(p) + .003f) < .0001f)
+            {
+                smoothToe &= glm::distance(n, mesh.floorNormal(p, shading)) < .001f;
+                raisedToe |= p.z > .05f;
+            }
+            ++uses[std::minmax(i, t.vertices[(k + 1) % 3])];
+        }
+    }
+    bool sealed = true;
+    for (auto [edge, count] : uses)
+    {
+        if (count == 2)
+            continue;
+        const auto a = mesh.vertices()[edge.first], b = mesh.vertices()[edge.second];
+        const bool boundary = (std::abs(a.x) == level.halfSize.x && a.x == b.x) ||
+                              (std::abs(a.y) == level.halfSize.y && a.y == b.y);
+        const bool toe = std::abs(a.z - mesh.floorHeight(a) + .003f) < .0001f &&
+                         std::abs(b.z - mesh.floorHeight(b) + .003f) < .0001f;
+        sealed &= count == 1 && (boundary || toe);
+    }
+    expect(inside && sealed, "Profile bands meet the crown and are clipped cleanly at the frame");
+    expect(unit && hasBevel && vertical,
+           "Rounded shoulders use unit lighting normals and leave the vertical face flat");
+    expect(raisedToe && smoothToe,
+           "The wall toe follows a start hill at zero background relief and matches its shading");
+    expect(oriented, "Caps, junctions and rounded profile faces point outwards");
+}
+
 void floorPatchChecks()
 {
     // Local hole patches must meet both one another and the coarse floor without T-junctions.
@@ -825,6 +902,7 @@ int main()
     for (const auto& tri : barrier.triangles())
         if (tri.surface == vt::BoardSurface::WallTop)
             expect(tri.normal.z > .999f, "Wall crowns share a level top");
+    wallProfileChecks();
     floorPatchChecks();
     meshChecks();
     cupEntryChecks();

@@ -1,6 +1,7 @@
 #pragma once
 #include <glm/vec2.hpp>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace vt
@@ -16,11 +17,13 @@ struct MazeSegment
 struct MazeLayout
 {
     static constexpr float halfWidth = .18f;
-    static constexpr float fillet = .08f;
+    static constexpr float fillet = .15f;
+    static constexpr float crownRadius = .06f;
     std::vector<MazeSegment> axes;
     std::vector<MazeSegment> passages; // A clear connection through every selected portal.
 };
 
+std::optional<MazeSegment> clipSegment(MazeSegment edge, glm::vec2 halfSize);
 float distanceTo(glm::vec2 p, const MazeSegment& segment);
 void generateMaze(LevelDefinition& level, unsigned seed);
 } // namespace vt
