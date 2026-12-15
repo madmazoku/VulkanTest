@@ -1,20 +1,17 @@
 #include "input_strategy.h"
+#include "strategies/device_motion_input.h"
 #include "strategies/gamepad_motion_input.h"
 #include "strategies/gamepad_stick_input.h"
 #include "strategies/keyboard_input.h"
 #include "strategies/mouse_input.h"
-#ifdef __ANDROID__
-#include "strategies/phone_input.h"
-#endif
 #include <SDL3/SDL.h>
 
 namespace vt
 {
 
-#ifdef __ANDROID__
 namespace
 {
-bool hasPhoneAccelerometer()
+bool hasDeviceAccelerometer()
 {
     int count = 0;
     SDL_SensorID* sensors = SDL_GetSensors(&count);
@@ -24,17 +21,21 @@ bool hasPhoneAccelerometer()
     SDL_free(sensors);
     return available;
 }
+std::unique_ptr<IInputStrategy> openDeviceMotion()
+{
+    auto device = std::make_unique<DeviceMotionInput>();
+    if (device->diagnostics()->hasAccel)
+        return device;
+    return nullptr;
+}
 } // namespace
-#endif
 
 std::vector<InputOption> availableSdlInputSources()
 {
     std::vector<InputOption> sources;
     auto add = [&](InputSource source) { sources.push_back({source, sourceName(source)}); };
-#ifdef __ANDROID__
-    if (hasPhoneAccelerometer())
-        add(InputSource::PhoneMotion);
-#endif
+    if (hasDeviceAccelerometer())
+        add(InputSource::DeviceMotion);
     int count = 0;
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     for (int i = 0; i < count; ++i)
@@ -48,7 +49,7 @@ std::vector<InputOption> availableSdlInputSources()
                                    std::string(sourceName(kind)) + " #" + std::to_string(ids[i]) + " - " +
                                        (name ? name : "Gamepad")});
             };
-            if (SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL))
+            if (GamepadMotionInput::accelerometerFor(pad) != SDL_SENSOR_INVALID)
                 addPad(InputSource::GamepadMotion);
             addPad(InputSource::Stick);
             SDL_CloseGamepad(pad);
@@ -65,13 +66,12 @@ std::vector<InputOption> availableSdlInputSources()
 std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelection> selection)
 {
     const auto requested = selection ? std::optional(selection->source) : std::nullopt;
+    if (requested == InputSource::DeviceMotion)
+        return openDeviceMotion();
 #ifdef __ANDROID__
-    if ((!requested || *requested == InputSource::PhoneMotion) && hasPhoneAccelerometer())
-    {
-        auto phone = std::make_unique<PhoneInput>();
-        if (phone->diagnostics()->hasAccel)
-            return phone;
-    }
+    if (!requested)
+        if (auto device = openDeviceMotion())
+            return device;
 #endif
     if (requested == InputSource::Keyboard)
     {
@@ -103,7 +103,7 @@ std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelectio
             SDL_free(ids);
             return std::make_unique<GamepadStickInput>(pad);
         }
-        if (SDL_GamepadHasSensor(pad, SDL_SENSOR_ACCEL))
+        if (GamepadMotionInput::accelerometerFor(pad) != SDL_SENSOR_INVALID)
         {
             if (ordinaryPad)
             {
@@ -130,6 +130,10 @@ std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelectio
     {
         return std::make_unique<GamepadStickInput>(ordinaryPad);
     }
+#ifndef __ANDROID__
+    if (auto device = openDeviceMotion())
+        return device;
+#endif
     if (SDL_HasMouse())
     {
         SDL_Log("Selected input: mouse");

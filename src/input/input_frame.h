@@ -11,7 +11,7 @@ namespace vt
 
 enum class InputSource
 {
-    PhoneMotion,
+    DeviceMotion,
     GamepadMotion,
     Stick,
     Mouse,
@@ -64,6 +64,8 @@ struct InputFrame
     float zoomDelta = 0; // change this frame; positive = zoom in
     bool available = false;
     bool builtInMotion = false; // Active IMU belongs to the host chassis.
+    Vec3 boardAcceleration{};   // Linear acceleration (m/s^2) in calibrated board axes: right, forward, up.
+    float liftSpeed = 0;        // One-shot upward release speed (board units/s) from a vertical flick.
     Angles physicalTilt{};      // Filtered angle relative to calibration, before gameplay sensitivity.
     std::uint32_t deviceId = 0;
     InputSource source = InputSource::Keyboard;

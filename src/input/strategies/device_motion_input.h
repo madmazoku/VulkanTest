@@ -7,20 +7,20 @@
 namespace vt
 {
 
-// Compiled and registered only for Android. It owns the phone's IMU handles.
+// Owns the device accelerometer and optional gyroscope exposed by the SDL sensor backend.
 // Touch menu actions arrive separately through InputSystem::trigger/addZoom.
-class PhoneInput final : public IInputStrategy
+class DeviceMotionInput final : public IInputStrategy
 {
   public:
-    PhoneInput();
-    ~PhoneInput() override;
-    PhoneInput(const PhoneInput&) = delete;
-    PhoneInput& operator=(const PhoneInput&) = delete;
-    PhoneInput(PhoneInput&&) = delete;
-    PhoneInput& operator=(PhoneInput&&) = delete;
+    DeviceMotionInput();
+    ~DeviceMotionInput() override;
+    DeviceMotionInput(const DeviceMotionInput&) = delete;
+    DeviceMotionInput& operator=(const DeviceMotionInput&) = delete;
+    DeviceMotionInput(DeviceMotionInput&&) = delete;
+    DeviceMotionInput& operator=(DeviceMotionInput&&) = delete;
     InputSource source() const override
     {
-        return InputSource::PhoneMotion;
+        return InputSource::DeviceMotion;
     }
     void onEvent(const SDL_Event& event) override;
     InputFrame getFrame(const InputUpdate& update) override;

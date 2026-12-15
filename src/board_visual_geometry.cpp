@@ -26,7 +26,8 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
         for (auto index : tri.vertices)
         {
             const auto point = mesh->vertices()[index];
-            auto normal = (surface == BoardSurface::Floor || surface == BoardSurface::InnerWall)
+            auto normal = (surface == BoardSurface::Floor || surface == BoardSurface::Hole ||
+                           surface == BoardSurface::InnerWall)
                               ? normals[index]
                               : tri.normal;
             if (surface >= BoardSurface::West && surface <= BoardSurface::North && tri.normal.z > 0 &&
@@ -56,7 +57,7 @@ std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)
     std::vector<glm::vec3> normals(mesh.vertices().size(), glm::vec3(0));
     for (const auto& triangle : mesh.triangles())
     {
-        if (triangle.surface != BoardSurface::Floor)
+        if (triangle.surface != BoardSurface::Floor && triangle.surface != BoardSurface::Hole)
             continue;
         const auto& corners = triangle.vertices;
         for (int i = 0; i < 3; ++i)

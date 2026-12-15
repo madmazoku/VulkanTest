@@ -13,13 +13,14 @@ layout(set = 0, binding = 0) uniform Scene {
     mat4 lightViewProjection;
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
-    vec4 boardSize;
+    vec4 boardSize; // Board extent XY, standard ball radius, lava elevation.
     vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
     vec4 markers[4];
     vec4 markerState;
     vec4 lava;
+    vec4 skyOffset;
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 
@@ -246,10 +247,14 @@ void main() {
         pixel = crackLight(localPosition.xy, materialPoint);
         return;
     }
-    vec3 color = mode > 2.5 ? checkerboard()
+    bool shaft = draw.options.y == 5.0;
+    // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
+    // finish over its shoulder, then expose rock as the local normal turns into the shaft.
+    float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
+    vec3 color = mode > 2.5 || coating > 0.0 ? checkerboard()
                : mode > 1.5 ? football(normalize(localDirection))
                : draw.color.rgb;
-    float finish = mode > 2.5 ? 1.0 : 0.0;
+    float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
     if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
         finish = 2.0;
     if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.markerState.z)
@@ -262,6 +267,7 @@ void main() {
         if (region.w == draw.options.y && region.z > 0.0 &&
             distance(materialPoint, region.xy) <= region.z) {
             vec4 appearance = scene.regionAppearance[i];
+            if (shaft) coating = 0.0;
             finish = appearance.w;
             color = finish > 0.5 ? checkerboard() : appearance.rgb;
             break;
@@ -285,21 +291,26 @@ void main() {
             vec3 perturbation = vec3(slope, 0);
             if (draw.options.y == 1.0 || draw.options.y == 2.0) perturbation = vec3(0, slope);
             if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);
-            normal = normalize(normal - mat3(draw.model) * perturbation);
+            normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
             // Diffuse finish remains legible at overview zoom, after fine grain filters away.
             float luminance = dot(color, vec3(0.21, 0.72, 0.07));
             color = mix(color, vec3(luminance), 0.24 * roughness) * (1.0 - 0.17 * roughness);
         }
-        if (draw.options.y == 0.0) color = fieldPaint(color);
+        if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
+            float elevation = clamp(localPosition.z / scene.boardSize.z, -1.0, 1.0);
+            color *= vec3(1.0) + vec3(0.08, 0.055, 0.025) * elevation;
+            if (shaft) color = mix(draw.color.rgb, color, coating);
+            else color = fieldPaint(color);
+        }
         float facing = max(0.0, dot(normal, light));
-        bool shaft = draw.options.y == 5.0, lava = draw.options.y == 6.0;
-        if (shaft) color *= mix(0.20, 1.0, smoothstep(-0.95, 0.0, localPosition.z));
+        bool lava = draw.options.y == 6.0;
+        if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
         if (finish > 0.5) {
             vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
-            color += vec3(mix(0.16, 0.035, roughness) * gloss * visible);
+            color += vec3(mix(0.16, 0.035, roughness) * gloss * visible * (shaft ? coating : 1.0));
         }
         bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || draw.options.y == 7.0 || draw.options.y == 8.0;
         if (wall && finish < 0.5) {
@@ -314,7 +325,7 @@ void main() {
                       + vec3(0.32, 0.07, 0.01) * flash;
             } else {
                 vec2 p = (localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0;
-                float bounce = 1.0 - smoothstep(-1.20, -0.35, localPosition.z);
+                float bounce = 1.0 - smoothstep(0.0, 0.85, localPosition.z - scene.boardSize.w);
                 color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * fissure(p))
                        * (0.15 + 0.85 * heat + flash);
             }

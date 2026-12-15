@@ -18,7 +18,8 @@ class BoardSimulation
     void reset(LevelDefinition level);
     void restartWithPhysics(const BoardPhysicsSettings& settings);
     // Returns the strongest collision impulse (N·s) for this step.
-    float step(glm::vec2 tiltCommand, float maxAngleDegrees);
+    float step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::vec3 boardAcceleration = {},
+               float liftSpeed = 0);
     const WorldFrame& frame() const
     {
         return frame_;
@@ -41,8 +42,8 @@ class BoardSimulation
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
+    float lastSupportZ_ = 0;
     unsigned settledTicks_ = 0;
-    unsigned fallTicks_ = 0;
     unsigned checkpointTicks_ = 0;
     unsigned lossTicks_ = 0;
 };

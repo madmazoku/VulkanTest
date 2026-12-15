@@ -17,6 +17,7 @@
 #include <exception>
 #include <future>
 #include <stdexcept>
+#include <utility>
 using namespace vt;
 
 namespace
@@ -166,6 +167,7 @@ int main(int argc, char** argv)
             Uint64 loadCheckStart = 0;
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
+            float pendingLift = 0, peakRise = 0;
             bool running = true, background = false;
             float zoom = 1;
             bool initialZoomPending = true;
@@ -221,6 +223,7 @@ int main(int argc, char** argv)
                         background = true;
                         pinch.reset();
                         accumulator = 0;
+                        pendingLift = 0;
                         rightDrag = RightDragOwner::None;
 #ifdef __ANDROID__
                         if (rendererActive)
@@ -300,6 +303,7 @@ int main(int argc, char** argv)
                     {
                         haptics.stop();
                         accumulator = 0;
+                        pendingLift = 0;
                         pinch.reset();
                         if (loadingFirstBoard)
                             ImGui::GetForegroundDrawList()->AddRectFilled(
@@ -322,6 +326,7 @@ int main(int argc, char** argv)
                             drawing = std::move(*next.drawing);
                         previous = simulation.frame();
                         accumulator = 0;
+                        pendingLift = 0;
                         initialZoomPending = true;
                         dt = 0;
                         menu.close();
@@ -403,13 +408,21 @@ int main(int argc, char** argv)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
+                    if (!frame.available || frame.pressed(Action::Calibrate) || commands.chooseSource)
+                        pendingLift = 0;
+                    pendingLift = std::max(pendingLift, frame.liftSpeed);
                     accumulator += dt;
                     while (accumulator >= BoardSimulation::stepSeconds)
                     {
                         previous = simulation.frame();
+                        const float liftSpeed = std::exchange(pendingLift, 0.f);
+                        if (liftSpeed > 0)
+                            SDL_Log("LIFT request=%.2f supported=%d", liftSpeed,
+                                    int(previous.floorContact.has_value()));
                         const float stepImpulse = simulation.step(
                             frame.available ? glm::vec2(frame.tiltX, frame.tiltY) : glm::vec2(0),
-                            input.maxAngleDegrees);
+                            input.maxAngleDegrees, frame.boardAcceleration, liftSpeed);
+                        peakRise = std::max(peakRise, simulation.frame().riseAboveSupport);
                         impactImpulse = std::max(impactImpulse, stepImpulse);
                         accumulator -= BoardSimulation::stepSeconds;
                     }
@@ -423,6 +436,7 @@ int main(int argc, char** argv)
                 {
                     haptics.stop();
                     accumulator = 0;
+                    pendingLift = 0;
                     previous = simulation.frame();
                 }
 
@@ -445,12 +459,14 @@ int main(int argc, char** argv)
                 if (previous.respawns == visible.respawns)
                 {
                     visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
+                    visible.riseAboveSupport =
+                        glm::mix(previous.riseAboveSupport, visible.riseAboveSupport, alpha);
                     visible.ball.orientation =
                         glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
                 }
                 visible.tiltRadians = glm::mix(previous.tiltRadians, visible.tiltRadians, alpha);
                 const bool sensorInput =
-                    frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion;
+                    frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion;
                 // A manually selected glass view can be previewed with a stick, mouse or keyboard.
                 const glm::vec2 viewingTilt =
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
@@ -499,12 +515,14 @@ int main(int argc, char** argv)
                 {
                     const auto& state = simulation.frame();
                     SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
-                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u",
+                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u risePeakR=%.2f",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
                             input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
                             validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
                             displayLocationName(display), zoom, state.respawns,
-                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u);
+                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u,
+                            peakRise / simulation.level().ball.radius);
+                    peakRise = 0;
                 }
                 if (smoke && frames >= 240)
                     running = false;

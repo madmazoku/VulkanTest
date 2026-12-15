@@ -32,8 +32,9 @@ struct Scene
     std::array<glm::vec4, 4> markers; // center, radius, capture progress; start/goal/checkpoints.
     glm::vec4 markerState;            // start active, goal active, cup radius, cup rolling resistance.
     glm::vec4 lava;                   // impact xy, flash intensity, animation time.
+    glm::vec4 skyOffset;
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 416);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 432);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -207,7 +208,7 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 lightProjection * lightView,
                 glm::vec4(camera.lightDirection, 0),
                 glm::vec4(camera.eye, 1),
-                glm::vec4(2.0f * level.halfSize, 0, 0),
+                glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
                 {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
                  level.floorPatternSeed ? 1.f : 0.f, 0.f},
@@ -215,7 +216,8 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 {},
                 {},
                 {},
-                {}};
+                {},
+                glm::vec4(camera.skyOffset, 0, 0)};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
@@ -229,7 +231,7 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
     scene.markerState = {world.activeCheckpoint ? 0.f : 1.f, world.goal == GoalState::Outside ? 0.f : 1.f,
                          level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
                          level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance};
-    scene.lava = {world.fallOrigin, world.lavaFlash, view.ambientSeconds};
+    scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
     {

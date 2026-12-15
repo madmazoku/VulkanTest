@@ -25,14 +25,14 @@ class MotionState
     {
         return diagnostics_;
     }
-    void applyTilt(InputFrame& frame, float maxAngleDegrees) const;
+    void applyMotion(InputFrame& frame, float maxAngleDegrees);
 
   private:
     MotionDiagnostics diagnostics_;
     MotionEstimator estimator_;
     struct Samples
     {
-        void add(const Vec3& value, std::uint64_t timestampNs);
+        bool add(const Vec3& value, std::uint64_t timestampNs);
         void consume(Vec3& heldValue);
         void discard();
 
@@ -42,6 +42,13 @@ class MotionState
         std::uint64_t heldTimestamp = 0;
     };
 
+    struct LiftStroke
+    {
+        std::uint64_t start = 0, last = 0;
+        float lastUpward = 0, speed = 0;
+    } stroke_;
+    float pendingLift_ = 0;
+    std::uint64_t liftTime_ = 0;
     Samples acceleration_;
     Samples gyro_;
 };

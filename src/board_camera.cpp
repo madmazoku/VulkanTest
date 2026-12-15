@@ -48,6 +48,7 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     const glm::vec3 eyeOffset = glm::normalize(glm::vec3(slope, 1)) * neutralEyeDistance;
 
     BoardCamera camera;
+    camera.skyOffset = .12f * slope;
     camera.eye = screen + eyeOffset;
     constexpr float clearance = .08f;
     camera.eye.z = std::max(camera.eye.z, ballTop + 2 * clearance);
@@ -93,31 +94,31 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     constexpr float ballFraction = .08f;
     const float halfHeight = level.ball.radius / (ballFraction * view.zoom * std::min(aspect, 1.0f));
     const float distance = halfHeight / tanHalfFov;
-    const glm::vec2 focusXY = world.falling ? world.fallOrigin : glm::vec2(world.ball.position);
+    const glm::vec3 focus = world.falling ? world.fallOrigin : world.ball.position;
     if (view.mode == CameraMode::BehindGlass)
     {
-        const float ballTop = world.falling ? 0.f : world.ball.position.z + level.ball.radius;
-        return makeGlassCamera(aspect, level, focusXY, view.viewingTilt, distance, tanHalfFov, ballTop);
+        return makeGlassCamera(aspect, level, glm::vec2(focus), view.viewingTilt, distance, tanHalfFov,
+                               focus.z + level.ball.radius);
     }
 
     BoardCamera camera;
     camera.board = tiltMatrix(world.tiltRadians);
     camera.lightDirection = roomLightDirection;
-    const bool overShaft =
-        world.falling ||
-        (!world.floorContact &&
-         std::any_of(level.holes.begin(), level.holes.end(), [&](const BoardHole& hole)
-                     { return hole.radius > 0 && glm::distance(focusXY, hole.center) < hole.radius; }));
-    const glm::vec3 focus(focusXY, overShaft ? std::max(world.ball.position.z, level.ball.radius)
-                                             : world.ball.position.z);
-    const glm::vec3 target = glm::vec3(camera.board * glm::vec4(focus, 1));
+    // Track XY during flight, keeping the ground scale stable as the ball rises toward the viewer.
+    glm::vec3 targetOnBoard = focus;
+    if (!world.falling)
+        targetOnBoard.z -= world.riseAboveSupport;
+    const glm::vec3 target = glm::vec3(camera.board * glm::vec4(targetOnBoard, 1));
     constexpr float nearPlane = .10f;
     // At close zoom keep the whole near rectangle above the board, even on the uphill side.
     const glm::vec3 verticalInBoard{camera.board[0].z, camera.board[1].z, camera.board[2].z};
     const float nearTilt =
         nearPlane * tanHalfFov * glm::dot(glm::abs(glm::vec2(verticalInBoard)), glm::vec2(aspect, 1));
-    const float minDistance = nearPlane + (boardTop(level) - focus.z + nearTilt + .01f) / verticalInBoard.z;
-    const float eyeDistance = std::max(distance, minDistance);
+    const float minDistance =
+        nearPlane + (boardTop(level) - targetOnBoard.z + nearTilt + .01f) / verticalInBoard.z;
+    const float ballClearance =
+        glm::dot(verticalInBoard, focus - targetOnBoard) + level.ball.radius + nearPlane;
+    const float eyeDistance = std::max({distance, minDistance, ballClearance});
     camera.eye = target + glm::vec3(0, 0, eyeDistance);
     auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, nearPlane, eyeDistance + 40.0f);
     projection[1][1] *= -1;

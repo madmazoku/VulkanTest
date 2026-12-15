@@ -16,6 +16,7 @@ class MotionEstimator
     void reset();
     void calibrate();
     [[nodiscard]] Angles tilt() const;
+    [[nodiscard]] Vec3 linearAcceleration(Vec3 reading) const;
     [[nodiscard]] bool ready() const
     {
         return ready_;

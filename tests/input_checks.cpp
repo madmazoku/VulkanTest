@@ -1,6 +1,7 @@
 #include "motion.h"
 #include <cmath>
 #include <cstdio>
+#include <glm/geometric.hpp>
 #include <limits>
 #include <numbers>
 int main()
@@ -21,8 +22,16 @@ int main()
     for (int i = 0; i < 300; ++i)
         f.update({-g * std::sin(20 * rad), 0, g * std::cos(20 * rad)}, {}, true, false, 0.01f);
     check(std::abs(f.tilt().right - 20 * rad) < 0.001f, "known 20 degree tilt");
+    const vt::Vec3 still{-g * std::sin(20 * rad), 0, g * std::cos(20 * rad)};
+    check(f.linearAcceleration(still) == vt::Vec3(0), "holding a tilted phone adds no translation");
+    const vt::Vec3 pulse{2, -3, -12};
+    check(glm::length(f.linearAcceleration(still + pulse) - pulse) < .02f,
+          "board translation retains direction and magnitude independently of tilt sensitivity");
     f.calibrate();
     check(std::abs(f.tilt().right) < 1e-5f, "neutral recalibration");
+    const auto newUp = glm::normalize(still);
+    check(glm::distance(f.linearAcceleration(still + newUp * 6.f), vt::Vec3(0, 0, 6)) < .02f,
+          "recalibrating at an incline maps a vertical shove to board Z");
     f.reset();
     f.update({0, g, 0}, {}, true, true, 0.01f);
     for (int i = 0; i < 300; ++i)

@@ -21,7 +21,7 @@ struct ContactMaterial
 };
 
 inline constexpr float standardBallRadius = .40f;
-inline constexpr float lavaHeight = -3 * standardBallRadius;
+inline constexpr float lavaHeight = -4.5f * standardBallRadius;
 inline constexpr float cupMaterialRadiusFactor = .80f;
 inline constexpr float throatScale = .84f;
 inline constexpr int holeCircleHalfSegments = 32;
@@ -69,8 +69,9 @@ inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
 
 struct TerrainSettings
 {
+    static constexpr float minScale = 6, maxScale = 32;
     float relief = 0; // Total background relief, in standard ball radii.
-    float scale = 16; // Perlin lattice spacing, in standard ball radii.
+    float scale = 12; // Perlin lattice spacing, in standard ball radii.
     bool operator==(const TerrainSettings&) const = default;
 };
 
@@ -164,6 +165,7 @@ struct WorldFrame
 {
     BallState ball;
     std::optional<FloorContact> floorContact;
+    float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in board units.
     glm::vec2 tiltRadians{0};
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.
@@ -171,7 +173,7 @@ struct WorldFrame
     std::uint32_t respawns = 0;
     bool falling = false;
     float lavaFlash = 0;
-    glm::vec2 fallOrigin{0}; // Camera anchor on confirmation of a loss.
+    glm::vec3 fallOrigin{0}; // Ball center at first contact with lava, in board space.
     std::optional<std::size_t> activeCheckpoint;
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;

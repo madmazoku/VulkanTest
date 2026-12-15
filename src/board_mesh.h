@@ -88,6 +88,7 @@ class BoardMesh
     const BoardMeshTriangle* floorTriangle(glm::vec2 p) const;
     std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
     void indexNewTriangles();
+    void removeBuriedFloor(std::span<const MazeSegment> closedOutline);
     std::shared_ptr<const MazeLayout> maze_;
     std::vector<MazeSegment> wallOutline_;
     glm::vec2 halfSize_;

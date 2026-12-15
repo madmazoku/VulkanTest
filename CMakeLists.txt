@@ -68,10 +68,8 @@ set(INPUT_SOURCES
     src/input/strategies/gamepad_stick_input.cpp
     src/input/strategies/keyboard_input.cpp
     src/input/strategies/mouse_input.cpp
+    src/input/strategies/device_motion_input.cpp
 )
-if(ANDROID)
-    list(APPEND INPUT_SOURCES src/input/strategies/phone_input.cpp)
-endif()
 add_library(vulkantest_input STATIC ${INPUT_SOURCES})
 set_target_properties(vulkantest_input PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_input PUBLIC src)

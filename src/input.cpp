@@ -7,7 +7,7 @@ namespace vt
 
 const char* sourceName(InputSource source)
 {
-    constexpr const char* names[] = {"Phone motion", "Controller motion", "Controller stick",
+    constexpr const char* names[] = {"Device motion", "Controller motion", "Controller stick",
                                      "Mouse (right-drag)", "Keyboard (WASD / arrows)"};
     const auto index = static_cast<std::size_t>(source);
     return index < std::size(names) ? names[index] : "Unknown";
@@ -72,13 +72,13 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
     if (frame.pressed(Action::Calibrate))
     {
         strategy_->calibrate();
-        frame.tiltX = frame.tiltY = 0;
-        frame.physicalTilt = {};
     }
-    if (!context.focused || !frame.available)
+    if (frame.pressed(Action::Calibrate) || !context.focused || !frame.available)
     {
         frame.tiltX = frame.tiltY = 0;
         frame.physicalTilt = {};
+        frame.boardAcceleration = {};
+        frame.liftSpeed = 0;
     }
     if (!context.focused)
     {

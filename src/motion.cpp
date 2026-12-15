@@ -8,6 +8,8 @@ namespace vt
 {
 namespace
 {
+constexpr float standardGravity = 9.80665f;
+
 bool finite(const Vec3& value)
 {
     return std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
@@ -35,9 +37,10 @@ void MotionEstimator::update(const Vec3& acceleration, const Vec3& gyro, bool ha
     deltaSeconds = std::clamp(deltaSeconds, 0.0f, 0.05f);
     const float magnitude = glm::length(acceleration);
     const bool usable = hasAccel && finite(acceleration) && std::isfinite(magnitude) && magnitude > 1.0f;
+    const bool gravityReference = usable && std::abs(magnitude - standardGravity) < 2.0f;
     if (!ready_)
     {
-        if (!usable)
+        if (!gravityReference)
         {
             return;
         }
@@ -55,7 +58,7 @@ void MotionEstimator::update(const Vec3& acceleration, const Vec3& gyro, bool ha
     }
 
     // Reject strong translations: accelerometer is a gravity reference near 1 g.
-    if (usable && std::abs(magnitude - 9.80665f) < 2.0f)
+    if (gravityReference)
     {
         const Vec3 measured = glm::normalize(acceleration);
         const float blend = 1 - std::exp(-deltaSeconds / (hasGyro ? 0.65f : 0.12f));
@@ -88,6 +91,20 @@ Angles MotionEstimator::tilt() const
     }
     const float normal = glm::dot(gravity_, neutral_);
     return {std::atan2(-glm::dot(gravity_, right_), normal), std::atan2(-glm::dot(gravity_, up_), normal)};
+}
+
+Vec3 MotionEstimator::linearAcceleration(Vec3 reading) const
+{
+    // SDL reports +1 g at rest. The residual is the acceleration of the device in its own axes.
+    const Vec3 delta = reading - standardGravity * gravity_;
+    const float strength = glm::length(delta);
+    if (!ready_ || !std::isfinite(strength) || strength <= .18f)
+        return {};
+    const float gain = glm::smoothstep(.18f, .45f, strength);
+    // Use the same calibrated board axes as tilt. A level pad often measures +g on Y,
+    // while a face-up phone measures it on Z.
+    const Vec3 board{glm::dot(delta, right_), glm::dot(delta, up_), glm::dot(delta, neutral_)};
+    return board * (gain * std::min(1.f, 2.f * standardGravity / strength));
 }
 
 float stickAxis(float value, float deadzone)

@@ -90,6 +90,11 @@ void cameraChecks()
                 const auto eye = lean.eye - screenCenter;
                 check(near(std::atan2(-eye.x, eye.z), angle) && near(std::atan2(-eye.y, eye.z), angle),
                       "both physical angles are reproduced without scaling");
+                check(glm::length(lean.skyOffset) > .01f &&
+                          glm::length(lean.skyOffset + opposite.skyOffset) < .0001f &&
+                          flat.skyOffset == glm::vec2(0) && external.skyOffset == glm::vec2(0),
+                      "sky parallax follows physical tilt in the glass view and is stationary in the "
+                      "external view");
                 const auto pinned = project(lean, glassCorner);
                 check(near(pinned.x, 1) && near(pinned.y, -1) && near(pinned.z, 0),
                       "tilt preserves the fixed glass aperture in Vulkan clip space");
@@ -187,6 +192,25 @@ void cameraChecks()
               near(floorBefore.y, floorDuring.y),
           "high bounce stays visible without shifting the glass projection on the floor");
 
+    auto hop = world;
+    hop.tiltRadians = {};
+    for (const auto mode : {CameraMode::BehindGlass, CameraMode::TiltBoard})
+    {
+        hop.ball.position = ball;
+        hop.riseAboveSupport = 0;
+        const auto grounded = makeBoardCamera(.47f, level, hop, {mode, 1.25f, {}});
+        hop.riseAboveSupport = level.ball.radius;
+        hop.ball.position.z += hop.riseAboveSupport;
+        const auto lifted = makeBoardCamera(.47f, level, hop, {mode, 1.25f, {}});
+        const glm::vec3 floorPoint = {ball.x + 1, ball.y, 0};
+        const auto light = lifted.lightDirection;
+        const glm::vec3 shadowShift = -glm::vec3(glm::vec2(light) / light.z, 0) * hop.riseAboveSupport;
+        const auto shadowTravel = project(lifted, floorPoint + shadowShift) - project(grounded, floorPoint);
+        check(glm::distance(project(grounded, floorPoint), project(lifted, floorPoint)) < .0001f &&
+                  std::abs(shadowTravel.x) * 540.f > 15.f,
+              "a one-radius hop keeps the floor fixed and moves the shadow visibly at phone resolution");
+    }
+
     auto small = makePrototypeLevel();
     small.ball.radius = .15f;
     WorldFrame againstBoard;
@@ -213,13 +237,22 @@ void cameraChecks()
         const auto expanded = makeBoardCamera(.45f, larger, world, {cameraMode, 1.25f, {}});
         check(base.viewProjection == expanded.viewProjection,
               "level dimensions must not change ball framing");
-        auto falling = world;
-        falling.falling = true;
-        falling.fallOrigin = glm::vec2(ball);
-        falling.ball.position += glm::vec3(1.0f, -.6f, -1.0f);
-        const auto overHole = makeBoardCamera(.45f, larger, falling, {cameraMode, 1.25f, {}});
-        check(expanded.viewProjection == overHole.viewProjection,
-              "the camera stays over the rim while the ball falls away");
+        auto live = world;
+        live.ball.position.z = lavaHeight + level.ball.radius;
+        const BoardView view{cameraMode, 1.25f, {.2f, -.1f}};
+        auto withShaft = larger;
+        withShaft.holes.push_back({glm::vec2(ball), .8f});
+        const auto atContact = makeBoardCamera(.45f, larger, live, view);
+        check(atContact.viewProjection == makeBoardCamera(.45f, withShaft, live, view).viewProjection,
+              "a shaft does not change the camera while the ball is alive");
+        if (cameraMode == CameraMode::TiltBoard)
+            check(glm::length(glm::vec2(project(atContact, live.ball.position))) < .0001f,
+                  "the live ball stays centered even below the mouth of the shaft");
+        live.falling = true;
+        live.fallOrigin = live.ball.position;
+        live.ball.position += glm::vec3(1.0f, -.6f, -1.0f);
+        check(atContact.viewProjection == makeBoardCamera(.45f, withShaft, live, view).viewProjection,
+              "the camera remains at the 3D contact pose as the lost ball sinks");
     }
 }
 

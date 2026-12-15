@@ -1,10 +1,14 @@
 # Changelog
 
-## [0.6.0] - Unreleased (AI-6)
+## [0.6.0] - 2026-12-15 (AI-6)
 
 - Generate a seeded 32 × 40 maze with checkpoints, open shafts and a connected rolling route.
 - Paint a low-contrast star field beyond the arena with faint nebular light and twinkling reflections.
 - Build constant-width inner walls with rounded ends and a terrain-following fillet in the shared collision and rendering mesh.
+- Generate the maze in the background and show progress while it loads. Reduce mesh work on flat areas and straight walls.
+- Keep terrain features at the same physical scale across board sizes. Round pit rims to follow the local slope and use one lava elevation across all shafts.
+- Slow residual spin on contact and keep the camera steady during a hop. Respawn 0.6 seconds after touching lava.
+- Use linear acceleration from the active device or gamepad for sideways movement and vertical flicks. Show the height of a hop in live measurements.
 
 ## [0.5.0] - Unreleased (AI-5)
 

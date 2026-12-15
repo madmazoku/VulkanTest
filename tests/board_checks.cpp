@@ -128,6 +128,43 @@ void floorPatternChecks()
     std::printf("Generated rough floor over 16 layouts: %.1f to %.1f percent\n", 100 * lowest, 100 * highest);
 }
 
+void boardAccelerationChecks()
+{
+    vt::LevelDefinition level;
+    vt::BoardSimulation board(level);
+    const float rest = board.frame().ball.position.z;
+    for (int i = 0; i < 6; ++i)
+        board.step({}, 25, {0, 0, 17});
+    expect(std::abs(board.frame().ball.position.z - rest) < .0002f && board.frame().floorContact,
+           "Upward board acceleration loads the floor without bouncing a resting ball");
+    for (int i = 0; i < 12; ++i)
+        board.step({}, 25, {0, 0, -17});
+    expect(board.frame().ball.position.z > rest + .03f && board.frame().ball.velocity.z > .65f &&
+               !board.frame().floorContact,
+           "When the board accelerates down faster than gravity the ball separates from the floor");
+    for (int i = 0; i < 180; ++i)
+        board.step({}, 25);
+    expect(board.frame().floorContact && std::abs(board.frame().ball.position.z - rest) < .0002f,
+           "After the shove gravity and contacts settle the ball again");
+    board.step({}, 25, {}, 100.f);
+    float assistedPeak = 0;
+    for (int i = 0; i < 180; ++i)
+    {
+        board.step({}, 25);
+        assistedPeak = std::max(assistedPeak, board.frame().riseAboveSupport);
+    }
+    expect(assistedPeak > 1.4f * level.ball.radius && assistedPeak <= 1.5f * level.ball.radius,
+           "assisted speed alone has a bounded height above takeoff");
+    board.step({}, 25, {}, 2.f);
+    const float launchVelocity = board.frame().ball.velocity.z;
+    board.step({}, 25, {}, 4.f);
+    expect(!board.frame().floorContact && board.frame().ball.velocity.z < launchVelocity,
+           "another flick in flight cannot relaunch the ball");
+    board.step({}, 25, {4, 0, 0});
+    expect(board.frame().ball.velocity.x < 0 && board.frame().tiltRadians == glm::vec2(0),
+           "Translating the board right moves the ball left without tilting the board");
+}
+
 void meshChecks()
 {
     auto level = vt::makePrototypeLevel();
@@ -198,8 +235,9 @@ void meshChecks()
     for (const auto& hole : level.holes)
     {
         compareWithBruteForce({hole.center, .5f}, {hole.center, -3.2f});
-        const auto shaft = mesh.candidates({hole.center - glm::vec2(hole.radius, 0), -2.f},
-                                           {hole.center + glm::vec2(hole.radius, 0), -2.f}, radius);
+        const auto shaft =
+            mesh.candidates({hole.center - glm::vec2(hole.radius, 0), vt::lavaHeight - 1.f},
+                            {hole.center + glm::vec2(hole.radius, 0), vt::lavaHeight - 1.f}, radius);
         expect(!shaft.empty() &&
                    std::all_of(shaft.begin(), shaft.end(),
                                [&](auto i) { return mesh.triangles()[i].surface == vt::BoardSurface::Hole; }),
@@ -324,6 +362,69 @@ void boardVisualChecks()
     expect(inside && upright, "The crack curtains have height and stay inside the shaft below its rim");
 }
 
+void localReliefChecks()
+{
+    using namespace vt;
+    LevelDefinition level;
+    level.halfSize = {6, 6};
+    level.terrain = {2, TerrainSettings::minScale};
+    level.floorPatternSeed = 41;
+    const BoardMesh plain(level);
+    auto larger = level;
+    larger.halfSize *= 2.f;
+    const BoardMesh expanded(larger);
+    float extentError = 0;
+    for (int i = -4; i < 5; ++i)
+        for (int j = -4; j < 5; ++j)
+        {
+            const glm::vec2 p{i + .11f, j + .07f};
+            extentError = std::max(extentError, std::abs(plain.floorHeight(p) - expanded.floorHeight(p)));
+        }
+    expect(extentError < .0001f, "Expanding the arena preserves local relief at the same world coordinates");
+
+    level.start = {-2, 1};
+    level.startHeight = .16f;
+    level.goal = {2, 1};
+    level.goalDepth = .24f;
+    level.checkpoints[0] = {{0, -2}, .65f};
+    const BoardMesh uncut(level);
+    level.holes.push_back({{0, 0}, .75f});
+    const BoardMesh carved(level);
+    const glm::vec2 pad = level.checkpoints[0].center;
+    expect(std::abs(carved.floorHeight(level.start) - plain.floorHeight(level.start) - level.startHeight) <
+                   .001f &&
+               std::abs(carved.floorHeight(level.goal) - plain.floorHeight(level.goal) + level.goalDepth) <
+                   .001f &&
+               std::abs(carved.floorHeight(pad + glm::vec2(.30f, 0)) - plain.floorHeight(pad)) < .001f &&
+               std::abs(plain.floorHeight(pad)) > .01f,
+           "The summit, cup and level checkpoint are built on their local terrain elevation");
+
+    float minRim = standardBallRadius, maxRim = -standardBallRadius, rimError = 0;
+    int rimPoints = 0;
+    bool submerged = true;
+    for (const auto& tri : carved.triangles())
+        for (auto index : tri.vertices)
+        {
+            const auto v = carved.vertices()[index];
+            if (tri.surface == BoardSurface::Lava)
+                submerged &= v.z == lavaHeight;
+            if (tri.surface != BoardSurface::Hole || std::abs(glm::length(glm::vec2(v)) - .75f) > .001f)
+                continue;
+            ++rimPoints;
+            minRim = std::min(minRim, v.z);
+            maxRim = std::max(maxRim, v.z);
+            // A cut cell samples the same four lattice elevations as the uncut floor.
+            constexpr float step = .5f * standardBallRadius;
+            const glm::vec2 grid = glm::vec2(v) / step, f = glm::fract(grid), lo = glm::floor(grid) * step;
+            const float expected = glm::mix(
+                glm::mix(uncut.floorHeight(lo), uncut.floorHeight(lo + glm::vec2(step, 0)), f.x),
+                glm::mix(uncut.floorHeight(lo + glm::vec2(0, step)), uncut.floorHeight(lo + step), f.x), f.y);
+            rimError = std::max(rimError, std::abs(v.z - expected));
+        }
+    expect(rimPoints > 60 && maxRim - minRim > .08f && rimError < .0001f && submerged,
+           "The hole cuts the hillside at its natural elevation above a common level lava surface");
+}
+
 void terrainChecks()
 {
     using namespace vt;
@@ -388,7 +489,8 @@ void terrainChecks()
     bool safe = true;
     for (const auto& pad : level.checkpoints)
         for (float delta : {-.75f, 0.f, .75f})
-            safe &= std::abs(strong->floorHeight(pad.center + glm::vec2(delta * pad.radius, 0))) < .002f;
+            safe &= std::abs(strong->floorHeight(pad.center + glm::vec2(delta * pad.radius, 0)) -
+                             strong->floorHeight(pad.center)) < .002f;
     expect(safe, "Checkpoint respawn pads stay level at full relief");
     settings.terrain.scale = 32;
     board.restartWithPhysics(settings);
@@ -405,6 +507,11 @@ void terrainChecks()
     expect(std::equal(board.mesh()->vertices().begin(), board.mesh()->vertices().end(),
                       strong->vertices().begin(), strong->vertices().end()),
            "Reapplying relief and feature size reproduces the mesh exactly");
+
+    auto shortWaves = makeRandomLevel(10);
+    shortWaves.terrain = {2, TerrainSettings::minScale};
+    expect(BoardMesh(shortWaves).maxTerrainSlope() < 65.f,
+           "A near-tangent hole at the shortest wavelength does not create an artificial 80-degree slope");
 
     for (const float relief : {0.f, 2.f})
     {
@@ -796,6 +903,14 @@ void wallProfileChecks()
     maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}};
     level.maze = maze;
     BoardMesh mesh(level);
+    const auto floorNear = [&](glm::vec2 p)
+    {
+        const auto nearby = mesh.candidates({p, -1}, {p, 1}, .001f);
+        return std::any_of(nearby.begin(), nearby.end(),
+                           [&](auto i) { return mesh.triangles()[i].surface == BoardSurface::Floor; });
+    };
+    expect(!floorNear({.03f, -1.52f}) && floorNear({-.40f, -1.52f}),
+           "Buried terrain is removed behind the wall foot while the playable hillside remains");
     const auto shading = floorShadingNormals(mesh);
     bool unit = true, inside = true, vertical = true, smoothToe = true, raisedToe = false, hasBevel = false,
          oriented = true;
@@ -904,10 +1019,12 @@ int main()
             expect(tri.normal.z > .999f, "Wall crowns share a level top");
     wallProfileChecks();
     floorPatchChecks();
+    boardAccelerationChecks();
     meshChecks();
     cupEntryChecks();
     cupSeamChecks();
     boardVisualChecks();
+    localReliefChecks();
     terrainChecks();
     floorPatternChecks();
     contactChecks();
@@ -1007,7 +1124,7 @@ int main()
     expect(largeLevel.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
     const auto firstHole = largeLevel.holes.front();
     bool rolledOverLip = false;
-    for (int i = 0; i < 220 && !prototype.frame().falling; ++i)
+    for (int i = 0; i < 300 && !prototype.frame().falling; ++i)
     {
         prototype.step({1, 0}, 25);
         const auto& frame = prototype.frame();
@@ -1020,7 +1137,8 @@ int main()
                entry.velocity.z < 0,
            "Loss is confirmed only below the mouth after a continuous descent over the rim");
     expect(prototype.frame().lavaFlash > .9f && entry.position.z - largeLevel.ball.radius <= vt::lavaHeight &&
-               glm::distance(prototype.frame().fallOrigin, firstHole.center) < firstHole.radius,
+               glm::distance(glm::vec2(prototype.frame().fallOrigin), firstHole.center) < firstHole.radius &&
+               std::abs(prototype.frame().fallOrigin.z - largeLevel.ball.radius - vt::lavaHeight) < .0001f,
            "Only a hit on the lava surface triggers the localized loss flash");
     steps(prototype, 8);
     expect(prototype.frame().falling && prototype.frame().ball.position.z < entry.position.z,
@@ -1031,7 +1149,7 @@ int main()
         prototype.step({}, 25);
         ++waiting;
     }
-    expect(waiting >= 36 && waiting < 144, "Fall presentation includes time already spent below the rim");
+    expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
     expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
                    glm::vec3(largeLevel.start,
@@ -1139,6 +1257,30 @@ int main()
         }
         return false;
     };
+    const auto wallAt = [](auto& level, glm::vec2 p)
+    {
+        auto maze = std::make_shared<vt::MazeLayout>();
+        maze->axes.push_back({p, p + glm::vec2(.25f, 0)});
+        level.maze = maze;
+    };
+    expect(rejects([&](auto& l) { wallAt(l, {std::nanf(""), 0}); }),
+           "Non-finite wall coordinates are rejected");
+    expect(rejects([&](auto& l) { wallAt(l, l.start); }), "The start must clear the wall foot");
+    expect(rejects([&](auto& l) { wallAt(l, l.goal); }), "The finish must clear the wall foot");
+    expect(rejects(
+               [&](auto& l)
+               {
+                   l.checkpoints[0] = {{1, -2}, .5f};
+                   wallAt(l, {1, -2});
+               }),
+           "An active checkpoint must clear the wall foot");
+    expect(rejects(
+               [&](auto& l)
+               {
+                   l.holes = {{{0, 1}, .8f}};
+                   wallAt(l, {0, 1});
+               }),
+           "The mouth of a shaft must clear the wall foot");
     auto narrowThroat = vt::LevelDefinition{};
     narrowThroat.holes.push_back({{0, 0}, .60f});
     board.reset(narrowThroat);
