@@ -9,6 +9,10 @@
 namespace vt
 {
 
+struct VisibilityFrame;
+
+void drawVisibilityOutline(const VisibilityFrame& frame, const BoardCamera& camera, float scale);
+
 struct MenuCommands
 {
     std::optional<std::optional<InputSelection>> chooseSource;
@@ -24,6 +28,11 @@ struct MenuCommands
 class GameMenu
 {
   public:
+    explicit GameMenu(bool showVisibility = false) : showVisibility_(showVisibility) {}
+    bool showVisibility() const
+    {
+        return showVisibility_;
+    }
     MenuCommands controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                           GoalState goal, const BoardPhysicsSettings& physics,
                           const BoardPhysicsSettings& defaults, float appliedMaxSlope,
@@ -84,6 +93,7 @@ class GameMenu
     int physicsMaterial_ = 0;
     bool vibrationEnabled_ = true;
     bool showPhysicsReadout_ = false;
+    bool showVisibility_;
     std::optional<BoardPhysicsSettings> physicsDraft_;
     std::string physicsError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.

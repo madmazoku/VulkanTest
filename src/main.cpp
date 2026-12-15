@@ -8,6 +8,7 @@
 #include "pinch_zoom.h"
 #include "renderer.h"
 #include "ui_input.h"
+#include "visibility.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
@@ -100,13 +101,15 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 
 int main(int argc, char** argv)
 {
-    bool smoke = false, rendererChecks = false, previewMarkers = false;
+    bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
             smoke = true;
         if (std::strcmp(argv[i], "--renderer-checks") == 0)
             smoke = rendererChecks = true;
+        if (std::strcmp(argv[i], "--show-visibility") == 0)
+            showVisibility = true;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
     }
@@ -154,7 +157,8 @@ int main(int argc, char** argv)
             InputSystem input;
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
-            GameMenu menu;
+            GameMenu menu(showVisibility || rendererChecks);
+            std::optional<VisibilitySystem> visibility;
             BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
             BoardDrawing drawing(simulation.mesh());
             const auto defaultPhysics = simulation.level().physicsSettings();
@@ -323,7 +327,10 @@ int main(int argc, char** argv)
                         loadingFirstBoard = false;
                         simulation = std::move(next.simulation);
                         if (next.drawing)
+                        {
                             drawing = std::move(*next.drawing);
+                            visibility.reset();
+                        }
                         previous = simulation.frame();
                         accumulator = 0;
                         pendingLift = 0;
@@ -486,6 +493,15 @@ int main(int argc, char** argv)
                 const CameraMode renderedCamera =
                     rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
                 lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)};
+                if (menu.showVisibility() && validViewport)
+                {
+                    if (!visibility)
+                        visibility.emplace(*simulation.mesh());
+                    const auto sight = visibility->update(glm::vec2(visible.ball.position));
+                    const auto projection =
+                        makeBoardCamera(viewport->Size.x / viewport->Size.y, level, visible, lastView);
+                    drawVisibilityOutline(sight, projection, scale);
+                }
                 renderFrame(level, drawing, visible, lastView);
                 if (loadCheckStart)
                 {

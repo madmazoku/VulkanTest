@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.7.0] - Unreleased (AI-7)
+
+- Calculate the ball's 360-degree line of sight against the rounded maze walls and perimeter. Preview its outline from the in-game menu.
+
 ## [0.6.0] - 2026-12-15 (AI-6)
 
 - Generate a seeded 32 × 40 maze with checkpoints, open shafts and a connected rolling route.

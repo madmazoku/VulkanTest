@@ -65,7 +65,8 @@
         "UiInputChecks",
         "SwapchainChecks",
         "BoardChecks",
-        "CameraChecks"
+        "CameraChecks",
+        "VisibilityChecks"
       ]
     },
     {
@@ -78,7 +79,8 @@
         "UiInputChecks",
         "SwapchainChecks",
         "BoardChecks",
-        "CameraChecks"
+        "CameraChecks",
+        "VisibilityChecks"
       ]
     },
     {
@@ -91,7 +93,8 @@
         "UiInputChecks",
         "SwapchainChecks",
         "BoardChecks",
-        "CameraChecks"
+        "CameraChecks",
+        "VisibilityChecks"
       ]
     },
     {
@@ -104,7 +107,8 @@
         "UiInputChecks",
         "SwapchainChecks",
         "BoardChecks",
-        "CameraChecks"
+        "CameraChecks",
+        "VisibilityChecks"
       ]
     }
   ],

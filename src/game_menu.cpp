@@ -2,6 +2,7 @@
 #include "display_location.h"
 #include "imgui.h"
 #include "input/input_strategy.h"
+#include "visibility.h"
 #include "vulkantest_version.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
@@ -9,6 +10,40 @@
 
 namespace vt
 {
+
+void drawVisibilityOutline(const VisibilityFrame& frame, const BoardCamera& camera, float scale)
+{
+    if (frame.polygon.empty())
+        return;
+
+    // A planar diagnostic, including over pits and where floor triangles under walls
+    // have been removed. Do not let missing floor samples distort the 2D result.
+    const auto transform = camera.viewProjection * camera.board;
+    const auto* viewport = ImGui::GetMainViewport();
+    const auto screen = [&](glm::vec4 clip)
+    {
+        const auto xy = .5f * (glm::vec2(clip) / clip.w + 1.f);
+        return ImVec2(viewport->Pos.x + xy.x * viewport->Size.x, viewport->Pos.y + xy.y * viewport->Size.y);
+    };
+    auto* draw = ImGui::GetBackgroundDrawList();
+    auto previous = transform * glm::vec4(frame.polygon.back(), 0, 1);
+    for (const auto point : frame.polygon)
+    {
+        const auto next = transform * glm::vec4(point, 0, 1);
+        // Clip distant uphill edges at the near plane before perspective division.
+        if (previous.z >= 0 || next.z >= 0)
+        {
+            auto a = previous, b = next;
+            if (a.z < 0)
+                a = glm::mix(a, b, a.z / (a.z - b.z));
+            else if (b.z < 0)
+                b = glm::mix(b, a, b.z / (b.z - a.z));
+            draw->AddLine(screen(a), screen(b), IM_COL32(2, 26, 42, 200), 3.f * scale);
+            draw->AddLine(screen(a), screen(b), IM_COL32(100, 255, 225, 255), 1.3f * scale);
+        }
+        previous = next;
+    }
+}
 
 void GameMenu::scrollByTouch()
 {
@@ -115,6 +150,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
+    ImGui::Checkbox("Show sight outline", &showVisibility_);
+    capture();
     if (seed)
         ImGui::Text("Seed %u", *seed);
     commands.restart = button("Restart");
