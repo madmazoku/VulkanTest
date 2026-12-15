@@ -32,8 +32,9 @@ struct Scene
     std::array<glm::vec4, 4> markers; // center, radius, capture progress; start/goal/checkpoints.
     glm::vec4 markerState;            // start active, goal active, cup radius, cup rolling resistance.
     glm::vec4 lava;                   // impact xy, flash intensity, animation time.
+    glm::vec4 skyOffset;
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 416);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 432);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -53,7 +54,8 @@ enum Surface : int
     Lit = 1,
     Football = 2,
     Checkerboard = 3,
-    LavaGlow = 4
+    LavaGlow = 4,
+    Sky = 5
 };
 
 constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
@@ -206,7 +208,7 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 lightProjection * lightView,
                 glm::vec4(camera.lightDirection, 0),
                 glm::vec4(camera.eye, 1),
-                glm::vec4(2.0f * level.halfSize, 0, 0),
+                glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
                 {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
                  level.floorPatternSeed ? 1.f : 0.f, 0.f},
@@ -214,7 +216,8 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 {},
                 {},
                 {},
-                {}};
+                {},
+                glm::vec4(camera.skyOffset, 0, 0)};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
@@ -228,7 +231,7 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
     scene.markerState = {world.activeCheckpoint ? 0.f : 1.f, world.goal == GoalState::Outside ? 0.f : 1.f,
                          level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
                          level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance};
-    scene.lava = {world.fallOrigin, world.lavaFlash, view.ambientSeconds};
+    scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
     {
@@ -488,40 +491,12 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
     vkDestroyShaderModule(device, shadowShader, nullptr);
 }
 
-void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
-                            const std::shared_ptr<const BoardMesh>& mesh)
+void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing)
 {
-    if (!mesh)
-        throw std::invalid_argument("BoardRenderer requires a mesh");
+    const auto& mesh = drawing.mesh;
     if (mesh == mesh_)
         return;
-
-    const auto normals = floorShadingNormals(*mesh);
-    std::vector<BoardVertex> vertices;
-    vertices.reserve(mesh->triangles().size() * 3);
-    auto ranges = surfaceRanges_;
-    for (std::size_t i = 0; i < ranges.size(); ++i)
-    {
-        const auto surface = static_cast<BoardSurface>(i);
-        const auto first = static_cast<std::uint32_t>(vertices.size());
-        for (const auto& triangle : mesh->triangles())
-        {
-            if (triangle.surface != surface)
-                continue;
-            for (const auto index : triangle.vertices)
-            {
-                const auto point = mesh->vertices()[index];
-                const auto normal = surface == BoardSurface::Floor ? normals[index] : triangle.normal;
-                vertices.push_back({point, normal, 1, surfaceCoordinates(surface, point)});
-            }
-        }
-        ranges[i] = {first, static_cast<std::uint32_t>(vertices.size()) - first};
-    }
-
-    const auto glowFirst = static_cast<std::uint32_t>(vertices.size());
-    appendLavaGlow(vertices, mesh->holes());
-    const Mesh glowRange{glowFirst, static_cast<std::uint32_t>(vertices.size()) - glowFirst};
-
+    const auto& vertices = drawing.vertices;
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     try
@@ -563,8 +538,8 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device,
     vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     surfaceVertices_ = buffer;
     surfaceMemory_ = memory;
-    surfaceRanges_ = ranges;
-    glow_ = glowRange;
+    surfaceRanges_ = drawing.ranges;
+    glow_ = drawing.glow;
     mesh_ = mesh;
 }
 
@@ -833,6 +808,8 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     if (ballAboveLava(level, world))
         draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, Football,
              world.ball.orientation);
+    draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky, glm::quat(1, 0, 0, 0),
+         float(extent.width) / extent.height);
     if (glow_.count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);

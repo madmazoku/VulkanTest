@@ -821,8 +821,8 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     ImGui::NewFrame();
     return true;
 }
-void renderFrame(const LevelDefinition& level, const std::shared_ptr<const BoardMesh>& mesh,
-                 const WorldFrame& world, BoardView view)
+void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
+                 BoardView view)
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
@@ -832,7 +832,7 @@ void renderFrame(const LevelDefinition& level, const std::shared_ptr<const Board
     // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
-    g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, mesh);
+    g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
     if (FrameRender(&g_MainWindowData, drawData, level, world, view))
         FramePresent(&g_MainWindowData);
 }

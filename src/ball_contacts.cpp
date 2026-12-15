@@ -157,12 +157,19 @@ float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactM
         ball.velocity += impulse;
         ball.angularVelocity += glm::cross(arm, impulse) / (spec.inertiaRatio * spec.radius * spec.radius);
     }
+    // Model a finite contact patch. The normal component of spin causes no slip at its
+    // center, but the patch exerts a torque proportional to the normal load.
+    constexpr float effectivePatchRadiusRatio = .10f;
+    const float spinResistance =
+        effectivePatchRadiusRatio * contact.slidingFriction + contact.rollingResistance;
+    const float maxSpinDrop = spinResistance * normalImpulse / (spec.inertiaRatio * spec.radius);
+    const float normalSpin = glm::dot(ball.angularVelocity, n);
+    ball.angularVelocity -= std::clamp(normalSpin, -maxSpinDrop, maxSpinDrop) * n;
     if (impact)
         return spec.mass * normalImpulse;
     if (!sticks)
         return 0;
-    // Rolling resistance dissipates rolling motion without damping a free-flying body
-    // or changing spin around the contact normal.
+    // Couple the loss in tangent velocity and rolling speed to preserve no-slip rolling.
     const auto tangent = ball.velocity - glm::dot(ball.velocity, n) * n;
     const float speed = glm::length(tangent);
     const float loss = contact.rollingResistance * normalImpulse / (1 + spec.inertiaRatio);

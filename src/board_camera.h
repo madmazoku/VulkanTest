@@ -35,6 +35,7 @@ struct BoardCamera
     glm::mat4 board{1};
     glm::mat4 viewProjection{1};
     glm::vec3 eye{0};
+    glm::vec2 skyOffset{0}; // Background texture coordinates in viewport-height units.
     // Room light direction and up vector expressed in the shader's world space.
     glm::vec3 lightDirection{0, 0, 1};
     glm::vec3 lightUp{0, 1, 0};

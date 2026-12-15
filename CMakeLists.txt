@@ -68,10 +68,8 @@ set(INPUT_SOURCES
     src/input/strategies/gamepad_stick_input.cpp
     src/input/strategies/keyboard_input.cpp
     src/input/strategies/mouse_input.cpp
+    src/input/strategies/device_motion_input.cpp
 )
-if(ANDROID)
-    list(APPEND INPUT_SOURCES src/input/strategies/phone_input.cpp)
-endif()
 add_library(vulkantest_input STATIC ${INPUT_SOURCES})
 set_target_properties(vulkantest_input PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_input PUBLIC src)
@@ -120,7 +118,7 @@ add_custom_command(OUTPUT "${_shader_header}"
         "${_shader_header}" ${_shader_embeds}
     DEPENDS ${_shader_inputs} tools/embed_shaders.py
     VERBATIM)
-add_library(vulkantest_world STATIC src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
+add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
 set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)

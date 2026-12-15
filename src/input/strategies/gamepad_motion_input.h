@@ -10,6 +10,7 @@ namespace vt
 class GamepadMotionInput final : public GamepadInput
 {
   public:
+    static SDL_SensorType accelerometerFor(SDL_Gamepad* pad);
     explicit GamepadMotionInput(SDL_Gamepad* pad);
     ~GamepadMotionInput() override;
     void activate() override;
@@ -23,6 +24,7 @@ class GamepadMotionInput final : public GamepadInput
     const MotionDiagnostics* diagnostics() const override;
 
   private:
+    SDL_SensorType accelType_, gyroType_;
     MotionState motion_;
     bool active_ = false;
     bool builtIn_ = false;

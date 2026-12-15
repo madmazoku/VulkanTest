@@ -7,7 +7,6 @@
 #include <glm/trigonometric.hpp>
 #include <glm/vector_relational.hpp>
 #include <numbers>
-#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -18,16 +17,16 @@ namespace
 constexpr float gravity = 9.81f;
 constexpr float captureRadiusFactor = 0.28f;
 constexpr float captureSpeed = 0.16f;
-constexpr unsigned captureTicks = 36;     // 0.3 seconds at 120 Hz.
-constexpr unsigned checkpointTicks = 24;  // 0.2 seconds at 120 Hz.
-constexpr unsigned respawnTicks = 144;    // 1.2 seconds at 120 Hz.
-constexpr unsigned minimumLossTicks = 36; // Keep a late loss visible for at least 0.3 seconds.
+constexpr unsigned captureTicks = 36;          // 0.3 seconds at 120 Hz.
+constexpr unsigned checkpointTicks = 24;       // 0.2 seconds at 120 Hz.
+constexpr unsigned lossPresentationTicks = 72; // 0.6 seconds after reaching lava at 120 Hz.
 constexpr float fallPlaybackRate = .55f;
 constexpr float fallSlowdownSeconds = .14f;
 
 bool validTerrain(const TerrainSettings& terrain)
 {
-    return terrain.relief >= 0 && terrain.relief <= 2 && terrain.scale >= 8 && terrain.scale <= 32;
+    return terrain.relief >= 0 && terrain.relief <= 2 && terrain.scale >= TerrainSettings::minScale &&
+           terrain.scale <= TerrainSettings::maxScale;
 }
 
 bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
@@ -35,16 +34,6 @@ bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
     return std::any_of(
         level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
         { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
-}
-
-bool overlapsCheckpoint(const LevelDefinition& level, glm::vec2 center, float margin)
-{
-    return std::any_of(level.checkpoints.begin(), level.checkpoints.end(),
-                       [center, margin](const BoardCheckpoint& checkpoint)
-                       {
-                           return checkpoint.radius > 0 &&
-                                  glm::distance(checkpoint.center, center) < checkpoint.radius + margin;
-                       });
 }
 
 glm::vec2 finiteTilt(glm::vec2 command, float angle)
@@ -141,7 +130,7 @@ LevelDefinition makePrototypeLevel()
     level.start = {-2.5f, -4.5f};
     level.goal = {3.5f, 6.5f};
     level.holes = {
-        {{{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}}};
+        {{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}};
     level.materialRegions.front() = {BoardSurface::Floor, {-1.4f, -1.0f}, .9f, BoardMaterial::Grip};
     level.checkpoints = {{{{-1.45f, -2.55f}, .77f}, {{.55f, 3.55f}, .77f}}};
     return level;
@@ -153,31 +142,7 @@ LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& 
     level.setPhysicsSettings(settings);
     level.materialRegions = {};
     level.floorPatternSeed = seed;
-    const float spawnRadius = std::max(level.ball.radius, level.startRadius);
-    std::mt19937 random(seed);
-    // Markers sit at cell centers, one cell away from the walls whenever the board is large enough.
-    const glm::ivec2 cells = glm::max(glm::ivec2(1), glm::ivec2(glm::round(2.0f * level.halfSize)));
-    const glm::vec2 cell = 2.0f * level.halfSize / glm::vec2(cells);
-    const auto range = [](int count)
-    { return count >= 3 ? std::pair{1, count - 2} : std::pair{0, count - 1}; };
-    const auto columns = range(cells.x), rows = range(cells.y);
-    std::uniform_int_distribution<int> column(columns.first, columns.second), row(rows.first, rows.second);
-    auto point = [&]() { return (glm::vec2(column(random), row(random)) + 0.5f) * cell - level.halfSize; };
-    for (int attempt = 0; attempt < 64; ++attempt)
-    {
-        const auto start = point();
-        const auto goal = point();
-        if (glm::distance(start, goal) >= 3.5f &&
-            glm::all(glm::lessThanEqual(glm::abs(start) + spawnRadius, level.halfSize)) &&
-            !overlapsHole(level, start, spawnRadius) && !overlapsHole(level, goal, level.goalRadius) &&
-            !overlapsCheckpoint(level, start, spawnRadius) &&
-            !overlapsCheckpoint(level, goal, level.goalRadius))
-        {
-            level.start = start;
-            level.goal = goal;
-            break;
-        }
-    }
+    generateMaze(level, seed);
     return level;
 }
 
@@ -196,12 +161,35 @@ void BoardSimulation::reset(LevelDefinition level)
                                            : level.ball.radius) ||
         overlapsHole(level, level.goal, level.goalRadius))
         throw std::invalid_argument("Start or goal overlaps a hole");
+    if (level.maze)
+    {
+        const auto validPoint = [](glm::vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); };
+        const auto finiteSegment = [&](const MazeSegment& s) { return validPoint(s.a) && validPoint(s.b); };
+        if (!std::all_of(level.maze->passages.begin(), level.maze->passages.end(), finiteSegment))
+            throw std::invalid_argument("Invalid maze passage coordinates");
+        for (const auto& axis : level.maze->axes)
+        {
+            if (!finiteSegment(axis))
+                throw std::invalid_argument("Invalid maze wall coordinates");
+            const auto blocked = [&](glm::vec2 center, float radius)
+            { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
+            if (blocked(level.start, std::max(level.startRadius, level.ball.radius)) ||
+                blocked(level.goal, std::max(level.goalRadius, level.ball.radius)))
+                throw std::invalid_argument("A maze wall overlaps the start or goal");
+            for (const auto& pad : level.checkpoints)
+                if (pad.radius > 0 && blocked(pad.center, std::max(pad.radius, level.ball.radius)))
+                    throw std::invalid_argument("A maze wall overlaps a checkpoint");
+            for (const auto& hole : level.holes)
+                if (hole.radius > 0 && blocked(hole.center, hole.radius))
+                    throw std::invalid_argument("A maze wall overlaps a hole");
+        }
+    }
     if (!mesh_ || !mesh_->matches(level))
         mesh_ = std::make_shared<const BoardMesh>(level);
     level_ = level;
     frame_ = {};
     spawnBall(level_.start);
-    settledTicks_ = fallTicks_ = lossTicks_ = checkpointTicks_ = 0;
+    settledTicks_ = lossTicks_ = checkpointTicks_ = 0;
 }
 
 void BoardSimulation::spawnBall(glm::vec2 spawn)
@@ -209,6 +197,8 @@ void BoardSimulation::spawnBall(glm::vec2 spawn)
     frame_.ball = {};
     frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + level_.ball.radius);
     frame_.lavaFlash = 0;
+    frame_.riseAboveSupport = 0;
+    lastSupportZ_ = frame_.ball.position.z;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0};
 }
 
@@ -223,7 +213,8 @@ void BoardSimulation::restartWithPhysics(const BoardPhysicsSettings& settings)
     reset(candidate);
 }
 
-float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
+float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::vec3 boardAcceleration,
+                            float liftSpeed)
 {
     // The board keeps following the controller after the goal is complete; only the ball stays settled.
     frame_.tiltRadians = finiteTilt(tiltCommand, maxAngleDegrees);
@@ -234,6 +225,16 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     glm::vec3 acceleration{0, 0, -gravity * std::cos(angle)};
     if (angle > 0)
         acceleration += glm::vec3(gravity * std::sin(angle) * frame_.tiltRadians / angle, 0);
+    // In board coordinates a translating floor accelerates a free ball in the opposite direction.
+    acceleration -= boardAcceleration;
+    if (liftSpeed > 0 && frame_.floorContact && !frame_.falling)
+    {
+        // The supported ball inherits one release velocity. In level gravity its assisted
+        // launch alone can climb at most 1.5 radii; measured acceleration still acts in flight. All
+        // subsequent motion goes through contacts.
+        const float limit = std::sqrt(3.f * gravity * level_.ball.radius);
+        frame_.ball.velocity.z = std::max(frame_.ball.velocity.z, std::min(liftSpeed, limit));
+    }
     const glm::vec3 previous = frame_.ball.position;
     const float playback =
         frame_.falling ? glm::mix(1.0f, fallPlaybackRate,
@@ -242,39 +243,40 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees)
     const auto contacts = advanceBall(*mesh_, level_, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     const auto& ball = frame_.ball;
-    if (!frame_.falling && (frame_.floorContact || ball.position.z >= level_.ball.radius ||
-                            !overlapsHole(level_, glm::vec2(ball.position), 0)))
-        fallTicks_ = 0;
-    else
-        ++fallTicks_;
-
-    if (!frame_.falling && ball.velocity.z < 0 && ball.position.z - level_.ball.radius <= lavaHeight)
-    {
-        const float dz = previous.z - ball.position.z;
-        const float fraction =
-            dz > 0 ? glm::clamp((previous.z - level_.ball.radius - lavaHeight) / dz, 0.f, 1.f) : 1.f;
-        const glm::vec2 contact = glm::mix(previous, ball.position, fraction);
-        for (const auto& hole : level_.holes)
-            if (hole.radius > 0 && glm::distance(hole.center, contact) <= hole.radius * throatScale)
-            {
-                frame_.falling = true;
-                frame_.fallOrigin = contact;
-                break;
-            }
-    }
+    if (contacts.floor)
+        lastSupportZ_ = ball.position.z;
+    frame_.riseAboveSupport = std::max(0.f, ball.position.z - lastSupportZ_);
     if (frame_.falling)
     {
         ++lossTicks_;
         frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) * stepSeconds / .32f);
-        if (lossTicks_ >= minimumLossTicks && fallTicks_ >= respawnTicks)
+        if (lossTicks_ >= lossPresentationTicks)
         {
             const auto spawn =
                 frame_.activeCheckpoint ? level_.checkpoints[*frame_.activeCheckpoint].center : level_.start;
             spawnBall(spawn);
             frame_.falling = false;
             ++frame_.respawns;
-            lossTicks_ = fallTicks_ = 0;
+            lossTicks_ = 0;
             return 0;
+        }
+    }
+    else
+    {
+        const float contactHeight = lavaHeight + level_.ball.radius;
+        if (previous.z > contactHeight && ball.position.z <= contactHeight)
+        {
+            const float fraction = (previous.z - contactHeight) / (previous.z - ball.position.z);
+            const glm::vec3 contact = glm::mix(previous, ball.position, fraction);
+            for (const auto& hole : level_.holes)
+                if (hole.radius > 0 &&
+                    glm::distance(hole.center, glm::vec2(contact)) <= hole.radius * throatScale)
+                {
+                    frame_.falling = true;
+                    frame_.fallOrigin = contact;
+                    frame_.lavaFlash = 1.f;
+                    break;
+                }
         }
     }
     updateCheckpoint();

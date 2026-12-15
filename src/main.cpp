@@ -11,13 +11,56 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstring>
 #include <exception>
+#include <future>
 #include <stdexcept>
+#include <utility>
 using namespace vt;
 
 namespace
 {
+struct LoadedBoard
+{
+    BoardSimulation simulation;
+    std::optional<BoardDrawing> drawing;
+};
+
+// Workers own their simulation copy. Vulkan, ImGui and the active run stay on the main thread.
+auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::optional<std::uint32_t> seed)
+{
+    return std::async(std::launch::async,
+                      [current = std::move(current), settings, seed]() mutable
+                      {
+                          const auto previousMesh = current.mesh();
+                          if (seed)
+                              current.reset(makeRandomLevel(*seed, settings));
+                          else
+                              current.restartWithPhysics(settings);
+                          LoadedBoard result{std::move(current), std::nullopt};
+                          if (result.simulation.mesh() != previousMesh)
+                              result.drawing.emplace(result.simulation.mesh());
+                          return result;
+                      });
+}
+
+void drawLoading(ImVec2 center, float scale)
+{
+    auto* draw = ImGui::GetForegroundDrawList();
+    const char* label = "Generating maze...";
+    const auto size = ImGui::CalcTextSize(label);
+    const float radius = 11 * scale;
+    draw->AddRectFilled({center.x - size.x * .5f - 18 * scale, center.y - 31 * scale},
+                        {center.x + size.x * .5f + 18 * scale, center.y + size.y + 15 * scale},
+                        IM_COL32(16, 24, 37, 245), 8 * scale);
+    const float angle = float(std::fmod(ImGui::GetTime() * 4.5, 6.283185));
+    draw->PathArcTo({center.x, center.y - 11 * scale}, radius, angle, angle + 4.7f, 24);
+    draw->PathStroke(IM_COL32(182, 218, 244, 255), 0, 2.5f * scale);
+    draw->AddText({center.x - size.x * .5f, center.y + 5 * scale}, IM_COL32_WHITE, label);
+}
+
 bool hasDirectTouch()
 {
     int count = 0;
@@ -112,10 +155,19 @@ int main(int argc, char** argv)
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
             GameMenu menu;
-            BoardSimulation simulation;
+            BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
+            BoardDrawing drawing(simulation.mesh());
             const auto defaultPhysics = simulation.level().physicsSettings();
+            std::future<LoadedBoard> pendingBoard;
+            if (!previewMarkers)
+                pendingBoard = loadBoard(simulation, defaultPhysics, SDL_rand_bits());
+            BoardView lastView;
+            bool loadingFirstBoard = pendingBoard.valid();
+            unsigned loadCheckFrames = 0;
+            Uint64 loadCheckStart = 0;
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
+            float pendingLift = 0, peakRise = 0;
             bool running = true, background = false;
             float zoom = 1;
             bool initialZoomPending = true;
@@ -171,6 +223,7 @@ int main(int argc, char** argv)
                         background = true;
                         pinch.reset();
                         accumulator = 0;
+                        pendingLift = 0;
                         rightDrag = RightDragOwner::None;
 #ifdef __ANDROID__
                         if (rendererActive)
@@ -244,6 +297,45 @@ int main(int argc, char** argv)
                 }
                 const ImGuiViewport* viewport = ImGui::GetMainViewport();
                 const bool validViewport = viewport->Size.x > 0 && viewport->Size.y > 0;
+                if (pendingBoard.valid())
+                {
+                    if (pendingBoard.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                    {
+                        haptics.stop();
+                        accumulator = 0;
+                        pendingLift = 0;
+                        pinch.reset();
+                        if (loadingFirstBoard)
+                            ImGui::GetForegroundDrawList()->AddRectFilled(
+                                viewport->Pos,
+                                {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y},
+                                IM_COL32(10, 16, 26, 255));
+                        drawLoading(viewport->GetCenter(), scale);
+                        lastView.ambientSeconds = float(double(now) / SDL_NS_PER_SECOND);
+                        renderFrame(simulation.level(), drawing, simulation.frame(), lastView);
+                        if (loadCheckStart)
+                            ++loadCheckFrames;
+                        continue;
+                    }
+                    try
+                    {
+                        auto next = pendingBoard.get();
+                        loadingFirstBoard = false;
+                        simulation = std::move(next.simulation);
+                        if (next.drawing)
+                            drawing = std::move(*next.drawing);
+                        previous = simulation.frame();
+                        accumulator = 0;
+                        pendingLift = 0;
+                        initialZoomPending = true;
+                        dt = 0;
+                        menu.close();
+                    }
+                    catch (const std::invalid_argument& error)
+                    {
+                        menu.reportPhysicsError(error.what());
+                    }
+                }
                 if (initialZoomPending && validViewport)
                 {
                     zoom = defaultBoardZoom(viewport->Size.x, viewport->Size.y);
@@ -269,10 +361,10 @@ int main(int argc, char** argv)
                 ImGui::Begin("Board controls", nullptr, controlsFlags);
                 if (!menu.open())
                     ImGui::SetScrollY(0);
-                const auto commands =
-                    menu.controls(scale, input.requestedSource(), input.maxAngleDegrees,
-                                  simulation.frame().goal, simulation.level().physicsSettings(),
-                                  defaultPhysics, simulation.mesh()->maxTerrainSlope());
+                const auto commands = menu.controls(
+                    scale, input.requestedSource(), input.maxAngleDegrees, simulation.frame().goal,
+                    simulation.level().physicsSettings(), defaultPhysics,
+                    simulation.mesh()->maxTerrainSlope(), simulation.level().floorPatternSeed);
                 if (commands.chooseSource)
                 {
                     haptics.stop();
@@ -296,27 +388,14 @@ int main(int argc, char** argv)
                     menu.toggle();
                     pinch.reset();
                 }
-                const bool newLayout = commands.newLayout;
-                bool reset = commands.restart || newLayout;
-                if (reset)
-                {
-                    const auto level = newLayout ? makeRandomLevel(static_cast<std::uint32_t>(now),
-                                                                   simulation.level().physicsSettings())
-                                                 : simulation.level();
-                    simulation.reset(level);
-                }
+                const bool reset = commands.restart;
+                if (commands.newLayout)
+                    pendingBoard =
+                        loadBoard(simulation, simulation.level().physicsSettings(), SDL_rand_bits());
                 else if (commands.restartWithPhysics)
-                {
-                    try
-                    {
-                        simulation.restartWithPhysics(*commands.restartWithPhysics);
-                        reset = true;
-                    }
-                    catch (const std::invalid_argument& error)
-                    {
-                        menu.reportPhysicsError(error.what());
-                    }
-                }
+                    pendingBoard = loadBoard(simulation, *commands.restartWithPhysics, std::nullopt);
+                else if (reset)
+                    simulation.reset(simulation.level());
                 if (reset)
                 {
                     initialZoomPending = !validViewport;
@@ -325,17 +404,25 @@ int main(int argc, char** argv)
                     pinch.reset();
                     menu.close();
                 }
-                if (!menu.open() && focused && !toggledMenu && !reset)
+                if (!pendingBoard.valid() && !menu.open() && focused && !toggledMenu && !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
+                    if (!frame.available || frame.pressed(Action::Calibrate) || commands.chooseSource)
+                        pendingLift = 0;
+                    pendingLift = std::max(pendingLift, frame.liftSpeed);
                     accumulator += dt;
                     while (accumulator >= BoardSimulation::stepSeconds)
                     {
                         previous = simulation.frame();
+                        const float liftSpeed = std::exchange(pendingLift, 0.f);
+                        if (liftSpeed > 0)
+                            SDL_Log("LIFT request=%.2f supported=%d", liftSpeed,
+                                    int(previous.floorContact.has_value()));
                         const float stepImpulse = simulation.step(
                             frame.available ? glm::vec2(frame.tiltX, frame.tiltY) : glm::vec2(0),
-                            input.maxAngleDegrees);
+                            input.maxAngleDegrees, frame.boardAcceleration, liftSpeed);
+                        peakRise = std::max(peakRise, simulation.frame().riseAboveSupport);
                         impactImpulse = std::max(impactImpulse, stepImpulse);
                         accumulator -= BoardSimulation::stepSeconds;
                     }
@@ -349,6 +436,7 @@ int main(int argc, char** argv)
                 {
                     haptics.stop();
                     accumulator = 0;
+                    pendingLift = 0;
                     previous = simulation.frame();
                 }
 
@@ -371,12 +459,14 @@ int main(int argc, char** argv)
                 if (previous.respawns == visible.respawns)
                 {
                     visible.ball.position = glm::mix(previous.ball.position, visible.ball.position, alpha);
+                    visible.riseAboveSupport =
+                        glm::mix(previous.riseAboveSupport, visible.riseAboveSupport, alpha);
                     visible.ball.orientation =
                         glm::slerp(previous.ball.orientation, visible.ball.orientation, alpha);
                 }
                 visible.tiltRadians = glm::mix(previous.tiltRadians, visible.tiltRadians, alpha);
                 const bool sensorInput =
-                    frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion;
+                    frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion;
                 // A manually selected glass view can be previewed with a stick, mouse or keyboard.
                 const glm::vec2 viewingTilt =
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
@@ -395,17 +485,21 @@ int main(int argc, char** argv)
                 }
                 const CameraMode renderedCamera =
                     rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
-                renderFrame(level, simulation.mesh(), visible,
-                            {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)});
+                lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)};
+                renderFrame(level, drawing, visible, lastView);
+                if (loadCheckStart)
+                {
+                    SDL_Log("Seed 913 ready in %.1f ms, %u loading frames",
+                            double(SDL_GetTicksNS() - loadCheckStart) / 1.e6, loadCheckFrames);
+                    loadCheckStart = 0;
+                }
                 ++frames;
                 if (rendererChecks && frames == 80)
                 {
-                    auto replacement = simulation.level();
-                    replacement.holes.front().radius += .1f;
-                    replacement.terrain = {2, 8};
-                    replacement.materialRegions = {};
-                    replacement.floorPatternSeed = 913u;
-                    simulation.reset(replacement);
+                    auto settings = simulation.level().physicsSettings();
+                    settings.terrain = {2, 8};
+                    loadCheckStart = SDL_GetTicksNS();
+                    pendingBoard = loadBoard(simulation, settings, 913u);
                     previous = simulation.frame();
                     accumulator = 0;
                     SDL_SetWindowSize(window, 900, 700);
@@ -421,12 +515,14 @@ int main(int argc, char** argv)
                 {
                     const auto& state = simulation.frame();
                     SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
-                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u",
+                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u risePeakR=%.2f",
                             sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
                             input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
                             validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
                             displayLocationName(display), zoom, state.respawns,
-                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u);
+                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u,
+                            peakRise / simulation.level().ball.radius);
+                    peakRise = 0;
                 }
                 if (smoke && frames >= 240)
                     running = false;

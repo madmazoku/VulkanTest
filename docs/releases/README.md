@@ -156,6 +156,6 @@ APK является устанавливаемым пакетом. Вариан
 
 Источники: [Valve Steam Runtime](https://github.com/ValveSoftware/steam-runtime), [SDL Steam Deck HIDAPI](https://wiki.libsdl.org/SDL3/SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK).
 
-Известное ограничение PhoneInput: оси пока заданы для portrait. Android 16+ на больших экранах
+Оси встроенных датчиков Android рассчитаны на фиксированную портретную ориентацию. Android 16+ на больших экранах
 может игнорировать portrait-ограничение приложения; планшеты/foldables с поворотом дисплея требуют
 отдельной проверки и последующего преобразования осей. [Правила Android](https://developer.android.com/about/versions/16/behavior-changes-16#large-screens).

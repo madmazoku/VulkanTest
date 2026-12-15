@@ -34,7 +34,8 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                                 GoalState goal, const BoardPhysicsSettings& physics,
-                                const BoardPhysicsSettings& defaults, float appliedMaxSlope)
+                                const BoardPhysicsSettings& defaults, float appliedMaxSlope,
+                                std::optional<std::uint32_t> seed)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -114,6 +115,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
+    if (seed)
+        ImGui::Text("Seed %u", *seed);
     commands.restart = button("Restart");
     ImGui::SameLine();
     commands.newLayout = button("New layout");
@@ -130,7 +133,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
             ImGui::SliderFloat(label, &value, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp);
         };
         slider("Terrain relief", draft.terrain.relief, 0, 2, "%.2f R");
-        slider("Feature size", draft.terrain.scale, 8, 32, "%.1f R");
+        slider("Feature size", draft.terrain.scale, TerrainSettings::minScale, TerrainSettings::maxScale,
+               "%.1f R");
         ImGui::Text("Applied max terrain slope: %.1f deg", appliedMaxSlope);
         slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
         slider("Ball radius", draft.ball.radius, .15f, .60f, "%.2f u");
@@ -184,7 +188,7 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
                 "%s. R1/RB: zoom in. L1/LB: zoom out. South (Cross / A): neutral. Start / Options: menu.",
                 frame.source == InputSource::Stick ? "Left stick: tilt" : "Tilt the controller");
             break;
-        case InputSource::PhoneMotion:
+        case InputSource::DeviceMotion:
             ImGui::TextWrapped("Tilt the device. Tap Menu or Neutral on screen.");
             break;
         default:
@@ -199,6 +203,9 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         ImGui::TextWrapped("%s  |  %s", sourceName(frame.source),
                            frame.available ? "Available" : "Waiting for input");
         ImGui::Text("Tilt X %+.3f    Tilt Y %+.3f", frame.tiltX, frame.tiltY);
+        if (frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion)
+            ImGui::Text("Board accel X %+.2f  Y %+.2f  Z %+.2f m/s^2", frame.boardAcceleration.x,
+                        frame.boardAcceleration.y, frame.boardAcceleration.z);
         ImGui::Text("Zoom delta %+.3f", frame.zoomDelta);
         ImGui::SeparatorText("Sensor details");
         ImGui::TextWrapped("%s", diagnostics.name.c_str());
@@ -213,13 +220,16 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
     if (showPhysicsReadout_)
     {
         if (frame.available &&
-            (frame.source == InputSource::PhoneMotion || frame.source == InputSource::GamepadMotion))
+            (frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion))
             ImGui::Text("Device tilt %+.1f / %+.1f deg", glm::degrees(frame.physicalTilt.right),
                         glm::degrees(frame.physicalTilt.forward));
         const glm::vec2 tilt = glm::degrees(world.tiltRadians);
         ImGui::Text("Board tilt %+.1f / %+.1f deg", tilt.x, tilt.y);
         ImGui::Text("Speed %.2f u/s | Spin %.2f rad/s", glm::length(world.ball.velocity),
                     glm::length(world.ball.angularVelocity));
+        ImGui::Text("Spin Z %+.2f rad/s", world.ball.angularVelocity.z);
+        if (!world.floorContact && !world.falling)
+            ImGui::Text("Airborne | Rise %.2f u", world.riseAboveSupport);
     }
     if (world.goal == GoalState::Complete)
     {
@@ -246,8 +256,8 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
             case InputSource::Keyboard:
                 ImGui::TextUnformatted("Hold WASD or the arrow keys");
                 break;
-            case InputSource::PhoneMotion:
-                ImGui::TextUnformatted("Tilt your phone");
+            case InputSource::DeviceMotion:
+                ImGui::TextUnformatted("Tilt your device");
                 break;
             case InputSource::GamepadMotion:
                 ImGui::TextUnformatted("Tilt your controller");

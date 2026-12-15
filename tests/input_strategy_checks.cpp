@@ -10,8 +10,11 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <numbers>
+#include <span>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 namespace
 {
@@ -86,7 +89,7 @@ bool SDLCALL enableSensors(void* userdata, bool enabled)
     return true;
 }
 
-SDL_JoystickID attachPad(bool motion, SensorProbe* probe)
+SDL_JoystickID attachPad(std::span<const SDL_VirtualJoystickSensorDesc> sensors, SensorProbe* probe)
 {
     SDL_VirtualJoystickDesc description;
     SDL_INIT_INTERFACE(&description);
@@ -97,12 +100,11 @@ SDL_JoystickID attachPad(bool motion, SensorProbe* probe)
     description.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
     description.axis_mask = (1u << SDL_GAMEPAD_AXIS_COUNT) - 1;
     description.button_mask = (1u << SDL_GAMEPAD_BUTTON_COUNT) - 1;
-    description.name = motion ? "VulkanTest virtual IMU" : "VulkanTest virtual stick";
-    SDL_VirtualJoystickSensorDesc sensors[] = {{SDL_SENSOR_ACCEL, 60}, {SDL_SENSOR_GYRO, 60}};
-    if (motion)
+    description.name = sensors.empty() ? "VulkanTest virtual stick" : "VulkanTest virtual IMU";
+    if (!sensors.empty())
     {
-        description.nsensors = 2;
-        description.sensors = sensors;
+        description.nsensors = static_cast<Uint16>(sensors.size());
+        description.sensors = sensors.data();
         description.SetSensorsEnabled = enableSensors;
     }
     return SDL_AttachVirtualJoystick(&description);
@@ -129,6 +131,7 @@ int checkInputStrategies()
     first->frame.source = InputSource::GamepadMotion;
     first->frame.available = true;
     first->frame.tiltX = 0.5f;
+    first->frame.boardAcceleration = {0, 0, -12};
     second->frame.source = InputSource::Mouse;
     second->frame.available = true;
     int selections = 0;
@@ -143,7 +146,8 @@ int checkInputStrategies()
         }
         check(selections == 1 && first->frames == 30 && second->frames == 0,
               "startup selects one strategy; alternatives are not polled");
-        input.poll(0.016f, {false, false, false});
+        check(input.poll(0.016f, {false, false, false}).boardAcceleration == Vec3(0),
+              "background input cannot apply a stale shove");
         check(selections == 1, "focus loss does not trigger device selection");
         first->frame.available = false;
         check(!input.poll(0.016f).available && selections == 1,
@@ -151,7 +155,8 @@ int checkInputStrategies()
         first->frame.available = true;
         input.trigger(Action::Calibrate);
         auto frame = input.poll(0.016f);
-        check(first->calibrations == 1 && second->calibrations == 0 && frame.tiltX == 0,
+        check(first->calibrations == 1 && second->calibrations == 0 && frame.tiltX == 0 &&
+                  frame.boardAcceleration == Vec3(0),
               "only active strategy is calibrated");
         const int oldFrames = first->frames;
         first->attached = false;
@@ -176,7 +181,7 @@ int checkInputStrategies()
             [&](std::optional<InputSelection> requested) -> std::unique_ptr<IInputStrategy>
             {
                 ++calls;
-                if (requested == InputSource::PhoneMotion)
+                if (requested == InputSource::DeviceMotion)
                     return nullptr;
                 return std::make_unique<ProbeInput>(state);
             });
@@ -187,7 +192,7 @@ int checkInputStrategies()
         check(input.requestedSource() == InputSource::Keyboard && !frame.pressed(Action::Map) &&
                   frame.zoomDelta == 0,
               "selection clears pending UI commands");
-        check(!input.selectSource(InputSource::PhoneMotion) &&
+        check(!input.selectSource(InputSource::DeviceMotion) &&
                   input.requestedSource() == InputSource::Keyboard,
               "unavailable choice preserves the current selection");
         const int previousCalls = calls;
@@ -202,9 +207,10 @@ int checkInputStrategies()
 
     // Exercise actual SDL gamepad strategies using temporary virtual controllers.
     SensorProbe stickProbe;
-    const SDL_JoystickID stickId = attachPad(false, &stickProbe);
+    const SDL_JoystickID stickId = attachPad({}, &stickProbe);
     SensorProbe sensorProbe;
-    const SDL_JoystickID motionId = attachPad(true, &sensorProbe);
+    const SDL_VirtualJoystickSensorDesc sensors[] = {{SDL_SENSOR_ACCEL, 60}, {SDL_SENSOR_GYRO, 60}};
+    const SDL_JoystickID motionId = attachPad(sensors, &sensorProbe);
     check(stickId != 0 && motionId != 0, "virtual controllers attach");
     const auto sources = availableSdlInputSources();
     const auto offers = [&](InputSelection selection)
@@ -234,7 +240,8 @@ int checkInputStrategies()
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
             SDL_UpdateJoysticks();
             auto frame = stick.getFrame(update);
-            check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1,
+            check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1 &&
+                      frame.boardAcceleration == Vec3(0),
                   "ordinary pad provides tilt without sensors");
             check(frame.pressed(Action::Calibrate), "ordinary pad supplies command bindings");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
@@ -246,28 +253,37 @@ int checkInputStrategies()
             check(stick.getFrame(update).zoomDelta < 0, "L1 zooms out");
         }
     }
-    if (motionId)
+    auto checkShove = [&](SDL_JoystickID id, SDL_SensorType accel)
     {
-        SDL_Gamepad* pad = SDL_OpenGamepad(motionId);
-        check(pad != nullptr, "motion virtual pad opens");
-        if (pad)
+        auto pad = makeSdlInputStrategy(InputSelection{InputSource::GamepadMotion, id});
+        check(pad != nullptr, "a controller with an accelerometer offers motion input");
+        if (!pad)
+            return;
+        pad->activate();
+        SDL_Joystick* joystick = SDL_GetJoystickFromID(id);
+        auto sendSample = [&](float yAcceleration)
         {
-            GamepadMotionInput motion(pad);
-            motion.activate();
-            SDL_Joystick* joystick = SDL_GetGamepadJoystick(pad);
-            const float gravity[] = {0, 0, 9.80665f};
-            const float gyro[] = {0, 0, 0};
-            SDL_SendJoystickVirtualSensorData(joystick, SDL_SENSOR_ACCEL, SDL_GetTicksNS(), gravity, 3);
-            SDL_SendJoystickVirtualSensorData(joystick, SDL_SENSOR_GYRO, SDL_GetTicksNS(), gyro, 3);
+            const bool moving = yAcceleration != 0;
+            const float reading[] = {moving ? 2.f : 0.f, SDL_STANDARD_GRAVITY + yAcceleration,
+                                     moving ? 4.f : 0.f};
+            check(SDL_SendJoystickVirtualSensorData(joystick, accel, SDL_GetTicksNS(), reading, 3),
+                  "virtual controller delivers acceleration");
             SDL_UpdateJoysticks();
             SDL_Event event;
             while (SDL_PollEvent(&event))
-            {
-                motion.onEvent(event);
-            }
-            check(motion.getFrame(update).available && motion.diagnostics()->accelSamples > 0,
-                  "motion pad receives real SDL sensor events");
-        }
+                pad->onEvent(event);
+            return pad->getFrame(update);
+        };
+        const auto still = sendSample(0);
+        check(still.available && still.boardAcceleration == Vec3(0) && pad->diagnostics()->accelSamples > 0,
+              "gravity alone produces no board translation");
+        const auto moving = sendSample(-13.f);
+        check(moving.available && glm::distance(moving.boardAcceleration, Vec3(2, -4, -13)) < .001f,
+              "a shove from a Y-up controller reaches physics in the calibrated board axes");
+    };
+    if (motionId)
+    {
+        checkShove(motionId, SDL_SENSOR_ACCEL);
         auto stickChoice = makeSdlInputStrategy(InputSource::Stick);
         check(stickChoice && stickChoice->source() == InputSource::Stick,
               "manual stick choice overrides motion priority");
@@ -282,7 +298,7 @@ int checkInputStrategies()
             InputSystem input(
                 [&](std::optional<InputSelection> source) -> std::unique_ptr<IInputStrategy>
                 {
-                    if (source == InputSource::PhoneMotion)
+                    if (source == InputSource::DeviceMotion)
                         return nullptr;
                     if (source == InputSource::Stick)
                         return std::make_unique<GamepadStickInput>(SDL_OpenGamepad(motionId));
@@ -301,7 +317,7 @@ int checkInputStrategies()
                       SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
                   "motion to motion leaves the replacement sensors enabled");
             const int changes = sensorProbe.changes;
-            check(!input.selectSource(InputSource::PhoneMotion) && sensorProbe.enabled &&
+            check(!input.selectSource(InputSource::DeviceMotion) && sensorProbe.enabled &&
                       sensorProbe.changes == changes,
                   "failed replacement leaves the current sensors untouched");
             check(input.selectSource(std::nullopt) && sensorProbe.enabled,
@@ -310,6 +326,18 @@ int checkInputStrategies()
         check(!sensorProbe.enabled,
               "destroying the active strategy disables IMU even with another open reference");
         SDL_CloseGamepad(pad);
+    }
+    for (auto type : {SDL_SENSOR_ACCEL_L, SDL_SENSOR_ACCEL_R})
+    {
+        SensorProbe halfProbe;
+        const SDL_VirtualJoystickSensorDesc halfSensor[] = {{type, 60}};
+        const auto id = attachPad(halfSensor, &halfProbe);
+        check(id != 0, "accelerometer-only virtual pad attaches");
+        if (id)
+        {
+            checkShove(id, type);
+            SDL_DetachVirtualJoystick(id);
+        }
     }
     if (motionId && stickId)
     {
@@ -486,6 +514,85 @@ int checkInputStrategies()
         SDL_DetachVirtualJoystick(motionId);
     }
 
+    // Replay a soft 100 ms push and 100 ms brake at 120 Hz, batching raw samples as SDL does.
+    auto replayLift = [&](Vec3 neutral, Vec3 direction, float amplitude, int samplesPerFrame)
+    {
+        MotionState imu;
+        BoardSimulation board(LevelDefinition{});
+        constexpr float dt = BoardSimulation::stepSeconds;
+        std::uint64_t timestamp = 1'000'000'000;
+        int releases = 0, airTicks = 0, longestFlight = 0;
+        float peak = 0;
+        for (int i = 0; i < 240; ++i)
+        {
+            const float a =
+                i >= 24 && i < 48 ? amplitude * std::sin((i - 24) * std::numbers::pi_v<float> / 12.f) : 0.f;
+            timestamp += 8'333'333;
+            imu.acceleration(SDL_STANDARD_GRAVITY * neutral + a * direction, timestamp);
+            if ((i + 1) % samplesPerFrame != 0)
+                continue;
+            imu.update(samplesPerFrame * dt, timestamp);
+            InputFrame input;
+            imu.applyMotion(input, 25);
+            releases += input.liftSpeed > 0;
+            for (int s = 0; s < samplesPerFrame; ++s)
+            {
+                board.step({input.tiltX, input.tiltY}, 25, input.boardAcceleration,
+                           std::exchange(input.liftSpeed, 0.f));
+                airTicks = board.frame().floorContact ? 0 : airTicks + 1;
+                longestFlight = std::max(longestFlight, airTicks);
+                peak = std::max(peak, board.frame().riseAboveSupport / board.level().ball.radius);
+            }
+            imu.applyMotion(input, 25);
+            check(input.liftSpeed == 0, "one sensor stroke is delivered only once");
+        }
+        check(board.frame().floorContact.has_value(), "the ball lands after the flick");
+        if (direction == neutral && amplitude >= 3.5f)
+        {
+            check(releases == 1 && peak > .55f && longestFlight * dt > .35f,
+                  "a modest sub-g hand flick produces a visible ballistic hop");
+            std::printf("Flick %.1f m/s^2, %d fps: %.2f radii, %.2f s airborne\n", amplitude,
+                        120 / samplesPerFrame, peak, longestFlight * dt);
+        }
+        else
+            check(releases == 0 && peak < .01f, "horizontal motion and stationary sensor noise do not jump");
+        return peak;
+    };
+    for (int batch : {1, 2, 4})
+        replayLift({0, 0, 1}, {0, 0, 1}, 3.5f, batch);
+    const float ordinary = replayLift({0, 1, 0}, {0, 1, 0}, 3.5f, 2);
+    const float strong = replayLift({0, 1, 0}, {0, 1, 0}, 6.f, 2);
+    check(strong > ordinary + .3f && strong < 2.1f, "stronger flicks gain height up to the assisted limit");
+    replayLift({0, 0, 1}, {1, 0, 0}, 3.5f, 2);
+    replayLift({0, 0, 1}, {0, 0, 1}, .3f, 2);
+
+    MotionState batched;
+    auto queuedStroke = [&]
+    {
+        batched.reset();
+        constexpr std::uint64_t start = 1'000'000'000;
+        batched.acceleration({0, 0, SDL_STANDARD_GRAVITY}, start);
+        batched.update(.016f, start);
+        for (int i = 1; i <= 6; ++i)
+            batched.acceleration({0, 0, SDL_STANDARD_GRAVITY + (i <= 3 ? 4.f : -4.f)},
+                                 start + i * 10'000'000);
+    };
+    queuedStroke();
+    batched.update(.05f, 1'060'000'000);
+    InputFrame batchedFrame;
+    batched.applyMotion(batchedFrame, 25);
+    check(batchedFrame.boardAcceleration == Vec3(0) && batchedFrame.liftSpeed > 1,
+          "opposite phases arriving together keep their launch despite a zero average acceleration");
+    queuedStroke();
+    batched.calibrate();
+    batched.update(.05f, 1'060'000'000);
+    batched.applyMotion(batchedFrame, 25);
+    check(batchedFrame.liftSpeed == 0, "calibration discards queued lift");
+    queuedStroke();
+    batched.update(.05f, 1'220'000'000);
+    batched.applyMotion(batchedFrame, 25);
+    check(batchedFrame.liftSpeed == 0, "a stale gesture is not replayed after a stall");
+
     MotionDiagnostics measured;
     measured.ready = true;
     measured.tilt = {.4f, -.2f};
@@ -536,6 +643,19 @@ int checkInputStrategies()
     sensor.update(.016f, 1'610'000'000);
     check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds > .5f,
           "calibration clears pending data and an invalid reading does not refresh the held sample");
+
+    sensor.reset();
+    sensor.acceleration({0, 0, 9.80665f}, 2'000'000'000);
+    sensor.update(.016f, 2'000'000'000);
+    sensor.acceleration({0, 0, -5}, 2'016'000'000);
+    sensor.update(.016f, 2'016'000'000);
+    InputFrame shove;
+    sensor.applyMotion(shove, 25);
+    check(shove.boardAcceleration.z < -14, "downward acceleration survives the tilt filter");
+    sensor.update(.016f, 2'110'000'000);
+    sensor.applyMotion(shove, 25);
+    check(shove.available && shove.boardAcceleration == Vec3(0),
+          "a missing reading ends the shove while the last tilt is still usable");
 
     std::printf("Strategy checks: %s\n", failures ? "FAILED" : "passed");
     return failures;

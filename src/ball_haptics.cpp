@@ -50,7 +50,7 @@ SDL_Haptic* BallHaptics::phoneVibrator()
 bool BallHaptics::pulse(float low, float high, Uint32 durationMs)
 {
 #ifdef __ANDROID__
-    if (target_->source == InputSource::PhoneMotion)
+    if (target_->source == InputSource::DeviceMotion)
     {
         auto* device = phoneVibrator();
         const float strength = std::max(low, high);
@@ -85,7 +85,7 @@ void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const
         input.deviceId && (input.source == InputSource::GamepadMotion || input.source == InputSource::Stick);
     bool supportedSource = pad;
 #ifdef __ANDROID__
-    supportedSource |= input.source == InputSource::PhoneMotion;
+    supportedSource |= input.source == InputSource::DeviceMotion;
 #endif
     if (!input.available || !supportedSource || world.falling || world.goal == GoalState::Complete)
     {
@@ -94,7 +94,7 @@ void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const
     }
 
     // Motion and stick strategies on one controller share the same physical output.
-    const InputSelection selected{pad ? InputSource::Stick : InputSource::PhoneMotion, input.deviceId};
+    const InputSelection selected{pad ? InputSource::Stick : InputSource::DeviceMotion, input.deviceId};
     if (target_ != selected)
     {
         stop();

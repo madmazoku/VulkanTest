@@ -13,7 +13,20 @@ struct BoardVertex
     glm::vec2 materialPoint{0};
 };
 
-// Indexed by BoardMesh vertex. Only floor triangles contribute to the lighting normals.
+struct BoardDrawRange
+{
+    std::uint32_t first = 0, count = 0;
+};
+struct BoardDrawing
+{
+    explicit BoardDrawing(std::shared_ptr<const BoardMesh> source);
+    std::shared_ptr<const BoardMesh> mesh;
+    std::array<BoardDrawRange, static_cast<size_t>(BoardSurface::Count)> ranges{};
+    BoardDrawRange glow{};
+    std::vector<BoardVertex> vertices;
+};
+
+// Indexed by BoardMesh vertex. The floor and rounded inner walls use smooth lighting normals.
 std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh);
 
 // Appends surface light and upright translucent strips to the renderer's level buffer.

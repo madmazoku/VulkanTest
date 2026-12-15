@@ -1,5 +1,6 @@
 #pragma once
 
+#include "maze_layout.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +21,7 @@ struct ContactMaterial
 };
 
 inline constexpr float standardBallRadius = .40f;
-inline constexpr float lavaHeight = -3 * standardBallRadius;
+inline constexpr float lavaHeight = -4.5f * standardBallRadius;
 inline constexpr float cupMaterialRadiusFactor = .80f;
 inline constexpr float throatScale = .84f;
 inline constexpr int holeCircleHalfSegments = 32;
@@ -42,6 +43,8 @@ enum class BoardSurface : std::uint8_t
     North,
     Hole,
     Lava,
+    InnerWall,
+    WallTop,
     Count
 };
 
@@ -66,8 +69,9 @@ inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
 
 struct TerrainSettings
 {
+    static constexpr float minScale = 6, maxScale = 32;
     float relief = 0; // Total background relief, in standard ball radii.
-    float scale = 16; // Perlin lattice spacing, in standard ball radii.
+    float scale = 12; // Perlin lattice spacing, in standard ball radii.
     bool operator==(const TerrainSettings&) const = default;
 };
 
@@ -96,7 +100,6 @@ struct BoardHole
     float radius = 0; // A zero radius disables this slot.
     bool operator==(const BoardHole&) const = default;
 };
-inline constexpr std::size_t maxBoardHoles = 4;
 
 struct BoardCheckpoint
 {
@@ -111,6 +114,7 @@ struct LevelDefinition
     glm::vec2 start{-2.5f, -3.5f};
     glm::vec2 goal{2.5f, 3.5f};
     BallSpec ball;
+    std::shared_ptr<const MazeLayout> maze;
     float wallHeight = 5 * standardBallRadius;
     float startHeight = 0;
     float goalDepth = 0;
@@ -119,7 +123,7 @@ struct LevelDefinition
     SurfaceMaterials surfaces = defaultSurfaceMaterials;
     TerrainSettings terrain;
     std::optional<std::uint32_t> floorPatternSeed;
-    std::array<BoardHole, maxBoardHoles> holes{};
+    std::vector<BoardHole> holes;
     std::array<BoardCheckpoint, 2> checkpoints{};
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 
@@ -161,6 +165,7 @@ struct WorldFrame
 {
     BallState ball;
     std::optional<FloorContact> floorContact;
+    float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in board units.
     glm::vec2 tiltRadians{0};
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.
@@ -168,7 +173,7 @@ struct WorldFrame
     std::uint32_t respawns = 0;
     bool falling = false;
     float lavaFlash = 0;
-    glm::vec2 fallOrigin{0}; // Camera anchor on confirmation of a loss.
+    glm::vec3 fallOrigin{0}; // Ball center at first contact with lava, in board space.
     std::optional<std::size_t> activeCheckpoint;
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;

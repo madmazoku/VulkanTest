@@ -23,7 +23,24 @@ class BoardMesh
 {
   public:
     explicit BoardMesh(const LevelDefinition& level);
+    std::span<const MazeSegment> wallOutline() const
+    {
+        return wallOutline_;
+    }
     float floorHeight(glm::vec2 position) const;
+    glm::vec3 floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const;
+    std::span<const glm::vec4> wallNormals() const
+    {
+        return wallNormals_;
+    }
+    glm::vec2 halfSize() const
+    {
+        return halfSize_;
+    }
+    float wallHeight() const
+    {
+        return wallHeight_;
+    }
     float maxTerrainSlope() const
     {
         return maxTerrainSlope_;
@@ -68,6 +85,12 @@ class BoardMesh
     glm::ivec2 cell(glm::vec2 point) const;
     std::size_t cellIndex(glm::ivec2 coordinates) const;
 
+    const BoardMeshTriangle* floorTriangle(glm::vec2 p) const;
+    std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
+    void indexNewTriangles();
+    void removeBuriedFloor(std::span<const MazeSegment> closedOutline);
+    std::shared_ptr<const MazeLayout> maze_;
+    std::vector<MazeSegment> wallOutline_;
     glm::vec2 halfSize_;
     float wallHeight_;
     TerrainSettings terrain_;
@@ -75,7 +98,7 @@ class BoardMesh
     float startHeight_, goalDepth_, startRadius_, goalRadius_;
     std::array<BoardCheckpoint, 2> checkpoints_;
     float maxTerrainSlope_ = 0;
-    std::array<BoardHole, maxBoardHoles> holes_;
+    std::vector<BoardHole> holes_;
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> regions_;
     std::optional<std::uint32_t> floorPatternSeed_;
     FloorPattern floorPattern_;

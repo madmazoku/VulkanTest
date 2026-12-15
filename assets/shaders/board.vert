@@ -17,6 +17,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 markers[4];
     vec4 markerState;
     vec4 lava;
+    vec4 skyOffset; // Texture-space displacement of the distant sky.
 } scene;
 
 layout(push_constant) uniform Draw {
@@ -33,6 +34,18 @@ layout(location = 4) out float vertexOpacity;
 layout(location = 5) out vec2 materialPoint;
 
 void main() {
+    if (draw.options.x == 5.0) {
+        // Clockwise in framebuffer coordinates after the projection's Vulkan Y flip.
+        vec2 corners[3] = vec2[3](vec2(-1,-1), vec2(-1,3), vec2(3,-1));
+        vec2 p = corners[gl_VertexIndex];
+        // Leave several quantization steps below cleared depth even in a D16 attachment.
+        gl_Position = vec4(p, 0.9999, 1.0);
+        materialPoint = p * vec2(draw.options.y, 1.0) + scene.skyOffset.xy;
+        worldPosition = localPosition = vec3(0);
+        worldNormal = localDirection = vec3(0,0,1);
+        vertexOpacity = 1.0;
+        return;
+    }
     vec4 world = draw.model * vec4(position, 1.0);
     gl_Position = scene.viewProjection * world;
     localPosition = position;

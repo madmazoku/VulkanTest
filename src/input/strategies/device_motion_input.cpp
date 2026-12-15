@@ -1,15 +1,15 @@
-#include "phone_input.h"
+#include "device_motion_input.h"
 
 namespace vt
 {
 
-PhoneInput::PhoneInput()
+DeviceMotionInput::DeviceMotionInput()
 {
-    motion_.deviceInfo().name = "Phone IMU (portrait axes)";
+    motion_.deviceInfo().name = "Device motion sensors";
     scan();
 }
 
-PhoneInput::~PhoneInput()
+DeviceMotionInput::~DeviceMotionInput()
 {
     if (acceleration_)
     {
@@ -21,7 +21,7 @@ PhoneInput::~PhoneInput()
     }
 }
 
-void PhoneInput::scan()
+void DeviceMotionInput::scan()
 {
     int count = 0;
     SDL_SensorID* ids = SDL_GetSensors(&count);
@@ -42,7 +42,7 @@ void PhoneInput::scan()
     motion_.deviceInfo().hasGyro = gyro_ != nullptr;
 }
 
-void PhoneInput::onEvent(const SDL_Event& event)
+void DeviceMotionInput::onEvent(const SDL_Event& event)
 {
     if (event.type != SDL_EVENT_SENSOR_UPDATE)
     {
@@ -51,7 +51,13 @@ void PhoneInput::onEvent(const SDL_Event& event)
     const Vec3 values{event.sensor.data[0], event.sensor.data[1], event.sensor.data[2]};
     if (acceleration_ && event.sensor.which == SDL_GetSensorID(acceleration_))
     {
+#ifdef _WIN32
+        // The pinned SDL Windows sensor driver passes through the Windows Sensor API
+        // convention (face-up Z = -g). Gamepad events already use SDL's +g convention.
+        motion_.acceleration(-values, event.sensor.timestamp);
+#else
         motion_.acceleration(values, event.sensor.timestamp);
+#endif
     }
     if (gyro_ && event.sensor.which == SDL_GetSensorID(gyro_))
     {
@@ -59,21 +65,21 @@ void PhoneInput::onEvent(const SDL_Event& event)
     }
 }
 
-InputFrame PhoneInput::getFrame(const InputUpdate& update)
+InputFrame DeviceMotionInput::getFrame(const InputUpdate& update)
 {
     InputFrame frame;
     frame.source = source();
     frame.builtInMotion = true;
     motion_.update(update.deltaSeconds, SDL_GetTicksNS());
-    motion_.applyTilt(frame, update.maxAngleDegrees);
+    motion_.applyMotion(frame, update.maxAngleDegrees);
     return frame;
 }
 
-void PhoneInput::calibrate()
+void DeviceMotionInput::calibrate()
 {
     motion_.calibrate();
 }
-const MotionDiagnostics* PhoneInput::diagnostics() const
+const MotionDiagnostics* DeviceMotionInput::diagnostics() const
 {
     return &motion_.diagnostics();
 }
