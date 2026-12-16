@@ -157,9 +157,9 @@ int main(int argc, char** argv)
             InputSystem input;
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
-            GameMenu menu(showVisibility || rendererChecks);
-            std::optional<VisibilitySystem> visibility;
+            GameMenu menu(showVisibility);
             BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
+            VisibilitySystem visibility(*simulation.mesh());
             BoardDrawing drawing(simulation.mesh());
             const auto defaultPhysics = simulation.level().physicsSettings();
             std::future<LoadedBoard> pendingBoard;
@@ -316,7 +316,8 @@ int main(int argc, char** argv)
                                 IM_COL32(10, 16, 26, 255));
                         drawLoading(viewport->GetCenter(), scale);
                         lastView.ambientSeconds = float(double(now) / SDL_NS_PER_SECOND);
-                        renderFrame(simulation.level(), drawing, simulation.frame(), lastView);
+                        renderFrame(simulation.level(), drawing, simulation.frame(), lastView,
+                                    visibility.update(glm::vec2(simulation.frame().ball.position)));
                         if (loadCheckStart)
                             ++loadCheckFrames;
                         continue;
@@ -329,7 +330,7 @@ int main(int argc, char** argv)
                         if (next.drawing)
                         {
                             drawing = std::move(*next.drawing);
-                            visibility.reset();
+                            visibility = VisibilitySystem(*simulation.mesh());
                         }
                         previous = simulation.frame();
                         accumulator = 0;
@@ -484,8 +485,32 @@ int main(int argc, char** argv)
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
                     visible.checkpointHold = .56f;
-                    visible.ball.position = {0, 0,
-                                             simulation.mesh()->floorHeight({0, 0}) + level.ball.radius};
+                    glm::vec2 point{0};
+                    if (rendererChecks && frames >= 80)
+                    {
+                        // Seed 913. Check a beacon, a partly hidden shaft, a view
+                        // along a rounded wall and a separate wall behind a corner.
+                        if (frames < 160)
+                            point = {-13, 6};
+                        else if (frames < 224)
+                            point = {-9, 1 + .55f * std::sin((frames - 160) * .08f)};
+                        else if (frames < 232)
+                            point = {-6.46f, -13.67f + .045f * (float(frames) - 228)};
+                        else if (frames < 240)
+                            point = {13, -15}; // A hidden wall runs close to a grazing sight ray.
+                        else if (frames < 248)
+                            point = {11.15f, -14.32f}; // Rounded tip and three-way joint.
+                        else if (frames < 256)
+                            point = {14.1f, -14.35f}; // Opposite tip and its joint with the frame.
+                        else if (frames < 321)
+                            point = {12.36f, -13.3f + .01f * (float(frames) - 288)};
+                        else
+                            point = {-2.65f, -.65f - .01f * (frames - 321)};
+                        visible.tiltRadians = {0, 0};
+                        visible.riseAboveSupport = 0;
+                    }
+                    visible.ball.position = {point,
+                                             simulation.mesh()->floorHeight(point) + level.ball.radius};
                     visible.goal = GoalState::InGoal;
                     visible.goalHold = .64f;
                     visible.falling = false;
@@ -493,16 +518,24 @@ int main(int argc, char** argv)
                 const CameraMode renderedCamera =
                     rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
                 lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)};
+                if (rendererChecks && frames >= 80)
+                {
+                    lastView.zoom = frames >= 224 && frames < 232 ? 1.35f : .85f;
+                    if (frames >= 240)
+                        lastView.zoom = frames < 256 ? 1.9f : 1.25f;
+                    if (frames >= 321)
+                        lastView.zoom = .95f;
+                    if (frames < 160)
+                        lastView.viewingTilt = {.28f * std::sin((frames - 80) * .08f), .12f};
+                }
+                const auto sight = visibility.update(glm::vec2(visible.ball.position));
                 if (menu.showVisibility() && validViewport)
                 {
-                    if (!visibility)
-                        visibility.emplace(*simulation.mesh());
-                    const auto sight = visibility->update(glm::vec2(visible.ball.position));
                     const auto projection =
                         makeBoardCamera(viewport->Size.x / viewport->Size.y, level, visible, lastView);
                     drawVisibilityOutline(sight, projection, scale);
                 }
-                renderFrame(level, drawing, visible, lastView);
+                renderFrame(level, drawing, visible, lastView, sight);
                 if (loadCheckStart)
                 {
                     SDL_Log("Seed 913 ready in %.1f ms, %u loading frames",
@@ -527,6 +560,20 @@ int main(int argc, char** argv)
                     shutdownRenderer();
                     rendererActive = false;
                 }
+                if (rendererChecks && frames == 321)
+                {
+                    // Slide past the short leg of an L. The sight cut should
+                    // travel continuously across the straight, long leg.
+                    LevelDefinition corner;
+                    corner.halfSize = {8, 10};
+                    auto maze = std::make_shared<MazeLayout>();
+                    maze->axes = {{{-1.5f, -.1f}, {-1.5f, 1.2f}}, {{-1.5f, 1.2f}, {3.5f, 1.2f}}};
+                    corner.maze = maze;
+                    simulation.reset(corner);
+                    drawing = BoardDrawing(simulation.mesh());
+                    visibility = VisibilitySystem(*simulation.mesh());
+                    previous = simulation.frame();
+                }
                 if (frames % 120 == 0)
                 {
                     const auto& state = simulation.frame();
@@ -540,7 +587,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= 240)
+                if (smoke && frames >= (rendererChecks ? 418u : 240u))
                     running = false;
             }
         }

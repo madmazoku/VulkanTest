@@ -133,11 +133,80 @@ void narrowOpening()
     compare(mesh, frame, 2048);
 }
 
+// Replay the renderer's L-shaped wall in both orientations. The short
+// arm hides part of the long one as the observer passes its rounded tip.
+void movingCorner(float sign)
+{
+    LevelDefinition level;
+    level.halfSize = {8, 10};
+    auto maze = std::make_shared<MazeLayout>();
+    const glm::vec2 corner{-1.5f * sign, 1.2f};
+    maze->axes = {{{corner.x, -.1f}, corner}, {corner, {3.5f * sign, corner.y}}};
+    level.maze = maze;
+    const BoardMesh mesh(level);
+    VisibilitySystem visibility(mesh);
+    float previous = 0;
+    for (int i = 0; i <= 96; ++i)
+    {
+        const auto frame = visibility.update({-2.65f * sign, -.65f - .01f * i});
+        // Find the leftmost visible point (rightmost in the mirror) on the long face.
+        const float face = corner.y - MazeLayout::halfWidth;
+        float x = level.halfSize.x;
+        for (const auto point : frame.polygon)
+            if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + MazeLayout::halfWidth)
+                x = std::min(x, point.x * sign);
+        if (x > 3.5f)
+        {
+            check(false, "A sight cut must reach the long arm");
+            return;
+        }
+        check(i == 0 || (previous > x && previous - x < .12f), "The far cut should move continuously");
+        previous = x;
+        const glm::vec2 hidden{sign * (x - .04f), face - .002f};
+        const glm::vec2 visible{sign * (x + .04f), face - .002f};
+        check(range(frame, hidden - frame.origin) < 1 && range(frame, visible - frame.origin) > 1,
+              "The two sides of the moving cut must stay on opposite sides of the shadow");
+    }
+}
+
+// The renderer check uses these camera stops on seed 913. Keep the GPU
+// review scene meaningful if the layout generator or passage widths change.
+void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
+{
+    const auto beacon = level.checkpoints[1];
+    const auto glass = visibility.update({-13, 6});
+    const auto toward = beacon.center - glass.origin;
+    check(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
+          "The sight boundary should cross the checkpoint below its beacon");
+
+    const auto pit = std::find_if(level.holes.begin(), level.holes.end(), [](const BoardHole& hole)
+                                  { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
+    if (pit == level.holes.end())
+    {
+        check(false, "Renderer check requires a shaft near the west wall");
+        return;
+    }
+    const auto top = pit->center + glm::vec2(0, .5f * pit->radius);
+    const auto bottom = pit->center - glm::vec2(0, .5f * pit->radius);
+    const auto partial = visibility.update({-9, 1.55f});
+    check(std::any_of(partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
+                      { return v.x == -level.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
+          "The visible west border must end at the same sight cut as the floor beside the shaft");
+    check(range(partial, top - partial.origin) > 1 && range(partial, bottom - partial.origin) < 1,
+          "Only the upper half of the shaft should be in sight");
+    const auto hidden = visibility.update({-9, .45f});
+    check(range(hidden, top - hidden.origin) < 1, "Moving south hides the shaft");
+}
+
 void generatedMaze()
 {
     const auto level = makeRandomLevel(913);
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
+    checkPreview(level, visibility);
+    for (const auto origin : {glm::vec2(11.15f, -14.32f), glm::vec2(14.1f, -14.35f), glm::vec2(13, -15),
+                              glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f)})
+        compare(mesh, visibility.update(origin), 512);
     const auto start = visibility.update(level.start);
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());
     for (auto p : {level.start, level.goal, level.checkpoints[0].center, level.checkpoints[1].center})
@@ -157,6 +226,8 @@ int main()
 {
     openBoard();
     junction();
+    movingCorner(1);
+    movingCorner(-1);
     narrowOpening();
     generatedMaze();
     return failures ? 1 : 0;

@@ -20,9 +20,11 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 markers[4];
     vec4 markerState;
     vec4 lava;
-    vec4 skyOffset;
+    vec4 skyOffset; // Displacement XY, framebuffer size ZW.
+    vec4 sight; // Inverse XY extent, wall half-width, distance limit.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
+layout(set = 0, binding = 3) uniform sampler2D sightMask;
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
@@ -225,7 +227,9 @@ float skyHash(vec2 p) {
     return fract((h.x + h.y) * h.z);
 }
 
-vec3 nightSky(vec2 p) {
+vec3 nightSky() {
+    // Identical screen coordinates in hidden geometry, the soft edge and outside the arena.
+    vec2 p = (2.0 * gl_FragCoord.xy - scene.skyOffset.zw) / scene.skyOffset.w + scene.skyOffset.xy;
     float t = scene.lava.w;
     float band = p.y + .36 * p.x + .17 * sin(3.1 * p.x + 1.7 * p.y);
     vec3 color = vec3(.021,.031,.059) + vec3(.027,.026,.052) * exp(-4.0 * band * band);
@@ -240,14 +244,36 @@ vec3 nightSky(vec2 p) {
     return color + vec3(.44,.53,.68) * glow * smoothstep(.90,1.0,seed) * twinkle;
 }
 
+// Every surface in the same board-space column shares one fog transition.
+float sightAt(vec2 p) {
+    float radius = scene.sight.z;
+    float limit = scene.sight.w;
+    float d = textureLod(sightMask, p * scene.sight.xy + 0.5, 0.0).r * limit;
+    return 1.0 - smoothstep(radius, limit, d);
+}
+
 void main() {
     float mode = draw.options.x;
-    if (mode == 5.0) { pixel = vec4(nightSky(materialPoint), 1.0); return; }
-    if (mode == 4.0) {
-        pixel = crackLight(localPosition.xy, materialPoint);
-        return;
-    }
+    if (mode == 5.0) { pixel = vec4(nightSky(), 1.0); return; }
     bool shaft = draw.options.y == 5.0;
+    bool lava = draw.options.y == 6.0;
+    bool innerWall = draw.options.y == 7.0 || draw.options.y == 8.0;
+    bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || innerWall;
+    float opacity = 1.0;
+    // The ball and beacons use only ordinary depth occlusion.
+    if (mode != 0.0 && mode != 2.0) {
+        opacity = sightAt(localPosition.xy);
+        if (mode == 4.0) {
+            pixel = crackLight(localPosition.xy, materialPoint);
+            pixel.a *= opacity;
+            return;
+        }
+        // Keep depth even in the dark so a light column cannot shine through a wall.
+        if (opacity <= 0.0) {
+            pixel = vec4(nightSky(), 1.0);
+            return;
+        }
+    }
     // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
@@ -303,7 +329,6 @@ void main() {
             else color = fieldPaint(color);
         }
         float facing = max(0.0, dot(normal, light));
-        bool lava = draw.options.y == 6.0;
         if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
@@ -312,7 +337,6 @@ void main() {
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
             color += vec3(mix(0.16, 0.035, roughness) * gloss * visible * (shaft ? coating : 1.0));
         }
-        bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || draw.options.y == 7.0 || draw.options.y == 8.0;
         if (wall && finish < 0.5) {
             vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
             color += vec3(0.075 * pow(max(0.0, dot(normal, halfDirection)), 14.0) * visible);
@@ -337,5 +361,6 @@ void main() {
             color += vec3(0.32 * highlight * visible) + vec3(0.07, 0.10, 0.12) * rim;
         }
     }
+    if (opacity < 1.0) color = mix(nightSky(), color, opacity);
     pixel = vec4(color, draw.color.a * vertexOpacity);
 }

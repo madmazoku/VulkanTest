@@ -94,7 +94,9 @@ set(_shader_header "${_shader_dir}/board_shaders.h")
 set(_shader_sources
     boardVertex=board.vert
     boardFragment=board.frag
-    shadowVertex=shadow.vert)
+    shadowVertex=shadow.vert
+    visibilityVertex=visibility.vert
+    visibilityFragment=visibility.frag)
 set(_shader_commands)
 set(_shader_inputs)
 set(_shader_outputs)
@@ -123,7 +125,7 @@ set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)
 target_compile_definitions(vulkantest_world PUBLIC GLM_FORCE_CTOR_INIT)
-set(APP_SOURCES src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/board_renderer.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
+set(APP_SOURCES src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})
     set_target_properties(VulkanTest PROPERTIES OUTPUT_NAME main)

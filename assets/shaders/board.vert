@@ -17,7 +17,8 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 markers[4];
     vec4 markerState;
     vec4 lava;
-    vec4 skyOffset; // Texture-space displacement of the distant sky.
+    vec4 skyOffset;
+    vec4 sight;
 } scene;
 
 layout(push_constant) uniform Draw {
@@ -40,7 +41,7 @@ void main() {
         vec2 p = corners[gl_VertexIndex];
         // Leave several quantization steps below cleared depth even in a D16 attachment.
         gl_Position = vec4(p, 0.9999, 1.0);
-        materialPoint = p * vec2(draw.options.y, 1.0) + scene.skyOffset.xy;
+        materialPoint = vec2(0);
         worldPosition = localPosition = vec3(0);
         worldNormal = localDirection = vec3(0,0,1);
         vertexOpacity = 1.0;

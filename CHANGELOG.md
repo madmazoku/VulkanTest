@@ -2,6 +2,7 @@
 
 ## [0.7.0] - Unreleased (AI-7)
 
+- Fade the maze into the night sky using the distance to the ball's visible area. One continuous fade covers floors, walls, markings, pit rims, shafts and glowing lava. Walls still occlude beacons.
 - Calculate the ball's 360-degree line of sight against the rounded maze walls and perimeter. Preview its outline from the in-game menu.
 
 ## [0.6.0] - 2026-12-15 (AI-6)

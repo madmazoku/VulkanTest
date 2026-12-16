@@ -587,7 +587,7 @@ void CleanupVulkan() noexcept
 }
 
 bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
-                 const vt::WorldFrame& world, vt::BoardView view)
+                 const vt::WorldFrame& world, vt::BoardView view, const vt::VisibilityFrame& sight)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
@@ -629,7 +629,7 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     }
     g_BoardRenderer.prepare(fd->CommandBuffer,
                             {static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)}, level,
-                            world, view);
+                            world, view, sight);
     {
         VkRenderPassBeginInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -822,7 +822,7 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     return true;
 }
 void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
-                 BoardView view)
+                 BoardView view, const VisibilityFrame& sight)
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
@@ -833,7 +833,7 @@ void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, cons
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
     g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
-    if (FrameRender(&g_MainWindowData, drawData, level, world, view))
+    if (FrameRender(&g_MainWindowData, drawData, level, world, view, sight))
         FramePresent(&g_MainWindowData);
 }
 void shutdownRenderer() noexcept
