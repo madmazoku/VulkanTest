@@ -129,7 +129,7 @@ float lightVisibility(vec3 normal) {
     float visible = 0.0;
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
-            visible += texture(shadowMap, vec3(coordinate.xy + vec2(x, y) * texel, coordinate.z));
+            visible += textureLod(shadowMap, vec3(coordinate.xy + vec2(x, y) * texel, coordinate.z), 0.0);
     return visible / 9.0;
 }
 
@@ -155,14 +155,16 @@ float ringCoverage(float r, float center, float width, float aa) {
     return 1.0 - smoothstep(width, width + aa, abs(r - center));
 }
 
-vec3 fieldPaint(vec3 base) {
+vec3 fieldPaint(vec3 base, vec2 dx, vec2 dy) {
     for (int i = 0; i < scene.markers.length(); ++i) {
         vec4 marker = scene.markers[i];
         if (marker.z <= 0.0) continue;
         vec2 p = (materialPoint - marker.xy) / marker.z;
         float r = length(p);
-        float aa = clamp(fwidth(r), 0.003, 0.08);
         if (r > 1.85) continue;
+        // Project the material gradients onto the radius. The center has no ring edge.
+        vec2 radial = p / max(r, 1e-6);
+        float aa = clamp((abs(dot(radial, dx)) + abs(dot(radial, dy))) / marker.z, 0.003, 0.08);
 
         bool start = i == 0, goal = i == 1;
         vec3 tint = scene.markerPaint[i].rgb;
@@ -207,9 +209,9 @@ vec4 crackLight(vec2 xy, vec2 uv) {
     float heat = lavaHeat(xy);
     float flash = impactGlow(xy);
     vec3 ember = mix(vec3(0.35, 0.025, 0.015), vec3(1.0, 0.39, 0.07), heat);
+    float aa = clamp(fwidth(uv.x), 0.02, 0.5);
     if (uv.y < 0.0) {
         float d = abs(uv.x);
-        float aa = clamp(fwidth(uv.x), 0.02, 0.5);
         float core = 1.0 - smoothstep(0.08, 0.16 + aa, d);
         float halo = exp2(-4.0 * d) * (1.0 - smoothstep(0.65, 1.0, d));
         return vec4(ember * core + vec3(0.48, 0.065, 0.018) * halo * (0.22 + 0.78 * heat)
@@ -277,11 +279,16 @@ void main() {
             pixel.rgb = seenColor(pixel.rgb, sight);
             return;
         }
-        // Keep depth even in the dark so a light column cannot shine through a wall.
-        if (sight.x + sight.y <= 0.0) {
-            pixel = vec4(nightSky(), 1.0);
-            return;
-        }
+    }
+    // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
+    vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
+    float cracks = 0.0;
+    if (shaft)
+        cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
+    // Keep depth even in the dark so a light column cannot shine through a wall.
+    if (sight.x + sight.y <= 0.0) {
+        pixel = vec4(nightSky(), 1.0);
+        return;
     }
     // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
@@ -294,8 +301,6 @@ void main() {
         finish = 2.0;
     if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.cup.x)
         finish = 3.0;
-    // Derivatives are evaluated before per-pixel material selection to filter subpixel grain.
-    vec2 footprint = fwidth(materialPoint);
     // Match BoardMesh::materialAt: the last matching region takes precedence.
     for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
         vec4 region = scene.materialRegions[i];
@@ -319,6 +324,7 @@ void main() {
             roughness = smoothstep(0.0, 0.15, resistance);
             // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
             const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+            vec2 footprint = abs(dx) + abs(dy);
             float pixelWidth = max(footprint.x, footprint.y);
             vec2 resolved = 1.0 - smoothstep(vec2(0.35), vec2(1.0), pixelWidth * vec2(19.0, 29.0));
             vec2 slope = roughness * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
@@ -335,7 +341,7 @@ void main() {
             float elevation = clamp(localPosition.z / scene.boardSize.z, -1.0, 1.0);
             color *= vec3(1.0) + vec3(0.08, 0.055, 0.025) * elevation;
             if (shaft) color = mix(draw.color.rgb, color, coating);
-            else color = fieldPaint(color);
+            else color = fieldPaint(color, dx, dy);
         }
         float facing = max(0.0, dot(normal, light));
         if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
@@ -357,9 +363,8 @@ void main() {
                 color = vec3(0.068, 0.017, 0.022) + vec3(0.022, 0.006, 0.002) * heat
                       + vec3(0.32, 0.07, 0.01) * flash;
             } else {
-                vec2 p = (localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0;
                 float bounce = 1.0 - smoothstep(0.0, 0.85, localPosition.z - scene.boardSize.w);
-                color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * fissure(p))
+                color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * cracks)
                        * (0.15 + 0.85 * heat + flash);
             }
         }
