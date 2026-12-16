@@ -490,6 +490,12 @@ int main(int argc, char** argv)
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
                     visible.checkpointHold = .56f;
+                    if (rendererChecks && frames >= 40 && frames < 80)
+                    {
+                        visible.activeCheckpoint = 1;
+                        visible.chargingCheckpoint.reset();
+                        visible.checkpointHold = 0;
+                    }
                     glm::vec2 point{0};
                     if (rendererChecks && frames >= 80)
                     {
@@ -525,8 +531,14 @@ int main(int argc, char** argv)
                     visible.falling = false;
                 }
                 const CameraMode renderedCamera =
-                    rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
+                    rendererChecks && frames < 160 ? CameraMode::BehindGlass : camera;
                 lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)};
+                if (rendererChecks && frames < 80)
+                {
+                    // Repeat the same camera sweep before and after changing the active checkpoint.
+                    lastView.zoom = .8f;
+                    lastView.viewingTilt = {.35f * std::sin((frames % 40) * .16f), -.30f};
+                }
                 if (rendererChecks && frames >= 80)
                 {
                     lastView.zoom = frames >= 224 && frames < 232 ? 1.35f : .85f;

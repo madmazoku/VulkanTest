@@ -2,6 +2,7 @@
 
 ## [0.7.0] - Unreleased (AI-7)
 
+- Mark the active checkpoint in cyan and raise checkpoint and goal beacons to just below the virtual glass.
 - Remember explored passages behind walls. Adjust the forgetting rate from permanent memory to instant fog. Pauses and respawns preserve exploration, and a new attempt clears it.
 - Fade the maze into the night sky using the distance to the ball's visible area. One continuous fade covers floors, walls, markings, pit rims, shafts and glowing lava. Walls still occlude beacons.
 - Calculate the ball's 360-degree line of sight against the rounded maze walls and perimeter. Preview its outline from the in-game menu.

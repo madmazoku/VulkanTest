@@ -18,7 +18,8 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
     vec4 markers[4];
-    vec4 markerState;
+    vec4 markerPaint[4]; // Tint RGB and highlight.
+    vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
     vec4 skyOffset; // Displacement XY, framebuffer size ZW.
     vec4 sight; // Inverse XY extent, wall half-width, distance limit.
@@ -164,9 +165,8 @@ vec3 fieldPaint(vec3 base) {
         if (r > 1.85) continue;
 
         bool start = i == 0, goal = i == 1;
-        vec3 tint = start ? vec3(0.28, 0.86, 1.0) : vec3(0.69, 0.51, 1.0);
-        if (goal) tint = mix(vec3(1.0, 0.77, 0.29), vec3(0.65, 1.0, 0.45), step(1.0, marker.w));
-        float highlighted = start ? scene.markerState.x : goal ? scene.markerState.y : step(1.0, marker.w);
+        vec3 tint = scene.markerPaint[i].rgb;
+        float highlighted = scene.markerPaint[i].w;
         float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12,
                           ringCoverage(r, 0.96, 0.030, aa) * mix(0.55, 0.86, highlighted));
         if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
@@ -292,7 +292,7 @@ void main() {
     float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
     if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
         finish = 2.0;
-    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.markerState.z)
+    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.cup.x)
         finish = 3.0;
     // Derivatives are evaluated before per-pixel material selection to filter subpixel grain.
     vec2 footprint = fwidth(materialPoint);
@@ -315,7 +315,7 @@ void main() {
         float visible = dot(normal, light) > 0.0 ? lightVisibility(normal) : 0.0;
         float roughness = 0.0;
         if (finish > 0.5) {
-            float resistance = finish > 2.5 ? scene.markerState.w : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
+            float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
             roughness = smoothstep(0.0, 0.15, resistance);
             // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
             const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);

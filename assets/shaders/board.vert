@@ -15,7 +15,8 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
     vec4 markers[4];
-    vec4 markerState;
+    vec4 markerPaint[4]; // Tint RGB and highlight.
+    vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
     vec4 skyOffset;
     vec4 sight;

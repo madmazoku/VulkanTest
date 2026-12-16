@@ -78,8 +78,9 @@ void cameraChecks()
             const auto screenCenter = unprojectNear(flat, {0, 0});
             const auto glassCorner = unprojectNear(flat, {1, -1});
             check(near(screenCenter.x, ball.x) && near(screenCenter.y, ball.y) &&
-                      screenCenter.z > level.wallHeight && screenCenter.z > 2 * level.ball.radius,
-                  "the aperture is centered over the ball and is above the walls and the ball");
+                      near(screenCenter.z, boardGlassHeight(level)) && screenCenter.z > level.wallHeight &&
+                      screenCenter.z > 2 * level.ball.radius,
+                  "the aperture is centered over the ball on the shared glass plane");
             for (float angle : {glm::radians(15.0f), glm::radians(30.0f)})
             {
                 const auto lean =

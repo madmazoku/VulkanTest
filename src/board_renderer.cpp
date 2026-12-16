@@ -31,13 +31,14 @@ struct Scene
     glm::vec4 floorFinish; // Smooth and rough rolling resistance, generated-pattern flag.
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
-    std::array<glm::vec4, 4> markers; // center, radius, capture progress; start/goal/checkpoints.
-    glm::vec4 markerState;            // start active, goal active, cup radius, cup rolling resistance.
-    glm::vec4 lava;                   // impact xy, flash intensity, animation time.
-    glm::vec4 skyOffset;              // Sky displacement and framebuffer extent.
-    glm::vec4 sight;                  // Inverse field extent, wall half-width and maximum distance.
+    std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
+    std::array<glm::vec4, 4> markerPaint; // Tint RGB and highlight.
+    glm::vec4 cup;                        // Material radius and rolling resistance.
+    glm::vec4 lava;                       // impact xy, flash intensity, animation time.
+    glm::vec4 skyOffset;                  // Sky displacement and framebuffer extent.
+    glm::vec4 sight;                      // Inverse field extent, wall half-width and maximum distance.
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 448);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 512);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -70,6 +71,25 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
 
 constexpr uint32_t shadowSize = 2048;
 constexpr glm::vec3 up{0, 0, 1};
+constexpr glm::vec3 respawnTint{.28f, .86f, 1};
+constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
+
+glm::vec3 goalTint(GoalState goal)
+{
+    return goal == GoalState::Complete ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
+}
+
+glm::vec3 checkpointTint(bool active)
+{
+    return active ? respawnTint : inactiveCheckpointTint;
+}
+
+float checkpointProgress(const WorldFrame& world, std::size_t index)
+{
+    if (world.activeCheckpoint == index)
+        return 1.f;
+    return world.chargingCheckpoint == index ? world.checkpointHold : 0.f;
+}
 
 bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world)
 {
@@ -165,21 +185,22 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 {},
                 {},
                 {},
+                {},
                 glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
                 sight};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
+    scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
+    scene.markerPaint[1] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
         const auto& pad = level.checkpoints[i];
-        scene.markers[2 + i] = {pad.center, pad.radius,
-                                world.activeCheckpoint == i     ? 1.f
-                                : world.chargingCheckpoint == i ? world.checkpointHold
-                                                                : 0.f};
+        const bool active = world.activeCheckpoint == i;
+        scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
+        scene.markerPaint[2 + i] = {checkpointTint(active), active ? 1.f : 0.f};
     }
-    scene.markerState = {world.activeCheckpoint ? 0.f : 1.f, world.goal == GoalState::Outside ? 0.f : 1.f,
-                         level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
-                         level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance};
+    scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
+                 level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
@@ -775,20 +796,19 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     }
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
+    const float glassHeight = boardGlassHeight(level);
     const auto beacon = [&](glm::vec2 p, float radius, float progress, glm::vec3 tint)
     {
-        const float height = level.ball.radius * glm::mix(1.8f, 2.45f, progress);
-        draw(beacon_, {p, mesh_->floorHeight(p) + .012f}, {radius * .27f, radius * .27f, height},
+        const float base = mesh_->floorHeight(p) + .012f;
+        const float clearance = glm::mix(.75f, .25f, progress) * standardBallRadius;
+        const float top = glassHeight - clearance;
+        draw(beacon_, {p, base}, {radius * .27f, radius * .27f, top - base},
              {tint, glm::mix(.36f, .60f, progress)}, Flat);
     };
-    beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f,
-           world.goal == GoalState::Complete ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f));
+    beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
         if (level.checkpoints[i].radius > 0)
-            beacon(level.checkpoints[i].center, level.checkpoints[i].radius,
-                   world.activeCheckpoint == i     ? 1.f
-                   : world.chargingCheckpoint == i ? world.checkpointHold
-                                                   : 0.f,
-                   {.69f, .51f, 1});
+            beacon(level.checkpoints[i].center, level.checkpoints[i].radius, checkpointProgress(world, i),
+                   checkpointTint(world.activeCheckpoint == i));
 }
 } // namespace vt
