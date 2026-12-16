@@ -800,9 +800,10 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     const auto beacon = [&](glm::vec2 p, float radius, float progress, glm::vec3 tint)
     {
         const float base = mesh_->floorHeight(p) + .012f;
-        const float clearance = glm::mix(.75f, .25f, progress) * standardBallRadius;
-        const float top = glassHeight - clearance;
-        draw(beacon_, {p, base}, {radius * .27f, radius * .27f, top - base},
+        const float height = beaconHeight(glassHeight - base, progress);
+        if (height <= 0.f)
+            return;
+        draw(beacon_, {p, base}, {radius * .27f, radius * .27f, height},
              {tint, glm::mix(.36f, .60f, progress)}, Flat);
     };
     beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));

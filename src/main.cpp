@@ -555,15 +555,18 @@ int main(int argc, char** argv)
                 {
                     // Keep the original sight tests isolated. Then retreat behind the corner,
                     // hold the view through suspension, decay, revisit, restart and forget instantly.
-                    if (frames == 485)
+                    if (frames == 485 || frames == 491)
                         fog.restart();
-                    const bool instant = frames < 417 || frames == 487;
+                    const bool instant = frames < 417 || frames == 487 || frames >= 489;
                     const double seconds = frames >= 434 && frames < 482 ? 1. / 6 : 0;
                     fog.advance(seconds, instant ? std::numeric_limits<float>::infinity() : 1.f);
                 }
                 else
                     fog.advance(played, menu.forgetRate());
-                const auto sight = visibility.update(glm::vec2(visible.ball.position), fog);
+                auto sight = visibility.update(glm::vec2(visible.ball.position), fog);
+                // Drop a view during decay, on switching to instant mode and on restart at the same spot.
+                if (rendererChecks && (frames == 435 || frames == 489 || frames == 491))
+                    sight.polygon = {};
                 if (menu.showVisibility() && validViewport)
                 {
                     const auto projection =
@@ -629,7 +632,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 489u : 240u))
+                if (smoke && frames >= (rendererChecks ? 493u : 240u))
                     running = false;
             }
         }

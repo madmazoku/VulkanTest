@@ -155,7 +155,9 @@ void VisibilityMask::createPipeline(VkDevice device)
     // First ADD age to the loaded mask, then MIN the new distance and age into it.
     VkPipelineColorBlendAttachmentState blend{};
     blend.blendEnable = VK_TRUE;
-    blend.colorBlendOp = VK_BLEND_OP_MIN;
+    blend.srcColorBlendFactor = blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend.srcAlphaBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_MIN;
     blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
     VkPipelineColorBlendStateCreateInfo colors{};
     colors.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
@@ -198,8 +200,7 @@ void VisibilityMask::createPipeline(VkDevice device)
     };
     create(shaders::visibilityVertex, shaders::visibilityFragment, pipeline_);
     input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 0;
-    blend.colorBlendOp = VK_BLEND_OP_ADD;
-    blend.srcColorBlendFactor = blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_ADD;
     create(shaders::fogAgeVertex, shaders::fogAgeFragment, agePipeline_);
 }
 
@@ -225,11 +226,15 @@ void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const B
 
 void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sight)
 {
+    const auto polygon = sight.polygon;
+    const bool sameAttempt = ready_ && sight.clock.sameAttempt(lastClock_);
+    // Keep the last valid view and its timestamp through a degenerate frame, but never across restarts.
+    if (sameAttempt && polygon.empty())
+        return;
     const unsigned elapsed = sight.clock.stepsSince(lastClock_);
-    const bool moved = !ready_ || sight.origin != lastOrigin_;
+    const bool moved = !sameAttempt || sight.origin != lastOrigin_;
     if (!moved && (elapsed == 0 || (sight.clock.instant() && lastClock_.instant())))
         return;
-    const auto polygon = sight.polygon;
     if (polygon.size_bytes() + sizeof(glm::vec2) > capacity_)
         throw std::logic_error("Visibility polygon does not belong to the active board");
     if (moved && !polygon.empty())
@@ -304,7 +309,7 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     vkCmdEndRenderPass(commands);
     lastOrigin_ = sight.origin;
     lastClock_ = sight.clock;
-    ready_ = true;
+    ready_ = !polygon.empty();
 }
 
 void VisibilityMask::destroy(VkDevice device) noexcept

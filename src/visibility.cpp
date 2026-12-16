@@ -25,21 +25,33 @@ void FogClock::restart()
 
 void FogClock::advance(double seconds, float halfLivesPerSecond)
 {
-    instant_ = std::isinf(halfLivesPerSecond);
+    if (!std::isfinite(seconds) || seconds < 0 || std::isnan(halfLivesPerSecond) || halfLivesPerSecond < 0)
+        return;
+    instant_ = halfLivesPerSecond == std::numeric_limits<float>::infinity();
     if (!instant_)
-        steps_ += seconds * halfLivesPerSecond * stepsPerHalfLife;
+    {
+        // Once the entire mask has expired, larger jumps only eat into clock precision.
+        const double delta = seconds * halfLivesPerSecond * stepsPerHalfLife;
+        steps_ += std::min(delta, double(expired));
+    }
 }
 
 unsigned FogClock::stepsSince(const FogClock& previous) const
 {
-    if (attempt_ != previous.attempt_ || instant_)
+    if (!sameAttempt(previous) || instant_)
         return expired;
     // Quantize the accumulated time, not each frame. Slow rates must still fade at high FPS.
     const double elapsed = std::floor(steps_) - std::floor(previous.steps_);
     return static_cast<unsigned>(std::clamp(elapsed, 0., double(expired)));
 }
 
-VisibilitySystem::VisibilitySystem(const BoardMesh& mesh) : halfSize_(mesh.halfSize())
+VisibilitySystem::VisibilitySystem(const BoardMesh& mesh)
+    : VisibilitySystem(mesh.halfSize(), mesh.wallOutline())
+{
+}
+
+VisibilitySystem::VisibilitySystem(glm::vec2 halfSize, std::span<const MazeSegment> wallOutline)
+    : halfSize_(halfSize)
 {
     // Adjacent contour edges share an endpoint and therefore an angular event.
     std::map<std::pair<float, float>, std::size_t> index;
@@ -54,7 +66,7 @@ VisibilitySystem::VisibilitySystem(const BoardMesh& mesh) : halfSize_(mesh.halfS
     const glm::vec2 corner[] = {{-h.x, -h.y}, {h.x, -h.y}, h, {-h.x, h.y}};
     for (int i = 0; i < 4; ++i)
         edges_.push_back({vertex(corner[i]), vertex(corner[(i + 1) % 4])});
-    for (const auto& wall : mesh.wallOutline())
+    for (const auto& wall : wallOutline)
         edges_.push_back({vertex(wall.a), vertex(wall.b)});
 
     directions_.reserve(vertices_.size());
@@ -70,7 +82,8 @@ void VisibilitySystem::buildSectors(glm::dvec2 origin)
         const auto d = vertices_[i].point - origin;
         if (d == glm::dvec2(0))
             return;
-        directions_.push_back({std::atan2(d.y, d.x), i});
+        // Both signs of zero must map to the same westward ray at the atan2 cut.
+        directions_.push_back({std::atan2(d.y == 0. ? 0. : d.y, d.x), i});
     }
     std::sort(directions_.begin(), directions_.end(),
               [](Direction a, Direction b) { return a.angle < b.angle; });

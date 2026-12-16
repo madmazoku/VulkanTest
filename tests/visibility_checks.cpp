@@ -51,9 +51,8 @@ double range(VisibilityFrame frame, glm::dvec2 ray)
     return nearest;
 }
 
-void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
+void compare(glm::vec2 h, std::span<const MazeSegment> walls, VisibilityFrame frame, int rays)
 {
-    const auto h = mesh.halfSize();
     const auto p = frame.origin;
     check(frame.polygon.size() >= 3, "A valid position must have a polygon");
     for (std::size_t i = 0; i < frame.polygon.size(); ++i)
@@ -71,7 +70,7 @@ void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
         const glm::dvec2 corner = glm::sign(ray) * glm::dvec2(h);
         const auto side = (corner - glm::dvec2(p)) / ray;
         double expected = std::min(side.x, side.y);
-        for (const auto& wall : mesh.wallOutline())
+        for (const auto& wall : walls)
             expected = std::min(expected, hit(p, ray, wall.a, wall.b));
         const double actual = range(frame, ray);
         if (!(std::abs(expected - actual) < .0005))
@@ -82,6 +81,11 @@ void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
             return;
         }
     }
+}
+
+void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
+{
+    compare(mesh.halfSize(), mesh.wallOutline(), frame, rays);
 }
 
 void fogTiming()
@@ -137,6 +141,49 @@ void fogTiming()
     check(after.polygon.data() == stationary.polygon.data() &&
               after.clock.stepsSince(stationary.clock) == FogClock::stepsPerHalfLife,
           "A cached polygon must still forward the updated clock");
+}
+
+void invalidFogTiming()
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+    FogClock fog;
+    fog.advance(8, 1);
+    const auto last = fog;
+    fog.advance(-5, 1);
+    fog.advance(nan, 1);
+    fog.advance(inf, 1);
+    fog.advance(1, nan);
+    fog.advance(1, -1);
+    fog.advance(1, -inf);
+    check(!fog.instant() && fog.stepsSince(last) == 0, "Invalid timing leaves the clock unchanged");
+    fog.advance(1, 1);
+    check(fog.stepsSince(last) == FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
+    fog.advance(0, inf);
+    fog.advance(-1, 0);
+    check(fog.instant(), "Invalid input cannot disable instant forgetting");
+    fog.advance(std::numeric_limits<double>::max(), 2);
+    const auto expired = fog;
+    fog.advance(1, 1);
+    check(expired.stepsSince(last) == FogClock::expired &&
+              fog.stepsSince(expired) == FogClock::stepsPerHalfLife,
+          "An extreme time jump expires the mask without breaking subsequent frames");
+}
+
+void westwardRay()
+{
+    const glm::vec2 halfSize{4, 5};
+    const MazeSegment walls[] = {
+        {{-1, +0.f}, {-1, 1}}, {{-1, 1}, {-2, 1}}, {{-2, 1}, {-2, -0.f}}, {{-2, -0.f}, {-1, +0.f}}};
+    // Use independent instances so signed zeros cannot hit the stationary view cache.
+    VisibilitySystem positive(halfSize, walls), negative(halfSize, walls);
+    const auto a = positive.update({0, +0.f});
+    const auto b = negative.update({0, -0.f});
+    check(a.polygon.size() == 8 &&
+              std::equal(a.polygon.begin(), a.polygon.end(), b.polygon.begin(), b.polygon.end()),
+          "Signed zeros on a westward wall edge produce a single angular event");
+    compare(halfSize, walls, a, 1024);
+    compare(halfSize, walls, b, 1024);
 }
 
 void openBoard()
@@ -280,6 +327,8 @@ void generatedMaze()
 int main()
 {
     fogTiming();
+    invalidFogTiming();
+    westwardRay();
     openBoard();
     junction();
     movingCorner(1);

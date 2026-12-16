@@ -35,7 +35,7 @@ class LocalRelief
         const auto seed = level.floorPatternSeed.value_or(0);
         const glm::vec2 offset = glm::vec2(23.7f, 51.3f) + glm::vec2(seed & 65535u, seed >> 16) / 193.f;
         const float wavelength = level.terrain.scale * standardBallRadius;
-        const float amplitude = .5f * level.terrain.relief * standardBallRadius;
+        const float amplitude = level.terrain.amplitude();
         heights_.reserve(std::size_t(size_.x) * size_.y);
         for (int y = 0; y < size_.y; ++y)
             for (int x = 0; x < size_.x; ++x)

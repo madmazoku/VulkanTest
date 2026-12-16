@@ -26,6 +26,9 @@ struct BoardDrawing
     std::vector<BoardVertex> vertices;
 };
 
+// Scale the clearance down when the glass is close to the beacon base.
+float beaconHeight(float available, float progress);
+
 // Indexed by BoardMesh vertex. The floor and rounded inner walls use smooth lighting normals.
 std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh);
 

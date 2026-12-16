@@ -168,6 +168,26 @@ void cameraChecks()
         }
     }
 
+    auto hill = makePrototypeLevel();
+    hill.terrain.relief = 2.f;
+    hill.wallHeight = 1.25f;
+    hill.ball.radius = .60f;
+    const float summit = standardBallRadius + hill.startHeight;
+    check(near(boardGlassHeight(hill), summit + 3.f * hill.ball.radius),
+          "Glass clears a ball on a start hill at the highest terrain elevation");
+
+    hill.wallHeight = .42f;
+    hill.ball.radius = .05f;
+    WorldFrame closeUp;
+    closeUp.ball.position = {0, 0, hill.ball.radius};
+    closeUp.tiltRadians = {0, -glm::radians(60.f)};
+    const auto tilted = makeBoardCamera(1.f, hill, closeUp, {CameraMode::TiltBoard, 1.9f, {}});
+    for (float y : {-1.f, 1.f})
+    {
+        const auto edge = glm::inverse(tilted.board) * glm::vec4(unprojectNear(tilted, {0, y}), 1);
+        check(edge.z > summit, "Tilt camera near plane clears the combined hill and relief");
+    }
+
     auto tall = level;
     tall.wallHeight = 6 * level.ball.radius; // Three ball diameters.
     const auto tallBoard =
