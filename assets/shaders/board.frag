@@ -205,11 +205,10 @@ float impactGlow(vec2 xy) {
     return scene.lava.z * exp(-3.0 * distance(xy, scene.lava.xy));
 }
 
-vec4 crackLight(vec2 xy, vec2 uv) {
+vec4 crackLight(vec2 xy, vec2 uv, float aa) {
     float heat = lavaHeat(xy);
     float flash = impactGlow(xy);
     vec3 ember = mix(vec3(0.35, 0.025, 0.015), vec3(1.0, 0.39, 0.07), heat);
-    float aa = clamp(fwidth(uv.x), 0.02, 0.5);
     if (uv.y < 0.0) {
         float d = abs(uv.x);
         float core = 1.0 - smoothstep(0.08, 0.16 + aa, d);
@@ -275,7 +274,13 @@ void main() {
     if (mode != 0.0 && mode != 2.0) {
         sight = sightAt(localPosition.xy);
         if (mode == 4.0) {
-            pixel = crackLight(localPosition.xy, materialPoint);
+            // The fog boundary can cross a quad. Take derivatives before any fragment exits.
+            float aa = clamp(fwidth(materialPoint.x), 0.02, 0.5);
+            if (sight.x + sight.y <= 0.0) {
+                pixel = vec4(0.0);
+                return;
+            }
+            pixel = crackLight(localPosition.xy, materialPoint, aa);
             pixel.rgb = seenColor(pixel.rgb, sight);
             return;
         }

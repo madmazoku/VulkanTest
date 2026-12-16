@@ -23,12 +23,15 @@ VkFormat maskFormat(VkPhysicalDevice physical)
     constexpr auto required =
         VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
         VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-    constexpr auto format = VK_FORMAT_R8G8B8A8_UNORM;
-    VkFormatProperties properties{};
-    vkGetPhysicalDeviceFormatProperties(physical, format, &properties);
-    if ((properties.optimalTilingFeatures & required) != required)
-        throw std::runtime_error("No filterable color attachment for the visibility mask");
-    return format;
+    // Only distance and age are stored. Both formats keep eight bits per channel.
+    for (const VkFormat format : {VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM})
+    {
+        VkFormatProperties properties{};
+        vkGetPhysicalDeviceFormatProperties(physical, format, &properties);
+        if ((properties.optimalTilingFeatures & required) == required)
+            return format;
+    }
+    throw std::runtime_error("No filterable color attachment for the visibility mask");
 }
 } // namespace
 

@@ -553,6 +553,8 @@ int main(int argc, char** argv)
                 const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
                 if (rendererChecks)
                 {
+                    // Make lava and stars reproducible across GPU captures at different frame rates.
+                    lastView.ambientSeconds = float(frames) / 60.f;
                     // Keep the original sight tests isolated. Then retreat behind the corner,
                     // hold the view through suspension, decay, revisit, restart and forget instantly.
                     if (frames == 485 || frames == 491)
