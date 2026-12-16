@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.7.0] - Unreleased (AI-7)
+## [0.7.0] - 2026-12-16 (AI-7)
 
 - Mark the active checkpoint in cyan and raise checkpoint and goal beacons to just below the virtual glass.
 - Remember explored passages behind walls. Adjust the forgetting rate from permanent memory to instant fog. Pauses and respawns preserve exploration, and a new attempt clears it.
