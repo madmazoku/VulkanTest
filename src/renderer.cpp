@@ -724,21 +724,37 @@ namespace vt
 {
 bool initRenderer(SDL_Window* window)
 {
-    if (g_Instance || ImGui::GetCurrentContext())
+    if (g_MainWindowData.Surface || ImGui::GetCurrentContext())
         throw std::runtime_error("Renderer is already initialized");
     try
     {
         g_SwapChainRebuild = false;
         g_SurfaceLost = false;
-        ImVector<const char*> extensions;
-        Uint32 count = 0;
-        const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
-        if (!names)
-            throw std::runtime_error(SDL_GetError());
-        for (Uint32 i = 0; i < count; ++i)
-            extensions.push_back(names[i]);
-        SetupVulkan(window, extensions);
-        g_BoardRenderer.init(g_PhysicalDevice, g_Device);
+        if (g_Device)
+        {
+            // A replaced Android surface normally still belongs to the same GPU.
+            VkSurfaceKHR surface = VK_NULL_HANDLE;
+            if (!SDL_Vulkan_CreateSurface(window, g_Instance, nullptr, &surface))
+                return false;
+            g_MainWindowData.Surface = surface;
+            VkBool32 present = VK_FALSE;
+            check_vk_result(
+                vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, surface, &present));
+            if (!present)
+                shutdownRenderer(); // Re-select a compatible GPU and queue.
+        }
+        if (!g_Device)
+        {
+            ImVector<const char*> extensions;
+            Uint32 count = 0;
+            const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
+            if (!names)
+                throw std::runtime_error(SDL_GetError());
+            for (Uint32 i = 0; i < count; ++i)
+                extensions.push_back(names[i]);
+            SetupVulkan(window, extensions);
+            g_BoardRenderer.init(g_PhysicalDevice, g_Device);
+        }
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
         snprintf(g_GpuName, sizeof(g_GpuName), "%s", props.deviceName);
@@ -755,6 +771,11 @@ bool initRenderer(SDL_Window* window)
     {
         const bool retry = swapchainResult(error.result) == SwapchainResult::SurfaceLost ||
                            swapchainResult(error.result) == SwapchainResult::Retry;
+        if (retry && g_Device && !ImGui::GetCurrentContext())
+        {
+            suspendRenderer();
+            return false;
+        }
         shutdownRenderer();
         if (retry)
             return false;
@@ -836,7 +857,7 @@ void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, cons
     if (FrameRender(&g_MainWindowData, drawData, level, world, view, sight))
         FramePresent(&g_MainWindowData);
 }
-void shutdownRenderer() noexcept
+void suspendRenderer() noexcept
 {
     g_CleaningUp = true;
     if (g_Device)
@@ -850,10 +871,14 @@ void shutdownRenderer() noexcept
         ImGui::DestroyContext();
     }
     CleanupVulkanWindow();
-    CleanupVulkan();
     g_SwapChainRebuild = g_SurfaceLost = false;
     g_SwapchainPlan = {};
     g_CleaningUp = false;
+}
+void shutdownRenderer() noexcept
+{
+    suspendRenderer();
+    CleanupVulkan();
 }
 const char* gpuName()
 {

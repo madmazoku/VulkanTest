@@ -11,8 +11,10 @@ layout(push_constant) uniform Mask {
 // Edge-local coordinates in units of the distance limit. The fan is zero everywhere.
 layout(location = 0) out vec2 edgePoint;
 layout(location = 1) flat out float edgeLength;
+layout(location = 2) flat out float reveal;
 
 void main() {
+    reveal = mask.parameters.z / mask.parameters.w;
     vec2 p;
     if (gl_VertexIndex < 3) {
         p = gl_VertexIndex == 0 ? mask.origin : gl_VertexIndex == 1 ? a : b;

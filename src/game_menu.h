@@ -28,7 +28,7 @@ struct MenuCommands
 class GameMenu
 {
   public:
-    explicit GameMenu(bool showVisibility = false) : showVisibility_(showVisibility) {}
+    explicit GameMenu(bool showVisibility = false);
     bool showVisibility() const
     {
         return showVisibility_;
@@ -45,6 +45,7 @@ class GameMenu
     {
         return vibrationEnabled_;
     }
+    float forgetRate() const;
     bool touchOnField(glm::vec2 point) const;
     void scrollByTouch();
     void devicesChanged()
@@ -94,6 +95,7 @@ class GameMenu
     bool vibrationEnabled_ = true;
     bool showPhysicsReadout_ = false;
     bool showVisibility_;
+    int forgetSpeed_;
     std::optional<BoardPhysicsSettings> physicsDraft_;
     std::string physicsError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.

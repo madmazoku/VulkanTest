@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <glm/vec2.hpp>
 #include <span>
 #include <vector>
@@ -9,18 +10,39 @@ namespace vt
 {
 class BoardMesh;
 
+// The renderer consumes an absolute clock, even across skipped frames.
+// The green channel of the visibility texture holds 8 bits of logarithmic age.
+struct FogClock
+{
+    static constexpr unsigned stepsPerHalfLife = 32;
+    static constexpr unsigned expired = 255;
+    void restart();
+    void advance(double seconds, float halfLivesPerSecond);
+    unsigned stepsSince(const FogClock& previous) const;
+    bool instant() const
+    {
+        return instant_;
+    }
+
+  private:
+    std::uint64_t attempt_ = 0;
+    double steps_ = 0;
+    bool instant_ = false;
+};
+
 // A counter-clockwise polygon in board XY. The span is valid until the next update.
 struct VisibilityFrame
 {
     glm::vec2 origin;
     std::span<const glm::vec2> polygon;
+    FogClock clock;
 };
 
 class VisibilitySystem
 {
   public:
     explicit VisibilitySystem(const BoardMesh& mesh);
-    VisibilityFrame update(glm::vec2 origin);
+    VisibilityFrame update(glm::vec2 origin, FogClock clock = {});
 
   private:
     struct Vertex

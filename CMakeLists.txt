@@ -96,7 +96,9 @@ set(_shader_sources
     boardFragment=board.frag
     shadowVertex=shadow.vert
     visibilityVertex=visibility.vert
-    visibilityFragment=visibility.frag)
+    visibilityFragment=visibility.frag
+    fogAgeVertex=fog_age.vert
+    fogAgeFragment=fog_age.frag)
 set(_shader_commands)
 set(_shader_inputs)
 set(_shader_outputs)

@@ -6,7 +6,7 @@
 
 namespace vt
 {
-// Device-lifetime texture in board XY. Replaced when either the mesh or the observer changes.
+// One board-space texture. R stores current distance and G stores logarithmic age.
 class VisibilityMask
 {
   public:
@@ -36,11 +36,14 @@ class VisibilityMask
     VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
+    VkPipeline agePipeline_ = VK_NULL_HANDLE;
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
     VkDeviceSize capacity_ = 0;
     glm::vec4 parameters_{0}; // Inverse XY extent, wall half-width, distance limit.
     glm::vec2 lastOrigin_{0};
+    FogClock lastClock_;
+    bool initialized_ = false;
     bool ready_ = false;
 };
 } // namespace vt

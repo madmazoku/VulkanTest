@@ -245,11 +245,20 @@ vec3 nightSky() {
 }
 
 // Every surface in the same board-space column shares one fog transition.
-float sightAt(vec2 p) {
-    float radius = scene.sight.z;
-    float limit = scene.sight.w;
-    float d = textureLod(sightMask, p * scene.sight.xy + 0.5, 0.0).r * limit;
-    return 1.0 - smoothstep(radius, limit, d);
+vec2 sightAt(vec2 p) {
+    vec2 field = textureLod(sightMask, p * scene.sight.xy + 0.5, 0.0).rg;
+    float direct = 1.0 - smoothstep(scene.sight.z, scene.sight.w, field.r * scene.sight.w);
+    // FogClock advances by 32 UNORM steps per half-life. 255 means unexplored or expired.
+    float memory = field.g < 1.0 ? exp2(-field.g * (255.0 / 32.0)) : 0.0;
+    // Only the part no longer in sight contributes to the dim, cool silhouette.
+    return vec2(direct, 0.52 * max(memory - direct, 0.0));
+}
+
+// The additive pass uses the same weights without adding the sky a second time.
+vec3 seenColor(vec3 color, vec2 sight) {
+    float grey = dot(color, vec3(0.21, 0.72, 0.07));
+    vec3 faded = mix(color, grey * vec3(0.76, 0.87, 1.0), 0.68);
+    return color * sight.x + faded * sight.y;
 }
 
 void main() {
@@ -259,17 +268,17 @@ void main() {
     bool lava = draw.options.y == 6.0;
     bool innerWall = draw.options.y == 7.0 || draw.options.y == 8.0;
     bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || innerWall;
-    float opacity = 1.0;
+    vec2 sight = vec2(1.0, 0.0);
     // The ball and beacons use only ordinary depth occlusion.
     if (mode != 0.0 && mode != 2.0) {
-        opacity = sightAt(localPosition.xy);
+        sight = sightAt(localPosition.xy);
         if (mode == 4.0) {
             pixel = crackLight(localPosition.xy, materialPoint);
-            pixel.a *= opacity;
+            pixel.rgb = seenColor(pixel.rgb, sight);
             return;
         }
         // Keep depth even in the dark so a light column cannot shine through a wall.
-        if (opacity <= 0.0) {
+        if (sight.x + sight.y <= 0.0) {
             pixel = vec4(nightSky(), 1.0);
             return;
         }
@@ -361,6 +370,7 @@ void main() {
             color += vec3(0.32 * highlight * visible) + vec3(0.07, 0.10, 0.12) * rim;
         }
     }
-    if (opacity < 1.0) color = mix(nightSky(), color, opacity);
+    if (sight.x < 1.0)
+        color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
     pixel = vec4(color, draw.color.a * vertexOpacity);
 }

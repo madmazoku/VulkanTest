@@ -7,9 +7,48 @@
 #include <algorithm>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <limits>
 
 namespace vt
 {
+
+namespace
+{
+struct ForgetSpeed
+{
+    const char* label;
+    float halfLivesPerSecond;
+};
+constexpr ForgetSpeed forgetSpeeds[] = {{"Never", 0},
+                                        {"Half in 2 min", 1.f / 120},
+                                        {"Half in 1 min", 1.f / 60},
+                                        {"Half in 30 s", 1.f / 30},
+                                        {"Half in 15 s", 1.f / 15},
+                                        {"Half in 10 s", 1.f / 10},
+                                        {"Half in 9 s", 1.f / 9},
+                                        {"Half in 8 s", 1.f / 8},
+                                        {"Half in 7 s", 1.f / 7},
+                                        {"Half in 6 s", 1.f / 6},
+                                        {"Half in 5 s", 1.f / 5},
+                                        {"Half in 4 s", 1.f / 4},
+                                        {"Half in 3 s", 1.f / 3},
+                                        {"Half in 2 s", 1.f / 2},
+                                        {"Half in 1 s", 1.f / 1},
+                                        {"Half in 0.5 s", 2.f},
+                                        {"Instant", std::numeric_limits<float>::infinity()}};
+constexpr auto defaultSpeed = std::ranges::find(forgetSpeeds, 1.f / 3, &ForgetSpeed::halfLivesPerSecond);
+static_assert(defaultSpeed != std::end(forgetSpeeds));
+} // namespace
+
+GameMenu::GameMenu(bool showVisibility)
+    : showVisibility_(showVisibility), forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
+{
+}
+
+float GameMenu::forgetRate() const
+{
+    return forgetSpeeds[forgetSpeed_].halfLivesPerSecond;
+}
 
 void drawVisibilityOutline(const VisibilityFrame& frame, const BoardCamera& camera, float scale)
 {
@@ -150,6 +189,10 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
+    ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
+                     forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
+    capture();
     ImGui::Checkbox("Show sight outline", &showVisibility_);
     capture();
     if (seed)

@@ -17,6 +17,28 @@ glm::dvec2 normalTo(glm::dvec2 v)
 }
 } // namespace
 
+void FogClock::restart()
+{
+    ++attempt_;
+    steps_ = 0;
+}
+
+void FogClock::advance(double seconds, float halfLivesPerSecond)
+{
+    instant_ = std::isinf(halfLivesPerSecond);
+    if (!instant_)
+        steps_ += seconds * halfLivesPerSecond * stepsPerHalfLife;
+}
+
+unsigned FogClock::stepsSince(const FogClock& previous) const
+{
+    if (attempt_ != previous.attempt_ || instant_)
+        return expired;
+    // Quantize the accumulated time, not each frame. Slow rates must still fade at high FPS.
+    const double elapsed = std::floor(steps_) - std::floor(previous.steps_);
+    return static_cast<unsigned>(std::clamp(elapsed, 0., double(expired)));
+}
+
 VisibilitySystem::VisibilitySystem(const BoardMesh& mesh) : halfSize_(mesh.halfSize())
 {
     // Adjacent contour edges share an endpoint and therefore an angular event.
@@ -151,10 +173,10 @@ void VisibilitySystem::buildPolygon(glm::dvec2 origin)
     }
 }
 
-VisibilityFrame VisibilitySystem::update(glm::vec2 origin)
+VisibilityFrame VisibilitySystem::update(glm::vec2 origin, FogClock clock)
 {
     if (!polygon_.empty() && origin == lastOrigin_)
-        return {origin, polygon_};
+        return {origin, polygon_, clock};
 
     polygon_.clear();
     lastOrigin_ = origin;
@@ -166,6 +188,6 @@ VisibilityFrame VisibilitySystem::update(glm::vec2 origin)
         if (!sectors_.empty())
             buildPolygon(origin);
     }
-    return {origin, polygon_};
+    return {origin, polygon_, clock};
 }
 } // namespace vt

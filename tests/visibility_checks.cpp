@@ -84,6 +84,61 @@ void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
     }
 }
 
+void fogTiming()
+{
+    FogClock fog;
+    const auto initial = fog;
+    fog.advance(3600, 0);
+    check(fog.stepsSince(initial) == 0, "Zero forgetting preserves the explored map");
+    fog.advance(0, 1);
+    check(fog.stepsSince(initial) == 0, "Paused time does not age the map");
+    // With the default three-second half-life, progress starts well before the third second.
+    FogClock normal;
+    for (unsigned tick = 1; tick <= 360; ++tick)
+    {
+        normal.advance(BoardSimulation::stepSeconds, 1.f / 3);
+        check(normal.stepsSince(initial) == tick * FogClock::stepsPerHalfLife / 360,
+              "Forgetting advances throughout the half-life");
+    }
+    for (int fps : {30, 60, 120, 240})
+    {
+        FogClock slow;
+        FogClock last;
+        unsigned total = 0;
+        for (int i = 0; i < fps * 120; ++i)
+        {
+            slow.advance(1. / fps, 1.f / 120);
+            total += slow.stepsSince(last);
+            last = slow;
+        }
+        check(total == FogClock::stepsPerHalfLife && slow.stepsSince(initial) == total,
+              "Slow rates retain fractions and skipped frames at every FPS");
+    }
+    fog.advance(.25, 2);
+    fog.advance(200, 0);
+    fog.advance(1, .5f);
+    check(fog.stepsSince(initial) == FogClock::stepsPerHalfLife,
+          "Changing speed only affects future game time");
+    const auto recent = fog;
+    fog.advance(1000, 1);
+    check(fog.stepsSince(recent) == FogClock::expired, "Old data expires without wrapping");
+    fog.advance(0, std::numeric_limits<float>::infinity());
+    check(fog.instant() && fog.stepsSince(fog) == FogClock::expired, "Instant needs no elapsed time");
+    fog.advance(0, 0);
+    const auto beforeRestart = fog;
+    fog.restart();
+    check(fog.stepsSince(beforeRestart) == FogClock::expired && fog.stepsSince(fog) == 0,
+          "Replay clears history even at the same position");
+    const BoardMesh mesh(makePrototypeLevel());
+    VisibilitySystem view(mesh);
+    const auto stationary = view.update({1, 0}, fog);
+    fog.advance(1, 1);
+    const auto after = view.update({1, 0}, fog);
+    check(after.polygon.data() == stationary.polygon.data() &&
+              after.clock.stepsSince(stationary.clock) == FogClock::stepsPerHalfLife,
+          "A cached polygon must still forward the updated clock");
+}
+
 void openBoard()
 {
     const BoardMesh mesh(makePrototypeLevel());
@@ -224,6 +279,7 @@ void generatedMaze()
 
 int main()
 {
+    fogTiming();
     openBoard();
     junction();
     movingCorner(1);
