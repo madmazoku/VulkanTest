@@ -1,6 +1,7 @@
 #include "board_renderer.h"
 #include "board_shaders.h"
 #include "board_visual_geometry.h"
+#include "board_vulkan.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,13 +12,14 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 namespace vt
 {
 namespace
 {
+using namespace boardvk;
+
 // Shared by every draw of the main pass; matches the Scene block of board.vert/board.frag.
 struct Scene
 {
@@ -29,12 +31,14 @@ struct Scene
     glm::vec4 floorFinish; // Smooth and rough rolling resistance, generated-pattern flag.
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
-    std::array<glm::vec4, 4> markers; // center, radius, capture progress; start/goal/checkpoints.
-    glm::vec4 markerState;            // start active, goal active, cup radius, cup rolling resistance.
-    glm::vec4 lava;                   // impact xy, flash intensity, animation time.
-    glm::vec4 skyOffset;
+    std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
+    std::array<glm::vec4, 4> markerPaint; // Tint RGB and highlight.
+    glm::vec4 cup;                        // Material radius and rolling resistance.
+    glm::vec4 lava;                       // impact xy, flash intensity, animation time.
+    glm::vec4 skyOffset;                  // Sky displacement and framebuffer extent.
+    glm::vec4 sight;                      // Inverse field extent, wall half-width and maximum distance.
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 432);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 512);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -67,16 +71,29 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
 
 constexpr uint32_t shadowSize = 2048;
 constexpr glm::vec3 up{0, 0, 1};
+constexpr glm::vec3 respawnTint{.28f, .86f, 1};
+constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
+
+glm::vec3 goalTint(GoalState goal)
+{
+    return goal == GoalState::Complete ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
+}
+
+glm::vec3 checkpointTint(bool active)
+{
+    return active ? respawnTint : inactiveCheckpointTint;
+}
+
+float checkpointProgress(const WorldFrame& world, std::size_t index)
+{
+    if (world.activeCheckpoint == index)
+        return 1.f;
+    return world.chargingCheckpoint == index ? world.checkpointHold : 0.f;
+}
 
 bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world)
 {
     return world.ball.position.z + level.ball.radius > lavaHeight;
-}
-
-void check(VkResult result)
-{
-    if (result != VK_SUCCESS)
-        throw std::runtime_error("Board renderer Vulkan error " + std::to_string(result));
 }
 
 void sphere(std::vector<BoardVertex>& v)
@@ -98,55 +115,6 @@ void sphere(std::vector<BoardVertex>& v)
                 v.push_back({p, p});
         }
     }
-}
-
-VkShaderModule shader(VkDevice device, const uint32_t* code, std::size_t bytes)
-{
-    VkShaderModule result = VK_NULL_HANDLE;
-    VkShaderModuleCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    info.codeSize = bytes;
-    info.pCode = code;
-    check(vkCreateShaderModule(device, &info, nullptr, &result));
-    return result;
-}
-
-uint32_t memoryType(VkPhysicalDevice physicalDevice, uint32_t allowed, VkMemoryPropertyFlags required)
-{
-    VkPhysicalDeviceMemoryProperties types{};
-    vkGetPhysicalDeviceMemoryProperties(physicalDevice, &types);
-    for (uint32_t type = 0; type < types.memoryTypeCount; ++type)
-    {
-        if ((allowed & (1u << type)) && (types.memoryTypes[type].propertyFlags & required) == required)
-            return type;
-    }
-    throw std::runtime_error("No suitable Vulkan memory type for the board renderer");
-}
-
-void allocate(VkPhysicalDevice physicalDevice, VkDevice device, const VkMemoryRequirements& requirements,
-              VkMemoryPropertyFlags flags, VkDeviceMemory& memory)
-{
-    VkMemoryAllocateInfo allocation{};
-    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = memoryType(physicalDevice, requirements.memoryTypeBits, flags);
-    check(vkAllocateMemory(device, &allocation, nullptr, &memory));
-}
-
-void createBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize bytes,
-                  VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, VkBuffer& buffer,
-                  VkDeviceMemory& memory)
-{
-    VkBufferCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    info.size = bytes;
-    info.usage = usage;
-    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    check(vkCreateBuffer(device, &info, nullptr, &buffer));
-    VkMemoryRequirements requirements{};
-    vkGetBufferMemoryRequirements(device, buffer, &requirements);
-    allocate(physicalDevice, device, requirements, properties, memory);
-    check(vkBindBufferMemory(device, buffer, memory, 0));
 }
 
 VkFormat shadowFormat(VkPhysicalDevice physicalDevice)
@@ -191,7 +159,7 @@ struct Pose
 };
 
 Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world, BoardView view,
-              const BoardMesh& mesh)
+              const BoardMesh& mesh, glm::vec4 sight)
 {
     const float aspect = extent.width && extent.height ? float(extent.width) / float(extent.height) : 1.0f;
     const auto camera = makeBoardCamera(aspect, level, world, view);
@@ -217,20 +185,22 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 {},
                 {},
                 {},
-                glm::vec4(camera.skyOffset, 0, 0)};
+                {},
+                glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
+                sight};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
+    scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
+    scene.markerPaint[1] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
         const auto& pad = level.checkpoints[i];
-        scene.markers[2 + i] = {pad.center, pad.radius,
-                                world.activeCheckpoint == i     ? 1.f
-                                : world.chargingCheckpoint == i ? world.checkpointHold
-                                                                : 0.f};
+        const bool active = world.activeCheckpoint == i;
+        scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
+        scene.markerPaint[2 + i] = {checkpointTint(active), active ? 1.f : 0.f};
     }
-    scene.markerState = {world.activeCheckpoint ? 0.f : 1.f, world.goal == GoalState::Outside ? 0.f : 1.f,
-                         level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
-                         level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance};
+    scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
+                 level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
@@ -372,19 +342,21 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         framebuffer.layers = 1;
         check(vkCreateFramebuffer(device, &framebuffer, nullptr, &shadowFramebuffer_));
 
-        // Main pass bindings: set 0 holds the scene uniforms and the shadow map.
+        visibilityMask_.init(physicalDevice, device);
+        // The floor pattern is bound when the level is uploaded.
         const VkDescriptorSetLayoutBinding bindings[] = {
             {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
              VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo setLayout{};
         setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-        setLayout.bindingCount = 3;
+        setLayout.bindingCount = std::size(bindings);
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
-                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1}};
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.maxSets = 1;
@@ -400,7 +372,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         const VkDescriptorBufferInfo sceneInfo{scene_, 0, sizeof(Scene)};
         const VkDescriptorImageInfo shadowInfo{shadowSampler_, shadowView_,
                                                VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet writes[2]{};
+        const auto sightInfo = visibilityMask_.descriptor();
+        VkWriteDescriptorSet writes[3]{};
         writes[0].sType = writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = writes[1].dstSet = descriptors_;
         writes[0].dstBinding = 0;
@@ -410,7 +383,10 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         writes[1].dstBinding = 1;
         writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
         writes[1].pImageInfo = &shadowInfo;
-        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+        writes[2] = writes[1];
+        writes[2].dstBinding = 3;
+        writes[2].pImageInfo = &sightInfo;
+        vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
 
         const VkPushConstantRange drawRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                             sizeof(Push)};
@@ -514,6 +490,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         vkUnmapMemory(device, memory);
         if (surfaceVertices_)
             check(vkDeviceWaitIdle(device));
+        visibilityMask_.setMesh(physicalDevice, device, *mesh);
     }
     catch (...)
     {
@@ -669,6 +646,7 @@ void BoardRenderer::destroy(VkDevice device) noexcept
         vkDestroyDescriptorPool(device, descriptorPool_, nullptr);
     if (descriptorLayout_)
         vkDestroyDescriptorSetLayout(device, descriptorLayout_, nullptr);
+    visibilityMask_.destroy(device);
     if (shadowFramebuffer_)
         vkDestroyFramebuffer(device, shadowFramebuffer_, nullptr);
     if (shadowPass_)
@@ -716,11 +694,12 @@ void BoardRenderer::destroy(VkDevice device) noexcept
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                            const WorldFrame& world, BoardView view)
+                            const WorldFrame& world, BoardView view, const VisibilityFrame& sight)
 {
     if (!extent.width || !extent.height)
         return;
-    const Pose pose = makePose(extent, level, world, view, *mesh_);
+    visibilityMask_.record(commands, sight);
+    const Pose pose = makePose(extent, level, world, view, *mesh_, visibilityMask_.parameters());
     board_ = pose.board;
     lightViewProjection_ = pose.scene.lightViewProjection;
 
@@ -808,8 +787,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     if (ballAboveLava(level, world))
         draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, Football,
              world.ball.orientation);
-    draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky, glm::quat(1, 0, 0, 0),
-         float(extent.width) / extent.height);
+    draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky);
     if (glow_.count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);
@@ -818,20 +796,20 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     }
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
+    const float glassHeight = boardGlassHeight(level);
     const auto beacon = [&](glm::vec2 p, float radius, float progress, glm::vec3 tint)
     {
-        const float height = level.ball.radius * glm::mix(1.8f, 2.45f, progress);
-        draw(beacon_, {p, mesh_->floorHeight(p) + .012f}, {radius * .27f, radius * .27f, height},
+        const float base = mesh_->floorHeight(p) + .012f;
+        const float height = beaconHeight(glassHeight - base, progress);
+        if (height <= 0.f)
+            return;
+        draw(beacon_, {p, base}, {radius * .27f, radius * .27f, height},
              {tint, glm::mix(.36f, .60f, progress)}, Flat);
     };
-    beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f,
-           world.goal == GoalState::Complete ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f));
+    beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
         if (level.checkpoints[i].radius > 0)
-            beacon(level.checkpoints[i].center, level.checkpoints[i].radius,
-                   world.activeCheckpoint == i     ? 1.f
-                   : world.chargingCheckpoint == i ? world.checkpointHold
-                                                   : 0.f,
-                   {.69f, .51f, 1});
+            beacon(level.checkpoints[i].center, level.checkpoints[i].radius, checkpointProgress(world, i),
+                   checkpointTint(world.activeCheckpoint == i));
 }
 } // namespace vt

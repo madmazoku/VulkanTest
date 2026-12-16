@@ -73,6 +73,7 @@ python -B -m unittest discover -s tests -p "test_*.py" -v
 .\out\build\windows-debug\SwapchainChecks.exe
 .\out\build\windows-debug\BoardChecks.exe
 .\out\build\windows-debug\CameraChecks.exe
+.\out\build\windows-debug\VisibilityChecks.exe
 ```
 
 CTest также доступен через preset соответствующей сборки. C++-проверки не требуют настоящих датчиков:

@@ -587,7 +587,7 @@ void CleanupVulkan() noexcept
 }
 
 bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
-                 const vt::WorldFrame& world, vt::BoardView view)
+                 const vt::WorldFrame& world, vt::BoardView view, const vt::VisibilityFrame& sight)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
@@ -629,7 +629,7 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     }
     g_BoardRenderer.prepare(fd->CommandBuffer,
                             {static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)}, level,
-                            world, view);
+                            world, view, sight);
     {
         VkRenderPassBeginInfo info = {};
         info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -724,21 +724,37 @@ namespace vt
 {
 bool initRenderer(SDL_Window* window)
 {
-    if (g_Instance || ImGui::GetCurrentContext())
+    if (g_MainWindowData.Surface || ImGui::GetCurrentContext())
         throw std::runtime_error("Renderer is already initialized");
     try
     {
         g_SwapChainRebuild = false;
         g_SurfaceLost = false;
-        ImVector<const char*> extensions;
-        Uint32 count = 0;
-        const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
-        if (!names)
-            throw std::runtime_error(SDL_GetError());
-        for (Uint32 i = 0; i < count; ++i)
-            extensions.push_back(names[i]);
-        SetupVulkan(window, extensions);
-        g_BoardRenderer.init(g_PhysicalDevice, g_Device);
+        if (g_Device)
+        {
+            // A replaced Android surface normally still belongs to the same GPU.
+            VkSurfaceKHR surface = VK_NULL_HANDLE;
+            if (!SDL_Vulkan_CreateSurface(window, g_Instance, nullptr, &surface))
+                return false;
+            g_MainWindowData.Surface = surface;
+            VkBool32 present = VK_FALSE;
+            check_vk_result(
+                vkGetPhysicalDeviceSurfaceSupportKHR(g_PhysicalDevice, g_QueueFamily, surface, &present));
+            if (!present)
+                shutdownRenderer(); // Re-select a compatible GPU and queue.
+        }
+        if (!g_Device)
+        {
+            ImVector<const char*> extensions;
+            Uint32 count = 0;
+            const char* const* names = SDL_Vulkan_GetInstanceExtensions(&count);
+            if (!names)
+                throw std::runtime_error(SDL_GetError());
+            for (Uint32 i = 0; i < count; ++i)
+                extensions.push_back(names[i]);
+            SetupVulkan(window, extensions);
+            g_BoardRenderer.init(g_PhysicalDevice, g_Device);
+        }
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
         snprintf(g_GpuName, sizeof(g_GpuName), "%s", props.deviceName);
@@ -755,6 +771,11 @@ bool initRenderer(SDL_Window* window)
     {
         const bool retry = swapchainResult(error.result) == SwapchainResult::SurfaceLost ||
                            swapchainResult(error.result) == SwapchainResult::Retry;
+        if (retry && g_Device && !ImGui::GetCurrentContext())
+        {
+            suspendRenderer();
+            return false;
+        }
         shutdownRenderer();
         if (retry)
             return false;
@@ -822,7 +843,7 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     return true;
 }
 void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
-                 BoardView view)
+                 BoardView view, const VisibilityFrame& sight)
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
@@ -833,10 +854,10 @@ void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, cons
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
     g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
-    if (FrameRender(&g_MainWindowData, drawData, level, world, view))
+    if (FrameRender(&g_MainWindowData, drawData, level, world, view, sight))
         FramePresent(&g_MainWindowData);
 }
-void shutdownRenderer() noexcept
+void suspendRenderer() noexcept
 {
     g_CleaningUp = true;
     if (g_Device)
@@ -850,10 +871,14 @@ void shutdownRenderer() noexcept
         ImGui::DestroyContext();
     }
     CleanupVulkanWindow();
-    CleanupVulkan();
     g_SwapChainRebuild = g_SurfaceLost = false;
     g_SwapchainPlan = {};
     g_CleaningUp = false;
+}
+void shutdownRenderer() noexcept
+{
+    suspendRenderer();
+    CleanupVulkan();
 }
 const char* gpuName()
 {

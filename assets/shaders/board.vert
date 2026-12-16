@@ -15,9 +15,11 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
     vec4 markers[4];
-    vec4 markerState;
+    vec4 markerPaint[4]; // Tint RGB and highlight.
+    vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
-    vec4 skyOffset; // Texture-space displacement of the distant sky.
+    vec4 skyOffset;
+    vec4 sight;
 } scene;
 
 layout(push_constant) uniform Draw {
@@ -40,7 +42,7 @@ void main() {
         vec2 p = corners[gl_VertexIndex];
         // Leave several quantization steps below cleared depth even in a D16 attachment.
         gl_Position = vec4(p, 0.9999, 1.0);
-        materialPoint = p * vec2(draw.options.y, 1.0) + scene.skyOffset.xy;
+        materialPoint = vec2(0);
         worldPosition = localPosition = vec3(0);
         worldNormal = localDirection = vec3(0,0,1);
         vertexOpacity = 1.0;

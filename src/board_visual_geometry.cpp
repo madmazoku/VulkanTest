@@ -1,6 +1,7 @@
 #include "board_visual_geometry.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
 namespace vt
@@ -50,6 +51,14 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
     glow.first = total;
     appendLavaGlow(vertices, mesh->holes());
     glow.count = static_cast<std::uint32_t>(vertices.size()) - total;
+}
+
+float beaconHeight(float available, float progress)
+{
+    if (available <= 0.f)
+        return 0.f;
+    const float clearance = glm::mix(.75f, .25f, progress) * std::min(standardBallRadius, available);
+    return available - clearance;
 }
 
 std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)

@@ -22,18 +22,18 @@ glm::mat4 tiltMatrix(glm::vec2 tilt)
     return glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
 }
 
-float boardTop(const LevelDefinition& level)
+float boardTop(const LevelDefinition& level, float clearanceAboveFloor = 0.f)
 {
-    return std::max({level.wallHeight, level.startHeight, .5f * level.terrain.relief * standardBallRadius});
+    // The start hill is added to the local terrain, which may already be at its peak.
+    const float highestFloor = level.terrain.amplitude() + level.startHeight;
+    return std::max(level.wallHeight, highestFloor + clearanceAboveFloor);
 }
 
 BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec2 focus, glm::vec2 tilt,
                             float distance, float tanHalfFov, float ballTop)
 {
     // Screen coordinates share the board's axes. Put the glass above the highest visible surface.
-    const float highestFloor = std::max(level.startHeight, .5f * level.terrain.relief * standardBallRadius);
-    const float glassHeight =
-        std::max(level.wallHeight, highestFloor + 2.0f * level.ball.radius) + level.ball.radius;
+    const float glassHeight = boardGlassHeight(level);
     const glm::vec3 screen(focus, glassHeight);
     const float neutralEyeDistance = std::max(distance - (glassHeight - level.ball.radius), 1.0f);
     const glm::vec2 halfScreen = neutralEyeDistance * tanHalfFov * glm::vec2(aspect, 1);
@@ -71,6 +71,11 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     return camera;
 }
 } // namespace
+
+float boardGlassHeight(const LevelDefinition& level)
+{
+    return boardTop(level, 2.f * level.ball.radius) + level.ball.radius;
+}
 
 float defaultBoardZoom(float width, float height)
 {

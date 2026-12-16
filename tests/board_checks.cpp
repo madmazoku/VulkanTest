@@ -332,6 +332,16 @@ void cupSeamChecks()
 void boardVisualChecks()
 {
     using namespace vt;
+    constexpr float shortGap = .158f;
+    const float idle = beaconHeight(shortGap, 0.f);
+    const float active = beaconHeight(shortGap, 1.f);
+    expect(0.f < idle && idle < active && active < shortGap, "Beacons fit below low glass at any progress");
+    expect(beaconHeight(0.f, 0.f) == 0.f && beaconHeight(-.1f, 1.f) == 0.f,
+           "No inverted beacon when the base reaches the glass");
+    expect(std::abs(beaconHeight(2.f, 0.f) - 1.70f) < .0001f &&
+               std::abs(beaconHeight(2.f, 1.f) - 1.90f) < .0001f,
+           "Standard beacons retain their idle and active clearances");
+
     auto level = makePrototypeLevel();
     BoardMesh mesh(level);
     const auto normals = floorShadingNormals(mesh);

@@ -2,13 +2,87 @@
 #include "display_location.h"
 #include "imgui.h"
 #include "input/input_strategy.h"
+#include "visibility.h"
 #include "vulkantest_version.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <limits>
 
 namespace vt
 {
+
+namespace
+{
+struct ForgetSpeed
+{
+    const char* label;
+    float halfLivesPerSecond;
+};
+constexpr ForgetSpeed forgetSpeeds[] = {{"Never", 0},
+                                        {"Half in 2 min", 1.f / 120},
+                                        {"Half in 1 min", 1.f / 60},
+                                        {"Half in 30 s", 1.f / 30},
+                                        {"Half in 15 s", 1.f / 15},
+                                        {"Half in 10 s", 1.f / 10},
+                                        {"Half in 9 s", 1.f / 9},
+                                        {"Half in 8 s", 1.f / 8},
+                                        {"Half in 7 s", 1.f / 7},
+                                        {"Half in 6 s", 1.f / 6},
+                                        {"Half in 5 s", 1.f / 5},
+                                        {"Half in 4 s", 1.f / 4},
+                                        {"Half in 3 s", 1.f / 3},
+                                        {"Half in 2 s", 1.f / 2},
+                                        {"Half in 1 s", 1.f / 1},
+                                        {"Half in 0.5 s", 2.f},
+                                        {"Instant", std::numeric_limits<float>::infinity()}};
+constexpr auto defaultSpeed = std::ranges::find(forgetSpeeds, 1.f / 3, &ForgetSpeed::halfLivesPerSecond);
+static_assert(defaultSpeed != std::end(forgetSpeeds));
+} // namespace
+
+GameMenu::GameMenu(bool showVisibility)
+    : showVisibility_(showVisibility), forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
+{
+}
+
+float GameMenu::forgetRate() const
+{
+    return forgetSpeeds[forgetSpeed_].halfLivesPerSecond;
+}
+
+void drawVisibilityOutline(const VisibilityFrame& frame, const BoardCamera& camera, float scale)
+{
+    if (frame.polygon.empty())
+        return;
+
+    // A planar diagnostic, including over pits and where floor triangles under walls
+    // have been removed. Do not let missing floor samples distort the 2D result.
+    const auto transform = camera.viewProjection * camera.board;
+    const auto* viewport = ImGui::GetMainViewport();
+    const auto screen = [&](glm::vec4 clip)
+    {
+        const auto xy = .5f * (glm::vec2(clip) / clip.w + 1.f);
+        return ImVec2(viewport->Pos.x + xy.x * viewport->Size.x, viewport->Pos.y + xy.y * viewport->Size.y);
+    };
+    auto* draw = ImGui::GetBackgroundDrawList();
+    auto previous = transform * glm::vec4(frame.polygon.back(), 0, 1);
+    for (const auto point : frame.polygon)
+    {
+        const auto next = transform * glm::vec4(point, 0, 1);
+        // Clip distant uphill edges at the near plane before perspective division.
+        if (previous.z >= 0 || next.z >= 0)
+        {
+            auto a = previous, b = next;
+            if (a.z < 0)
+                a = glm::mix(a, b, a.z / (a.z - b.z));
+            else if (b.z < 0)
+                b = glm::mix(b, a, b.z / (b.z - a.z));
+            draw->AddLine(screen(a), screen(b), IM_COL32(2, 26, 42, 200), 3.f * scale);
+            draw->AddLine(screen(a), screen(b), IM_COL32(100, 255, 225, 255), 1.3f * scale);
+        }
+        previous = next;
+    }
+}
 
 void GameMenu::scrollByTouch()
 {
@@ -115,6 +189,12 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
+    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
+    ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
+                     forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
+    capture();
+    ImGui::Checkbox("Show sight outline", &showVisibility_);
+    capture();
     if (seed)
         ImGui::Text("Seed %u", *seed);
     commands.restart = button("Restart");

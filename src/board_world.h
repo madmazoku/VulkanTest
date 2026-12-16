@@ -72,6 +72,11 @@ struct TerrainSettings
     static constexpr float minScale = 6, maxScale = 32;
     float relief = 0; // Total background relief, in standard ball radii.
     float scale = 12; // Perlin lattice spacing, in standard ball radii.
+
+    float amplitude() const
+    {
+        return .5f * relief * standardBallRadius;
+    }
     bool operator==(const TerrainSettings&) const = default;
 };
 

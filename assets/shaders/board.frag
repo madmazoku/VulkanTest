@@ -18,11 +18,14 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
     vec4 markers[4];
-    vec4 markerState;
+    vec4 markerPaint[4]; // Tint RGB and highlight.
+    vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
-    vec4 skyOffset;
+    vec4 skyOffset; // Displacement XY, framebuffer size ZW.
+    vec4 sight; // Inverse XY extent, wall half-width, distance limit.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
+layout(set = 0, binding = 3) uniform sampler2D sightMask;
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
@@ -126,7 +129,7 @@ float lightVisibility(vec3 normal) {
     float visible = 0.0;
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x)
-            visible += texture(shadowMap, vec3(coordinate.xy + vec2(x, y) * texel, coordinate.z));
+            visible += textureLod(shadowMap, vec3(coordinate.xy + vec2(x, y) * texel, coordinate.z), 0.0);
     return visible / 9.0;
 }
 
@@ -152,19 +155,20 @@ float ringCoverage(float r, float center, float width, float aa) {
     return 1.0 - smoothstep(width, width + aa, abs(r - center));
 }
 
-vec3 fieldPaint(vec3 base) {
+vec3 fieldPaint(vec3 base, vec2 dx, vec2 dy) {
     for (int i = 0; i < scene.markers.length(); ++i) {
         vec4 marker = scene.markers[i];
         if (marker.z <= 0.0) continue;
         vec2 p = (materialPoint - marker.xy) / marker.z;
         float r = length(p);
-        float aa = clamp(fwidth(r), 0.003, 0.08);
         if (r > 1.85) continue;
+        // Project the material gradients onto the radius. The center has no ring edge.
+        vec2 radial = p / max(r, 1e-6);
+        float aa = clamp((abs(dot(radial, dx)) + abs(dot(radial, dy))) / marker.z, 0.003, 0.08);
 
         bool start = i == 0, goal = i == 1;
-        vec3 tint = start ? vec3(0.28, 0.86, 1.0) : vec3(0.69, 0.51, 1.0);
-        if (goal) tint = mix(vec3(1.0, 0.77, 0.29), vec3(0.65, 1.0, 0.45), step(1.0, marker.w));
-        float highlighted = start ? scene.markerState.x : goal ? scene.markerState.y : step(1.0, marker.w);
+        vec3 tint = scene.markerPaint[i].rgb;
+        float highlighted = scene.markerPaint[i].w;
         float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12,
                           ringCoverage(r, 0.96, 0.030, aa) * mix(0.55, 0.86, highlighted));
         if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
@@ -201,13 +205,12 @@ float impactGlow(vec2 xy) {
     return scene.lava.z * exp(-3.0 * distance(xy, scene.lava.xy));
 }
 
-vec4 crackLight(vec2 xy, vec2 uv) {
+vec4 crackLight(vec2 xy, vec2 uv, float aa) {
     float heat = lavaHeat(xy);
     float flash = impactGlow(xy);
     vec3 ember = mix(vec3(0.35, 0.025, 0.015), vec3(1.0, 0.39, 0.07), heat);
     if (uv.y < 0.0) {
         float d = abs(uv.x);
-        float aa = clamp(fwidth(uv.x), 0.02, 0.5);
         float core = 1.0 - smoothstep(0.08, 0.16 + aa, d);
         float halo = exp2(-4.0 * d) * (1.0 - smoothstep(0.65, 1.0, d));
         return vec4(ember * core + vec3(0.48, 0.065, 0.018) * halo * (0.22 + 0.78 * heat)
@@ -225,7 +228,9 @@ float skyHash(vec2 p) {
     return fract((h.x + h.y) * h.z);
 }
 
-vec3 nightSky(vec2 p) {
+vec3 nightSky() {
+    // Identical screen coordinates in hidden geometry, the soft edge and outside the arena.
+    vec2 p = (2.0 * gl_FragCoord.xy - scene.skyOffset.zw) / scene.skyOffset.w + scene.skyOffset.xy;
     float t = scene.lava.w;
     float band = p.y + .36 * p.x + .17 * sin(3.1 * p.x + 1.7 * p.y);
     vec3 color = vec3(.021,.031,.059) + vec3(.027,.026,.052) * exp(-4.0 * band * band);
@@ -240,14 +245,56 @@ vec3 nightSky(vec2 p) {
     return color + vec3(.44,.53,.68) * glow * smoothstep(.90,1.0,seed) * twinkle;
 }
 
+// Every surface in the same board-space column shares one fog transition.
+vec2 sightAt(vec2 p) {
+    vec2 field = textureLod(sightMask, p * scene.sight.xy + 0.5, 0.0).rg;
+    float direct = 1.0 - smoothstep(scene.sight.z, scene.sight.w, field.r * scene.sight.w);
+    // FogClock advances by 32 UNORM steps per half-life. 255 means unexplored or expired.
+    float memory = field.g < 1.0 ? exp2(-field.g * (255.0 / 32.0)) : 0.0;
+    // Only the part no longer in sight contributes to the dim, cool silhouette.
+    return vec2(direct, 0.52 * max(memory - direct, 0.0));
+}
+
+// The additive pass uses the same weights without adding the sky a second time.
+vec3 seenColor(vec3 color, vec2 sight) {
+    float grey = dot(color, vec3(0.21, 0.72, 0.07));
+    vec3 faded = mix(color, grey * vec3(0.76, 0.87, 1.0), 0.68);
+    return color * sight.x + faded * sight.y;
+}
+
 void main() {
     float mode = draw.options.x;
-    if (mode == 5.0) { pixel = vec4(nightSky(materialPoint), 1.0); return; }
-    if (mode == 4.0) {
-        pixel = crackLight(localPosition.xy, materialPoint);
+    if (mode == 5.0) { pixel = vec4(nightSky(), 1.0); return; }
+    bool shaft = draw.options.y == 5.0;
+    bool lava = draw.options.y == 6.0;
+    bool innerWall = draw.options.y == 7.0 || draw.options.y == 8.0;
+    bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || innerWall;
+    vec2 sight = vec2(1.0, 0.0);
+    // The ball and beacons use only ordinary depth occlusion.
+    if (mode != 0.0 && mode != 2.0) {
+        sight = sightAt(localPosition.xy);
+        if (mode == 4.0) {
+            // The fog boundary can cross a quad. Take derivatives before any fragment exits.
+            float aa = clamp(fwidth(materialPoint.x), 0.02, 0.5);
+            if (sight.x + sight.y <= 0.0) {
+                pixel = vec4(0.0);
+                return;
+            }
+            pixel = crackLight(localPosition.xy, materialPoint, aa);
+            pixel.rgb = seenColor(pixel.rgb, sight);
+            return;
+        }
+    }
+    // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
+    vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
+    float cracks = 0.0;
+    if (shaft)
+        cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
+    // Keep depth even in the dark so a light column cannot shine through a wall.
+    if (sight.x + sight.y <= 0.0) {
+        pixel = vec4(nightSky(), 1.0);
         return;
     }
-    bool shaft = draw.options.y == 5.0;
     // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
@@ -257,10 +304,8 @@ void main() {
     float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
     if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
         finish = 2.0;
-    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.markerState.z)
+    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.cup.x)
         finish = 3.0;
-    // Derivatives are evaluated before per-pixel material selection to filter subpixel grain.
-    vec2 footprint = fwidth(materialPoint);
     // Match BoardMesh::materialAt: the last matching region takes precedence.
     for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
         vec4 region = scene.materialRegions[i];
@@ -280,10 +325,11 @@ void main() {
         float visible = dot(normal, light) > 0.0 ? lightVisibility(normal) : 0.0;
         float roughness = 0.0;
         if (finish > 0.5) {
-            float resistance = finish > 2.5 ? scene.markerState.w : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
+            float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
             roughness = smoothstep(0.0, 0.15, resistance);
             // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
             const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+            vec2 footprint = abs(dx) + abs(dy);
             float pixelWidth = max(footprint.x, footprint.y);
             vec2 resolved = 1.0 - smoothstep(vec2(0.35), vec2(1.0), pixelWidth * vec2(19.0, 29.0));
             vec2 slope = roughness * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
@@ -300,10 +346,9 @@ void main() {
             float elevation = clamp(localPosition.z / scene.boardSize.z, -1.0, 1.0);
             color *= vec3(1.0) + vec3(0.08, 0.055, 0.025) * elevation;
             if (shaft) color = mix(draw.color.rgb, color, coating);
-            else color = fieldPaint(color);
+            else color = fieldPaint(color, dx, dy);
         }
         float facing = max(0.0, dot(normal, light));
-        bool lava = draw.options.y == 6.0;
         if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
         float lit = facing * visible;
         color *= 0.40 + 0.60 * lit;
@@ -312,7 +357,6 @@ void main() {
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
             color += vec3(mix(0.16, 0.035, roughness) * gloss * visible * (shaft ? coating : 1.0));
         }
-        bool wall = (draw.options.y >= 1.0 && draw.options.y <= 4.0) || draw.options.y == 7.0 || draw.options.y == 8.0;
         if (wall && finish < 0.5) {
             vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
             color += vec3(0.075 * pow(max(0.0, dot(normal, halfDirection)), 14.0) * visible);
@@ -324,9 +368,8 @@ void main() {
                 color = vec3(0.068, 0.017, 0.022) + vec3(0.022, 0.006, 0.002) * heat
                       + vec3(0.32, 0.07, 0.01) * flash;
             } else {
-                vec2 p = (localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0;
                 float bounce = 1.0 - smoothstep(0.0, 0.85, localPosition.z - scene.boardSize.w);
-                color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * fissure(p))
+                color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * cracks)
                        * (0.15 + 0.85 * heat + flash);
             }
         }
@@ -337,5 +380,7 @@ void main() {
             color += vec3(0.32 * highlight * visible) + vec3(0.07, 0.10, 0.12) * rim;
         }
     }
+    if (sight.x < 1.0)
+        color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
     pixel = vec4(color, draw.color.a * vertexOpacity);
 }

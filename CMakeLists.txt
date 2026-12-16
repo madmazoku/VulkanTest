@@ -94,7 +94,11 @@ set(_shader_header "${_shader_dir}/board_shaders.h")
 set(_shader_sources
     boardVertex=board.vert
     boardFragment=board.frag
-    shadowVertex=shadow.vert)
+    shadowVertex=shadow.vert
+    visibilityVertex=visibility.vert
+    visibilityFragment=visibility.frag
+    fogAgeVertex=fog_age.vert
+    fogAgeFragment=fog_age.frag)
 set(_shader_commands)
 set(_shader_inputs)
 set(_shader_outputs)
@@ -118,12 +122,12 @@ add_custom_command(OUTPUT "${_shader_header}"
         "${_shader_header}" ${_shader_embeds}
     DEPENDS ${_shader_inputs} tools/embed_shaders.py
     VERBATIM)
-add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
+add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/visibility.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
 set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)
 target_compile_definitions(vulkantest_world PUBLIC GLM_FORCE_CTOR_INIT)
-set(APP_SOURCES src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/board_renderer.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
+set(APP_SOURCES src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})
     set_target_properties(VulkanTest PROPERTIES OUTPUT_NAME main)
@@ -159,11 +163,14 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     add_executable(CameraChecks tests/camera_checks.cpp src/board_camera.cpp)
     target_link_libraries(CameraChecks PRIVATE vulkantest_world)
     add_test(NAME CameraChecks COMMAND CameraChecks)
+    add_executable(VisibilityChecks tests/visibility_checks.cpp)
+    target_link_libraries(VisibilityChecks PRIVATE vulkantest_world)
+    add_test(NAME VisibilityChecks COMMAND VisibilityChecks)
     add_executable(BoardChecks tests/board_checks.cpp src/board_visual_geometry.cpp)
     target_link_libraries(BoardChecks PRIVATE vulkantest_world)
     add_test(NAME BoardChecks COMMAND BoardChecks)
 endif()
-foreach(_target VulkanTest vulkantest_input vulkantest_world InputChecks InputContractChecks UiInputChecks SwapchainChecks BoardChecks CameraChecks)
+foreach(_target VulkanTest vulkantest_input vulkantest_world InputChecks InputContractChecks UiInputChecks SwapchainChecks BoardChecks CameraChecks VisibilityChecks)
     if(TARGET ${_target})
         if(MSVC)
             target_compile_options(${_target} PRIVATE /W4 /utf-8)

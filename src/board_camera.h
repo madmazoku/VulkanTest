@@ -41,6 +41,8 @@ struct BoardCamera
     glm::vec3 lightUp{0, 1, 0};
 };
 
+// Board-space altitude of the virtual screen plane.
+float boardGlassHeight(const LevelDefinition& level);
 float defaultBoardZoom(float width, float height);
 CameraMode resolveCamera(CameraChoice choice, bool builtInMotion, DisplayLocation display);
 BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const WorldFrame& world,

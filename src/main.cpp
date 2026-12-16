@@ -8,6 +8,7 @@
 #include "pinch_zoom.h"
 #include "renderer.h"
 #include "ui_input.h"
+#include "visibility.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <exception>
 #include <future>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 using namespace vt;
@@ -100,13 +102,15 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 
 int main(int argc, char** argv)
 {
-    bool smoke = false, rendererChecks = false, previewMarkers = false;
+    bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
             smoke = true;
         if (std::strcmp(argv[i], "--renderer-checks") == 0)
             smoke = rendererChecks = true;
+        if (std::strcmp(argv[i], "--show-visibility") == 0)
+            showVisibility = true;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
     }
@@ -154,8 +158,10 @@ int main(int argc, char** argv)
             InputSystem input;
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
-            GameMenu menu;
+            GameMenu menu(showVisibility);
             BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
+            VisibilitySystem visibility(*simulation.mesh());
+            FogClock fog;
             BoardDrawing drawing(simulation.mesh());
             const auto defaultPhysics = simulation.level().physicsSettings();
             std::future<LoadedBoard> pendingBoard;
@@ -228,7 +234,7 @@ int main(int argc, char** argv)
 #ifdef __ANDROID__
                         if (rendererActive)
                         {
-                            shutdownRenderer();
+                            suspendRenderer();
                             rendererActive = false;
                             SDL_Log("Vulkan suspended");
                         }
@@ -259,7 +265,7 @@ int main(int argc, char** argv)
                 {
                     pinch.reset();
                     haptics.stop();
-                    shutdownRenderer();
+                    suspendRenderer();
                     rendererActive = false;
                 }
                 if (!rendererActive)
@@ -312,7 +318,8 @@ int main(int argc, char** argv)
                                 IM_COL32(10, 16, 26, 255));
                         drawLoading(viewport->GetCenter(), scale);
                         lastView.ambientSeconds = float(double(now) / SDL_NS_PER_SECOND);
-                        renderFrame(simulation.level(), drawing, simulation.frame(), lastView);
+                        renderFrame(simulation.level(), drawing, simulation.frame(), lastView,
+                                    visibility.update(glm::vec2(simulation.frame().ball.position), fog));
                         if (loadCheckStart)
                             ++loadCheckFrames;
                         continue;
@@ -322,8 +329,12 @@ int main(int argc, char** argv)
                         auto next = pendingBoard.get();
                         loadingFirstBoard = false;
                         simulation = std::move(next.simulation);
+                        fog.restart();
                         if (next.drawing)
+                        {
                             drawing = std::move(*next.drawing);
+                            visibility = VisibilitySystem(*simulation.mesh());
+                        }
                         previous = simulation.frame();
                         accumulator = 0;
                         pendingLift = 0;
@@ -398,12 +409,14 @@ int main(int argc, char** argv)
                     simulation.reset(simulation.level());
                 if (reset)
                 {
+                    fog.restart();
                     initialZoomPending = !validViewport;
                     if (validViewport)
                         zoom = defaultBoardZoom(viewport->Size.x, viewport->Size.y);
                     pinch.reset();
                     menu.close();
                 }
+                const auto previousTick = simulation.frame().tick;
                 if (!pendingBoard.valid() && !menu.open() && focused && !toggledMenu && !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
@@ -477,16 +490,92 @@ int main(int argc, char** argv)
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
                     visible.checkpointHold = .56f;
-                    visible.ball.position = {0, 0,
-                                             simulation.mesh()->floorHeight({0, 0}) + level.ball.radius};
+                    if (rendererChecks && frames >= 40 && frames < 80)
+                    {
+                        visible.activeCheckpoint = 1;
+                        visible.chargingCheckpoint.reset();
+                        visible.checkpointHold = 0;
+                    }
+                    glm::vec2 point{0};
+                    if (rendererChecks && frames >= 80)
+                    {
+                        // Seed 913. Check a beacon, a partly hidden shaft, a view
+                        // along a rounded wall and a separate wall behind a corner.
+                        if (frames < 160)
+                            point = {-13, 6};
+                        else if (frames < 224)
+                            point = {-9, 1 + .55f * std::sin((frames - 160) * .08f)};
+                        else if (frames < 232)
+                            point = {-6.46f, -13.67f + .045f * (float(frames) - 228)};
+                        else if (frames < 240)
+                            point = {13, -15}; // A hidden wall runs close to a grazing sight ray.
+                        else if (frames < 248)
+                            point = {11.15f, -14.32f}; // Rounded tip and three-way joint.
+                        else if (frames < 256)
+                            point = {14.1f, -14.35f}; // Opposite tip and its joint with the frame.
+                        else if (frames < 321)
+                            point = {12.36f, -13.3f + .01f * (float(frames) - 288)};
+                        else if (frames <= 417)
+                            point = {-2.65f, -.65f - .01f * (frames - 321)};
+                        else
+                            point = frames == 418 || frames == 483 || frames == 486
+                                        ? glm::vec2(-.25f, 2.65f)   // See the pit beyond the wall.
+                                        : glm::vec2(-2.65f, -.65f); // Only the memory remains.
+                        visible.tiltRadians = {0, 0};
+                        visible.riseAboveSupport = 0;
+                    }
+                    visible.ball.position = {point,
+                                             simulation.mesh()->floorHeight(point) + level.ball.radius};
                     visible.goal = GoalState::InGoal;
                     visible.goalHold = .64f;
                     visible.falling = false;
                 }
                 const CameraMode renderedCamera =
-                    rendererChecks && frames >= 80 && frames < 160 ? CameraMode::BehindGlass : camera;
+                    rendererChecks && frames < 160 ? CameraMode::BehindGlass : camera;
                 lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)};
-                renderFrame(level, drawing, visible, lastView);
+                if (rendererChecks && frames < 80)
+                {
+                    // Repeat the same camera sweep before and after changing the active checkpoint.
+                    lastView.zoom = .8f;
+                    lastView.viewingTilt = {.35f * std::sin((frames % 40) * .16f), -.30f};
+                }
+                if (rendererChecks && frames >= 80)
+                {
+                    lastView.zoom = frames >= 224 && frames < 232 ? 1.35f : .85f;
+                    if (frames >= 240)
+                        lastView.zoom = frames < 256 ? 1.9f : 1.25f;
+                    if (frames >= 321)
+                        lastView.zoom = .95f;
+                    if (frames < 160)
+                        lastView.viewingTilt = {.28f * std::sin((frames - 80) * .08f), .12f};
+                }
+                // The simulation tick stops in menus, in the background and after a win.
+                const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
+                if (rendererChecks)
+                {
+                    // Make lava and stars reproducible across GPU captures at different frame rates.
+                    lastView.ambientSeconds = float(frames) / 60.f;
+                    // Keep the original sight tests isolated. Then retreat behind the corner,
+                    // hold the view through suspension, decay, revisit, restart and forget instantly.
+                    if (frames == 485 || frames == 491)
+                        fog.restart();
+                    const bool instant = frames < 417 || frames == 487 || frames >= 489;
+                    const double seconds = frames >= 434 && frames < 482 ? 1. / 6 : 0;
+                    fog.advance(seconds, instant ? std::numeric_limits<float>::infinity() : 1.f);
+                }
+                else
+                    fog.advance(played, menu.forgetRate());
+                auto sight = visibility.update(glm::vec2(visible.ball.position), fog);
+                // Drop a view during decay, on switching to instant mode and on restart at the same spot.
+                if (rendererChecks && (frames == 435 || frames == 489 || frames == 491))
+                    sight.polygon = {};
+                if (menu.showVisibility() && validViewport)
+                {
+                    const auto projection =
+                        makeBoardCamera(viewport->Size.x / viewport->Size.y, level, visible, lastView);
+                    drawVisibilityOutline(sight, projection, scale);
+                }
+                renderFrame(level, drawing, visible, lastView, sight);
                 if (loadCheckStart)
                 {
                     SDL_Log("Seed 913 ready in %.1f ms, %u loading frames",
@@ -511,6 +600,27 @@ int main(int argc, char** argv)
                     shutdownRenderer();
                     rendererActive = false;
                 }
+                if (rendererChecks && frames == 321)
+                {
+                    // Slide past the short leg of an L. The sight cut should
+                    // travel continuously across the straight, long leg.
+                    LevelDefinition corner;
+                    corner.halfSize = {8, 10};
+                    corner.holes = {{{.7f, 3.1f}, .86f}};
+                    auto maze = std::make_shared<MazeLayout>();
+                    maze->axes = {{{-1.5f, -.1f}, {-1.5f, 1.2f}}, {{-1.5f, 1.2f}, {3.5f, 1.2f}}};
+                    corner.maze = maze;
+                    simulation.reset(corner);
+                    fog.restart();
+                    drawing = BoardDrawing(simulation.mesh());
+                    visibility = VisibilitySystem(*simulation.mesh());
+                    previous = simulation.frame();
+                }
+                if (rendererChecks && frames == 425)
+                {
+                    suspendRenderer();
+                    rendererActive = false;
+                }
                 if (frames % 120 == 0)
                 {
                     const auto& state = simulation.frame();
@@ -524,12 +634,11 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= 240)
+                if (smoke && frames >= (rendererChecks ? 493u : 240u))
                     running = false;
             }
         }
-        if (rendererActive)
-            shutdownRenderer();
+        shutdownRenderer();
         result = validationErrors() ? 2 : 0;
         if (rendererChecks)
             SDL_Log("Renderer lifecycle checks completed: validation=%u", validationErrors());
