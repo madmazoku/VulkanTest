@@ -278,6 +278,51 @@ void cameraChecks()
     }
 }
 
+void convectionChecks()
+{
+    using namespace vt;
+    LevelDefinition level;
+    WorldFrame world;
+    world.ball.position = {0, 0, level.ball.radius};
+    const glm::vec3 mouth{.42f, -.81f, .17f};
+    constexpr float radius = 1.f;
+    for (const auto tilt : {glm::vec2(0), glm::vec2(-.4f, .4f), glm::vec2(1, 0)})
+    {
+        world.tiltRadians = tilt;
+        const auto column = makeHeatColumn(tilt);
+        const auto tilted = makeBoardCamera(1, level, world, {});
+        const auto roomRise = glm::mat3(tilted.board) * column.rise;
+        check(glm::distance(roomRise, glm::vec3(0, 0, 3 * standardBallRadius)) < .0001f,
+              "air rises vertically in the room even on a tilted board");
+        for (const auto mode : {CameraMode::TiltBoard, CameraMode::BehindGlass})
+            for (float aspect : {.45f, 2.4f})
+            {
+                const auto view = makeBoardCamera(aspect, level, world, {mode, 1.9f, {-.35f, .25f}});
+                const auto matrix = view.viewProjection * view.board;
+                const auto bounds = heatBounds(matrix, mouth, radius, column);
+                const glm::mat4 inverse = glm::inverse(glm::dmat4(matrix));
+                const auto clip = project(view, mouth);
+                const auto recovered = inverse * glm::vec4(clip, 1);
+                check(glm::distance(mouth, glm::vec3(recovered) / recovered.w) < .001f,
+                      "scene depth recovers the pit mouth above the nominal floor");
+                for (float h : {0.f, .5f, 1.f})
+                    for (float x : {-1.f, 0.f, 1.f})
+                    {
+                        const auto point =
+                            mouth + h * column.rise + glm::vec3(x * (radius + h * column.spread), 0, 0);
+                        const auto p = project(view, point);
+                        if (std::abs(p.x) <= 1 && std::abs(p.y) <= 1)
+                            check(p.x >= bounds.x && p.y >= bounds.y && p.x <= bounds.z && p.y <= bounds.w,
+                                  "the heat scissor includes the expanding plume");
+                    }
+            }
+    }
+    world.tiltRadians = {};
+    const auto view = makeBoardCamera(1, level, world, {});
+    const auto bounds = heatBounds(view.viewProjection, {30, 0, 0}, radius, makeHeatColumn({}));
+    check(bounds.x == bounds.z, "an offscreen heat column needs no pixels");
+}
+
 void shadowChecks()
 {
     using namespace vt;
@@ -322,13 +367,6 @@ void shadowChecks()
                     const auto view = makeBoardCamera(aspect, level, world, {mode, zoom, tilt});
                     const auto map = makeShadowProjection(view, level, world);
                     const auto matrix = map.viewProjection * view.board;
-                    const auto floor = clipToFloor(view);
-                    // Haze must track the same location on the board when the camera changes.
-                    const glm::vec3 mouth{.42f, -.81f, 0};
-                    const auto clip = project(view, mouth);
-                    const auto recovered = floor * glm::vec3(clip.x, clip.y, 1);
-                    check(glm::distance(glm::vec2(mouth), glm::vec2(recovered) / recovered.z) < .0001f,
-                          "reconstruct the pit mouth from its screen projection");
                     bool covered = true;
                     int visible = 0;
                     for (float z : {lavaHeight, 0.f, level.wallHeight})
@@ -399,6 +437,7 @@ void pinchChecks()
 int main()
 {
     cameraChecks();
+    convectionChecks();
     shadowChecks();
     pinchChecks();
     std::printf("Camera checks: %s\n", failures ? "FAILED" : "passed");

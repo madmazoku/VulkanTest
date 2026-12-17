@@ -51,6 +51,17 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
     glow.first = total;
     appendLavaGlow(vertices, mesh->holes());
     glow.count = static_cast<std::uint32_t>(vertices.size()) - total;
+
+    // There is no floor at the center. Average the rim once when the terrain changes.
+    for (const auto& hole : mesh->holes())
+    {
+        if (hole.radius <= 0)
+            continue;
+        float height = 0;
+        for (glm::vec2 direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
+            height += mesh->floorHeight(hole.center + direction * (hole.radius + .001f));
+        heatSources.push_back({glm::vec3(hole.center, height * .25f), hole.radius});
+    }
 }
 
 float beaconHeight(float available, float progress)

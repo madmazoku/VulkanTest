@@ -14,6 +14,17 @@ inline void check(VkResult result)
         throw std::runtime_error("Board renderer Vulkan error " + std::to_string(result));
 }
 
+inline VkFormat sampledDepthFormat(VkPhysicalDevice physicalDevice)
+{
+    constexpr auto features =
+        VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    VkFormatProperties properties{};
+    vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_D32_SFLOAT, &properties);
+    // D16 supports both uses on every Vulkan implementation.
+    return (properties.optimalTilingFeatures & features) == features ? VK_FORMAT_D32_SFLOAT
+                                                                     : VK_FORMAT_D16_UNORM;
+}
+
 inline VkShaderModule shader(VkDevice device, const uint32_t* code, std::size_t bytes)
 {
     VkShaderModule result = VK_NULL_HANDLE;
@@ -70,7 +81,7 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
                                    VkExtent2D extent, const VkPipelineVertexInputStateCreateInfo& input,
                                    const VkPipelineColorBlendAttachmentState& blend,
                                    const uint32_t (&vertex)[N], const uint32_t (&fragment)[M],
-                                   VkPipeline& pipeline)
+                                   VkPipeline& pipeline, bool dynamicScissor = false)
 {
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -112,6 +123,12 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
         config.pRasterizationState = &raster;
         config.pMultisampleState = &samples;
         config.pColorBlendState = &colors;
+        const VkDynamicState scissorState = VK_DYNAMIC_STATE_SCISSOR;
+        VkPipelineDynamicStateCreateInfo dynamic{};
+        dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+        dynamic.dynamicStateCount = 1;
+        dynamic.pDynamicStates = &scissorState;
+        config.pDynamicState = dynamicScissor ? &dynamic : nullptr;
         config.layout = layout;
         config.renderPass = pass;
         check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &pipeline));

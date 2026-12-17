@@ -2,7 +2,8 @@
 
 ## [0.9.0] - Unreleased (AI-9)
 
-- Add animated heat haze to visible lava shafts. Toggle it in the Level menu or start with `--no-heat-haze`.
+- Add heat haze inside visible lava shafts and rising currents that distort the rim, nearby floor and ball as it rolls into a pit. Toggle it in the Level menu or start with `--no-heat-haze`.
+- Make lava impacts visible around the falling ball with an expanding flash, a warm reflection and a short burst of stronger refraction.
 
 ## [0.8.0] - Unreleased (AI-8)
 

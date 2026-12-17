@@ -17,6 +17,12 @@ struct BoardDrawRange
 {
     std::uint32_t first = 0, count = 0;
 };
+struct HeatSource
+{
+    glm::vec3 mouth;
+    float radius;
+};
+
 struct BoardDrawing
 {
     explicit BoardDrawing(std::shared_ptr<const BoardMesh> source);
@@ -24,6 +30,7 @@ struct BoardDrawing
     std::array<BoardDrawRange, static_cast<size_t>(BoardSurface::Count)> ranges{};
     BoardDrawRange glow{};
     std::vector<BoardVertex> vertices;
+    std::vector<HeatSource> heatSources;
 };
 
 // Scale the clearance down when the glass is close to the beacon base.

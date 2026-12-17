@@ -374,7 +374,8 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     renderPass.dependencyCount = 1;
     renderPass.pDependencies = &dependency;
     check_vk_result(vkCreateRenderPass(g_Device, &renderPass, g_Allocator, &wd->RenderPass));
-    g_Scene.init(g_PhysicalDevice, g_Device, extent, wd->RenderPass);
+    g_Scene.init(g_PhysicalDevice, g_Device, extent, wd->RenderPass,
+                 g_BoardRenderer.visibilityMask().descriptor());
     for (uint32_t i = 0; i < wd->ImageCount; ++i)
     {
         auto& frame = wd->Frames[i];
@@ -500,7 +501,8 @@ void CleanupVulkan() noexcept
 }
 
 bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
-                 const vt::WorldFrame& world, vt::BoardView view, const vt::VisibilityFrame& sight)
+                 const vt::BoardDrawing& drawing, const vt::WorldFrame& world, vt::BoardView view,
+                 const vt::VisibilityFrame& sight)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
@@ -554,7 +556,8 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     output.framebuffer = fd->Framebuffer;
     output.renderArea.extent = extent;
     vkCmdBeginRenderPass(commands, &output, VK_SUBPASS_CONTENTS_INLINE);
-    g_Scene.composite(commands, vt::clipToFloor(camera), view.ambientSeconds, view.zoom, view.heatHaze);
+    g_Scene.composite(commands, camera, view, drawing.heatSources, world,
+                      g_BoardRenderer.visibilityMask().parameters());
     ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
 
     // Submit command buffer
@@ -761,7 +764,7 @@ bool renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, cons
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
     g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
-    return FrameRender(&g_MainWindowData, drawData, level, world, view, sight) &&
+    return FrameRender(&g_MainWindowData, drawData, level, drawing, world, view, sight) &&
            FramePresent(&g_MainWindowData);
 }
 void suspendRenderer() noexcept

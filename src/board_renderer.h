@@ -24,6 +24,10 @@ class BoardRenderer
     void createPipelines(VkDevice device, VkRenderPass renderPass);
     void destroyPipelines(VkDevice device) noexcept;
     void destroy(VkDevice device) noexcept;
+    const VisibilityMask& visibilityMask() const
+    {
+        return visibilityMask_;
+    }
     // Records the visibility mask, scene upload and shadow pass; call outside any render pass.
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
                  const WorldFrame& world, const BoardCamera& camera, float ambientSeconds,

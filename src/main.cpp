@@ -428,7 +428,19 @@ int main(int argc, char** argv)
                     menu.close();
                 }
                 const auto previousTick = simulation.frame().tick;
-                if (!pendingBoard.valid() && !menu.open() && focused && !toggledMenu && !reset)
+                const bool fallCheck = rendererChecks && frames >= 861;
+                if (fallCheck)
+                {
+                    // Two 120 Hz ticks per captured frame, independent of controller input and focus.
+                    simulation.step({1, 0}, 14.f);
+                    simulation.step({1, 0}, 14.f);
+                    if (previous.falling != simulation.frame().falling)
+                        SDL_Log("Lava check frame=%u flash=%.2f respawns=%u", frames,
+                                simulation.frame().lavaFlash, simulation.frame().respawns);
+                    previous = simulation.frame();
+                    accumulator = 0;
+                }
+                else if (!pendingBoard.valid() && !menu.open() && focused && !toggledMenu && !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
@@ -501,7 +513,7 @@ int main(int argc, char** argv)
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
                                 : visible.tiltRadians;
                 const auto& level = simulation.level();
-                if (previewMarkers)
+                if (previewMarkers && !fallCheck)
                 {
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
@@ -580,14 +592,19 @@ int main(int argc, char** argv)
                     lastView.viewingTilt = tilt;
                     lastView.zoom = step < 16 ? 1.f : 1.9f;
                 }
-                if (rendererChecks && frames >= 621)
+                if (fallCheck)
+                {
+                    lastView.mode = CameraMode::TiltBoard;
+                    lastView.zoom = 1.9f;
+                }
+                else if (rendererChecks && frames >= 621)
                 {
                     // Hold both cameras still so refraction is distinguishable from camera motion.
                     const bool glass = frames >= 741;
                     visible.ball.position = {-6.65f, 0, level.ball.radius};
-                    visible.tiltRadians = {};
                     lastView.mode = glass ? CameraMode::BehindGlass : CameraMode::TiltBoard;
                     lastView.viewingTilt = glass ? glm::vec2(-.27f, .23f) : glm::vec2(0);
+                    visible.tiltRadians = lastView.viewingTilt;
                     lastView.zoom = 1.9f;
                 }
                 // The simulation tick stops in menus, in the background and after a win.
@@ -661,10 +678,12 @@ int main(int argc, char** argv)
                     visibility = VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
-                if (rendererChecks && frames == 493)
+                if (rendererChecks && (frames == 493 || frames == 861))
                 {
                     LevelDefinition flat;
                     flat.halfSize = {16, 20};
+                    if (frames == 861)
+                        flat.start = {-7.5f, 0};
                     flat.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
                     simulation.reset(flat);
                     fog.restart();
@@ -690,7 +709,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 861u : 240u))
+                if (smoke && frames >= (rendererChecks ? 1031u : 240u))
                     running = false;
             }
         }

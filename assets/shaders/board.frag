@@ -227,7 +227,15 @@ float lavaHeat(vec2 xy) {
 }
 
 float impactGlow(vec2 xy) {
-    return scene.lava.z * exp(-3.0 * distance(xy, scene.lava.xy));
+    if (scene.lava.z <= 0.0) return 0.0;
+    // The falling ball hides the contact point. Start a hot front at its
+    // silhouette and let it spread across the crust as the center cools.
+    float remaining = scene.lava.z;
+    float d = distance(xy, scene.lava.xy) / scene.boardSize.z;
+    float front = 1.0 + 1.4 * (1.0 - remaining * remaining);
+    float crest = exp2(-10.0 * (d - front) * (d - front));
+    float pool = 1.0 - smoothstep(0.4, 2.8, d);
+    return smoothstep(0.0, 0.8, remaining) * pool * (0.70 + 1.05 * crest);
 }
 
 vec4 crackLight(vec2 xy, vec2 uv, float aa) {
@@ -344,9 +352,6 @@ void main() {
         }
     }
     if (finish > 2.5) color = mix(color, vec3(0.46, 0.34, 0.12), 0.45);
-    // Opaque geometry owns the refraction mask in scene alpha. Translucent
-    // beacons and the additive glow retain their usual source opacity for blending.
-    float haze = 0.0;
     if (mode > 0.5) {
         vec3 normal = normalize(worldNormal);
         vec3 light = normalize(scene.lightDirection.xyz);
@@ -392,16 +397,15 @@ void main() {
         if (shaft || lava) {
             float heat = lavaHeat(localPosition.xy);
             float flash = impactGlow(localPosition.xy);
-            // The air column thins towards the lip. Remembered pits do not shimmer.
-            float column = lava ? 1.0 : (1.0 - coating) * smoothstep(0.0, -scene.boardSize.w, -localPosition.z);
-            haze = sight.x * column * min(1.0, 0.64 + 0.34 * heat + 0.32 * flash);
             if (lava) {
                 color = vec3(0.068, 0.017, 0.022) + vec3(0.022, 0.006, 0.002) * heat
-                      + vec3(0.32, 0.07, 0.01) * flash;
+                      + vec3(0.91, 0.18, 0.016) * flash
+                      + vec3(0.10, 0.25, 0.095) * flash * flash;
             } else {
                 float bounce = 1.0 - smoothstep(0.0, 0.85, localPosition.z - scene.boardSize.w);
                 color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * cracks)
-                       * (0.15 + 0.85 * heat + flash);
+                       * (0.15 + 0.85 * heat);
+                color += bounce * flash * (vec3(0.53, 0.11, 0.02) + vec3(0.55, 0.28, 0.07) * cracks);
             }
         }
         if (mode > 1.5 && mode < 2.5) {
@@ -409,9 +413,13 @@ void main() {
             float highlight = pow(max(0.0, dot(normal, normalize(light + toEye))), 48.0);
             float rim = pow(1.0 - max(0.0, dot(normal, toEye)), 3.0);
             color += vec3(0.32 * highlight * visible) + vec3(0.07, 0.10, 0.12) * rim;
+            // A warm reflection remains visible even when the ball covers most of the lava.
+            color += vec3(1.0, 0.32, 0.045) * smoothstep(0.0, 0.8, scene.lava.z) * (0.12 + 0.88 * rim);
         }
     }
     if (sight.x < 1.0)
         color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
-    pixel = vec4(color, mode == 0.0 ? draw.color.a * vertexOpacity : haze);
+    // All opaque surfaces, including the ball, expose direct visibility to the
+    // refraction pass. Beacons retain their opacity for blending.
+    pixel = vec4(color, mode == 0.0 ? draw.color.a * vertexOpacity : sight.x);
 }

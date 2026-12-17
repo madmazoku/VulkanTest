@@ -20,6 +20,8 @@ constexpr float captureSpeed = 0.16f;
 constexpr unsigned captureTicks = 36;          // 0.3 seconds at 120 Hz.
 constexpr unsigned checkpointTicks = 24;       // 0.2 seconds at 120 Hz.
 constexpr unsigned lossPresentationTicks = 72; // 0.6 seconds after reaching lava at 120 Hz.
+constexpr unsigned flashTicks = 60;            // Leave 0.1 seconds of calm before respawn.
+static_assert(flashTicks < lossPresentationTicks);
 constexpr float fallPlaybackRate = .55f;
 constexpr float fallSlowdownSeconds = .14f;
 
@@ -249,7 +251,7 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
     if (frame_.falling)
     {
         ++lossTicks_;
-        frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) * stepSeconds / .32f);
+        frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) / flashTicks);
         if (lossTicks_ >= lossPresentationTicks)
         {
             const auto spawn =

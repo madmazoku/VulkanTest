@@ -117,17 +117,6 @@ void sphere(std::vector<BoardVertex>& v)
     }
 }
 
-VkFormat shadowFormat(VkPhysicalDevice physicalDevice)
-{
-    constexpr auto features =
-        VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-    VkFormatProperties properties{};
-    vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_D32_SFLOAT, &properties);
-    // D16 supports both uses on every Vulkan implementation.
-    return (properties.optimalTilingFeatures & features) == features ? VK_FORMAT_D32_SFLOAT
-                                                                     : VK_FORMAT_D16_UNORM;
-}
-
 glm::mat4 modelMatrix(const glm::mat4& board, glm::vec3 position, glm::vec3 scale,
                       glm::quat orientation = glm::quat(1, 0, 0, 0))
 {
@@ -241,7 +230,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, scene_, sceneMemory_);
 
         // Shadow map: depth image, sampled by the main pass with hardware depth comparison.
-        const VkFormat format = shadowFormat(physicalDevice);
+        const VkFormat format = sampledDepthFormat(physicalDevice);
         VkFormatProperties formatProperties{};
         vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &formatProperties);
         const VkFilter shadowFilter =
@@ -558,7 +547,7 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
         blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
         blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         blend.colorBlendOp = VK_BLEND_OP_ADD;
-        // The color target's alpha holds heat. Beacons attenuate heat behind them.
+        // Scene alpha holds direct visibility. Beacons attenuate refraction behind them.
         blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         blend.alphaBlendOp = VK_BLEND_OP_ADD;

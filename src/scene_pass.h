@@ -1,26 +1,29 @@
 #pragma once
 
-#include <glm/glm.hpp>
+#include "board_camera.h"
+#include "board_visual_geometry.h"
+#include <span>
 #include <vulkan/vulkan.h>
 
 namespace vt
 {
-// Swapchain-sized scene color and depth. The final pass samples color before drawing the HUD.
+// Swapchain-sized scene color and depth. The final pass samples both before drawing the HUD.
 class ScenePass
 {
   public:
     ScenePass() = default;
     ScenePass(const ScenePass&) = delete;
     ScenePass& operator=(const ScenePass&) = delete;
-    void init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output);
+    void init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
+              VkDescriptorImageInfo sight);
     void destroy(VkDevice device) noexcept;
     VkRenderPass renderPass() const
     {
         return pass_;
     }
     void begin(VkCommandBuffer commands) const;
-    void composite(VkCommandBuffer commands, const glm::mat3& clipToPlane, float seconds, float zoom,
-                   bool enabled) const;
+    void composite(VkCommandBuffer commands, const BoardCamera& camera, const BoardView& view,
+                   std::span<const HeatSource> sources, const WorldFrame& world, glm::vec4 sight) const;
 
   private:
     struct Target
@@ -31,7 +34,7 @@ class ScenePass
     };
     void createTarget(VkPhysicalDevice physical, VkDevice device, Target& target, VkFormat format,
                       VkImageUsageFlags usage, VkImageAspectFlags aspect);
-    void createPipeline(VkDevice device, VkRenderPass output);
+    void createPipeline(VkDevice device, VkRenderPass output, VkDescriptorImageInfo sight);
     VkExtent2D extent_{};
     Target color_, depth_;
     VkRenderPass pass_ = VK_NULL_HANDLE;
