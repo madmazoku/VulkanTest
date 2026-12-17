@@ -104,7 +104,7 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
-    bool showMeasurements = false;
+    bool showMeasurements = false, heatHaze = true;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
@@ -115,6 +115,8 @@ int main(int argc, char** argv)
             showVisibility = true;
         if (std::strcmp(argv[i], "--show-measurements") == 0)
             showMeasurements = true;
+        if (std::strcmp(argv[i], "--no-heat-haze") == 0)
+            heatHaze = false;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
     }
@@ -162,7 +164,7 @@ int main(int argc, char** argv)
             InputSystem input;
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
-            GameMenu menu(showVisibility, showMeasurements);
+            GameMenu menu(showVisibility, showMeasurements, heatHaze);
             FrameTimings frameTimings;
             BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
             VisibilitySystem visibility(*simulation.mesh());
@@ -173,6 +175,7 @@ int main(int argc, char** argv)
             if (!previewMarkers)
                 pendingBoard = loadBoard(simulation, defaultPhysics, SDL_rand_bits());
             BoardView lastView;
+            lastView.heatHaze = heatHaze;
             bool loadingFirstBoard = pendingBoard.valid();
             unsigned loadCheckFrames = 0;
             Uint64 loadCheckStart = 0;
@@ -545,7 +548,8 @@ int main(int argc, char** argv)
                 }
                 const CameraMode renderedCamera =
                     rendererChecks && frames < 160 ? CameraMode::BehindGlass : camera;
-                lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND)};
+                lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND),
+                            menu.heatHaze()};
                 if (rendererChecks && frames < 80)
                 {
                     // Repeat the same camera sweep before and after changing the active checkpoint.
@@ -562,7 +566,7 @@ int main(int argc, char** argv)
                     if (frames < 160)
                         lastView.viewingTilt = {.28f * std::sin((frames - 80) * .08f), .12f};
                 }
-                if (rendererChecks && frames >= 493)
+                if (rendererChecks && frames >= 493 && frames < 621)
                 {
                     // The north wall is outside the close view but its shadow falls inside it.
                     const unsigned step = (frames - 493) % 64;
@@ -575,6 +579,16 @@ int main(int argc, char** argv)
                     lastView.mode = frames < 557 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
                     lastView.viewingTilt = tilt;
                     lastView.zoom = step < 16 ? 1.f : 1.9f;
+                }
+                if (rendererChecks && frames >= 621)
+                {
+                    // Hold both cameras still so refraction is distinguishable from camera motion.
+                    const bool glass = frames >= 741;
+                    visible.ball.position = {-6.65f, 0, level.ball.radius};
+                    visible.tiltRadians = {};
+                    lastView.mode = glass ? CameraMode::BehindGlass : CameraMode::TiltBoard;
+                    lastView.viewingTilt = glass ? glm::vec2(-.27f, .23f) : glm::vec2(0);
+                    lastView.zoom = 1.9f;
                 }
                 // The simulation tick stops in menus, in the background and after a win.
                 const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
@@ -651,6 +665,7 @@ int main(int argc, char** argv)
                 {
                     LevelDefinition flat;
                     flat.halfSize = {16, 20};
+                    flat.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
                     simulation.reset(flat);
                     fog.restart();
                     drawing = BoardDrawing(simulation.mesh());
@@ -675,7 +690,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 621u : 240u))
+                if (smoke && frames >= (rendererChecks ? 861u : 240u))
                     running = false;
             }
         }

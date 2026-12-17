@@ -289,7 +289,7 @@ vec3 seenColor(vec3 color, vec2 sight) {
 
 void main() {
     float mode = draw.options.x;
-    if (mode == 5.0) { pixel = vec4(nightSky(), 1.0); return; }
+    if (mode == 5.0) { pixel = vec4(nightSky(), 0.0); return; }
     bool shaft = draw.options.y == 5.0;
     bool lava = draw.options.y == 6.0;
     bool innerWall = draw.options.y == 7.0 || draw.options.y == 8.0;
@@ -317,7 +317,7 @@ void main() {
         cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
     // Keep depth even in the dark so a light column cannot shine through a wall.
     if (sight.x + sight.y <= 0.0) {
-        pixel = vec4(nightSky(), 1.0);
+        pixel = vec4(nightSky(), 0.0);
         return;
     }
     // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
@@ -344,6 +344,9 @@ void main() {
         }
     }
     if (finish > 2.5) color = mix(color, vec3(0.46, 0.34, 0.12), 0.45);
+    // Opaque geometry owns the refraction mask in scene alpha. Translucent
+    // beacons and the additive glow retain their usual source opacity for blending.
+    float haze = 0.0;
     if (mode > 0.5) {
         vec3 normal = normalize(worldNormal);
         vec3 light = normalize(scene.lightDirection.xyz);
@@ -389,6 +392,9 @@ void main() {
         if (shaft || lava) {
             float heat = lavaHeat(localPosition.xy);
             float flash = impactGlow(localPosition.xy);
+            // The air column thins towards the lip. Remembered pits do not shimmer.
+            float column = lava ? 1.0 : (1.0 - coating) * smoothstep(0.0, -scene.boardSize.w, -localPosition.z);
+            haze = sight.x * column * min(1.0, 0.64 + 0.34 * heat + 0.32 * flash);
             if (lava) {
                 color = vec3(0.068, 0.017, 0.022) + vec3(0.022, 0.006, 0.002) * heat
                       + vec3(0.32, 0.07, 0.01) * flash;
@@ -407,5 +413,5 @@ void main() {
     }
     if (sight.x < 1.0)
         color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
-    pixel = vec4(color, draw.color.a * vertexOpacity);
+    pixel = vec4(color, mode == 0.0 ? draw.color.a * vertexOpacity : haze);
 }

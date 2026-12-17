@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.0] - Unreleased (AI-9)
+
+- Add animated heat haze to visible lava shafts. Toggle it in the Level menu or start with `--no-heat-haze`.
+
 ## [0.8.0] - Unreleased (AI-8)
 
 - Show current, average, minimum and maximum FPS plus P95 and worst frame intervals in live measurements.

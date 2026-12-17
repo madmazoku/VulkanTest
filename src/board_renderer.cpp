@@ -152,18 +152,10 @@ glm::vec4 appearance(BoardMaterial material)
     return glm::vec4(1);
 }
 
-struct Pose
+Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
+                const BoardCamera& camera, float ambientSeconds, const BoardMesh& mesh, glm::vec4 sight,
+                bool linearShadows)
 {
-    Scene scene;
-    glm::mat4 board;
-};
-
-Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world, BoardView view,
-              const BoardMesh& mesh, glm::vec4 sight, bool linearShadows)
-{
-    const float aspect = extent.width && extent.height ? float(extent.width) / float(extent.height) : 1.0f;
-    const auto camera = makeBoardCamera(aspect, level, world, view);
-
     const auto shadow = makeShadowProjection(camera, level, world);
     Scene scene{camera.viewProjection,
                 shadow.viewProjection,
@@ -195,7 +187,7 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
     }
     scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
-    scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
+    scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
     {
@@ -203,7 +195,7 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
         scene.materialRegions[i] = {region.center, region.radius, float(region.surface)};
         scene.regionAppearance[i] = appearance(region.material);
     }
-    return {scene, camera.board};
+    return scene;
 }
 } // namespace
 
@@ -566,7 +558,8 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
         blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
         blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         blend.colorBlendOp = VK_BLEND_OP_ADD;
-        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+        // The color target's alpha holds heat. Beacons attenuate heat behind them.
+        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
         blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
         blend.alphaBlendOp = VK_BLEND_OP_ADD;
         VkPipelineColorBlendStateCreateInfo colors{};
@@ -600,7 +593,7 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
         check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &overlayPipeline_));
         depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL; // Resolve the thin halo even at 16-bit depth.
         blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        // Add light from the cracks without changing the underlying heat mask.
         blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
         check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &glowPipeline_));
     }
@@ -689,15 +682,16 @@ void BoardRenderer::destroy(VkDevice device) noexcept
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                            const WorldFrame& world, BoardView view, const VisibilityFrame& sight)
+                            const WorldFrame& world, const BoardCamera& camera, float ambientSeconds,
+                            const VisibilityFrame& sight)
 {
     if (!extent.width || !extent.height)
         return;
     visibilityMask_.record(commands, sight);
-    const Pose pose =
-        makePose(extent, level, world, view, *mesh_, visibilityMask_.parameters(), linearShadows_);
-    board_ = pose.board;
-    lightViewProjection_ = pose.scene.lightViewProjection;
+    const Scene scene = makeScene(extent, level, world, camera, ambientSeconds, *mesh_,
+                                  visibilityMask_.parameters(), linearShadows_);
+    board_ = camera.board;
+    lightViewProjection_ = scene.lightViewProjection;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.
     VkMemoryBarrier barrier{};
@@ -706,7 +700,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     vkCmdPipelineBarrier(commands,
                          VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
-    vkCmdUpdateBuffer(commands, scene_, 0, sizeof(Scene), &pose.scene);
+    vkCmdUpdateBuffer(commands, scene_, 0, sizeof(Scene), &scene);
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_UNIFORM_READ_BIT;
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -746,7 +740,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
 }
 
 void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                         const WorldFrame& world, BoardView) const
+                         const WorldFrame& world) const
 {
     if (!extent.width || !extent.height)
         return;

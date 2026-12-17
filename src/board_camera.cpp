@@ -122,6 +122,14 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
     return projection(glm::vec2((high + low) * .5), halfSpan);
 }
 
+glm::mat3 clipToFloor(const BoardCamera& camera)
+{
+    // At z = 0 the projection is a homography from (x, y, 1) to (clip.x, clip.y, clip.w).
+    const auto m = camera.viewProjection * camera.board;
+    const auto xyw = [](glm::vec4 c) { return glm::vec3(c.x, c.y, c.w); };
+    return glm::inverse(glm::mat3(xyw(m[0]), xyw(m[1]), xyw(m[3])));
+}
+
 float boardGlassHeight(const LevelDefinition& level)
 {
     return boardTop(level, 2.f * level.ball.radius) + level.ball.radius;

@@ -26,10 +26,11 @@ class BoardRenderer
     void destroy(VkDevice device) noexcept;
     // Records the visibility mask, scene upload and shadow pass; call outside any render pass.
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                 const WorldFrame& world, BoardView view, const VisibilityFrame& sight);
+                 const WorldFrame& world, const BoardCamera& camera, float ambientSeconds,
+                 const VisibilityFrame& sight);
     // Records the lit scene; call inside the main render pass after prepare().
     void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-              const WorldFrame& world, BoardView view) const;
+              const WorldFrame& world) const;
 
   private:
     using Mesh = BoardDrawRange;

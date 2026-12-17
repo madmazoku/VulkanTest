@@ -41,8 +41,8 @@ constexpr auto defaultSpeed = std::ranges::find(forgetSpeeds, 1.f / 3, &ForgetSp
 static_assert(defaultSpeed != std::end(forgetSpeeds));
 } // namespace
 
-GameMenu::GameMenu(bool showVisibility, bool showMeasurements)
-    : showMeasurements_(showMeasurements), showVisibility_(showVisibility),
+GameMenu::GameMenu(bool showVisibility, bool showMeasurements, bool heatHaze)
+    : showMeasurements_(showMeasurements), showVisibility_(showVisibility), heatHaze_(heatHaze),
       forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
 {
 }
@@ -194,6 +194,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
     ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
                      forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
+    capture();
+    ImGui::Checkbox("Lava heat haze", &heatHaze_);
     capture();
     ImGui::Checkbox("Show sight outline", &showVisibility_);
     capture();

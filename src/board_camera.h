@@ -28,6 +28,7 @@ struct BoardView
     float zoom = 1;
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
     float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
+    bool heatHaze = true;
 };
 
 struct BoardCamera
@@ -52,6 +53,9 @@ struct ShadowProjection
 
 ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
                                       const WorldFrame& world);
+
+// Homogeneous inverse of the floor plane projection for board-anchored screen effects.
+glm::mat3 clipToFloor(const BoardCamera& camera);
 
 // Board-space altitude of the virtual screen plane.
 float boardGlassHeight(const LevelDefinition& level);

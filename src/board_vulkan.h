@@ -64,4 +64,66 @@ inline void createBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDev
     check(vkBindBufferMemory(device, buffer, memory, 0));
 }
 
+// Fixed viewport triangle passes for screen-sized textures and the fog mask.
+template <std::size_t N, std::size_t M>
+inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout,
+                                   VkExtent2D extent, const VkPipelineVertexInputStateCreateInfo& input,
+                                   const VkPipelineColorBlendAttachmentState& blend,
+                                   const uint32_t (&vertex)[N], const uint32_t (&fragment)[M],
+                                   VkPipeline& pipeline)
+{
+    VkPipelineInputAssemblyStateCreateInfo assembly{};
+    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    const VkViewport area{0, 0, float(extent.width), float(extent.height), 0, 1};
+    const VkRect2D scissor{{0, 0}, extent};
+    VkPipelineViewportStateCreateInfo viewport{};
+    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewport.viewportCount = viewport.scissorCount = 1;
+    viewport.pViewports = &area;
+    viewport.pScissors = &scissor;
+    VkPipelineRasterizationStateCreateInfo raster{};
+    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    raster.lineWidth = 1;
+    VkPipelineMultisampleStateCreateInfo samples{};
+    samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    VkPipelineColorBlendStateCreateInfo colors{};
+    colors.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colors.attachmentCount = 1;
+    colors.pAttachments = &blend;
+
+    VkPipelineShaderStageCreateInfo stages[2]{};
+    stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[0].pName = stages[1].pName = "main";
+    try
+    {
+        stages[0].module = shader(device, vertex, sizeof(vertex));
+        stages[1].module = shader(device, fragment, sizeof(fragment));
+        VkGraphicsPipelineCreateInfo config{};
+        config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+        config.stageCount = 2;
+        config.pStages = stages;
+        config.pVertexInputState = &input;
+        config.pInputAssemblyState = &assembly;
+        config.pViewportState = &viewport;
+        config.pRasterizationState = &raster;
+        config.pMultisampleState = &samples;
+        config.pColorBlendState = &colors;
+        config.layout = layout;
+        config.renderPass = pass;
+        check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &pipeline));
+    }
+    catch (...)
+    {
+        for (auto& stage : stages)
+            vkDestroyShaderModule(device, stage.module, nullptr);
+        throw;
+    }
+    for (auto& stage : stages)
+        vkDestroyShaderModule(device, stage.module, nullptr);
+}
+
 } // namespace vt::boardvk

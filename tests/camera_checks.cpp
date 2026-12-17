@@ -322,6 +322,13 @@ void shadowChecks()
                     const auto view = makeBoardCamera(aspect, level, world, {mode, zoom, tilt});
                     const auto map = makeShadowProjection(view, level, world);
                     const auto matrix = map.viewProjection * view.board;
+                    const auto floor = clipToFloor(view);
+                    // Haze must track the same location on the board when the camera changes.
+                    const glm::vec3 mouth{.42f, -.81f, 0};
+                    const auto clip = project(view, mouth);
+                    const auto recovered = floor * glm::vec3(clip.x, clip.y, 1);
+                    check(glm::distance(glm::vec2(mouth), glm::vec2(recovered) / recovered.z) < .0001f,
+                          "reconstruct the pit mouth from its screen projection");
                     bool covered = true;
                     int visible = 0;
                     for (float z : {lavaHeight, 0.f, level.wallHeight})
