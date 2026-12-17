@@ -672,7 +672,7 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     return true;
 }
 
-void FramePresent(ImGui_ImplVulkanH_Window* wd)
+bool FramePresent(ImGui_ImplVulkanH_Window* wd)
 {
     VkSemaphore render_complete_semaphore = wd->FrameSemaphores[wd->FrameIndex].RenderCompleteSemaphore;
     VkPresentInfoKHR info = {};
@@ -687,16 +687,17 @@ void FramePresent(ImGui_ImplVulkanH_Window* wd)
     {
         g_SurfaceLost = true;
         g_SwapChainRebuild = true;
-        return;
+        return false;
     }
     if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR)
         g_SwapChainRebuild = true;
     if (err == VK_ERROR_OUT_OF_DATE_KHR)
-        return;
+        return false;
     if (err != VK_SUBOPTIMAL_KHR)
         check_vk_result(err);
     wd->SemaphoreIndex =
         (wd->SemaphoreIndex + 1) % wd->SemaphoreCount; // Now we can use the next set of semaphores
+    return true;
 }
 
 void InitVulkanBackend()
@@ -842,20 +843,20 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     ImGui::NewFrame();
     return true;
 }
-void renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
+bool renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
                  BoardView view, const VisibilityFrame& sight)
 {
     ImGui::Render();
     g_MainWindowData.ClearValue.color = {{0.025f, 0.035f, 0.06f, 1.0f}};
     auto* drawData = ImGui::GetDrawData();
     if (drawData->DisplaySize.x <= 0 || drawData->DisplaySize.y <= 0)
-        return;
+        return false;
     // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
     g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
-    if (FrameRender(&g_MainWindowData, drawData, level, world, view, sight))
-        FramePresent(&g_MainWindowData);
+    return FrameRender(&g_MainWindowData, drawData, level, world, view, sight) &&
+           FramePresent(&g_MainWindowData);
 }
 void suspendRenderer() noexcept
 {

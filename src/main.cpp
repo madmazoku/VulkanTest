@@ -1,6 +1,7 @@
 #include "ball_haptics.h"
 #include "board_simulation.h"
 #include "display_location.h"
+#include "frame_timings.h"
 #include "game_menu.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -103,6 +104,7 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
+    bool showMeasurements = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
@@ -111,6 +113,8 @@ int main(int argc, char** argv)
             smoke = rendererChecks = true;
         if (std::strcmp(argv[i], "--show-visibility") == 0)
             showVisibility = true;
+        if (std::strcmp(argv[i], "--show-measurements") == 0)
+            showMeasurements = true;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
     }
@@ -158,7 +162,8 @@ int main(int argc, char** argv)
             InputSystem input;
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
-            GameMenu menu(showVisibility);
+            GameMenu menu(showVisibility, showMeasurements);
+            FrameTimings frameTimings;
             BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
             VisibilitySystem visibility(*simulation.mesh());
             FogClock fog;
@@ -256,6 +261,8 @@ int main(int argc, char** argv)
                 Uint64 now = SDL_GetTicksNS();
                 float dt = std::clamp(float(now - last) * 1e-9f, 0.0001f, 0.05f);
                 last = now;
+                if (background || !rendererActive || rendererSurfaceLost() || pendingBoard.valid())
+                    frameTimings.reset();
                 if (background)
                 {
                     SDL_Delay(16);
@@ -297,6 +304,7 @@ int main(int argc, char** argv)
                 const uint32_t minimumImages = rendererChecks && frames >= 80 && frames < 160 ? 4 : 2;
                 if (!beginRendererFrame(window, minimumImages))
                 {
+                    frameTimings.reset();
                     haptics.stop();
                     SDL_Delay(16);
                     continue;
@@ -460,11 +468,16 @@ int main(int argc, char** argv)
                     nextDisplayCheck = now + SDL_NS_PER_SECOND;
                 }
                 const CameraMode camera = resolveCamera(menu.cameraChoice(), frame.builtInMotion, display);
-                if (previewMarkers && !menu.open())
+                // Automated smoke windows may never acquire input focus.
+                const bool measuring = menu.showMeasurements() && !menu.open() && (focused || smoke) &&
+                                       !pendingBoard.valid() && !reset && !toggledMenu;
+                if (!measuring)
+                    frameTimings.reset();
+                if (previewMarkers && !menu.open() && !menu.showMeasurements())
                     ImGui::TextDisabled("Marker preview");
                 else
-                    menu.status(frame, input.diagnostics(), simulation.frame(), camera, display,
-                                touchPresent);
+                    menu.status(frame, input.diagnostics(), simulation.frame(), camera, display, touchPresent,
+                                frameTimings.stats());
                 menu.scrollByTouch();
                 ImGui::End();
                 WorldFrame visible = simulation.frame();
@@ -549,6 +562,20 @@ int main(int argc, char** argv)
                     if (frames < 160)
                         lastView.viewingTilt = {.28f * std::sin((frames - 80) * .08f), .12f};
                 }
+                if (rendererChecks && frames >= 493)
+                {
+                    // The north wall is outside the close view but its shadow falls inside it.
+                    const unsigned step = (frames - 493) % 64;
+                    const float travel = float(step) / 63.f;
+                    const glm::vec2 tilt =
+                        step < 32 ? glm::vec2(0) : glm::vec2(.32f, -.24f) * ((step - 32) / 31.f);
+                    visible.ball.position = {travel - .5f, 17.f, level.ball.radius};
+                    visible.ball.orientation = {1, 0, 0, 0};
+                    visible.tiltRadians = tilt;
+                    lastView.mode = frames < 557 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+                    lastView.viewingTilt = tilt;
+                    lastView.zoom = step < 16 ? 1.f : 1.9f;
+                }
                 // The simulation tick stops in menus, in the background and after a win.
                 const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
                 if (rendererChecks)
@@ -575,7 +602,11 @@ int main(int argc, char** argv)
                         makeBoardCamera(viewport->Size.x / viewport->Size.y, level, visible, lastView);
                     drawVisibilityOutline(sight, projection, scale);
                 }
-                renderFrame(level, drawing, visible, lastView, sight);
+                const bool presented = renderFrame(level, drawing, visible, lastView, sight);
+                if (!presented)
+                    frameTimings.reset();
+                else if (measuring)
+                    frameTimings.presented(SDL_GetTicksNS());
                 if (loadCheckStart)
                 {
                     SDL_Log("Seed 913 ready in %.1f ms, %u loading frames",
@@ -616,6 +647,16 @@ int main(int argc, char** argv)
                     visibility = VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
+                if (rendererChecks && frames == 493)
+                {
+                    LevelDefinition flat;
+                    flat.halfSize = {16, 20};
+                    simulation.reset(flat);
+                    fog.restart();
+                    drawing = BoardDrawing(simulation.mesh());
+                    visibility = VisibilitySystem(*simulation.mesh());
+                    previous = simulation.frame();
+                }
                 if (rendererChecks && frames == 425)
                 {
                     suspendRenderer();
@@ -634,7 +675,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 493u : 240u))
+                if (smoke && frames >= (rendererChecks ? 621u : 240u))
                     running = false;
             }
         }

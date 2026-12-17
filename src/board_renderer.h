@@ -49,6 +49,7 @@ class BoardRenderer
     VkDeviceMemory shadowMemory_ = VK_NULL_HANDLE;
     VkImageView shadowView_ = VK_NULL_HANDLE;
     VkSampler shadowSampler_ = VK_NULL_HANDLE;
+    bool linearShadows_ = false;
     VkDescriptorSetLayout descriptorLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool descriptorPool_ = VK_NULL_HANDLE;
     VkDescriptorSet descriptors_ = VK_NULL_HANDLE;
