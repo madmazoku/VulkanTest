@@ -1,5 +1,6 @@
 #include "game_menu.h"
 #include "display_location.h"
+#include "frame_timings.h"
 #include "imgui.h"
 #include "input/input_strategy.h"
 #include "visibility.h"
@@ -40,8 +41,9 @@ constexpr auto defaultSpeed = std::ranges::find(forgetSpeeds, 1.f / 3, &ForgetSp
 static_assert(defaultSpeed != std::end(forgetSpeeds));
 } // namespace
 
-GameMenu::GameMenu(bool showVisibility)
-    : showVisibility_(showVisibility), forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
+GameMenu::GameMenu(bool showVisibility, bool showMeasurements)
+    : showMeasurements_(showMeasurements), showVisibility_(showVisibility),
+      forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
 {
 }
 
@@ -230,7 +232,7 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
         material.slidingFriction = std::min(material.staticFriction, material.slidingFriction);
         slider("Rolling resistance", material.rollingResistance, 0, .15f, "%.3f");
         slider("Restitution", material.restitution, 0, 1, "%.2f");
-        ImGui::Checkbox("Show live measurements", &showPhysicsReadout_);
+        ImGui::Checkbox("Show live measurements", &showMeasurements_);
         if (button("Apply and replay"))
             commands.restartWithPhysics = draft;
         if (ImGui::GetContentRegionAvail().x >= 330 * scale)
@@ -247,7 +249,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
 }
 
 void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                      CameraMode camera, DisplayLocation display, bool hasTouch) const
+                      CameraMode camera, DisplayLocation display, bool hasTouch,
+                      const FrameStats& stats) const
 {
     if (open_)
     {
@@ -297,8 +300,17 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         ImGui::TextDisabled("VulkanTest %s", VULKANTEST_VERSION_STRING);
         return;
     }
-    if (showPhysicsReadout_)
+    if (showMeasurements_)
     {
+        ImGui::BeginGroup();
+        if (stats.fps > 0)
+        {
+            ImGui::Text("FPS %.1f | Avg %.1f (5s)", stats.fps, stats.averageFps);
+            ImGui::Text("Min %.1f | Max %.1f", stats.minFps, stats.maxFps);
+            ImGui::Text("P95 %.1f ms | Worst %.1f ms", stats.p95Ms, stats.worstMs);
+        }
+        else
+            ImGui::TextDisabled("FPS sampling...");
         if (frame.available &&
             (frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion))
             ImGui::Text("Device tilt %+.1f / %+.1f deg", glm::degrees(frame.physicalTilt.right),
@@ -310,6 +322,12 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         ImGui::Text("Spin Z %+.2f rad/s", world.ball.angularVelocity.z);
         if (!world.floorContact && !world.falling)
             ImGui::Text("Airborne | Rise %.2f u", world.riseAboveSupport);
+        ImGui::EndGroup();
+        const auto low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+        const auto gap = ImGui::GetStyle().ItemSpacing;
+        ImGui::GetBackgroundDrawList()->AddRectFilled({low.x - gap.x * .5f, low.y - gap.y * .5f},
+                                                      {high.x + gap.x * .5f, high.y + gap.y * .5f},
+                                                      IM_COL32(8, 15, 24, 150), gap.y);
     }
     if (world.goal == GoalState::Complete)
     {

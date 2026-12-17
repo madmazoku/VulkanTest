@@ -20,6 +20,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lava;
     vec4 skyOffset;
     vec4 sight;
+    vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
 } scene;
 
 layout(push_constant) uniform Draw {

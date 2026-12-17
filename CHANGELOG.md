@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0] - Unreleased (AI-8)
+
+- Show current, average, minimum and maximum FPS plus P95 and worst frame intervals in live measurements.
+- Focus the shadow map on visible surfaces while preserving shadows cast from beyond the viewport.
+
 ## [0.7.0] - 2026-12-16 (AI-7)
 
 - Mark the active checkpoint in cyan and raise checkpoint and goal beacons to just below the virtual glass.

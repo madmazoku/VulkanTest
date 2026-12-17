@@ -10,6 +10,7 @@ namespace vt
 {
 
 struct VisibilityFrame;
+struct FrameStats;
 
 void drawVisibilityOutline(const VisibilityFrame& frame, const BoardCamera& camera, float scale);
 
@@ -28,7 +29,11 @@ struct MenuCommands
 class GameMenu
 {
   public:
-    explicit GameMenu(bool showVisibility = false);
+    explicit GameMenu(bool showVisibility = false, bool showMeasurements = false);
+    bool showMeasurements() const
+    {
+        return showMeasurements_;
+    }
     bool showVisibility() const
     {
         return showVisibility_;
@@ -54,7 +59,7 @@ class GameMenu
         selectionFailed_ = false;
     }
     void status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                CameraMode camera, DisplayLocation display, bool hasTouch) const;
+                CameraMode camera, DisplayLocation display, bool hasTouch, const FrameStats& stats) const;
     bool open() const
     {
         return open_;
@@ -93,7 +98,7 @@ class GameMenu
     bool refreshSources_ = false;
     int physicsMaterial_ = 0;
     bool vibrationEnabled_ = true;
-    bool showPhysicsReadout_ = false;
+    bool showMeasurements_;
     bool showVisibility_;
     int forgetSpeed_;
     std::optional<BoardPhysicsSettings> physicsDraft_;

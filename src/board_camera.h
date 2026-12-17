@@ -41,6 +41,18 @@ struct BoardCamera
     glm::vec3 lightUp{0, 1, 0};
 };
 
+inline constexpr unsigned shadowSize = 2048;
+
+struct ShadowProjection
+{
+    glm::mat4 viewProjection;
+    float texelSize;  // Board units per shadow texel.
+    float slopeScale; // Converts a projected normal XY into depth change per texel before division by N.L.
+};
+
+ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
+                                      const WorldFrame& world);
+
 // Board-space altitude of the virtual screen plane.
 float boardGlassHeight(const LevelDefinition& level);
 float defaultBoardZoom(float width, float height);

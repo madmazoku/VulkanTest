@@ -23,6 +23,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lava;
     vec4 skyOffset; // Displacement XY, framebuffer size ZW.
     vec4 sight; // Inverse XY extent, wall half-width, distance limit.
+    vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D sightMask;
@@ -118,19 +119,43 @@ vec3 checkerboard() {
     return odd ? vec3(0.29, 0.48, 0.43) : vec3(0.39, 0.58, 0.51);
 }
 
-// Percentage-closer filtering over the 3x3 neighborhood of the light-space texel.
+// A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
+void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
+    if (scene.shadow.z > 0.5) {
+        vec3 pairs = vec3(4.0 - 3.0 * phase, 7.0, 1.0 + 3.0 * phase);
+        offsets = vec3(-2.0, 0.0, 2.0) + vec3(3.0 - 2.0 * phase, 3.0 + phase, phase) / pairs - phase;
+        weights = pairs / 12.0;
+    } else {
+        // Nearest-only depth samplers need continuous weights at the three nearest centers.
+        float center = floor(phase + 0.5);
+        float f = phase - center;
+        offsets = vec3(-1.0, 0.0, 1.0) - f;
+        weights = vec3(0.5 * (0.5 - f) * (0.5 - f), 0.75 - f * f, 0.5 * (0.5 + f) * (0.5 + f));
+    }
+}
+
 float lightVisibility(vec3 normal) {
-    vec4 light = scene.lightViewProjection * vec4(worldPosition + normal * 0.008, 1.0);
-    vec3 projected = light.xyz / light.w;
-    vec3 coordinate = vec3(projected.xy * 0.5 + 0.5, projected.z);
-    if (any(lessThan(coordinate.xy, vec2(0.0))) || any(greaterThan(coordinate.xy, vec2(1.0))) || coordinate.z > 1.0)
-        return 1.0;
-    vec2 texel = 1.0 / vec2(textureSize(shadowMap, 0));
+    vec3 origin = worldPosition + normal * (0.32 * scene.shadow.x);
+    vec3 projected = (scene.lightViewProjection * vec4(origin, 1.0)).xyz;
+    vec2 uv = projected.xy * 0.5 + 0.5;
+    vec2 size = vec2(textureSize(shadowMap, 0));
+    vec2 phase = fract(uv * size - 0.5);
+    vec3 ox, oy, wx, wy;
+    shadowKernel(phase.x, ox, wx);
+    shadowKernel(phase.y, oy, wy);
+
+    // Each lookup needs the depth of the receiving plane at its own offset.
+    // Reusing the center depth makes an inclined floor shadow itself in diagonal bands.
+    float facing = max(dot(normal, scene.lightDirection.xyz), 0.1);
+    vec2 slope = (mat3(scene.lightViewProjection) * normal).xy * (scene.shadow.y / facing);
     float visible = 0.0;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
-            visible += textureLod(shadowMap, vec3(coordinate.xy + vec2(x, y) * texel, coordinate.z), 0.0);
-    return visible / 9.0;
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x) {
+            vec2 offset = vec2(ox[x], oy[y]);
+            float depth = projected.z + dot(offset, slope);
+            visible += wx[x] * wy[y] * textureLod(shadowMap, vec3(uv + offset / size, depth), 0.0);
+        }
+    return visible;
 }
 
 // Fine fissures in the vertical shaft wall.

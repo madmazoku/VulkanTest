@@ -37,8 +37,9 @@ struct Scene
     glm::vec4 lava;                       // impact xy, flash intensity, animation time.
     glm::vec4 skyOffset;                  // Sky displacement and framebuffer extent.
     glm::vec4 sight;                      // Inverse field extent, wall half-width and maximum distance.
+    glm::vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
 };
-static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 512);
+static_assert(maxBoardMaterialRegions == 4 && sizeof(Scene) == 528);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -69,7 +70,6 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(BoardVertex, opacity)},
     {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(BoardVertex, materialPoint)}};
 
-constexpr uint32_t shadowSize = 2048;
 constexpr glm::vec3 up{0, 0, 1};
 constexpr glm::vec3 respawnTint{.28f, .86f, 1};
 constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
@@ -159,21 +159,14 @@ struct Pose
 };
 
 Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world, BoardView view,
-              const BoardMesh& mesh, glm::vec4 sight)
+              const BoardMesh& mesh, glm::vec4 sight, bool linearShadows)
 {
     const float aspect = extent.width && extent.height ? float(extent.width) / float(extent.height) : 1.0f;
     const auto camera = makeBoardCamera(aspect, level, world, view);
 
-    // One orthographic light cascade covers the sphere that bounds the board for any tilt.
-    const float radius = glm::length(glm::vec3(level.halfSize + boardWallThickness,
-                                               std::max(3.0f, level.wallHeight + 2 * level.ball.radius)));
-    const glm::mat4 lightView =
-        glm::lookAtRH(camera.lightDirection * radius * 1.5f, glm::vec3(0), camera.lightUp);
-    const glm::mat4 lightProjection =
-        glm::orthoRH_ZO(-radius, radius, -radius, radius, radius * 0.25f, radius * 2.75f);
-
+    const auto shadow = makeShadowProjection(camera, level, world);
     Scene scene{camera.viewProjection,
-                lightProjection * lightView,
+                shadow.viewProjection,
                 glm::vec4(camera.lightDirection, 0),
                 glm::vec4(camera.eye, 1),
                 glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
@@ -187,7 +180,8 @@ Pose makePose(VkExtent2D extent, const LevelDefinition& level, const WorldFrame&
                 {},
                 {},
                 glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
-                sight};
+                sight,
+                {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f}};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
@@ -286,6 +280,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         check(vkCreateImageView(device, &imageView, nullptr, &shadowView_));
         VkSamplerCreateInfo sampler{};
         sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        linearShadows_ = shadowFilter == VK_FILTER_LINEAR;
         sampler.magFilter = sampler.minFilter = shadowFilter;
         sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
@@ -428,7 +423,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         raster.cullMode = VK_CULL_MODE_NONE;
         raster.depthBiasEnable = VK_TRUE;
         raster.depthBiasConstantFactor = 0.6f;
-        raster.depthBiasSlopeFactor = 1.1f;
+        raster.depthBiasSlopeFactor = 1.45f; // Bound the bilinear taps around each corrected sample.
         raster.lineWidth = 1;
         VkPipelineMultisampleStateCreateInfo samples{};
         samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -699,7 +694,8 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     if (!extent.width || !extent.height)
         return;
     visibilityMask_.record(commands, sight);
-    const Pose pose = makePose(extent, level, world, view, *mesh_, visibilityMask_.parameters());
+    const Pose pose =
+        makePose(extent, level, world, view, *mesh_, visibilityMask_.parameters(), linearShadows_);
     board_ = pose.board;
     lightViewProjection_ = pose.scene.lightViewProjection;
 
