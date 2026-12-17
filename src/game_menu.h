@@ -29,7 +29,7 @@ struct MenuCommands
 class GameMenu
 {
   public:
-    explicit GameMenu(bool showVisibility = false, bool showMeasurements = false);
+    explicit GameMenu(bool showVisibility = false, bool showMeasurements = false, bool heatHaze = true);
     bool showMeasurements() const
     {
         return showMeasurements_;
@@ -49,6 +49,10 @@ class GameMenu
     bool vibrationEnabled() const
     {
         return vibrationEnabled_;
+    }
+    bool heatHaze() const
+    {
+        return heatHaze_;
     }
     float forgetRate() const;
     bool touchOnField(glm::vec2 point) const;
@@ -100,6 +104,7 @@ class GameMenu
     bool vibrationEnabled_ = true;
     bool showMeasurements_;
     bool showVisibility_;
+    bool heatHaze_;
     int forgetSpeed_;
     std::optional<BoardPhysicsSettings> physicsDraft_;
     std::string physicsError_;

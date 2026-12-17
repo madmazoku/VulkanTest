@@ -122,6 +122,31 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
     return projection(glm::vec2((high + low) * .5), halfSpan);
 }
 
+HeatColumn makeHeatColumn(glm::vec2 tiltRadians)
+{
+    const auto up = glm::transpose(glm::mat3(tiltMatrix(tiltRadians))) * glm::vec3(0, 0, 1);
+    return {up * (3.f * standardBallRadius), 2.25f * standardBallRadius};
+}
+
+glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column)
+{
+    // The convex hull of the three squares covers every intermediate cross section.
+    glm::vec2 lo(1), hi(-1);
+    for (const auto ring : {glm::vec4(glm::vec2(mouth), lavaHeight, radius), glm::vec4(mouth, radius),
+                            glm::vec4(mouth + column.rise, radius + column.spread)})
+        for (float x : {-ring.w, ring.w})
+            for (float y : {-ring.w, ring.w})
+            {
+                const auto clip = boardToClip * glm::vec4(ring.x + x, ring.y + y, ring.z, 1);
+                if (clip.w <= 0)
+                    return {-1, -1, 1, 1};
+                const auto point = glm::vec2(clip) / clip.w;
+                lo = glm::min(lo, point);
+                hi = glm::max(hi, point);
+            }
+    return glm::clamp(glm::vec4(lo, hi), -1.f, 1.f);
+}
+
 float boardGlassHeight(const LevelDefinition& level)
 {
     return boardTop(level, 2.f * level.ball.radius) + level.ball.radius;

@@ -370,6 +370,20 @@ void boardVisualChecks()
             upright |= vertex.materialPoint.y == 1 && vertex.position.z > lavaHeight + .25f;
         }
     expect(inside && upright, "The crack curtains have height and stay inside the shaft below its rim");
+
+    LevelDefinition uneven;
+    uneven.terrain = {2, 8};
+    uneven.holes = {{{1.f, .5f}, .9f}, {{-2, 0}, 0}};
+    const BoardDrawing drawing(std::make_shared<BoardMesh>(uneven));
+    const auto& hole = uneven.holes.front();
+    expect(drawing.heatSources.size() == 1, "Only open pits produce hot air");
+    if (!drawing.heatSources.empty())
+    {
+        const auto& source = drawing.heatSources.front();
+        expect(source.radius == hole.radius && glm::vec2(source.mouth) == hole.center &&
+                   std::abs(source.mouth.z) > .001f && std::abs(source.mouth.z) <= uneven.terrain.amplitude(),
+               "The heat source follows the elevated rim on rough terrain");
+    }
 }
 
 void localReliefChecks()
@@ -1153,14 +1167,21 @@ int main()
     steps(prototype, 8);
     expect(prototype.frame().falling && prototype.frame().ball.position.z < entry.position.z,
            "A confirmed loss continues along the simulated trajectory");
-    int waiting = 8;
+    steps(prototype, 22);
+    expect(std::abs(prototype.frame().lavaFlash - .5f) < .0001f,
+           "The impact is still active after 0.25 seconds");
+    steps(prototype, 30);
+    expect(prototype.frame().lavaFlash == 0.f && prototype.frame().falling,
+           "The flash and heat pulse end before the camera leaves the pit");
+    int waiting = 60;
     while (!prototype.frame().respawns && waiting < 145)
     {
         prototype.step({}, 25);
         ++waiting;
     }
     expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
-    expect(!prototype.frame().falling && prototype.frame().respawns == 1 &&
+    expect(!prototype.frame().falling && prototype.frame().lavaFlash == 0.f &&
+               prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
                    glm::vec3(largeLevel.start,
                              prototype.mesh()->floorHeight(largeLevel.start) + largeLevel.ball.radius) &&

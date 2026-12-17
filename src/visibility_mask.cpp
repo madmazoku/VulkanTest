@@ -139,22 +139,6 @@ void VisibilityMask::createPipeline(VkDevice device)
     input.vertexAttributeDescriptionCount = std::size(attributes);
     input.pVertexBindingDescriptions = bindings;
     input.pVertexAttributeDescriptions = attributes;
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    const VkViewport area{0, 0, float(side), float(side), 0, 1};
-    const VkRect2D scissor{{0, 0}, {side, side}};
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = viewport.scissorCount = 1;
-    viewport.pViewports = &area;
-    viewport.pScissors = &scissor;
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.lineWidth = 1;
-    VkPipelineMultisampleStateCreateInfo samples{};
-    samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
     // First ADD age to the loaded mask, then MIN the new distance and age into it.
     VkPipelineColorBlendAttachmentState blend{};
     blend.blendEnable = VK_TRUE;
@@ -162,49 +146,12 @@ void VisibilityMask::createPipeline(VkDevice device)
     blend.srcAlphaBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_MIN;
     blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
-    VkPipelineColorBlendStateCreateInfo colors{};
-    colors.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colors.attachmentCount = 1;
-    colors.pAttachments = &blend;
-
-    const auto create = [&](const auto& vertex, const auto& fragment, VkPipeline& pipeline)
-    {
-        VkPipelineShaderStageCreateInfo stages[2]{};
-        stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-        stages[0].pName = stages[1].pName = "main";
-        try
-        {
-            stages[0].module = shader(device, vertex, sizeof(vertex));
-            stages[1].module = shader(device, fragment, sizeof(fragment));
-            VkGraphicsPipelineCreateInfo config{};
-            config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-            config.stageCount = 2;
-            config.pStages = stages;
-            config.pVertexInputState = &input;
-            config.pInputAssemblyState = &assembly;
-            config.pViewportState = &viewport;
-            config.pRasterizationState = &raster;
-            config.pMultisampleState = &samples;
-            config.pColorBlendState = &colors;
-            config.layout = layout_;
-            config.renderPass = pass_;
-            check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &pipeline));
-        }
-        catch (...)
-        {
-            for (auto& stage : stages)
-                vkDestroyShaderModule(device, stage.module, nullptr);
-            throw;
-        }
-        for (auto& stage : stages)
-            vkDestroyShaderModule(device, stage.module, nullptr);
-    };
-    create(shaders::visibilityVertex, shaders::visibilityFragment, pipeline_);
+    createTrianglePipeline(device, pass_, layout_, {side, side}, input, blend, shaders::visibilityVertex,
+                           shaders::visibilityFragment, pipeline_);
     input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 0;
     blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_ADD;
-    create(shaders::fogAgeVertex, shaders::fogAgeFragment, agePipeline_);
+    createTrianglePipeline(device, pass_, layout_, {side, side}, input, blend, shaders::fullscreenVertex,
+                           shaders::fogAgeFragment, agePipeline_);
 }
 
 void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh)

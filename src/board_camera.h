@@ -28,6 +28,7 @@ struct BoardView
     float zoom = 1;
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
     float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
+    bool heatHaze = true;
 };
 
 struct BoardCamera
@@ -52,6 +53,16 @@ struct ShadowProjection
 
 ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
                                       const WorldFrame& world);
+
+// Hot air rises against gravity in board space, independently of the viewing angle.
+struct HeatColumn
+{
+    glm::vec3 rise;
+    float spread;
+};
+HeatColumn makeHeatColumn(glm::vec2 tiltRadians);
+// Conservative NDC bounds of the shaft and the expanding air above its mouth.
+glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column);
 
 // Board-space altitude of the virtual screen plane.
 float boardGlassHeight(const LevelDefinition& level);

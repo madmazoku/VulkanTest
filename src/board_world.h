@@ -177,7 +177,7 @@ struct WorldFrame
     std::uint64_t tick = 0;
     std::uint32_t respawns = 0;
     bool falling = false;
-    float lavaFlash = 0;
+    float lavaFlash = 0;     // Remaining fraction of the impact effect, from 1 at contact to 0.
     glm::vec3 fallOrigin{0}; // Ball center at first contact with lava, in board space.
     std::optional<std::size_t> activeCheckpoint;
     std::optional<std::size_t> chargingCheckpoint;
