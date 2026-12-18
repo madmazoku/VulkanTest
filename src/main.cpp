@@ -49,6 +49,82 @@ auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::opti
                       });
 }
 
+constexpr unsigned firstLightingFrame = 1031;
+constexpr unsigned roomViews = 4;
+constexpr float lifts[] = {0, .5f, 2.f, 5.f};
+constexpr unsigned firstHopFrame = firstLightingFrame + roomViews + 2 * std::size(lifts);
+constexpr unsigned firstMaterialFrame = firstHopFrame + 60;
+constexpr BallAppearance materialChecks[] = {
+    {{.5f, .5f, .5f}, .5f, 0, false},     {{.95f, .16f, .07f}, .5f, 0, false},
+    {{.07f, .22f, .95f}, .5f, 0, false},  {{.06f, .06f, .06f}, .5f, 0, false},
+    {{.88f, .88f, .88f}, .32f, 0, false}, {{.88f, .88f, .88f}, .9f, 0, false},
+    {{.98f, .78f, .37f}, .4f, 1, false},  {}};
+constexpr unsigned firstBounceFrame = firstMaterialFrame + std::size(materialChecks);
+// White, red, blue, near-black and two orientations of the same football.
+constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
+constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounceMaterials);
+constexpr unsigned firstLavaLightFrame = firstPartitionFrame + 2;
+constexpr unsigned rendererCheckFrames = firstLavaLightFrame + 10;
+
+void previewLava(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+{
+    // Keep the camera, heat wave and ball pose fixed within each exposure pair.
+    const float r = level.ball.radius;
+    visible.falling = true;
+    visible.fallOrigin = {0, 0, lavaHeight + r};
+    visible.lavaFlash = index % 2 ? 1.f : 0.f;
+    const glm::vec3 positions[] = {
+        {2.5f, 0, r}, {1.f, 0, r}, {0, 0, lavaHeight + r}, {0, 0, lavaHeight - 2 * r}, {0, 0, 2.5f * r}};
+    visible.ball.position = positions[index / 2];
+    visible.ball.orientation = {1, 0, 0, 0};
+    visible.tiltRadians = {};
+    view.mode = CameraMode::BehindGlass;
+    view.viewingTilt = {0, index < 8 ? .15f : .55f};
+    view.zoom = 1.9f;
+    view.heatHaze = false;
+}
+
+void previewBounce(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+{
+    const auto pose = index / std::size(bounceMaterials);
+    const auto finish = index % std::size(bounceMaterials);
+    const float r = level.ball.radius;
+    visible.riseAboveSupport = pose == 2 ? 1.5f * r : 0.f;
+    visible.ball.position = {0, level.halfSize.y - 1.35f * r, r + visible.riseAboveSupport};
+    visible.ball.orientation = finish == 5 ? glm::quat(.5f, .5f, .5f, .5f) : glm::quat(1, 0, 0, 0);
+    view.mode = CameraMode::BehindGlass;
+    view.viewingTilt = {0, pose == 1 ? .16f : .61f};
+    view.zoom = 1.9f;
+    view.ballAppearance = materialChecks[bounceMaterials[finish]];
+}
+
+void previewLighting(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+{
+    const float radius = level.ball.radius;
+    visible.ball.orientation = {1, 0, 0, 0};
+    if (index < roomViews)
+    {
+        // Same ball in the north wall's shadow in both views.
+        visible.ball.position = {0, level.halfSize.y - radius - .08f, radius};
+        visible.riseAboveSupport = 0;
+        visible.tiltRadians = index < 2 ? glm::vec2(0) : glm::vec2(.24f, -.16f);
+        view.mode = index % 2 == 0 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    }
+    else
+    {
+        // Hold the glass still while the ball rises past the wall in two opposite corners.
+        const auto step = index - roomViews;
+        const glm::vec2 corner = step < std::size(lifts) ? glm::vec2(-1, 1) : glm::vec2(1, -1);
+        visible.riseAboveSupport = lifts[step % std::size(lifts)] * radius;
+        visible.ball.position = {corner * (level.halfSize - 1.3f * radius),
+                                 radius + visible.riseAboveSupport};
+        visible.tiltRadians = corner * .20f;
+        view.mode = CameraMode::BehindGlass;
+    }
+    view.viewingTilt = visible.tiltRadians;
+    view.zoom = 1.9f;
+}
+
 void drawLoading(ImVec2 center, float scale)
 {
     auto* draw = ImGui::GetForegroundDrawList();
@@ -104,7 +180,7 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
-    bool showMeasurements = false, heatHaze = true;
+    bool showMeasurements = false, heatHaze = true, previewSky = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
@@ -117,10 +193,13 @@ int main(int argc, char** argv)
             showMeasurements = true;
         if (std::strcmp(argv[i], "--no-heat-haze") == 0)
             heatHaze = false;
+        if (std::strcmp(argv[i], "--preview-sky") == 0)
+            previewSky = true;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
     }
     previewMarkers |= rendererChecks;
+    previewSky = previewSky && !rendererChecks;
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1");
@@ -133,7 +212,7 @@ int main(int argc, char** argv)
         return 1;
     }
     SDL_Window* window =
-        SDL_CreateWindow("VulkanTest - First Board", 1100, 820,
+        SDL_CreateWindow(previewSky ? "VulkanTest - Sky" : "VulkanTest - First Board", 1100, 820,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window)
     {
@@ -172,7 +251,7 @@ int main(int argc, char** argv)
             BoardDrawing drawing(simulation.mesh());
             const auto defaultPhysics = simulation.level().physicsSettings();
             std::future<LoadedBoard> pendingBoard;
-            if (!previewMarkers)
+            if (!previewMarkers && !previewSky)
                 pendingBoard = loadBoard(simulation, defaultPhysics, SDL_rand_bits());
             BoardView lastView;
             lastView.heatHaze = heatHaze;
@@ -229,6 +308,9 @@ int main(int argc, char** argv)
                     if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WINDOW_MINIMIZED ||
                         e.type == SDL_EVENT_GAMEPAD_REMOVED)
                         haptics.stop();
+                    if (previewSky && e.type == SDL_EVENT_KEY_DOWN &&
+                        (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK))
+                        running = false;
                     if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                         running = false;
                     if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND)
@@ -312,6 +394,17 @@ int main(int argc, char** argv)
                     SDL_Delay(16);
                     continue;
                 }
+                if (previewSky)
+                {
+                    lastView.skyOnly = true;
+                    lastView.heatHaze = false;
+                    lastView.ambientSeconds =
+                        smoke ? float(frames) / 60.f : float(double(now) / SDL_NS_PER_SECOND);
+                    renderFrame(simulation.level(), drawing, simulation.frame(), lastView, {});
+                    if (smoke && ++frames >= 480)
+                        running = false;
+                    continue;
+                }
                 const ImGuiViewport* viewport = ImGui::GetMainViewport();
                 const bool validViewport = viewport->Size.x > 0 && viewport->Size.y > 0;
                 if (pendingBoard.valid())
@@ -374,7 +467,8 @@ int main(int argc, char** argv)
                     ImGui::SetNextWindowPos(viewport->WorkPos);
                     ImGui::SetNextWindowSize(viewport->WorkSize);
                 }
-                ImGui::SetNextWindowBgAlpha(menu.open() ? 0.93f : 0.0f);
+                // Show the backdrop while dragging its slider, then restore the normal menu tint.
+                ImGui::SetNextWindowBgAlpha(menu.open() ? (menu.adjustingSky() ? .12f : .93f) : 0.f);
                 ImGuiWindowFlags controlsFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                                  ImGuiWindowFlags_NoSavedSettings;
@@ -428,8 +522,19 @@ int main(int argc, char** argv)
                     menu.close();
                 }
                 const auto previousTick = simulation.frame().tick;
-                const bool fallCheck = rendererChecks && frames >= 861;
-                if (fallCheck)
+                const bool shadeCheck = rendererChecks && frames >= firstLightingFrame;
+                const bool fallCheck = rendererChecks && frames >= 861 && !shadeCheck;
+                const bool hopCheck =
+                    rendererChecks && frames >= firstHopFrame && frames < firstMaterialFrame;
+                if (hopCheck)
+                {
+                    // Launch once after six resting frames. Let the usual contact solver land the ball.
+                    simulation.step({}, 0.f, {}, frames == firstHopFrame + 6 ? 4.f : 0.f);
+                    simulation.step({}, 0.f);
+                    previous = simulation.frame();
+                    accumulator = 0;
+                }
+                else if (fallCheck)
                 {
                     // Two 120 Hz ticks per captured frame, independent of controller input and focus.
                     simulation.step({1, 0}, 14.f);
@@ -440,7 +545,8 @@ int main(int argc, char** argv)
                     previous = simulation.frame();
                     accumulator = 0;
                 }
-                else if (!pendingBoard.valid() && !menu.open() && focused && !toggledMenu && !reset)
+                else if (!shadeCheck && !pendingBoard.valid() && !menu.open() && focused && !toggledMenu &&
+                         !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
@@ -513,7 +619,7 @@ int main(int argc, char** argv)
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
                                 : visible.tiltRadians;
                 const auto& level = simulation.level();
-                if (previewMarkers && !fallCheck)
+                if (previewMarkers && !fallCheck && !shadeCheck)
                 {
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
@@ -560,8 +666,9 @@ int main(int argc, char** argv)
                 }
                 const CameraMode renderedCamera =
                     rendererChecks && frames < 160 ? CameraMode::BehindGlass : camera;
-                lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND),
-                            menu.heatHaze()};
+                lastView = {renderedCamera,  zoom,
+                            viewingTilt,     float(double(now) / SDL_NS_PER_SECOND),
+                            menu.heatHaze(), menu.skyBrightness()};
                 if (rendererChecks && frames < 80)
                 {
                     // Repeat the same camera sweep before and after changing the active checkpoint.
@@ -592,7 +699,41 @@ int main(int argc, char** argv)
                     lastView.viewingTilt = tilt;
                     lastView.zoom = step < 16 ? 1.f : 1.9f;
                 }
-                if (fallCheck)
+                if (hopCheck)
+                {
+                    // Show the simulated vertical motion over unmarked flat floor, away from the start ring.
+                    visible.ball.position.x = 0;
+                    lastView.mode = CameraMode::BehindGlass;
+                    lastView.viewingTilt = {-.63f, 0};
+                    lastView.zoom = 1.9f;
+                }
+                else if (rendererChecks && frames >= firstLavaLightFrame)
+                    previewLava(frames - firstLavaLightFrame, level, visible, lastView);
+                else if (rendererChecks && frames >= firstPartitionFrame)
+                {
+                    // Only the ball color changes. The floor beyond the partition must stay identical.
+                    visible.ball.position = {0, -.75f, level.ball.radius};
+                    visible.ball.orientation = {1, 0, 0, 0};
+                    visible.tiltRadians = {};
+                    lastView.mode = CameraMode::TiltBoard;
+                    lastView.zoom = 1.9f;
+                    lastView.ballAppearance = materialChecks[frames == firstPartitionFrame ? 1 : 2];
+                }
+                else if (rendererChecks && frames >= firstBounceFrame)
+                    previewBounce(frames - firstBounceFrame, level, visible, lastView);
+                else if (rendererChecks && frames >= firstMaterialFrame)
+                {
+                    // Isolate the optical finish with a fixed pose next to the north-wall shadow.
+                    visible.ball.position = {0, level.halfSize.y - 1.7f, level.ball.radius};
+                    visible.ball.orientation = {1, 0, 0, 0};
+                    visible.riseAboveSupport = 0;
+                    lastView.mode = CameraMode::TiltBoard;
+                    lastView.zoom = 1.9f;
+                    lastView.ballAppearance = materialChecks[frames - firstMaterialFrame];
+                }
+                else if (shadeCheck)
+                    previewLighting(frames - firstLightingFrame, level, visible, lastView);
+                else if (fallCheck)
                 {
                     lastView.mode = CameraMode::TiltBoard;
                     lastView.zoom = 1.9f;
@@ -612,7 +753,13 @@ int main(int argc, char** argv)
                 if (rendererChecks)
                 {
                     // Make lava and stars reproducible across GPU captures at different frame rates.
-                    lastView.ambientSeconds = float(frames) / 60.f;
+                    lastView.ambientSeconds = float(std::min(frames, firstLavaLightFrame)) / 60.f;
+                    // Keep the same grazing view and sky time at the two slider limits and default.
+                    if (frames >= 237 && frames <= 239)
+                    {
+                        lastView.ambientSeconds = 238.f / 60.f;
+                        lastView.skyBrightness = float(frames - 237);
+                    }
                     // Keep the original sight tests isolated. Then retreat behind the corner,
                     // hold the view through suspension, decay, revisit, restart and forget instantly.
                     if (frames == 485 || frames == 491)
@@ -678,19 +825,33 @@ int main(int argc, char** argv)
                     visibility = VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
-                if (rendererChecks && (frames == 493 || frames == 861))
+                if (rendererChecks && (frames == 493 || frames == 861 || frames == firstPartitionFrame ||
+                                       frames == firstLavaLightFrame))
                 {
                     LevelDefinition flat;
                     flat.halfSize = {16, 20};
                     if (frames == 861)
                         flat.start = {-7.5f, 0};
                     flat.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
+                    if (frames >= firstPartitionFrame)
+                    {
+                        auto maze = std::make_shared<MazeLayout>();
+                        const float y = frames == firstLavaLightFrame ? 1.72f : 0.f;
+                        if (frames == firstLavaLightFrame)
+                            flat.holes = {{{0.f, 0.f}, 1.18f}};
+                        maze->axes = {{{-3, y}, {3, y}}};
+                        flat.maze = maze;
+                    }
                     simulation.reset(flat);
                     fog.restart();
                     drawing = BoardDrawing(simulation.mesh());
-                    visibility = VisibilitySystem(*simulation.mesh());
+                    // Show both sides only in this test so fog cannot hide a lighting leak.
+                    visibility = frames >= firstPartitionFrame ? VisibilitySystem(flat.halfSize, {})
+                                                               : VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
+                if (rendererChecks && frames == firstHopFrame)
+                    simulation.reset(simulation.level());
                 if (rendererChecks && frames == 425)
                 {
                     suspendRenderer();
@@ -709,7 +870,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 1031u : 240u))
+                if (smoke && frames >= (rendererChecks ? rendererCheckFrames : 240u))
                     running = false;
             }
         }

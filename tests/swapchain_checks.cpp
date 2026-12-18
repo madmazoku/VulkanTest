@@ -14,6 +14,17 @@ int main()
             ++failures;
         }
     };
+    constexpr VkSurfaceFormatKHR native{VK_FORMAT_R8G8B8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    constexpr VkSurfaceFormatKHR raw{VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    constexpr VkSurfaceFormatKHR both[]{native, raw};
+    constexpr VkSurfaceFormatKHR automatic[]{{VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR}};
+    check(selectSurfaceFormat(both).format == raw.format && !encodesSrgb(raw.format),
+          "UNORM presentation expects shader encoding even in nonlinear sRGB space");
+    check(encodesSrgb(selectSurfaceFormat(std::span(both).first(1)).format) &&
+              encodesSrgb(VK_FORMAT_B8G8R8A8_SRGB) && encodesSrgb(VK_FORMAT_A8B8G8R8_SRGB_PACK32),
+          "Native sRGB presentation must not double encode the scene");
+    check(selectSurfaceFormat(automatic).format == raw.format,
+          "Undefined format uses an explicit UNORM view");
     VkSurfaceCapabilitiesKHR caps{};
     caps.minImageCount = 2;
     caps.minImageExtent = {1, 1};

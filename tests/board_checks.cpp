@@ -383,7 +383,25 @@ void boardVisualChecks()
         expect(source.radius == hole.radius && glm::vec2(source.mouth) == hole.center &&
                    std::abs(source.mouth.z) > .001f && std::abs(source.mouth.z) <= uneven.terrain.amplitude(),
                "The heat source follows the elevated rim on rough terrain");
+        const LavaLightGrid grid(uneven.halfSize, drawing.heatSources);
+        const glm::vec4 disk(hole.center, source.mouth.z - holeBevelDepth, hole.radius);
+        expect(!grid.disks.empty() && std::all_of(grid.disks.begin(), grid.disks.end(),
+                                                  [disk](glm::vec4 d) { return d == disk; }),
+               "Light and hot air share the same pit and terrain elevation");
     }
+
+    const HeatSource lights[] = {{{-1, 0, 0}, .8f}, {{1, 0, .4f}, .8f}};
+    const LavaLightGrid bins({16, 8}, lights);
+    constexpr int side = LavaLightGrid::side;
+    const auto center = bins.ranges[(side / 2) * side + side / 2];
+    expect(center.y == 2 && center.x + center.y <= bins.disks.size() && bins.disks[center.x].x == -1 &&
+               bins.disks[center.x + 1].x == 1,
+           "Overlapping light ranges keep both disks in the same bin");
+    expect(bins.ranges.front().y == 0 && bins.ranges.back().y == 0, "Distant tiles skip all lava lighting");
+    const LavaLightGrid empty({4, 5}, {});
+    expect(empty.disks.empty() && std::all_of(empty.ranges.begin(), empty.ranges.end(),
+                                              [](glm::uvec2 range) { return range == glm::uvec2(0); }),
+           "A board without holes has a valid empty light grid");
 }
 
 void localReliefChecks()

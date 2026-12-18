@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.10.0] - Unreleased (AI-10)
+
+- Add a slowly rotating spiral galaxy, drifting nebulae, two layers of twinkling stars and occasional meteors behind the maze and its fog.
+- Adjust the whole sky with Sky brightness in Graphics. Lava heat haze now lives in the same section.
+- Keep the ball, walls and slopes readable in shadow with soft room lighting that responds to board tilt in both camera modes.
+- Add soft contact shading at wall bases and corners. Shading under the ball and on nearby walls fades with its projected area throughout a jump.
+- Light materials and blend the scene in linear RGB. Ball finishes now support colored panels, roughness and metallic reflections. Preserve the sky palette and encode the result for the display after heat haze.
+- Exchange diffuse light between the ball, floor and walls. Nearby surfaces pick up the colors of lit panels as the ball rolls or jumps.
+- Light pit walls, nearby surfaces and the falling ball from the visible part of the lava. The glow pulses with the cracks and brightens on impact.
+
 ## [0.9.0] - Unreleased (AI-9)
 
 - Add heat haze inside visible lava shafts and rising currents that distort the rim, nearby floor and ball as it rolls into a pit. Toggle it in the Level menu or start with `--no-heat-haze`.

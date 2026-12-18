@@ -7,6 +7,25 @@
 namespace vt
 {
 
+LavaLightGrid::LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sources)
+{
+    const glm::vec2 tile = 2.f * halfSize / float(side);
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x)
+        {
+            const auto first = disks.size();
+            const glm::vec2 low = glm::vec2(x, y) * tile - halfSize;
+            for (const auto& source : sources)
+            {
+                const glm::vec2 center(source.mouth);
+                const auto closest = glm::clamp(center, low, low + tile);
+                if (glm::distance(closest, center) <= reach * source.radius)
+                    disks.emplace_back(center, source.mouth.z - holeBevelDepth, source.radius);
+            }
+            ranges[y * side + x] = {std::uint32_t(first), std::uint32_t(disks.size() - first)};
+        }
+}
+
 BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::move(source))
 {
     for (const auto& tri : mesh->triangles())

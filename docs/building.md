@@ -23,6 +23,14 @@ adb shell am force-stop org.vulkantest.app
 adb shell am start -n org.vulkantest.app/.MainActivity --ez preview_markers true
 ```
 
+Для [отдельного просмотра неба](testing.md#звёздное-небо) на ПК используй `VulkanTest.exe --preview-sky`.
+На Android запусти установленную сборку через ADB.
+
+```powershell
+adb shell am force-stop org.vulkantest.app
+adb shell am start -n org.vulkantest.app/.MainActivity --ez preview_sky true
+```
+
 Чтобы вернуться к игре на Android, останови приложение и запусти его без параметра.
 
 ## Android

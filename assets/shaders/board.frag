@@ -1,4 +1,7 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "board_scene.glsl"
+#include "color_space.glsl"
 
 layout(location = 0) in vec3 localPosition;
 layout(location = 1) in vec3 localDirection;
@@ -8,25 +11,10 @@ layout(location = 4) in float vertexOpacity;
 layout(location = 5) in vec2 materialPoint;
 layout(location = 0) out vec4 pixel;
 
-layout(set = 0, binding = 0) uniform Scene {
-    mat4 viewProjection;
-    mat4 lightViewProjection;
-    vec4 lightDirection; // World-space direction towards the light.
-    vec4 eye;
-    vec4 boardSize; // Board extent XY, standard ball radius, lava elevation.
-    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
-    vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
-    vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
-    vec4 markers[4];
-    vec4 markerPaint[4]; // Tint RGB and highlight.
-    vec4 cup; // Material radius and rolling resistance.
-    vec4 lava;
-    vec4 skyOffset; // Displacement XY, framebuffer size ZW.
-    vec4 sight; // Inverse XY extent, wall half-width, distance limit.
-    vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
-} scene;
-layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D sightMask;
+layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
+#include "optical_material.glsl"
+#include "diffuse_source.glsl"
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
@@ -66,57 +54,20 @@ vec2 grainSlope(vec2 p) {
     return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, t.y), mix(c-a, d-b, t.x));
 }
 
-// options.x: 0 beacon, 1 lit surface, 2 football, 3 checkerboard, 4 additive lava light.
-layout(push_constant) uniform Draw {
-    mat4 model;
-    vec4 color;
-    vec4 options;
-} draw;
+#include "football.glsl"
 
-// Each vertex of an icosahedron points at the center of a football pentagon.
-const float a = 0.5257311;
-const float b = 0.8506508;
-const vec3 axes[12] = vec3[](
-    vec3(0,a,b), vec3(0,a,-b), vec3(0,-a,b), vec3(0,-a,-b),
-    vec3(a,b,0), vec3(a,-b,0), vec3(-a,b,0), vec3(-a,-b,0),
-    vec3(b,0,a), vec3(b,0,-a), vec3(-b,0,a), vec3(-b,0,-a)
-);
-
-vec3 football(vec3 direction) {
-    int panel = 0;
-    float facing = -1.0;
-    for (int i = 0; i < 12; ++i) {
-        float candidate = dot(axes[i], direction);
-        if (candidate > facing) {
-            panel = i;
-            facing = candidate;
-        }
-    }
-    vec3 center = axes[panel];
-    float edge = -1.0;
-    for (int i = 0; i < 12; ++i) {
-        const float neighbor = 0.4472136;
-        if (abs(dot(axes[i], center) - neighbor) < 0.01) {
-            vec3 tangent = (axes[i] - neighbor * center) / 0.8944272;
-            edge = max(edge, dot(direction, tangent));
-        }
-    }
-    float boundary = edge - 0.246 * facing;
-    float outline = 1.0 - smoothstep(-0.007, 0.007, boundary);
-    vec3 dark = panel == 0 ? vec3(0.05, 0.58, 0.72) : vec3(0.055, 0.08, 0.115);
-    return mix(vec3(0.98, 0.96, 0.89), dark, outline);
-}
-
-vec3 checkerboard() {
+vec3 checkerboard(vec2 point, float chart, float blur) {
     vec2 cells = max(vec2(1.0), round(scene.boardSize.xy));
-    vec2 coordinates = (materialPoint / scene.boardSize.xy + 0.5) * cells;
-    if (draw.options.y >= 1.0 && draw.options.y <= 4.0) {
-        float span = draw.options.y <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
-        coordinates = vec2((materialPoint.x / span + 0.5) * max(1.0, round(span)), materialPoint.y);
+    vec2 coordinates = (point / scene.boardSize.xy + 0.5) * cells;
+    if (chart >= 1.0 && chart <= 4.0) {
+        float span = chart <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
+        coordinates = vec2((point.x / span + 0.5) * max(1.0, round(span)), point.y);
     }
-    vec2 cell = floor(coordinates);
-    bool odd = mod(cell.x + cell.y, 2.0) > 0.5;
-    return odd ? vec3(0.29, 0.48, 0.43) : vec3(0.39, 0.58, 0.51);
+    vec2 parity = 1.0 - 2.0 * mod(floor(coordinates), 2.0);
+    // Secondary light comes from a patch and crosses tile edges continuously.
+    if (blur > 0.0) parity *= smoothstep(vec2(0.0), vec2(blur), 0.5 - abs(fract(coordinates) - 0.5));
+    return mix(linearRgb(vec3(0.29, 0.48, 0.43)), linearRgb(vec3(0.39, 0.58, 0.51)),
+               0.5 + 0.5 * parity.x * parity.y);
 }
 
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
@@ -180,11 +131,11 @@ float ringCoverage(float r, float center, float width, float aa) {
     return 1.0 - smoothstep(width, width + aa, abs(r - center));
 }
 
-vec3 fieldPaint(vec3 base, vec2 dx, vec2 dy) {
+vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
     for (int i = 0; i < scene.markers.length(); ++i) {
         vec4 marker = scene.markers[i];
         if (marker.z <= 0.0) continue;
-        vec2 p = (materialPoint - marker.xy) / marker.z;
+        vec2 p = (point - marker.xy) / marker.z;
         float r = length(p);
         if (r > 1.85) continue;
         // Project the material gradients onto the radius. The center has no ring edge.
@@ -241,42 +192,21 @@ float impactGlow(vec2 xy) {
 vec4 crackLight(vec2 xy, vec2 uv, float aa) {
     float heat = lavaHeat(xy);
     float flash = impactGlow(xy);
-    vec3 ember = mix(vec3(0.35, 0.025, 0.015), vec3(1.0, 0.39, 0.07), heat);
+    vec3 ember = mix(vec3(0.10, 0.002, 0.001), vec3(1.0, 0.13, 0.006), heat);
     if (uv.y < 0.0) {
         float d = abs(uv.x);
         float core = 1.0 - smoothstep(0.08, 0.16 + aa, d);
         float halo = exp2(-4.0 * d) * (1.0 - smoothstep(0.65, 1.0, d));
-        return vec4(ember * core + vec3(0.48, 0.065, 0.018) * halo * (0.22 + 0.78 * heat)
-                    + vec3(0.45, 0.22, 0.055) * halo * flash, 1.0);
+        return vec4(ember * core + vec3(0.20, 0.006, 0.002) * halo * halo * (0.12 + 0.88 * heat)
+                    + vec3(0.45, 0.16, 0.017) * halo * flash, 1.0);
     }
     float height = mix(0.40, 1.0, heat);
     float fade = 1.0 - smoothstep(0.0, height, uv.y);
     float opacity = fade * fade * (0.14 + 0.66 * heat + 0.22 * flash);
-    return vec4(ember + vec3(0.2, 0.12, 0.03) * flash, opacity);
+    return vec4(ember + vec3(0.2, 0.12, 0.03) * flash, opacity * opacity);
 }
 
-float skyHash(vec2 p) {
-    vec3 h = fract(p.xyx * vec3(.1031, .11369, .13787));
-    h += dot(h, h.yzx + 19.19);
-    return fract((h.x + h.y) * h.z);
-}
-
-vec3 nightSky() {
-    // Identical screen coordinates in hidden geometry, the soft edge and outside the arena.
-    vec2 p = (2.0 * gl_FragCoord.xy - scene.skyOffset.zw) / scene.skyOffset.w + scene.skyOffset.xy;
-    float t = scene.lava.w;
-    float band = p.y + .36 * p.x + .17 * sin(3.1 * p.x + 1.7 * p.y);
-    vec3 color = vec3(.021,.031,.059) + vec3(.027,.026,.052) * exp(-4.0 * band * band);
-    vec2 grid = p * 31.0;
-    vec2 cell = floor(grid);
-    float seed = skyHash(cell);
-    vec2 center = .22 + .56 * vec2(skyHash(cell+13.1), skyHash(cell+27.0));
-    vec2 star = fract(grid) - center;
-    star.x += .018 * sin(1.3*t+seed*28.0) * sin(9.0*star.y);
-    float glow = exp(-dot(star,star*vec2(1.0,.76))*420.0);
-    float twinkle = .84 + .16*sin(t*(.45+seed) + 50.0*seed);
-    return color + vec3(.44,.53,.68) * glow * smoothstep(.90,1.0,seed) * twinkle;
-}
+#include "night_sky.glsl"
 
 // Every surface in the same board-space column shares one fog transition.
 vec2 sightAt(vec2 p) {
@@ -285,7 +215,7 @@ vec2 sightAt(vec2 p) {
     // FogClock advances by 32 UNORM steps per half-life. 255 means unexplored or expired.
     float memory = field.g < 1.0 ? exp2(-field.g * (255.0 / 32.0)) : 0.0;
     // Only the part no longer in sight contributes to the dim, cool silhouette.
-    return vec2(direct, 0.52 * max(memory - direct, 0.0));
+    return vec2(direct, 0.23 * max(memory - direct, 0.0));
 }
 
 // The additive pass uses the same weights without adding the sky a second time.
@@ -294,6 +224,44 @@ vec3 seenColor(vec3 color, vec2 sight) {
     vec3 faded = mix(color, grey * vec3(0.76, 0.87, 1.0), 0.68);
     return color * sight.x + faded * sight.y;
 }
+
+// Primary surfaces and secondary sources share material regions and floor finishes.
+vec3 surfacePaint(vec2 point, float chart, vec3 color, float blur, inout float finish, inout float coating) {
+    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(point)) finish = 2.0;
+    if (finish > 0.5 && distance(point, scene.markers[1].xy) < scene.cup.x) finish = 3.0;
+    // Match BoardMesh::materialAt: the last matching region takes precedence.
+    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
+        vec4 region = scene.materialRegions[i];
+        if (region.w == chart && region.z > 0.0 && distance(point, region.xy) <= region.z) {
+            vec4 appearance = scene.regionAppearance[i];
+            coating = 0.0;
+            finish = appearance.w;
+            color = appearance.rgb;
+            break;
+        }
+    }
+    if (finish > 0.5) color = checkerboard(point, chart, blur);
+    if (finish > 2.5) color = mix(color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
+    return color;
+}
+
+float finishGrain(float finish) {
+    float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
+    return smoothstep(0.0, 0.15, resistance);
+}
+
+vec3 grainColor(vec3 color, float grain) {
+    float luminance = dot(color, vec3(0.21, 0.72, 0.07));
+    return mix(color, vec3(luminance), 0.21 * grain) * (1.0 - 0.32 * grain);
+}
+
+vec3 reliefColor(vec3 color, float z) {
+    float elevation = clamp(z / scene.boardSize.z, -1.0, 1.0);
+    return color * (vec3(1.0) + vec3(0.17, 0.115, 0.052) * elevation);
+}
+
+#include "indirect_light.glsl"
+#include "lava_light.glsl"
 
 void main() {
     float mode = draw.options.x;
@@ -314,7 +282,7 @@ void main() {
                 return;
             }
             pixel = crackLight(localPosition.xy, materialPoint, aa);
-            pixel.rgb = seenColor(pixel.rgb, sight);
+            pixel.rgb = seenColor(compressHighlight(pixel.rgb), sight);
             return;
         }
     }
@@ -331,92 +299,71 @@ void main() {
     // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
-    vec3 color = mode > 2.5 || coating > 0.0 ? checkerboard()
-               : mode > 1.5 ? football(normalize(localDirection))
-               : draw.color.rgb;
     float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
-    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
-        finish = 2.0;
-    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.cup.x)
-        finish = 3.0;
-    // Match BoardMesh::materialAt: the last matching region takes precedence.
-    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
-        vec4 region = scene.materialRegions[i];
-        if (region.w == draw.options.y && region.z > 0.0 &&
-            distance(materialPoint, region.xy) <= region.z) {
-            vec4 appearance = scene.regionAppearance[i];
-            if (shaft) coating = 0.0;
-            finish = appearance.w;
-            color = finish > 0.5 ? checkerboard() : appearance.rgb;
-            break;
-        }
-    }
-    if (finish > 2.5) color = mix(color, vec3(0.46, 0.34, 0.12), 0.45);
+    vec3 color = mode == 2.0 ? football(normalize(localDirection)) : draw.color.rgb;
+    if (mode == 1.0 || mode == 3.0)
+        color = surfacePaint(materialPoint, draw.options.y, color, 0.0, finish, coating);
     if (mode > 0.5) {
-        vec3 normal = normalize(worldNormal);
+        bool ball = mode == 2.0;
+        vec3 smoothNormal = normalize(worldNormal);
+        vec3 normal = smoothNormal;
         vec3 light = normalize(scene.lightDirection.xyz);
-        float visible = dot(normal, light) > 0.0 ? lightVisibility(normal) : 0.0;
-        float roughness = 0.0;
+        vec3 eye = normalize(scene.eye.xyz - worldPosition);
+        float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
         if (finish > 0.5) {
-            float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
-            roughness = smoothstep(0.0, 0.15, resistance);
+            float grain = finishGrain(finish);
+            // Keep the visual cue tied to the surface finish, with its own optical range.
+            float floorRoughness = mix(0.52, 0.91, grain);
+            roughness = shaft ? mix(roughness, floorRoughness, coating) : floorRoughness;
             // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
             const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
             vec2 footprint = abs(dx) + abs(dy);
             float pixelWidth = max(footprint.x, footprint.y);
             vec2 resolved = 1.0 - smoothstep(vec2(0.35), vec2(1.0), pixelWidth * vec2(19.0, 29.0));
-            vec2 slope = roughness * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
+            vec2 slope = grain * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
                        + 0.44 * resolved.y * transpose(turn) * grainSlope(turn * materialPoint * 29.0));
             vec3 perturbation = vec3(slope, 0);
             if (draw.options.y == 1.0 || draw.options.y == 2.0) perturbation = vec3(0, slope);
             if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);
             normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
             // Diffuse finish remains legible at overview zoom, after fine grain filters away.
-            float luminance = dot(color, vec3(0.21, 0.72, 0.07));
-            color = mix(color, vec3(luminance), 0.24 * roughness) * (1.0 - 0.17 * roughness);
+            color = grainColor(color, grain);
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
-            float elevation = clamp(localPosition.z / scene.boardSize.z, -1.0, 1.0);
-            color *= vec3(1.0) + vec3(0.08, 0.055, 0.025) * elevation;
+            color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
-            else color = fieldPaint(color, dx, dy);
+            else color = fieldPaint(color, materialPoint, dx, dy);
         }
-        float facing = max(0.0, dot(normal, light));
-        if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
-        float lit = facing * visible;
-        color *= 0.40 + 0.60 * lit;
-        if (finish > 0.5) {
-            vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
-            float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));
-            color += vec3(mix(0.16, 0.035, roughness) * gloss * visible * (shaft ? coating : 1.0));
-        }
-        if (wall && finish < 0.5) {
-            vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
-            color += vec3(0.075 * pow(max(0.0, dot(normal, halfDirection)), 14.0) * visible);
-        }
+        OpticalMaterial material = OpticalMaterial(color, roughness, ball ? scene.ballFinish.y : 0.0, vec3(0.0));
         if (shaft || lava) {
             float heat = lavaHeat(localPosition.xy);
             float flash = impactGlow(localPosition.xy);
             if (lava) {
-                color = vec3(0.068, 0.017, 0.022) + vec3(0.022, 0.006, 0.002) * heat
-                      + vec3(0.91, 0.18, 0.016) * flash
-                      + vec3(0.10, 0.25, 0.095) * flash * flash;
+                material.baseColor = vec3(0.0);
+                material.emission = vec3(.006, .0013, .0017) + vec3(.003, .0005, .0002) * heat
+                                  + vec3(.92, .035, .003) * flash + vec3(.10, .13, .01) * flash * flash;
             } else {
-                float bounce = 1.0 - smoothstep(0.0, 0.85, localPosition.z - scene.boardSize.w);
-                color += bounce * (vec3(0.17, 0.032, 0.012) + vec3(0.55, 0.10, 0.025) * cracks)
-                       * (0.15 + 0.85 * heat);
-                color += bounce * flash * (vec3(0.53, 0.11, 0.02) + vec3(0.55, 0.28, 0.07) * cracks);
+                float depth = localPosition.z - scene.boardSize.w;
+                // Only the fissures themselves glow. The rock receives light from the visible disk.
+                float vein = cracks * (1.0 - coating) * (1.0 - smoothstep(0.0, veinHeight(flash), depth));
+                material.emission = vein * veinRadiance(heat, flash);
             }
         }
-        if (mode > 1.5 && mode < 2.5) {
-            vec3 toEye = normalize(scene.eye.xyz - worldPosition);
-            float highlight = pow(max(0.0, dot(normal, normalize(light + toEye))), 48.0);
-            float rim = pow(1.0 - max(0.0, dot(normal, toEye)), 3.0);
-            color += vec3(0.32 * highlight * visible) + vec3(0.07, 0.10, 0.12) * rim;
-            // A warm reflection remains visible even when the ball covers most of the lava.
-            color += vec3(1.0, 0.32, 0.045) * smoothstep(0.0, 0.8, scene.lava.z) * (0.12 + 0.88 * rim);
+        // Lava is self-luminous. The contact map only attenuates ambient light.
+        if (lava) color = material.emission;
+        else {
+            float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(smoothNormal) : 0.0;
+            vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
+            IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
+            if (shaft)
+                indirect.occlusion = combineOcclusion(indirect.occlusion, shaftOcclusion(localPosition) * (1.0 - coating));
+            color = shade(material, smoothNormal, normal, light, eye, visible, indirect);
+            mat3 toBoard = mat3(scene.worldToBoard);
+            color += lavaLight(localPosition, n, toBoard * normal, toBoard * eye, material, ball);
         }
     }
+    if (mode > 0.5)
+        color = compressHighlight(color);
     if (sight.x < 1.0)
         color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
     // All opaque surfaces, including the ball, expose direct visibility to the

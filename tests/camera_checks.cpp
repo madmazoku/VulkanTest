@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <glm/trigonometric.hpp>
+#include <limits>
 
 namespace
 {
@@ -31,6 +32,57 @@ glm::vec3 unprojectNear(const vt::BoardCamera& camera, glm::vec2 position)
 {
     const auto point = glm::inverse(camera.viewProjection) * glm::vec4(position, 0, 1);
     return glm::vec3(point) / point.w;
+}
+
+void skyChecks()
+{
+    using namespace vt;
+    const auto start = makeSkyMotion(0, 1);
+    const auto quarter = makeSkyMotion(225, 1);
+    const auto turn = makeSkyMotion(900, 1);
+    check(near(start.spin.x, 1) && near(start.spin.y, 0) && near(quarter.spin.y, 1) &&
+              glm::length(turn.spin - start.spin) < 1e-5f,
+          "the spiral disk rotates once in 15 minutes");
+    for (const auto invalid : {makeSkyMotion(-5.f, 1.f), makeSkyMotion(NAN, 1.f), makeSkyMotion(6.f, 0.f),
+                               makeSkyMotion(6.f, INFINITY)})
+        check(invalid.spin == glm::vec2(1, 0) && invalid.drift == 0 && invalid.meteorLight == 0 &&
+                  invalid.meteorHead == glm::vec2(0) && invalid.meteorDirection == glm::vec2(0),
+              "invalid sky inputs return finite neutral motion");
+    const auto longSession = makeSkyMotion(std::numeric_limits<float>::max(), 1.f);
+    check(std::isfinite(longSession.spin.x) && std::isfinite(longSession.spin.y) &&
+              longSession.drift >= 0.f && longSession.drift < 100.f,
+          "sky time and meteor slots remain bounded without integer overflow");
+    const auto before = makeSkyMotion(5.9f, 1);
+    const auto after = makeSkyMotion(6.1f, 1);
+    check(before.meteorLight > .9f && after.meteorLight > .9f &&
+              glm::dot(after.meteorHead - before.meteorHead, before.meteorDirection) > 0 &&
+              near(glm::length(before.meteorDirection), 1),
+          "the first meteor travels along its trail in the preview");
+    for (float aspect : {.45f, 1.f, 2.2f})
+    {
+        int count = 0, last = -1;
+        float prev = 0;
+        for (int frame = 0; frame < 32 * 60 * 8; ++frame)
+        {
+            const auto sky = makeSkyMotion(float(frame) / 60.f, aspect);
+            if (sky.meteorLight > 0)
+            {
+                check(sky.meteorLight <= 1 && std::abs(sky.meteorHead.x) < .5f * aspect &&
+                          std::abs(sky.meteorHead.y) < .5f,
+                      "meteor crosses the screen within the viewport");
+                if (prev == 0)
+                {
+                    check(last < 0 || (frame - last >= 20 * 60 && frame - last <= 44 * 60),
+                          "meteor interval");
+                    last = frame;
+                    ++count;
+                }
+            }
+            check(std::abs(prev - sky.meteorLight) < .1f, "meteor fades in and out without popping");
+            prev = sky.meteorLight;
+        }
+        check(count == 8, "one meteor per interval, regardless of aspect");
+    }
 }
 
 void cameraChecks()
@@ -122,6 +174,10 @@ void cameraChecks()
     check(near(glm::length(neutralGlass.lightDirection), 1.0f) &&
               glm::distance(neutralGlass.lightDirection, neutralTilt.lightDirection) < 1e-4f,
           "neutral glass and tilt-board share the same room light direction");
+    const glm::vec3 vertical(0, 0, 1);
+    check(glm::distance(neutralGlass.roomUp, vertical) < 1e-4f &&
+              glm::distance(neutralTilt.roomUp, vertical) < 1e-4f,
+          "ambient light is vertical in a level room");
     for (glm::vec2 tilt : {glm::vec2(glm::radians(25.0f), 0), glm::vec2(0, glm::radians(-20.0f)),
                            glm::vec2(glm::radians(18.0f), glm::radians(-14.0f))})
     {
@@ -136,6 +192,12 @@ void cameraChecks()
         check(near(glm::dot(glass.lightDirection, glass.lightUp),
                    glm::dot(tiltBoard.lightDirection, tiltBoard.lightUp)),
               "BehindGlass lightUp preserves the light-to-up angle under any device tilt");
+        check(glm::distance(tiltBoard.roomUp, vertical) < 1e-4f &&
+                  glm::distance(glm::mat3(tiltBoard.board) * glass.roomUp, vertical) < 1e-4f,
+              "ambient light stays upright in the room for both cameras");
+        const auto physical = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1.9f, tilt});
+        check(glm::distance(physical.roomUp, glass.roomUp) < 1e-4f,
+              "glass fill follows the physical device tilt independently of zoom and simulated tilt");
     }
 
     WorldFrame centered = world;
@@ -350,6 +412,18 @@ void shadowChecks()
                   a.z < b.z && b.z < 1,
               "off-screen caster and receiver share light coordinates with ordered depths");
 
+        // Project the ground hit of a camera edge, then step beyond it.
+        for (const float x : {-1.f, 1.f})
+        {
+            const auto ray = unprojectNear(camera, {x, 0}) - camera.eye;
+            const auto edge = camera.eye - ray * (camera.eye.z / ray.z);
+            const glm::vec3 patch = edge + glm::vec3(.8f * x, 0, 0);
+            const auto clip = shadow.viewProjection * glm::vec4(patch, 1);
+            check(std::abs(project(camera, patch).x) > 1 &&
+                      std::max(std::abs(clip.x), std::abs(clip.y)) < .94f,
+                  "offscreen bounce patch lies inside the full sunlight region");
+        }
+
         world.ball.position.x += .013f;
         const auto shifted = makeBoardCamera(9.f / 7, level, world, close);
         const auto moved = makeShadowProjection(shifted, level, world);
@@ -437,6 +511,7 @@ void pinchChecks()
 int main()
 {
     cameraChecks();
+    skyChecks();
     convectionChecks();
     shadowChecks();
     pinchChecks();

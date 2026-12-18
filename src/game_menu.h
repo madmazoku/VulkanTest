@@ -54,6 +54,14 @@ class GameMenu
     {
         return heatHaze_;
     }
+    float skyBrightness() const
+    {
+        return skyPercent_ / 100.f;
+    }
+    bool adjustingSky() const
+    {
+        return adjustingSky_;
+    }
     float forgetRate() const;
     bool touchOnField(glm::vec2 point) const;
     void scrollByTouch();
@@ -80,6 +88,7 @@ class GameMenu
         open_ = false;
         selectionFailed_ = false;
         touchScroll_ = false;
+        adjustingSky_ = false;
         physicsDraft_.reset();
         physicsError_.clear();
     }
@@ -106,6 +115,8 @@ class GameMenu
     bool showVisibility_;
     bool heatHaze_;
     int forgetSpeed_;
+    int skyPercent_ = 100;
+    bool adjustingSky_ = false;
     std::optional<BoardPhysicsSettings> physicsDraft_;
     std::string physicsError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.

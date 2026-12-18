@@ -9,8 +9,10 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
+#include <glm/gtc/color_space.hpp>
 #include <limits>
 #include <stdexcept>
 #include <stdio.h> // printf, fprintf
@@ -295,21 +297,7 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     formats.resize(formatCount);
     check_vk_result(
         vkGetPhysicalDeviceSurfaceFormatsKHR(g_PhysicalDevice, surface, &formatCount, formats.Data));
-    if (!formatCount)
-        throw std::runtime_error("Surface has no Vulkan formats");
-    wd->SurfaceFormat = formats[0];
-    for (uint32_t i = 0; i < formatCount; ++i)
-    {
-        if ((formats[i].format == VK_FORMAT_B8G8R8A8_UNORM ||
-             formats[i].format == VK_FORMAT_R8G8B8A8_UNORM) &&
-            formats[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
-        {
-            wd->SurfaceFormat = formats[i];
-            break;
-        }
-    }
-    if (wd->SurfaceFormat.format == VK_FORMAT_UNDEFINED)
-        wd->SurfaceFormat.format = VK_FORMAT_B8G8R8A8_UNORM;
+    wd->SurfaceFormat = vt::selectSurfaceFormat({formats.Data, formatCount});
     VkCompositeAlphaFlagBitsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     for (auto candidate : {VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
                            VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR})
@@ -374,7 +362,7 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     renderPass.dependencyCount = 1;
     renderPass.pDependencies = &dependency;
     check_vk_result(vkCreateRenderPass(g_Device, &renderPass, g_Allocator, &wd->RenderPass));
-    g_Scene.init(g_PhysicalDevice, g_Device, extent, wd->RenderPass,
+    g_Scene.init(g_PhysicalDevice, g_Device, extent, wd->RenderPass, wd->SurfaceFormat.format,
                  g_BoardRenderer.visibilityMask().descriptor());
     for (uint32_t i = 0; i < wd->ImageCount; ++i)
     {
@@ -500,6 +488,27 @@ void CleanupVulkan() noexcept
     g_ValidationActive = false;
 }
 
+// ImGui emits display-referred vertex colors, including custom HUD tints.
+// Its draw lists are consumed once, after acquisition and before the next NewFrame.
+void LinearizeUiColors(ImDrawData& data)
+{
+    static const auto linear = []
+    {
+        std::array<unsigned, 256> table{};
+        for (unsigned i = 0; i < table.size(); ++i)
+            table[i] = unsigned(255.f * glm::convertSRGBToLinear(glm::vec3(float(i) / 255.f)).x + .5f);
+        return table;
+    }();
+    for (auto* list : data.CmdLists)
+        for (auto& vertex : list->VtxBuffer)
+        {
+            const auto c = vertex.col;
+            vertex.col = (c & IM_COL32_A_MASK) | (linear[(c >> IM_COL32_R_SHIFT) & 255] << IM_COL32_R_SHIFT) |
+                         (linear[(c >> IM_COL32_G_SHIFT) & 255] << IM_COL32_G_SHIFT) |
+                         (linear[(c >> IM_COL32_B_SHIFT) & 255] << IM_COL32_B_SHIFT);
+        }
+}
+
 bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
                  const vt::BoardDrawing& drawing, const vt::WorldFrame& world, vt::BoardView view,
                  const vt::VisibilityFrame& sight)
@@ -545,9 +554,9 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     const VkExtent2D extent{static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)};
     const auto camera = vt::makeBoardCamera(float(extent.width) / extent.height, level, world, view);
     const auto commands = fd->CommandBuffer;
-    g_BoardRenderer.prepare(commands, extent, level, world, camera, view.ambientSeconds, sight);
+    g_BoardRenderer.prepare(commands, extent, level, world, camera, view, sight);
     g_Scene.begin(commands);
-    g_BoardRenderer.draw(commands, extent, level, world);
+    g_BoardRenderer.draw(commands, extent, level, world, view.skyOnly);
     vkCmdEndRenderPass(commands);
 
     VkRenderPassBeginInfo output{};
@@ -558,6 +567,8 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     vkCmdBeginRenderPass(commands, &output, VK_SUBPASS_CONTENTS_INLINE);
     g_Scene.composite(commands, camera, view, drawing.heatSources, world,
                       g_BoardRenderer.visibilityMask().parameters());
+    if (vt::encodesSrgb(wd->SurfaceFormat.format))
+        LinearizeUiColors(*draw_data);
     ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
 
     // Submit command buffer

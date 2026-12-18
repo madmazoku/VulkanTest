@@ -2,6 +2,8 @@
 
 #include "board_camera.h"
 #include "board_visual_geometry.h"
+#include "color_target.h"
+#include "contact_map.h"
 #include "visibility_mask.h"
 #include <memory>
 #include <vulkan/vulkan.h>
@@ -17,7 +19,7 @@ class BoardRenderer
     BoardRenderer(const BoardRenderer&) = delete;
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
-    // Device-lifetime resources: geometry, shadow map, visibility mask and scene uniforms.
+    // Device-lifetime resources: geometry, sky, shadow map, visibility mask and scene uniforms.
     void init(VkPhysicalDevice physicalDevice, VkDevice device);
     void setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing);
     // Swapchain-lifetime resources: pipelines compatible with the main render pass.
@@ -30,15 +32,26 @@ class BoardRenderer
     }
     // Records the visibility mask, scene upload and shadow pass; call outside any render pass.
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                 const WorldFrame& world, const BoardCamera& camera, float ambientSeconds,
+                 const WorldFrame& world, const BoardCamera& camera, const BoardView& view,
                  const VisibilityFrame& sight);
     // Records the lit scene; call inside the main render pass after prepare().
     void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-              const WorldFrame& world) const;
+              const WorldFrame& world, bool skyOnly) const;
 
   private:
     using Mesh = BoardDrawRange;
 
+    void initSky(VkPhysicalDevice physical, VkDevice device);
+    void bakeSky(VkCommandBuffer commands);
+
+    boardvk::ColorTarget sky_;
+    VkPipelineLayout skyLayout_ = VK_NULL_HANDLE;
+    VkPipeline skyPipeline_ = VK_NULL_HANDLE;
+    bool skyReady_ = false;
+    bool lightingTargetsReady_ = false;
+    ContactMap contacts_;
+    boardvk::ColorTarget ballLight_;
+    VkPipeline ballLightPipeline_ = VK_NULL_HANDLE;
     VisibilityMask visibilityMask_;
     glm::mat4 board_{1};
 
@@ -63,6 +76,7 @@ class BoardRenderer
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
     VkBuffer surfaceVertices_ = VK_NULL_HANDLE;
+    VkDeviceSize surfaceVertexOffset_ = 0;
     VkDeviceMemory surfaceMemory_ = VK_NULL_HANDLE;
     std::shared_ptr<const BoardMesh> mesh_;
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;

@@ -1,8 +1,10 @@
 #include "board_camera.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/gtc/constants.hpp>
 #include <limits>
 
 namespace vt
@@ -69,9 +71,44 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     const glm::mat3 roomToDevice = glm::transpose(glm::mat3(tiltMatrix(tilt)));
     camera.lightDirection = glm::normalize(roomToDevice * roomLightDirection);
     camera.lightUp = glm::normalize(roomToDevice * glm::vec3(0, 1, 0));
+    camera.roomUp = roomToDevice * glm::vec3(0, 0, 1);
     return camera;
 }
 } // namespace
+
+SkyMotion makeSkyMotion(float seconds, float aspect)
+{
+    if (!std::isfinite(seconds) || seconds < 0.f || !std::isfinite(aspect) || aspect <= 0.f)
+        return {{1, 0}, 0.f, 0.f, {}, {}};
+    constexpr float turn = 15.f * 60.f;
+    const float angle = glm::two_pi<float>() * (std::fmod(seconds, turn) / turn);
+    // Both noise samplers are periodic after 100 drift units.
+    SkyMotion sky{{std::cos(angle), std::sin(angle)}, std::fmod(seconds, 32000.f) / 320.f, 0.f, {}, {}};
+
+    // One 1.6 s meteor per 32 s interval, jittered by up to 12 s. Derive the
+    // sequence from elapsed time, without affecting the level RNG or simulation.
+    constexpr float interval = 32.f;
+    constexpr double cycle = double(interval) * 4294967296.0;
+    const double time = std::fmod(double(seconds), cycle);
+    const auto slot = static_cast<std::uint32_t>(time / interval);
+    // The fixed seed puts the first trail in the upper right at ~6 s in renderer checks.
+    std::uint32_t seed = 85u + slot * 2654435769u;
+    auto sample = [&seed]()
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return float(seed >> 8) / 16777216.f;
+    };
+    const float age = float((time - double(interval) * slot - (2.f + 12.f * sample())) / 1.6);
+    if (age <= 0.f || age >= 1.f)
+        return sky;
+
+    const glm::vec2 midpoint{(sample() - .5f) * .52f * aspect, (sample() - .5f) * .66f};
+    const float sign = sample() > .5f ? -1.f : 1.f;
+    sky.meteorDirection = glm::normalize(glm::vec2(sign, .28f + .55f * sample()));
+    sky.meteorHead = midpoint + (age - .5f) * .46f * std::min(aspect, 1.f) * sky.meteorDirection;
+    sky.meteorLight = glm::smoothstep(0.f, .18f, age) * (1.f - glm::smoothstep(.55f, 1.f, age));
+    return sky;
+}
 
 ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
                                       const WorldFrame& world)
@@ -104,7 +141,7 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
             const auto far = toBoard * glm::dvec4(x, y, 1, 1);
             const auto ray = glm::dvec3(far) - eye * far.w;
             if (ray.z >= 0)
-                return projection({}, radius); // A corner looks past the board horizon.
+                return projection({}, radius / .94f); // A corner looks past the board horizon.
             for (float z : {bottom, top})
             {
                 const glm::dvec2 point(toLight * (eye + ray * ((z - eye.z) / ray.z)));
@@ -115,10 +152,14 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
 
     // Leave room for the filter footprint, normal bias and rounding to the texel grid.
     constexpr float margin = 4;
-    const float halfSpan =
-        .5f * float(std::max(high.x - low.x, high.y - low.y)) * shadowSize / (shadowSize - 2 * margin);
+    // A floor probe reaches 1.55 * 2 radii from its receiver. Keep the same
+    // direct light for nearby secondary sources when they leave the viewport.
+    const float bounceReach = 3.1f * std::max(standardBallRadius, level.ball.radius);
+    constexpr float bounceCoverage = .94f; // diffuseSource edge fade begins here.
+    const float halfSpan = (.5f * float(std::max(high.x - low.x, high.y - low.y)) + bounceReach) /
+                           bounceCoverage * shadowSize / (shadowSize - 2 * margin);
     if (halfSpan >= radius)
-        return projection({}, radius);
+        return projection({}, radius / .94f);
     return projection(glm::vec2((high + low) * .5), halfSpan);
 }
 

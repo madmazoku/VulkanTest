@@ -81,7 +81,8 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
                                    VkExtent2D extent, const VkPipelineVertexInputStateCreateInfo& input,
                                    const VkPipelineColorBlendAttachmentState& blend,
                                    const uint32_t (&vertex)[N], const uint32_t (&fragment)[M],
-                                   VkPipeline& pipeline, bool dynamicScissor = false)
+                                   VkPipeline& pipeline, bool dynamicScissor = false,
+                                   const VkSpecializationInfo* fragmentConstants = nullptr)
 {
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -108,6 +109,7 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
     stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].pSpecializationInfo = fragmentConstants;
     stages[0].pName = stages[1].pName = "main";
     try
     {

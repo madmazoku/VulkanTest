@@ -1,6 +1,7 @@
 #include "scene_pass.h"
 #include "board_shaders.h"
 #include "board_vulkan.h"
+#include "swapchain_plan.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -10,7 +11,22 @@ namespace vt
 namespace
 {
 using namespace boardvk;
-constexpr VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
+// sRGB storage keeps dark sky gradients at 8 bits. Blending and texture reads
+// operate in linear RGB. Alpha carries visibility and is never gamma corrected.
+VkFormat sceneColorFormat(VkPhysicalDevice physical)
+{
+    constexpr auto required = VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+                              VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+                              VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    for (auto format : {VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_R16G16B16A16_SFLOAT})
+    {
+        VkFormatProperties caps{};
+        vkGetPhysicalDeviceFormatProperties(physical, format, &caps);
+        if ((caps.optimalTilingFeatures & required) == required)
+            return format;
+    }
+    throw std::runtime_error("No blendable sRGB or floating-point Vulkan scene format");
+}
 
 struct HeatPush
 {
@@ -62,9 +78,10 @@ void ScenePass::createTarget(VkPhysicalDevice physical, VkDevice device, Target&
 }
 
 void ScenePass::init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
-                     VkDescriptorImageInfo sight)
+                     VkFormat outputFormat, VkDescriptorImageInfo sight)
 {
     extent_ = extent;
+    const auto colorFormat = sceneColorFormat(physical);
     const auto depth = sampledDepthFormat(physical);
     createTarget(physical, device, color_, colorFormat,
                  VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
@@ -128,10 +145,11 @@ void ScenePass::init(VkPhysicalDevice physical, VkDevice device, VkExtent2D exte
     framebuffer.height = extent.height;
     framebuffer.layers = 1;
     check(vkCreateFramebuffer(device, &framebuffer, nullptr, &framebuffer_));
-    createPipeline(device, output, sight);
+    createPipeline(device, output, outputFormat, sight);
 }
 
-void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkDescriptorImageInfo sight)
+void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat outputFormat,
+                               VkDescriptorImageInfo sight)
 {
     VkSamplerCreateInfo sampler{};
     sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -189,8 +207,11 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkDescripto
     VkPipelineColorBlendAttachmentState blend{};
     blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
                            VK_COLOR_COMPONENT_A_BIT;
+    const VkBool32 hardwareSrgb = encodesSrgb(outputFormat);
+    const VkSpecializationMapEntry entry{0, 0, sizeof(hardwareSrgb)};
+    const VkSpecializationInfo constants{1, &entry, sizeof(hardwareSrgb), &hardwareSrgb};
     createTrianglePipeline(device, output, layout_, extent_, input, blend, shaders::fullscreenVertex,
-                           shaders::heatHazeFragment, pipeline_, true);
+                           shaders::heatHazeFragment, pipeline_, true, &constants);
 }
 
 void ScenePass::begin(VkCommandBuffer commands) const

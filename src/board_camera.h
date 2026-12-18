@@ -22,6 +22,15 @@ enum class DisplayLocation
     External
 };
 
+// Display palette in sRGB. Color, roughness and metallic are in [0,1].
+struct BallAppearance
+{
+    glm::vec3 color{.98f, .96f, .89f};
+    float roughness = .42f;
+    float metallic = 0;
+    bool panels = true;
+};
+
 struct BoardView
 {
     CameraMode mode = CameraMode::TiltBoard;
@@ -29,6 +38,9 @@ struct BoardView
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
     float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
     bool heatHaze = true;
+    float skyBrightness = 1.f; // Overall gain for all sky layers, including the meteor.
+    bool skyOnly = false;      // Standalone background preview.
+    BallAppearance ballAppearance{};
 };
 
 struct BoardCamera
@@ -37,12 +49,24 @@ struct BoardCamera
     glm::mat4 viewProjection{1};
     glm::vec3 eye{0};
     glm::vec2 skyOffset{0}; // Background texture coordinates in viewport-height units.
-    // Room light direction and up vector expressed in the shader's world space.
+    // Room directions expressed in the shader's world space.
     glm::vec3 lightDirection{0, 0, 1};
-    glm::vec3 lightUp{0, 1, 0};
+    glm::vec3 lightUp{0, 1, 0}; // Shadow map orientation.
+    glm::vec3 roomUp{0, 0, 1};  // Vertical axis of the ambient light.
 };
 
 inline constexpr unsigned shadowSize = 2048;
+
+// Positions are in viewport heights relative to screen center, Y down.
+struct SkyMotion
+{
+    glm::vec2 spin; // Cosine and sine of the galaxy rotation.
+    float drift;
+    float meteorLight;
+    glm::vec2 meteorHead;
+    glm::vec2 meteorDirection;
+};
+SkyMotion makeSkyMotion(float seconds, float aspect);
 
 struct ShadowProjection
 {

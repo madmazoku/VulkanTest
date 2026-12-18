@@ -1,11 +1,38 @@
 #pragma once
 #include <algorithm>
 #include <limits>
+#include <span>
 #include <stdexcept>
 #include <vulkan/vulkan.h>
 
 namespace vt
 {
+// An sRGB attachment encodes linear shader output automatically. A UNORM
+// attachment with the same presentation color space needs encoded RGB.
+constexpr bool encodesSrgb(VkFormat format)
+{
+    return format == VK_FORMAT_B8G8R8A8_SRGB || format == VK_FORMAT_R8G8B8A8_SRGB ||
+           format == VK_FORMAT_A8B8G8R8_SRGB_PACK32;
+}
+
+inline VkSurfaceFormatKHR selectSurfaceFormat(std::span<const VkSurfaceFormatKHR> formats)
+{
+    if (formats.empty())
+        throw std::runtime_error("Surface has no Vulkan formats");
+    if (formats.size() == 1 && formats.front().format == VK_FORMAT_UNDEFINED)
+        return {VK_FORMAT_B8G8R8A8_UNORM, formats.front().colorSpace};
+
+    // Prefer the native ImGui vertex palette path. Some surfaces only expose sRGB views.
+    for (auto format : formats)
+        if (format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR &&
+            (format.format == VK_FORMAT_B8G8R8A8_UNORM || format.format == VK_FORMAT_R8G8B8A8_UNORM))
+            return format;
+    for (auto format : formats)
+        if (format.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR && encodesSrgb(format.format))
+            return format;
+    return formats.front();
+}
+
 enum class SwapchainResult
 {
     Ready,

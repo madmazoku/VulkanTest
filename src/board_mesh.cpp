@@ -16,7 +16,6 @@ namespace vt
 namespace
 {
 
-constexpr float bevelDepth = .28f;
 constexpr float throatDepth = 3.0f;
 constexpr float terrainSpacing = .5f * standardBallRadius;
 constexpr float summitRadiusFraction = .42f;
@@ -120,7 +119,7 @@ float shapeFloor(const LevelDefinition& level, std::span<glm::vec3> vertices,
         auto& v = vertices[i];
         // Only the floor and its rounded lip follow the terrain. The shaft base and lava
         // share absolute elevations across the level. Perimeter walls are built afterwards.
-        if (v.z < -bevelDepth)
+        if (v.z < -holeBevelDepth)
             continue;
         featureHeight[i] = routeHeight(level, v);
         v.z += relief.height(v) + featureHeight[i];
@@ -236,14 +235,14 @@ struct MeshBuilder
         {
             const float angle = glm::half_pi<float>() * float(i) / lipBands;
             const float scale = i == lipBands ? throatScale : 1.f - (1.f - throatScale) * std::sin(angle);
-            const float z = i == lipBands ? -bevelDepth : -bevelDepth * (1.f - std::cos(angle));
+            const float z = i == lipBands ? -holeBevelDepth : -holeBevelDepth * (1.f - std::cos(angle));
             const glm::vec3 nextA(glm::mix(hole, a, scale), z), nextB(glm::mix(hole, b, scale), z);
             quad(BoardSurface::Hole, previousA, previousB, nextB, nextA);
             previousA = nextA;
             previousB = nextB;
         }
-        quad(BoardSurface::Hole, {narrowA, -bevelDepth}, {narrowB, -bevelDepth}, {narrowB, -throatDepth},
-             {narrowA, -throatDepth});
+        quad(BoardSurface::Hole, {narrowA, -holeBevelDepth}, {narrowB, -holeBevelDepth},
+             {narrowB, -throatDepth}, {narrowA, -throatDepth});
     }
 
     void border(BoardSurface surface, glm::vec2 a, glm::vec2 b, glm::vec2 outerA, glm::vec2 outerB,

@@ -24,6 +24,7 @@ inline constexpr float standardBallRadius = .40f;
 inline constexpr float lavaHeight = -4.5f * standardBallRadius;
 inline constexpr float cupMaterialRadiusFactor = .80f;
 inline constexpr float throatScale = .84f;
+inline constexpr float holeBevelDepth = .28f;
 inline constexpr int holeCircleHalfSegments = 32;
 
 struct BallSpec

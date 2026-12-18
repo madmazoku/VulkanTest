@@ -1,5 +1,6 @@
 #pragma once
 
+#include "color_target.h"
 #include "visibility.h"
 #include <glm/vec4.hpp>
 #include <vulkan/vulkan.h>
@@ -19,7 +20,10 @@ class VisibilityMask
     // Only called when the previous level is no longer in flight.
     void setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh);
     void record(VkCommandBuffer commands, const VisibilityFrame& sight);
-    VkDescriptorImageInfo descriptor() const;
+    VkDescriptorImageInfo descriptor() const
+    {
+        return target_.descriptor();
+    }
     glm::vec4 parameters() const
     {
         return parameters_;
@@ -28,12 +32,7 @@ class VisibilityMask
   private:
     void createPipeline(VkDevice device);
 
-    VkImage image_ = VK_NULL_HANDLE;
-    VkDeviceMemory memory_ = VK_NULL_HANDLE;
-    VkImageView view_ = VK_NULL_HANDLE;
-    VkSampler sampler_ = VK_NULL_HANDLE;
-    VkRenderPass pass_ = VK_NULL_HANDLE;
-    VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
+    boardvk::ColorTarget target_;
     VkPipelineLayout layout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     VkPipeline agePipeline_ = VK_NULL_HANDLE;

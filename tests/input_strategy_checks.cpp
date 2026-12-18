@@ -288,8 +288,14 @@ int checkInputStrategies()
         check(stickChoice && stickChoice->source() == InputSource::Stick,
               "manual stick choice overrides motion priority");
         auto selected = makeSdlInputStrategy();
-        check(selected->source() == InputSource::GamepadMotion,
-              "startup prefers a motion pad when ordinary and motion pads exist");
+#ifdef __ANDROID__
+        if (offers(InputSource::DeviceMotion))
+            check(selected->source() == InputSource::DeviceMotion,
+                  "Android prefers the built-in accelerometer to an attached motion pad");
+        else
+#endif
+            check(selected->source() == InputSource::GamepadMotion,
+                  "startup prefers a motion pad when ordinary and motion pads exist");
     }
     if (motionId)
     {
