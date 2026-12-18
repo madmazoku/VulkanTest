@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <glm/trigonometric.hpp>
+#include <limits>
 
 namespace
 {
@@ -42,6 +43,15 @@ void skyChecks()
     check(near(start.spin.x, 1) && near(start.spin.y, 0) && near(quarter.spin.y, 1) &&
               glm::length(turn.spin - start.spin) < 1e-5f,
           "the spiral disk rotates once in 15 minutes");
+    for (const auto invalid : {makeSkyMotion(-5.f, 1.f), makeSkyMotion(NAN, 1.f), makeSkyMotion(6.f, 0.f),
+                               makeSkyMotion(6.f, INFINITY)})
+        check(invalid.spin == glm::vec2(1, 0) && invalid.drift == 0 && invalid.meteorLight == 0 &&
+                  invalid.meteorHead == glm::vec2(0) && invalid.meteorDirection == glm::vec2(0),
+              "invalid sky inputs return finite neutral motion");
+    const auto longSession = makeSkyMotion(std::numeric_limits<float>::max(), 1.f);
+    check(std::isfinite(longSession.spin.x) && std::isfinite(longSession.spin.y) &&
+              longSession.drift >= 0.f && longSession.drift < 100.f,
+          "sky time and meteor slots remain bounded without integer overflow");
     const auto before = makeSkyMotion(5.9f, 1);
     const auto after = makeSkyMotion(6.1f, 1);
     check(before.meteorLight > .9f && after.meteorLight > .9f &&
@@ -401,6 +411,18 @@ void shadowChecks()
         check(near(a.x, b.x) && near(a.y, b.y) && std::abs(a.x) < 1 && std::abs(a.y) < 1 && a.z > 0 &&
                   a.z < b.z && b.z < 1,
               "off-screen caster and receiver share light coordinates with ordered depths");
+
+        // Project the ground hit of a camera edge, then step beyond it.
+        for (const float x : {-1.f, 1.f})
+        {
+            const auto ray = unprojectNear(camera, {x, 0}) - camera.eye;
+            const auto edge = camera.eye - ray * (camera.eye.z / ray.z);
+            const glm::vec3 patch = edge + glm::vec3(.8f * x, 0, 0);
+            const auto clip = shadow.viewProjection * glm::vec4(patch, 1);
+            check(std::abs(project(camera, patch).x) > 1 &&
+                      std::max(std::abs(clip.x), std::abs(clip.y)) < .94f,
+                  "offscreen bounce patch lies inside the full sunlight region");
+        }
 
         world.ball.position.x += .013f;
         const auto shifted = makeBoardCamera(9.f / 7, level, world, close);

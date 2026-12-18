@@ -10,3 +10,13 @@ vec3 displayRgb(vec3 linear) {
     return mix(1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, linear * 12.92,
                lessThanEqual(linear, vec3(0.0031308)));
 }
+
+// Fit bright reflections into the SDR scene attachment without clipping
+// individual channels. Values below the shoulder retain their original exposure.
+vec3 compressHighlight(vec3 color) {
+    const float knee = 0.8;
+    float peak = max(color.r, max(color.g, color.b));
+    float excess = max(0.0, peak - knee);
+    float mapped = knee + (1.0 - knee) * excess / (1.0 - knee + excess);
+    return color * (peak > knee ? mapped / peak : 1.0);
+}

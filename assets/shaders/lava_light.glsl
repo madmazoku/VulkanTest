@@ -1,9 +1,3 @@
-// Each tile addresses a contiguous list of nearby pits. Matches LavaLightGrid.
-layout(std430, set = 0, binding = 8) readonly buffer LavaLights {
-    uvec2 ranges[16 * 16];
-    vec4 disks[];
-} pits;
-
 // Project a finite patch onto a circular opening. Its footprint shrinks as
 // the receiver approaches the opening. Test both ends of the rounded lip.
 float throughOpening(vec3 p, vec3 q, vec4 opening, float patchRadius, out vec3 hit) {
@@ -53,13 +47,13 @@ vec3 shaftLight(vec3 center, float radius, vec3 p, vec3 n, vec3 eye, OpticalMate
 
 // Seven equal-area patches, with the ring matching the disk's second moment.
 // Give each patch finite angular size so it cannot diverge at contact.
-vec3 diskLight(vec4 pit, vec3 p, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
+vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
     float radius = pit.w * scene.contact.z;
     vec3 center = vec3(pit.xy, scene.boardSize.w);
     vec3 delta = center - p;
     float d = length(delta.xy);
     bool inShaft = ball && p.z < pit.z && d <= radius;
-    if (!inShaft && dot(delta, n) + radius * length(n.xy) <= 0.0) return vec3(0.0);
+    if (!inShaft && dot(delta, smoothN) + radius * length(smoothN.xy) <= 0.0) return vec3(0.0);
     float range = scene.contact.w * pit.w;
     float fade = 1.0 - smoothstep(0.75 * range, range, d);
     if (fade <= 0.0) return vec3(0.0);
@@ -85,7 +79,7 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 n, vec3 eye, OpticalMaterial m, bool ball)
         vec3 q = center;
         if (i < 6) q.xy += ring[i] * (radius * sqrt(7.0 / 12.0));
         vec3 ray = q - p;
-        if (dot(n, ray) <= 0.0) continue;
+        if (dot(smoothN, ray) <= 0.0 || dot(n, ray) <= 0.0) continue;
         float open = sphereVisibility(p, q, ball);
         if (open <= 0.0) continue;
         if (d > radius) {
@@ -110,12 +104,11 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 n, vec3 eye, OpticalMaterial m, bool ball)
     return fade * result;
 }
 
-vec3 lavaLight(vec3 p, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
-    if (p.z <= scene.boardSize.w || (!ball && n.z >= 1.0)) return vec3(0.0);
-    ivec2 tile = clamp(ivec2(16.0 * (p.xy / scene.boardSize.xy + 0.5)), ivec2(0), ivec2(15));
-    uvec2 range = pits.ranges[tile.y * 16 + tile.x];
+vec3 lavaLight(vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
+    if (p.z <= scene.boardSize.w || (!ball && smoothN.z >= 0.9999)) return vec3(0.0);
+    uvec2 range = pitRange(p.xy);
     vec3 color = vec3(0.0);
     for (uint i = 0; i < range.y; ++i)
-        color += diskLight(pits.disks[range.x + i], p, n, eye, m, ball);
+        color += diskLight(pits.disks[range.x + i], p, smoothN, n, eye, m, ball);
     return color;
 }

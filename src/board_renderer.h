@@ -48,6 +48,7 @@ class BoardRenderer
     VkPipelineLayout skyLayout_ = VK_NULL_HANDLE;
     VkPipeline skyPipeline_ = VK_NULL_HANDLE;
     bool skyReady_ = false;
+    bool lightingTargetsReady_ = false;
     ContactMap contacts_;
     boardvk::ColorTarget ballLight_;
     VkPipeline ballLightPipeline_ = VK_NULL_HANDLE;

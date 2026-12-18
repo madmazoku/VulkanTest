@@ -282,7 +282,7 @@ void main() {
                 return;
             }
             pixel = crackLight(localPosition.xy, materialPoint, aa);
-            pixel.rgb = seenColor(pixel.rgb, sight);
+            pixel.rgb = seenColor(compressHighlight(pixel.rgb), sight);
             return;
         }
     }
@@ -355,11 +355,15 @@ void main() {
             float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(smoothNormal) : 0.0;
             vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
             IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
+            if (shaft)
+                indirect.occlusion = combineOcclusion(indirect.occlusion, shaftOcclusion(localPosition) * (1.0 - coating));
             color = shade(material, smoothNormal, normal, light, eye, visible, indirect);
             mat3 toBoard = mat3(scene.worldToBoard);
-            color += lavaLight(localPosition, toBoard * normal, toBoard * eye, material, ball);
+            color += lavaLight(localPosition, n, toBoard * normal, toBoard * eye, material, ball);
         }
     }
+    if (mode > 0.5)
+        color = compressHighlight(color);
     if (sight.x < 1.0)
         color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
     // All opaque surfaces, including the ball, expose direct visibility to the

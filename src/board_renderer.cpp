@@ -750,6 +750,7 @@ void BoardRenderer::destroy(VkDevice device) noexcept
     skyPipeline_ = VK_NULL_HANDLE;
     skyLayout_ = VK_NULL_HANDLE;
     skyReady_ = false;
+    lightingTargetsReady_ = false;
     contacts_.destroy(device);
     visibilityMask_.destroy(device);
     if (shadowFramebuffer_)
@@ -806,7 +807,11 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
         return;
     bakeSky(commands);
     contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
-    visibilityMask_.record(commands, sight);
+    // The main shader statically samples these descriptors even in its sky-only
+    // branch. Initialize their layouts on the first frame, then reuse them.
+    const bool skyPreview = view.skyOnly && lightingTargetsReady_;
+    if (!skyPreview)
+        visibilityMask_.record(commands, sight);
     const Scene scene = makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
                                   contacts_.parameters(), linearShadows_);
     board_ = camera.board;
@@ -825,6 +830,9 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
                          VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1,
                          &barrier, 0, nullptr, 0, nullptr);
+
+    if (skyPreview)
+        return;
 
     VkClearValue clear{};
     clear.depthStencil = {1.0f, 0};
@@ -864,6 +872,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
                             nullptr);
     vkCmdDraw(commands, 3, 1, 0, 0);
     vkCmdEndRenderPass(commands);
+    lightingTargetsReady_ = true;
 }
 
 void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
