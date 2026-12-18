@@ -1,4 +1,5 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
 
 layout(location = 0) in vec3 localPosition;
 layout(location = 1) in vec3 localDirection;
@@ -22,11 +23,15 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
     vec4 skyOffset; // Displacement XY, framebuffer size ZW.
+    vec4 skyMotion; // Galaxy spin XY, cloud drift, meteor intensity.
+    vec4 meteor; // Head XY, unit travel direction ZW.
     vec4 sight; // Inverse XY extent, wall half-width, distance limit.
     vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
+    float skyBrightness;
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D sightMask;
+layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
@@ -255,28 +260,7 @@ vec4 crackLight(vec2 xy, vec2 uv, float aa) {
     return vec4(ember + vec3(0.2, 0.12, 0.03) * flash, opacity);
 }
 
-float skyHash(vec2 p) {
-    vec3 h = fract(p.xyx * vec3(.1031, .11369, .13787));
-    h += dot(h, h.yzx + 19.19);
-    return fract((h.x + h.y) * h.z);
-}
-
-vec3 nightSky() {
-    // Identical screen coordinates in hidden geometry, the soft edge and outside the arena.
-    vec2 p = (2.0 * gl_FragCoord.xy - scene.skyOffset.zw) / scene.skyOffset.w + scene.skyOffset.xy;
-    float t = scene.lava.w;
-    float band = p.y + .36 * p.x + .17 * sin(3.1 * p.x + 1.7 * p.y);
-    vec3 color = vec3(.021,.031,.059) + vec3(.027,.026,.052) * exp(-4.0 * band * band);
-    vec2 grid = p * 31.0;
-    vec2 cell = floor(grid);
-    float seed = skyHash(cell);
-    vec2 center = .22 + .56 * vec2(skyHash(cell+13.1), skyHash(cell+27.0));
-    vec2 star = fract(grid) - center;
-    star.x += .018 * sin(1.3*t+seed*28.0) * sin(9.0*star.y);
-    float glow = exp(-dot(star,star*vec2(1.0,.76))*420.0);
-    float twinkle = .84 + .16*sin(t*(.45+seed) + 50.0*seed);
-    return color + vec3(.44,.53,.68) * glow * smoothstep(.90,1.0,seed) * twinkle;
-}
+#include "night_sky.glsl"
 
 // Every surface in the same board-space column shares one fog transition.
 vec2 sightAt(vec2 p) {

@@ -29,6 +29,8 @@ struct BoardView
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
     float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
     bool heatHaze = true;
+    float skyBrightness = 1.f; // Overall gain for all sky layers, including the meteor.
+    bool skyOnly = false;      // Standalone background preview.
 };
 
 struct BoardCamera
@@ -43,6 +45,17 @@ struct BoardCamera
 };
 
 inline constexpr unsigned shadowSize = 2048;
+
+// Positions are in viewport heights relative to screen center, Y down.
+struct SkyMotion
+{
+    glm::vec2 spin; // Cosine and sine of the galaxy rotation.
+    float drift;
+    float meteorLight;
+    glm::vec2 meteorHead;
+    glm::vec2 meteorDirection;
+};
+SkyMotion makeSkyMotion(float seconds, float aspect);
 
 struct ShadowProjection
 {

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.0] - Unreleased (AI-10)
+
+- Add a slowly rotating spiral galaxy, drifting nebulae, two layers of twinkling stars and occasional meteors behind the maze and its fog.
+- Adjust the whole sky with Sky brightness in Graphics. Lava heat haze now lives in the same section.
+
 ## [0.9.0] - Unreleased (AI-9)
 
 - Add heat haze inside visible lava shafts and rising currents that distort the rim, nearby floor and ball as it rolls into a pit. Toggle it in the Level menu or start with `--no-heat-haze`.

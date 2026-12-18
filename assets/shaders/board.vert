@@ -19,8 +19,11 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
     vec4 skyOffset;
+    vec4 skyMotion; // Galaxy spin XY, cloud drift, meteor intensity.
+    vec4 meteor; // Head XY, unit travel direction ZW.
     vec4 sight;
     vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
+    float skyBrightness;
 } scene;
 
 layout(push_constant) uniform Draw {

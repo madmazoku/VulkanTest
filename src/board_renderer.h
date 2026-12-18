@@ -2,6 +2,7 @@
 
 #include "board_camera.h"
 #include "board_visual_geometry.h"
+#include "color_target.h"
 #include "visibility_mask.h"
 #include <memory>
 #include <vulkan/vulkan.h>
@@ -17,7 +18,7 @@ class BoardRenderer
     BoardRenderer(const BoardRenderer&) = delete;
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
-    // Device-lifetime resources: geometry, shadow map, visibility mask and scene uniforms.
+    // Device-lifetime resources: geometry, sky, shadow map, visibility mask and scene uniforms.
     void init(VkPhysicalDevice physicalDevice, VkDevice device);
     void setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing);
     // Swapchain-lifetime resources: pipelines compatible with the main render pass.
@@ -30,15 +31,22 @@ class BoardRenderer
     }
     // Records the visibility mask, scene upload and shadow pass; call outside any render pass.
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                 const WorldFrame& world, const BoardCamera& camera, float ambientSeconds,
+                 const WorldFrame& world, const BoardCamera& camera, const BoardView& view,
                  const VisibilityFrame& sight);
     // Records the lit scene; call inside the main render pass after prepare().
     void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-              const WorldFrame& world) const;
+              const WorldFrame& world, bool skyOnly) const;
 
   private:
     using Mesh = BoardDrawRange;
 
+    void initSky(VkPhysicalDevice physical, VkDevice device);
+    void bakeSky(VkCommandBuffer commands);
+
+    boardvk::ColorTarget sky_;
+    VkPipelineLayout skyLayout_ = VK_NULL_HANDLE;
+    VkPipeline skyPipeline_ = VK_NULL_HANDLE;
+    bool skyReady_ = false;
     VisibilityMask visibilityMask_;
     glm::mat4 board_{1};
 

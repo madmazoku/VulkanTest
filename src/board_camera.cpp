@@ -1,8 +1,10 @@
 #include "board_camera.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/gtc/constants.hpp>
 #include <limits>
 
 namespace vt
@@ -72,6 +74,35 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     return camera;
 }
 } // namespace
+
+SkyMotion makeSkyMotion(float seconds, float aspect)
+{
+    constexpr float turn = 15.f * 60.f;
+    const float angle = glm::two_pi<float>() * (seconds / turn);
+    SkyMotion sky{{std::cos(angle), std::sin(angle)}, seconds / 320.f, 0.f, {}, {}};
+
+    // One 1.6 s meteor per 32 s interval, jittered by up to 12 s. Derive the
+    // sequence from elapsed time, without affecting the level RNG or simulation.
+    constexpr float interval = 32.f;
+    const auto slot = static_cast<std::uint32_t>(seconds / interval);
+    // The fixed seed puts the first trail in the upper right at ~6 s in renderer checks.
+    std::uint32_t seed = 85u + slot * 2654435769u;
+    auto sample = [&seed]()
+    {
+        seed = seed * 1664525u + 1013904223u;
+        return float(seed >> 8) / 16777216.f;
+    };
+    const float age = (seconds - interval * slot - (2.f + 12.f * sample())) / 1.6f;
+    if (age <= 0.f || age >= 1.f)
+        return sky;
+
+    const glm::vec2 midpoint{(sample() - .5f) * .52f * aspect, (sample() - .5f) * .66f};
+    const float sign = sample() > .5f ? -1.f : 1.f;
+    sky.meteorDirection = glm::normalize(glm::vec2(sign, .28f + .55f * sample()));
+    sky.meteorHead = midpoint + (age - .5f) * .46f * std::min(aspect, 1.f) * sky.meteorDirection;
+    sky.meteorLight = glm::smoothstep(0.f, .18f, age) * (1.f - glm::smoothstep(.55f, 1.f, age));
+    return sky;
+}
 
 ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
                                       const WorldFrame& world)

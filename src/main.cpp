@@ -104,7 +104,7 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
-    bool showMeasurements = false, heatHaze = true;
+    bool showMeasurements = false, heatHaze = true, previewSky = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
@@ -117,10 +117,13 @@ int main(int argc, char** argv)
             showMeasurements = true;
         if (std::strcmp(argv[i], "--no-heat-haze") == 0)
             heatHaze = false;
+        if (std::strcmp(argv[i], "--preview-sky") == 0)
+            previewSky = true;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
     }
     previewMarkers |= rendererChecks;
+    previewSky = previewSky && !rendererChecks;
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_STEAMDECK, "1");
@@ -133,7 +136,7 @@ int main(int argc, char** argv)
         return 1;
     }
     SDL_Window* window =
-        SDL_CreateWindow("VulkanTest - First Board", 1100, 820,
+        SDL_CreateWindow(previewSky ? "VulkanTest - Sky" : "VulkanTest - First Board", 1100, 820,
                          SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window)
     {
@@ -172,7 +175,7 @@ int main(int argc, char** argv)
             BoardDrawing drawing(simulation.mesh());
             const auto defaultPhysics = simulation.level().physicsSettings();
             std::future<LoadedBoard> pendingBoard;
-            if (!previewMarkers)
+            if (!previewMarkers && !previewSky)
                 pendingBoard = loadBoard(simulation, defaultPhysics, SDL_rand_bits());
             BoardView lastView;
             lastView.heatHaze = heatHaze;
@@ -229,6 +232,9 @@ int main(int argc, char** argv)
                     if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WINDOW_MINIMIZED ||
                         e.type == SDL_EVENT_GAMEPAD_REMOVED)
                         haptics.stop();
+                    if (previewSky && e.type == SDL_EVENT_KEY_DOWN &&
+                        (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK))
+                        running = false;
                     if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                         running = false;
                     if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND)
@@ -312,6 +318,17 @@ int main(int argc, char** argv)
                     SDL_Delay(16);
                     continue;
                 }
+                if (previewSky)
+                {
+                    lastView.skyOnly = true;
+                    lastView.heatHaze = false;
+                    lastView.ambientSeconds =
+                        smoke ? float(frames) / 60.f : float(double(now) / SDL_NS_PER_SECOND);
+                    renderFrame(simulation.level(), drawing, simulation.frame(), lastView, {});
+                    if (smoke && ++frames >= 480)
+                        running = false;
+                    continue;
+                }
                 const ImGuiViewport* viewport = ImGui::GetMainViewport();
                 const bool validViewport = viewport->Size.x > 0 && viewport->Size.y > 0;
                 if (pendingBoard.valid())
@@ -374,7 +391,8 @@ int main(int argc, char** argv)
                     ImGui::SetNextWindowPos(viewport->WorkPos);
                     ImGui::SetNextWindowSize(viewport->WorkSize);
                 }
-                ImGui::SetNextWindowBgAlpha(menu.open() ? 0.93f : 0.0f);
+                // Show the backdrop while dragging its slider, then restore the normal menu tint.
+                ImGui::SetNextWindowBgAlpha(menu.open() ? (menu.adjustingSky() ? .12f : .93f) : 0.f);
                 ImGuiWindowFlags controlsFlags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                                                  ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                                                  ImGuiWindowFlags_NoSavedSettings;
@@ -560,8 +578,9 @@ int main(int argc, char** argv)
                 }
                 const CameraMode renderedCamera =
                     rendererChecks && frames < 160 ? CameraMode::BehindGlass : camera;
-                lastView = {renderedCamera, zoom, viewingTilt, float(double(now) / SDL_NS_PER_SECOND),
-                            menu.heatHaze()};
+                lastView = {renderedCamera,  zoom,
+                            viewingTilt,     float(double(now) / SDL_NS_PER_SECOND),
+                            menu.heatHaze(), menu.skyBrightness()};
                 if (rendererChecks && frames < 80)
                 {
                     // Repeat the same camera sweep before and after changing the active checkpoint.
@@ -613,6 +632,12 @@ int main(int argc, char** argv)
                 {
                     // Make lava and stars reproducible across GPU captures at different frame rates.
                     lastView.ambientSeconds = float(frames) / 60.f;
+                    // Keep the same grazing view and sky time at the two slider limits and default.
+                    if (frames >= 237 && frames <= 239)
+                    {
+                        lastView.ambientSeconds = 238.f / 60.f;
+                        lastView.skyBrightness = float(frames - 237);
+                    }
                     // Keep the original sight tests isolated. Then retreat behind the corner,
                     // hold the view through suspension, decay, revisit, restart and forget instantly.
                     if (frames == 485 || frames == 491)

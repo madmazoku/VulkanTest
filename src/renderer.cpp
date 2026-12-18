@@ -545,9 +545,9 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     const VkExtent2D extent{static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)};
     const auto camera = vt::makeBoardCamera(float(extent.width) / extent.height, level, world, view);
     const auto commands = fd->CommandBuffer;
-    g_BoardRenderer.prepare(commands, extent, level, world, camera, view.ambientSeconds, sight);
+    g_BoardRenderer.prepare(commands, extent, level, world, camera, view, sight);
     g_Scene.begin(commands);
-    g_BoardRenderer.draw(commands, extent, level, world);
+    g_BoardRenderer.draw(commands, extent, level, world, view.skyOnly);
     vkCmdEndRenderPass(commands);
 
     VkRenderPassBeginInfo output{};

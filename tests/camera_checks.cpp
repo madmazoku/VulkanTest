@@ -33,6 +33,48 @@ glm::vec3 unprojectNear(const vt::BoardCamera& camera, glm::vec2 position)
     return glm::vec3(point) / point.w;
 }
 
+void skyChecks()
+{
+    using namespace vt;
+    const auto start = makeSkyMotion(0, 1);
+    const auto quarter = makeSkyMotion(225, 1);
+    const auto turn = makeSkyMotion(900, 1);
+    check(near(start.spin.x, 1) && near(start.spin.y, 0) && near(quarter.spin.y, 1) &&
+              glm::length(turn.spin - start.spin) < 1e-5f,
+          "the spiral disk rotates once in 15 minutes");
+    const auto before = makeSkyMotion(5.9f, 1);
+    const auto after = makeSkyMotion(6.1f, 1);
+    check(before.meteorLight > .9f && after.meteorLight > .9f &&
+              glm::dot(after.meteorHead - before.meteorHead, before.meteorDirection) > 0 &&
+              near(glm::length(before.meteorDirection), 1),
+          "the first meteor travels along its trail in the preview");
+    for (float aspect : {.45f, 1.f, 2.2f})
+    {
+        int count = 0, last = -1;
+        float prev = 0;
+        for (int frame = 0; frame < 32 * 60 * 8; ++frame)
+        {
+            const auto sky = makeSkyMotion(float(frame) / 60.f, aspect);
+            if (sky.meteorLight > 0)
+            {
+                check(sky.meteorLight <= 1 && std::abs(sky.meteorHead.x) < .5f * aspect &&
+                          std::abs(sky.meteorHead.y) < .5f,
+                      "meteor crosses the screen within the viewport");
+                if (prev == 0)
+                {
+                    check(last < 0 || (frame - last >= 20 * 60 && frame - last <= 44 * 60),
+                          "meteor interval");
+                    last = frame;
+                    ++count;
+                }
+            }
+            check(std::abs(prev - sky.meteorLight) < .1f, "meteor fades in and out without popping");
+            prev = sky.meteorLight;
+        }
+        check(count == 8, "one meteor per interval, regardless of aspect");
+    }
+}
+
 void cameraChecks()
 {
     using namespace vt;
@@ -437,6 +479,7 @@ void pinchChecks()
 int main()
 {
     cameraChecks();
+    skyChecks();
     convectionChecks();
     shadowChecks();
     pinchChecks();
