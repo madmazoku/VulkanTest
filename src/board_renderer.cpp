@@ -43,7 +43,7 @@ struct Scene
     glm::vec3 roomUp;
     float skyBrightness;
     glm::vec4 ball;    // Board-space center and radius. A zero radius disables the caster.
-    glm::vec4 contact; // Inverse map span, wall height, reserved.
+    glm::vec4 contact; // Inverse map span, wall height, throat scale, light reach in pit radii.
     glm::mat4 worldToBoard;
     glm::vec4 ballPaint;  // Linear RGB and panel flag.
     glm::vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
@@ -55,9 +55,11 @@ static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
               offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
               sizeof(Scene) == 784 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
 
-// The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
+// Level buffer order: floor lattice, std430 light grid, vertices. The grid starts on a 4 KiB boundary.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
-constexpr VkDeviceSize surfaceVertexOffset = sizeof(FloorPattern::Samples);
+constexpr VkDeviceSize gridOffset = sizeof(FloorPattern::Samples);
+static_assert(LavaLightGrid::side == 16 && sizeof(LavaLightGrid::ranges) == 256 * 8 &&
+              sizeof(glm::vec4) == 16);
 
 struct Push
 {
@@ -186,7 +188,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         camera.roomUp,
         view.skyBrightness,
         glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f),
-        glm::vec4(contact, 0, 0),
+        glm::vec4(contact, throatScale, LavaLightGrid::reach),
         glm::transpose(camera.board), // Pure rotation in both cameras.
         {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f},
         {ball.roughness, ball.metallic, float(ballLightExtent.width), float(ballLightExtent.height / 4)},
@@ -399,18 +401,20 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
             {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo setLayout{};
         setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         setLayout.bindingCount = std::size(bindings);
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
-                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6}};
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6},
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.maxSets = 1;
-        poolInfo.poolSizeCount = 2;
+        poolInfo.poolSizeCount = std::size(sizes);
         poolInfo.pPoolSizes = sizes;
         check(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool_));
         VkDescriptorSetAllocateInfo setInfo{};
@@ -545,20 +549,29 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     if (mesh == mesh_)
         return;
     const auto& vertices = drawing.vertices;
+    const LavaLightGrid grid(mesh->halfSize(), drawing.heatSources);
+    const VkDeviceSize diskBytes = grid.disks.size() * sizeof(glm::vec4);
+    const VkDeviceSize gridBytes = sizeof(grid.ranges) + diskBytes;
+    const VkDeviceSize vertexOffset = gridOffset + gridBytes;
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     try
     {
         const VkDeviceSize vertexBytes = vertices.size() * sizeof(BoardVertex);
-        const VkDeviceSize bytes = surfaceVertexOffset + vertexBytes;
+        const VkDeviceSize bytes = vertexOffset + vertexBytes;
         createBuffer(physicalDevice, device, bytes,
-                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
+                         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, buffer,
                      memory);
         void* mapped = nullptr;
         check(vkMapMemory(device, memory, 0, bytes, 0, &mapped));
-        std::memcpy(mapped, mesh->floorPattern().samples().data(), surfaceVertexOffset);
-        std::memcpy(static_cast<std::byte*>(mapped) + surfaceVertexOffset, vertices.data(), vertexBytes);
+        auto* base = static_cast<std::byte*>(mapped);
+        std::memcpy(base, mesh->floorPattern().samples().data(), gridOffset);
+        std::memcpy(base + gridOffset, grid.ranges.data(), sizeof(grid.ranges));
+        if (diskBytes)
+            std::memcpy(base + gridOffset + sizeof(grid.ranges), grid.disks.data(), diskBytes);
+        std::memcpy(base + vertexOffset, vertices.data(), vertexBytes);
         vkUnmapMemory(device, memory);
         if (surfaceVertices_)
             check(vkDeviceWaitIdle(device));
@@ -576,15 +589,23 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         vkDestroyBuffer(device, surfaceVertices_, nullptr);
     if (surfaceMemory_)
         vkFreeMemory(device, surfaceMemory_, nullptr);
-    const VkDescriptorBufferInfo patternInfo{buffer, 0, surfaceVertexOffset};
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = descriptors_;
-    write.dstBinding = 2;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    write.descriptorCount = 1;
-    write.pBufferInfo = &patternInfo;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+    const VkDescriptorBufferInfo patternInfo{buffer, 0, gridOffset};
+    const VkDescriptorBufferInfo gridInfo{buffer, gridOffset, gridBytes};
+    VkWriteDescriptorSet writes[2]{};
+    for (auto& write : writes)
+    {
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = descriptors_;
+        write.descriptorCount = 1;
+    }
+    writes[0].dstBinding = 2;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    writes[0].pBufferInfo = &patternInfo;
+    writes[1].dstBinding = 8;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    writes[1].pBufferInfo = &gridInfo;
+    vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
+    surfaceVertexOffset_ = vertexOffset;
     surfaceVertices_ = buffer;
     surfaceMemory_ = memory;
     surfaceRanges_ = drawing.ranges;
@@ -784,7 +805,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     if (!extent.width || !extent.height)
         return;
     bakeSky(commands);
-    contacts_.record(commands, surfaceVertices_, surfaceVertexOffset, surfaceRanges_);
+    contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
     visibilityMask_.record(commands, sight);
     const Scene scene = makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
                                   contacts_.parameters(), linearShadows_);
@@ -827,7 +848,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
         vkCmdPushConstants(commands, shadowLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(mvp), &mvp);
         vkCmdDraw(commands, range.count, 1, range.first, 0);
     };
-    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset);
+    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset_);
     for (const Mesh range : surfaceRanges_)
         if (range.count)
             cast(range, board_);
@@ -876,7 +897,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky);
         return;
     }
-    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset);
+    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset_);
     for (std::size_t i = 0; i < surfaceRanges_.size(); ++i)
     {
         if (!surfaceRanges_[i].count)
@@ -894,7 +915,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     if (glow_.count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);
-        vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset);
+        vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset_);
         draw(glow_, glm::vec3(0), glm::vec3(1), glm::vec4(1), LavaGlow);
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     }

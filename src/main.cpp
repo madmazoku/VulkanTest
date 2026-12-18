@@ -63,7 +63,26 @@ constexpr unsigned firstBounceFrame = firstMaterialFrame + std::size(materialChe
 // White, red, blue, near-black and two orientations of the same football.
 constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
 constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounceMaterials);
-constexpr unsigned rendererCheckFrames = firstPartitionFrame + 2;
+constexpr unsigned firstLavaLightFrame = firstPartitionFrame + 2;
+constexpr unsigned rendererCheckFrames = firstLavaLightFrame + 10;
+
+void previewLava(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+{
+    // Keep the camera, heat wave and ball pose fixed within each exposure pair.
+    const float r = level.ball.radius;
+    visible.falling = true;
+    visible.fallOrigin = {0, 0, lavaHeight + r};
+    visible.lavaFlash = index % 2 ? 1.f : 0.f;
+    const glm::vec3 positions[] = {
+        {2.5f, 0, r}, {1.f, 0, r}, {0, 0, lavaHeight + r}, {0, 0, lavaHeight - 2 * r}, {0, 0, 2.5f * r}};
+    visible.ball.position = positions[index / 2];
+    visible.ball.orientation = {1, 0, 0, 0};
+    visible.tiltRadians = {};
+    view.mode = CameraMode::BehindGlass;
+    view.viewingTilt = {0, index < 8 ? .15f : .55f};
+    view.zoom = 1.9f;
+    view.heatHaze = false;
+}
 
 void previewBounce(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
 {
@@ -688,6 +707,8 @@ int main(int argc, char** argv)
                     lastView.viewingTilt = {-.63f, 0};
                     lastView.zoom = 1.9f;
                 }
+                else if (rendererChecks && frames >= firstLavaLightFrame)
+                    previewLava(frames - firstLavaLightFrame, level, visible, lastView);
                 else if (rendererChecks && frames >= firstPartitionFrame)
                 {
                     // Only the ball color changes. The floor beyond the partition must stay identical.
@@ -732,7 +753,7 @@ int main(int argc, char** argv)
                 if (rendererChecks)
                 {
                     // Make lava and stars reproducible across GPU captures at different frame rates.
-                    lastView.ambientSeconds = float(frames) / 60.f;
+                    lastView.ambientSeconds = float(std::min(frames, firstLavaLightFrame)) / 60.f;
                     // Keep the same grazing view and sky time at the two slider limits and default.
                     if (frames >= 237 && frames <= 239)
                     {
@@ -804,24 +825,28 @@ int main(int argc, char** argv)
                     visibility = VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
-                if (rendererChecks && (frames == 493 || frames == 861 || frames == firstPartitionFrame))
+                if (rendererChecks && (frames == 493 || frames == 861 || frames == firstPartitionFrame ||
+                                       frames == firstLavaLightFrame))
                 {
                     LevelDefinition flat;
                     flat.halfSize = {16, 20};
                     if (frames == 861)
                         flat.start = {-7.5f, 0};
                     flat.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
-                    if (frames == firstPartitionFrame)
+                    if (frames >= firstPartitionFrame)
                     {
                         auto maze = std::make_shared<MazeLayout>();
-                        maze->axes = {{{-3, 0}, {3, 0}}};
+                        const float y = frames == firstLavaLightFrame ? 1.72f : 0.f;
+                        if (frames == firstLavaLightFrame)
+                            flat.holes = {{{0.f, 0.f}, 1.18f}};
+                        maze->axes = {{{-3, y}, {3, y}}};
                         flat.maze = maze;
                     }
                     simulation.reset(flat);
                     fog.restart();
                     drawing = BoardDrawing(simulation.mesh());
                     // Show both sides only in this test so fog cannot hide a lighting leak.
-                    visibility = frames == firstPartitionFrame ? VisibilitySystem(flat.halfSize, {})
+                    visibility = frames >= firstPartitionFrame ? VisibilitySystem(flat.halfSize, {})
                                                                : VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }

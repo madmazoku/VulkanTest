@@ -75,6 +75,7 @@ class BoardRenderer
     VkBuffer vertices_ = VK_NULL_HANDLE;
     VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
     VkBuffer surfaceVertices_ = VK_NULL_HANDLE;
+    VkDeviceSize surfaceVertexOffset_ = 0;
     VkDeviceMemory surfaceMemory_ = VK_NULL_HANDLE;
     std::shared_ptr<const BoardMesh> mesh_;
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;

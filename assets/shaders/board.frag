@@ -261,6 +261,7 @@ vec3 reliefColor(vec3 color, float z) {
 }
 
 #include "indirect_light.glsl"
+#include "lava_light.glsl"
 
 void main() {
     float mode = draw.options.x;
@@ -343,11 +344,9 @@ void main() {
                                   + vec3(.92, .035, .003) * flash + vec3(.10, .13, .01) * flash * flash;
             } else {
                 float depth = localPosition.z - scene.boardSize.w;
-                material.baseColor *= mix(.04, 1.0, smoothstep(.25, 1.20, depth));
-                float bounce = 1.0 - smoothstep(0.0, 0.85, depth);
-                material.emission = bounce * (vec3(.031, .003, .001) + vec3(.44, .016, .002) * cracks)
-                                  * (.09 + .91 * heat);
-                material.emission += bounce * flash * (vec3(.30, .014, .002) + vec3(.80, .13, .01) * cracks);
+                // Only the fissures themselves glow. The rock receives light from the visible disk.
+                float vein = cracks * (1.0 - coating) * (1.0 - smoothstep(0.0, veinHeight(flash), depth));
+                material.emission = vein * veinRadiance(heat, flash);
             }
         }
         // Lava is self-luminous. The contact map only attenuates ambient light.
@@ -357,11 +356,8 @@ void main() {
             vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
             IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
             color = shade(material, smoothNormal, normal, light, eye, visible, indirect);
-        }
-        if (ball && scene.lava.z > 0.0) {
-            // Short-lived response to the impact, even if the sphere hides the lava.
-            float rim = fresnelWeight(dot(normal, eye));
-            color += vec3(1.0, .12, .004) * smoothstep(0.0, 0.8, scene.lava.z) * (.10 + .90 * rim);
+            mat3 toBoard = mat3(scene.worldToBoard);
+            color += lavaLight(localPosition, toBoard * normal, toBoard * eye, material, ball);
         }
     }
     if (sight.x < 1.0)

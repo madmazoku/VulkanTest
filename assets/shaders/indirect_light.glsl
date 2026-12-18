@@ -65,12 +65,15 @@ float ballContribution(vec3 p, vec3 n, out vec3 radiance) {
 }
 
 // A static patch is also hidden when the sphere lies between it and the receiver.
-float patchVisibility(vec3 p, vec3 q, bool ball) {
-    float open = pathVisibility(p, q);
-    if (ball || scene.ball.w <= 0.0) return open;
+float sphereVisibility(vec3 p, vec3 q, bool ball) {
+    if (ball || scene.ball.w <= 0.0) return 1.0;
     vec3 pq = q - p;
     float t = clamp(dot(scene.ball.xyz - p, pq) / max(dot(pq, pq), 1e-6), 0.0, 1.0);
-    return open * smoothstep(0.85, 1.15, distance(p + t * pq, scene.ball.xyz) / scene.ball.w);
+    return smoothstep(0.85, 1.15, distance(p + t * pq, scene.ball.xyz) / scene.ball.w);
+}
+
+float patchVisibility(vec3 p, vec3 q, bool ball) {
+    return pathVisibility(p, q) * sphereVisibility(p, q, ball);
 }
 
 // Missing neighbors at a rim do not describe a slope toward zero elevation.

@@ -20,7 +20,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec3 roomUp;
     float skyBrightness;
     vec4 ball; // Board-space center and radius.
-    vec4 contact; // Inverse map span, wall height, reserved.
+    vec4 contact; // Inverse map span, wall height, throat scale, light reach in pit radii.
     mat4 worldToBoard;
     vec4 ballPaint;  // Linear albedo and panel flag.
     vec4 ballFinish; // Roughness, metallic, directional map width and slice height.

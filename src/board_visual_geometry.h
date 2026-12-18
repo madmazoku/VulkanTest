@@ -23,6 +23,17 @@ struct HeatSource
     float radius;
 };
 
+// Static board-space bins. Each range addresses only the disks that can light that tile.
+struct LavaLightGrid
+{
+    static constexpr int side = 16;
+    static constexpr float reach = 4.f; // In outer pit radii.
+    std::array<glm::uvec2, side * side> ranges{};
+    std::vector<glm::vec4> disks; // Center XY, elevation of the narrow opening, outer radius.
+
+    LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sources);
+};
+
 struct BoardDrawing
 {
     explicit BoardDrawing(std::shared_ptr<const BoardMesh> source);
