@@ -74,5 +74,6 @@ vec3 nightSky() {
     color += .54*galaxy;
     color += starLayer(p, height, scene.lava.w, false);
     color += starLayer(screen + shift, height, scene.lava.w, true);
-    return scene.skyBrightness * (color + meteorTrail(screen + shift, height));
+    // The sky palette and its brightness control were authored in display space.
+    return linearRgb(scene.skyBrightness * (color + meteorTrail(screen + shift, height)));
 }

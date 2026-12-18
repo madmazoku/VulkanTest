@@ -1,40 +1,11 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "board_scene.glsl"
 
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 layout(location = 2) in float opacity;
 layout(location = 3) in vec2 materialCoordinates;
-
-layout(set = 0, binding = 0) uniform Scene {
-    mat4 viewProjection;
-    mat4 lightViewProjection;
-    vec4 lightDirection; // World-space direction towards the light.
-    vec4 eye;
-    vec4 boardSize;
-    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
-    vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
-    vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
-    vec4 markers[4];
-    vec4 markerPaint[4]; // Tint RGB and highlight.
-    vec4 cup; // Material radius and rolling resistance.
-    vec4 lava;
-    vec4 skyOffset;
-    vec4 skyMotion; // Galaxy spin XY, cloud drift, meteor intensity.
-    vec4 meteor; // Head XY, unit travel direction ZW.
-    vec4 sight;
-    vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
-    vec3 roomUp;
-    float skyBrightness;
-    vec4 ball; // Board-space center and radius.
-    vec4 contact; // Inverse map span, wall height, reserved.
-    mat4 worldToBoard;
-} scene;
-
-layout(push_constant) uniform Draw {
-    mat4 model;
-    vec4 color;
-    vec4 options;
-} draw;
 
 layout(location = 0) out vec3 localPosition;
 layout(location = 1) out vec3 localDirection;

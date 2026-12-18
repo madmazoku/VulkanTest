@@ -22,6 +22,15 @@ enum class DisplayLocation
     External
 };
 
+// Display palette in sRGB. Color, roughness and metallic are in [0,1].
+struct BallAppearance
+{
+    glm::vec3 color{.98f, .96f, .89f};
+    float roughness = .42f;
+    float metallic = 0;
+    bool panels = true;
+};
+
 struct BoardView
 {
     CameraMode mode = CameraMode::TiltBoard;
@@ -31,6 +40,7 @@ struct BoardView
     bool heatHaze = true;
     float skyBrightness = 1.f; // Overall gain for all sky layers, including the meteor.
     bool skyOnly = false;      // Standalone background preview.
+    BallAppearance ballAppearance{};
 };
 
 struct BoardCamera

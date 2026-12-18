@@ -15,7 +15,7 @@ class ScenePass
     ScenePass(const ScenePass&) = delete;
     ScenePass& operator=(const ScenePass&) = delete;
     void init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
-              VkDescriptorImageInfo sight);
+              VkFormat outputFormat, VkDescriptorImageInfo sight);
     void destroy(VkDevice device) noexcept;
     VkRenderPass renderPass() const
     {
@@ -34,7 +34,8 @@ class ScenePass
     };
     void createTarget(VkPhysicalDevice physical, VkDevice device, Target& target, VkFormat format,
                       VkImageUsageFlags usage, VkImageAspectFlags aspect);
-    void createPipeline(VkDevice device, VkRenderPass output, VkDescriptorImageInfo sight);
+    void createPipeline(VkDevice device, VkRenderPass output, VkFormat outputFormat,
+                        VkDescriptorImageInfo sight);
     VkExtent2D extent_{};
     Target color_, depth_;
     VkRenderPass pass_ = VK_NULL_HANDLE;

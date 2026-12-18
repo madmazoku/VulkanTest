@@ -1,0 +1,34 @@
+// Matches Scene and Push in board_renderer.cpp. Material and marker colors are linear.
+layout(set = 0, binding = 0) uniform Scene {
+    mat4 viewProjection;
+    mat4 lightViewProjection;
+    vec4 lightDirection; // World-space direction towards the light.
+    vec4 eye;
+    vec4 boardSize; // Board extent XY, standard ball radius, lava elevation.
+    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
+    vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
+    vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
+    vec4 markers[4];
+    vec4 markerPaint[4]; // Tint RGB and highlight.
+    vec4 cup; // Material radius and rolling resistance.
+    vec4 lava;
+    vec4 skyOffset; // Displacement XY, framebuffer size ZW.
+    vec4 skyMotion; // Galaxy spin XY, cloud drift, meteor intensity.
+    vec4 meteor; // Head XY, unit travel direction ZW.
+    vec4 sight; // Inverse XY extent, wall half-width, distance limit.
+    vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
+    vec3 roomUp;
+    float skyBrightness;
+    vec4 ball; // Board-space center and radius.
+    vec4 contact; // Inverse map span, wall height, reserved.
+    mat4 worldToBoard;
+    vec4 ballPaint;  // Linear albedo and panel flag.
+    vec4 ballFinish; // Perceptual roughness, metallic, reserved.
+} scene;
+
+// options.x: 0 beacon, 1 lit surface, 2 football, 3 checkerboard, 4 additive lava light, 5 sky.
+layout(push_constant) uniform Draw {
+    mat4 model;
+    vec4 color;
+    vec4 options;
+} draw;

@@ -1,4 +1,13 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "color_space.glsl"
+
+layout(constant_id = 0) const bool hardwareSrgb = false;
+
+// Apply the output transfer once, after all mixing and refraction.
+vec4 presentColor(vec3 linear) {
+    return vec4(hardwareSrgb ? linear : displayRgb(linear), 1.0);
+}
 
 layout(location = 0) out vec4 pixel;
 layout(set = 0, binding = 0) uniform sampler2D scene;
@@ -81,7 +90,7 @@ void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec4 base = texelFetch(scene, p, 0);
     if (heat.pit.w == 0.0) {
-        pixel = vec4(base.rgb, 1.0);
+        pixel = presentColor(base.rgb);
         return;
     }
 
@@ -113,5 +122,5 @@ void main() {
     vec2 f = fract(shift);
     vec3 a = mix(sampleScene(q, size, base.rgb), sampleScene(q + ivec2(1, 0), size, base.rgb), f.x);
     vec3 b = mix(sampleScene(q + ivec2(0, 1), size, base.rgb), sampleScene(q + ivec2(1), size, base.rgb), f.x);
-    pixel = vec4(mix(a, b, f.y), 1.0);
+    pixel = presentColor(mix(a, b, f.y));
 }

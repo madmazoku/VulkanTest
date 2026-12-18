@@ -53,7 +53,13 @@ constexpr unsigned firstLightingFrame = 1031;
 constexpr unsigned roomViews = 4;
 constexpr float lifts[] = {0, .5f, 2.f, 5.f};
 constexpr unsigned firstHopFrame = firstLightingFrame + roomViews + 2 * std::size(lifts);
-constexpr unsigned rendererCheckFrames = firstHopFrame + 60;
+constexpr unsigned firstMaterialFrame = firstHopFrame + 60;
+constexpr BallAppearance materialChecks[] = {
+    {{.5f, .5f, .5f}, .5f, 0, false},     {{.95f, .16f, .07f}, .5f, 0, false},
+    {{.07f, .22f, .95f}, .5f, 0, false},  {{.06f, .06f, .06f}, .5f, 0, false},
+    {{.88f, .88f, .88f}, .32f, 0, false}, {{.88f, .88f, .88f}, .9f, 0, false},
+    {{.98f, .78f, .37f}, .4f, 1, false},  {}};
+constexpr unsigned rendererCheckFrames = firstMaterialFrame + std::size(materialChecks);
 
 void previewLighting(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
 {
@@ -481,7 +487,8 @@ int main(int argc, char** argv)
                 const auto previousTick = simulation.frame().tick;
                 const bool shadeCheck = rendererChecks && frames >= firstLightingFrame;
                 const bool fallCheck = rendererChecks && frames >= 861 && !shadeCheck;
-                const bool hopCheck = rendererChecks && frames >= firstHopFrame;
+                const bool hopCheck =
+                    rendererChecks && frames >= firstHopFrame && frames < firstMaterialFrame;
                 if (hopCheck)
                 {
                     // Launch once after six resting frames. Let the usual contact solver land the ball.
@@ -662,6 +669,16 @@ int main(int argc, char** argv)
                     lastView.mode = CameraMode::BehindGlass;
                     lastView.viewingTilt = {-.63f, 0};
                     lastView.zoom = 1.9f;
+                }
+                else if (rendererChecks && frames >= firstMaterialFrame)
+                {
+                    // Isolate the optical finish with a fixed pose next to the north-wall shadow.
+                    visible.ball.position = {0, level.halfSize.y - 1.7f, level.ball.radius};
+                    visible.ball.orientation = {1, 0, 0, 0};
+                    visible.riseAboveSupport = 0;
+                    lastView.mode = CameraMode::TiltBoard;
+                    lastView.zoom = 1.9f;
+                    lastView.ballAppearance = materialChecks[frames - firstMaterialFrame];
                 }
                 else if (shadeCheck)
                     previewLighting(frames - firstLightingFrame, level, visible, lastView);

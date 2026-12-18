@@ -9,6 +9,7 @@
 #include <cstring>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
+#include <glm/gtc/color_space.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <stdexcept>
@@ -20,7 +21,7 @@ namespace
 {
 using namespace boardvk;
 
-// Shared by every draw of the main pass; matches the Scene block of board.vert/board.frag.
+// Shared by every draw of the main pass. Matches board_scene.glsl.
 struct Scene
 {
     glm::mat4 viewProjection;
@@ -44,10 +45,13 @@ struct Scene
     glm::vec4 ball;    // Board-space center and radius. A zero radius disables the caster.
     glm::vec4 contact; // Inverse map span, wall height, reserved.
     glm::mat4 worldToBoard;
+    glm::vec4 ballPaint;  // Linear RGB and panel flag.
+    glm::vec4 ballFinish; // Roughness, metallic, reserved.
 };
 static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
-              offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 && sizeof(Scene) == 672 &&
-              sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
+              offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 &&
+              offsetof(Scene, ballPaint) == 672 && sizeof(Scene) == 704 && sizeof(SkyMotion) == 32 &&
+              offsetof(SkyMotion, meteorHead) == 16);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -155,6 +159,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
                 glm::vec2 contact, bool linearShadows)
 {
     const auto shadow = makeShadowProjection(camera, level, world);
+    const auto& ball = view.ballAppearance;
     Scene scene{camera.viewProjection,
                 shadow.viewProjection,
                 glm::vec4(camera.lightDirection, 0),
@@ -177,7 +182,9 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
                 view.skyBrightness,
                 glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f),
                 glm::vec4(contact, 0, 0),
-                glm::transpose(camera.board)}; // Both camera modes use a pure rotation for the board.
+                glm::transpose(camera.board), // Pure rotation in both cameras.
+                {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f},
+                {ball.roughness, ball.metallic, 0, 0}};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
@@ -189,6 +196,8 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
         scene.markerPaint[2 + i] = {checkpointTint(active), active ? 1.f : 0.f};
     }
+    for (auto& paint : scene.markerPaint)
+        paint = glm::convertSRGBToLinear(paint); // Preserve highlight weights in alpha.
     scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
@@ -197,7 +206,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
     {
         const auto& region = regions[i];
         scene.materialRegions[i] = {region.center, region.radius, float(region.surface)};
-        scene.regionAppearance[i] = appearance(region.material);
+        scene.regionAppearance[i] = glm::convertSRGBToLinear(appearance(region.material));
     }
     return scene;
 }
@@ -815,8 +824,9 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, Surface surface,
                     glm::quat orientation = glm::quat(1, 0, 0, 0), float chart = -1)
     {
-        const Push push{
-            modelMatrix(board_, position, scale, orientation), color, {float(surface), chart, 0, 0}};
+        const Push push{modelMatrix(board_, position, scale, orientation),
+                        glm::convertSRGBToLinear(color),
+                        {float(surface), chart, 0, 0}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
