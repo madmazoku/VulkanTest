@@ -49,6 +49,39 @@ auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::opti
                       });
 }
 
+constexpr unsigned firstLightingFrame = 1031;
+constexpr unsigned roomViews = 4;
+constexpr float lifts[] = {0, .5f, 2.f, 5.f};
+constexpr unsigned firstHopFrame = firstLightingFrame + roomViews + 2 * std::size(lifts);
+constexpr unsigned rendererCheckFrames = firstHopFrame + 60;
+
+void previewLighting(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+{
+    const float radius = level.ball.radius;
+    visible.ball.orientation = {1, 0, 0, 0};
+    if (index < roomViews)
+    {
+        // Same ball in the north wall's shadow in both views.
+        visible.ball.position = {0, level.halfSize.y - radius - .08f, radius};
+        visible.riseAboveSupport = 0;
+        visible.tiltRadians = index < 2 ? glm::vec2(0) : glm::vec2(.24f, -.16f);
+        view.mode = index % 2 == 0 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    }
+    else
+    {
+        // Hold the glass still while the ball rises past the wall in two opposite corners.
+        const auto step = index - roomViews;
+        const glm::vec2 corner = step < std::size(lifts) ? glm::vec2(-1, 1) : glm::vec2(1, -1);
+        visible.riseAboveSupport = lifts[step % std::size(lifts)] * radius;
+        visible.ball.position = {corner * (level.halfSize - 1.3f * radius),
+                                 radius + visible.riseAboveSupport};
+        visible.tiltRadians = corner * .20f;
+        view.mode = CameraMode::BehindGlass;
+    }
+    view.viewingTilt = visible.tiltRadians;
+    view.zoom = 1.9f;
+}
+
 void drawLoading(ImVec2 center, float scale)
 {
     auto* draw = ImGui::GetForegroundDrawList();
@@ -446,9 +479,18 @@ int main(int argc, char** argv)
                     menu.close();
                 }
                 const auto previousTick = simulation.frame().tick;
-                const bool shadeCheck = rendererChecks && frames >= 1031;
+                const bool shadeCheck = rendererChecks && frames >= firstLightingFrame;
                 const bool fallCheck = rendererChecks && frames >= 861 && !shadeCheck;
-                if (fallCheck)
+                const bool hopCheck = rendererChecks && frames >= firstHopFrame;
+                if (hopCheck)
+                {
+                    // Launch once after six resting frames. Let the usual contact solver land the ball.
+                    simulation.step({}, 0.f, {}, frames == firstHopFrame + 6 ? 4.f : 0.f);
+                    simulation.step({}, 0.f);
+                    previous = simulation.frame();
+                    accumulator = 0;
+                }
+                else if (fallCheck)
                 {
                     // Two 120 Hz ticks per captured frame, independent of controller input and focus.
                     simulation.step({1, 0}, 14.f);
@@ -459,7 +501,8 @@ int main(int argc, char** argv)
                     previous = simulation.frame();
                     accumulator = 0;
                 }
-                else if (!pendingBoard.valid() && !menu.open() && focused && !toggledMenu && !reset)
+                else if (!shadeCheck && !pendingBoard.valid() && !menu.open() && focused && !toggledMenu &&
+                         !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
@@ -612,18 +655,16 @@ int main(int argc, char** argv)
                     lastView.viewingTilt = tilt;
                     lastView.zoom = step < 16 ? 1.f : 1.9f;
                 }
-                if (shadeCheck)
+                if (hopCheck)
                 {
-                    // Same ball under the north wall, with the room light blocked in both views.
-                    visible.ball.position = {0, level.halfSize.y - level.ball.radius - .08f,
-                                             level.ball.radius};
-                    visible.ball.orientation = {1, 0, 0, 0};
-                    visible.riseAboveSupport = 0;
-                    visible.tiltRadians = frames < 1033 ? glm::vec2(0) : glm::vec2(.24f, -.16f);
-                    lastView.mode = frames % 2 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
-                    lastView.viewingTilt = visible.tiltRadians;
+                    // Show the simulated vertical motion over unmarked flat floor, away from the start ring.
+                    visible.ball.position.x = 0;
+                    lastView.mode = CameraMode::BehindGlass;
+                    lastView.viewingTilt = {-.63f, 0};
                     lastView.zoom = 1.9f;
                 }
+                else if (shadeCheck)
+                    previewLighting(frames - firstLightingFrame, level, visible, lastView);
                 else if (fallCheck)
                 {
                     lastView.mode = CameraMode::TiltBoard;
@@ -729,6 +770,8 @@ int main(int argc, char** argv)
                     visibility = VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
+                if (rendererChecks && frames == firstHopFrame)
+                    simulation.reset(simulation.level());
                 if (rendererChecks && frames == 425)
                 {
                     suspendRenderer();
@@ -747,7 +790,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 1035u : 240u))
+                if (smoke && frames >= (rendererChecks ? rendererCheckFrames : 240u))
                     running = false;
             }
         }

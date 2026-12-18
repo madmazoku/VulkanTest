@@ -99,6 +99,9 @@ set(_shader_sources
     visibilityFragment=visibility.frag
     fullscreenVertex=fullscreen.vert
     skyFragment=sky.frag
+    contactVertex=contact.vert
+    contactFragment=contact.frag
+    contactBlurFragment=contact_blur.frag
     heatHazeFragment=heat_haze.frag
     fogAgeFragment=fog_age.frag)
 set(_shader_commands)
@@ -129,7 +132,7 @@ set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)
 target_compile_definitions(vulkantest_world PUBLIC GLM_FORCE_CTOR_INIT)
-set(APP_SOURCES src/frame_timings.cpp src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/scene_pass.cpp src/color_target.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
+set(APP_SOURCES src/frame_timings.cpp src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/scene_pass.cpp src/color_target.cpp src/contact_map.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})
     set_target_properties(VulkanTest PROPERTIES OUTPUT_NAME main)

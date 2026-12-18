@@ -3,6 +3,7 @@
 #include "board_camera.h"
 #include "board_visual_geometry.h"
 #include "color_target.h"
+#include "contact_map.h"
 #include "visibility_mask.h"
 #include <memory>
 #include <vulkan/vulkan.h>
@@ -47,6 +48,7 @@ class BoardRenderer
     VkPipelineLayout skyLayout_ = VK_NULL_HANDLE;
     VkPipeline skyPipeline_ = VK_NULL_HANDLE;
     bool skyReady_ = false;
+    ContactMap contacts_;
     VisibilityMask visibilityMask_;
     glm::mat4 board_{1};
 

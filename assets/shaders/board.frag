@@ -29,10 +29,14 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
     vec3 roomUp;
     float skyBrightness;
+    vec4 ball; // Board-space center and radius.
+    vec4 contact; // Inverse map span, wall height, reserved.
+    mat4 worldToBoard;
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D sightMask;
 layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
+layout(set = 0, binding = 5) uniform sampler2D contactMap;
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
@@ -289,6 +293,43 @@ vec3 roomFill(vec3 normal, vec3 light) {
     return hemisphere + 0.15 * dot(normal, side);
 }
 
+// Projected solid angle of the sphere, normalized for diffuse room light.
+// The cosine approximates partial coverage when the sphere straddles the horizon.
+float ballOcclusion(vec3 normal) {
+    float radius = scene.ball.w;
+    if (radius <= 0.0) return 0.0;
+    vec3 delta = scene.ball.xyz - localPosition;
+    float invD = inversesqrt(max(dot(delta, delta), radius * radius));
+    float fraction = radius * invD;
+    float facing = clamp(dot(normal, delta) * invD, 0.0, 1.0);
+    return facing * fraction * fraction;
+}
+
+float contactOcclusion(bool ball, bool wall) {
+    vec4 field = textureLod(contactMap, localPosition.xy * scene.contact.x + 0.5, 0.0);
+    float coverage = field.r;
+    // Only open floor contributes to the weighted elevation, including on sloping terrain.
+    float floorZ = scene.contact.y * (field.g - field.b) / max(field.a, 0.01);
+    float radius = ball ? scene.ball.w : scene.boardSize.z;
+    float height = abs(localPosition.z - floorZ) / radius;
+    float foot = 1.0 - smoothstep(0.2, 1.65, height);
+    float rim = smoothstep(0.0, radius, scene.contact.y - localPosition.z);
+    if (ball) {
+        vec3 n = normalize(localPosition - scene.ball.xyz);
+        float ground = field.a * max(-n.z, 0.0) * foot;
+        return min(0.75, 0.85 * coverage * rim + 0.65 * ground);
+    }
+    float blocked = coverage;
+    if (wall) {
+        // A straight wall sees its own footprint. Above its foot keep just the extra
+        // coverage in a concave corner, fading it out before the crown.
+        float corner = smoothstep(0.48, 0.78, coverage);
+        blocked = mix(0.35 * corner, coverage, foot) * rim;
+    }
+    float sphere = ballOcclusion(normalize(localDirection));
+    return 1.0 - (1.0 - min(0.65, blocked)) * (1.0 - sphere);
+}
+
 void main() {
     float mode = draw.options.x;
     if (mode == 5.0) { pixel = vec4(nightSky(), 0.0); return; }
@@ -380,7 +421,10 @@ void main() {
         float facing = max(0.0, dot(normal, light));
         if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
         float lit = facing * visible;
-        color *= mix(fill, vec3(1.0), lit);
+        // Remove only indirect light. Direct shadows, highlights and emissive materials
+        // retain their own visibility and never receive a second darkening pass.
+        float occluded = lava ? 0.0 : contactOcclusion(mode == 2.0, wall);
+        color *= fill * (1.0 - occluded) + (vec3(1.0) - fill) * lit;
         if (finish > 0.5) {
             vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));

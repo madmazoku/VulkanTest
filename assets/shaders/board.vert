@@ -25,6 +25,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
     vec3 roomUp;
     float skyBrightness;
+    vec4 ball; // Board-space center and radius.
+    vec4 contact; // Inverse map span, wall height, reserved.
+    mat4 worldToBoard;
 } scene;
 
 layout(push_constant) uniform Draw {
@@ -55,7 +58,9 @@ void main() {
     }
     vec4 world = draw.model * vec4(position, 1.0);
     gl_Position = scene.viewProjection * world;
-    localPosition = position;
+    // The ball samples the same board-space contact field as the static geometry.
+    // Its pattern still rotates with the mesh through localDirection.
+    localPosition = draw.options.x == 2.0 ? (scene.worldToBoard * world).xyz : position;
     localDirection = normal;
     worldPosition = world.xyz;
     worldNormal = normalize(transpose(inverse(mat3(draw.model))) * normal);
