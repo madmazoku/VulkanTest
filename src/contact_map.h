@@ -17,6 +17,10 @@ class ContactMap
 
     VkDescriptorImageInfo descriptor() const
     {
+        return images_[2].descriptor();
+    }
+    VkDescriptorImageInfo geometry() const
+    {
         return images_[0].descriptor();
     }
     glm::vec2 parameters() const
@@ -25,7 +29,7 @@ class ContactMap
     }
 
   private:
-    boardvk::ColorTarget images_[2]; // Projection -> horizontal blur -> reuse projection for vertical blur.
+    boardvk::ColorTarget images_[3]; // Raw height and wall footprint, horizontal blur, final blur.
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorPool pool_ = VK_NULL_HANDLE;
     VkDescriptorSet sets_[2]{};

@@ -46,12 +46,14 @@ struct Scene
     glm::vec4 contact; // Inverse map span, wall height, reserved.
     glm::mat4 worldToBoard;
     glm::vec4 ballPaint;  // Linear RGB and panel flag.
-    glm::vec4 ballFinish; // Roughness, metallic, reserved.
+    glm::vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
+    glm::mat4 boardToBall;
+    glm::vec4 wallPaint;
 };
 static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
               offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 &&
-              offsetof(Scene, ballPaint) == 672 && sizeof(Scene) == 704 && sizeof(SkyMotion) == 32 &&
-              offsetof(SkyMotion, meteorHead) == 16);
+              offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
+              sizeof(Scene) == 784 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -76,6 +78,8 @@ enum Surface : int
 };
 
 constexpr VkExtent2D skyExtent{1024, 1024};
+// Four distance slices of 32 longitudes by 16 latitudes. See ball_light.frag.
+constexpr VkExtent2D ballLightExtent{32, 4 * 16};
 constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
 constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)},
@@ -160,31 +164,34 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
 {
     const auto shadow = makeShadowProjection(camera, level, world);
     const auto& ball = view.ballAppearance;
-    Scene scene{camera.viewProjection,
-                shadow.viewProjection,
-                glm::vec4(camera.lightDirection, 0),
-                glm::vec4(camera.eye, 1),
-                glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
-                {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
-                 level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
-                 level.floorPatternSeed ? 1.f : 0.f, 0.f},
-                {},
-                {},
-                {},
-                {},
-                {},
-                {},
-                glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
-                makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height),
-                sight,
-                {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f},
-                camera.roomUp,
-                view.skyBrightness,
-                glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f),
-                glm::vec4(contact, 0, 0),
-                glm::transpose(camera.board), // Pure rotation in both cameras.
-                {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f},
-                {ball.roughness, ball.metallic, 0, 0}};
+    Scene scene{
+        camera.viewProjection,
+        shadow.viewProjection,
+        glm::vec4(camera.lightDirection, 0),
+        glm::vec4(camera.eye, 1),
+        glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
+        {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
+         level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
+         level.floorPatternSeed ? 1.f : 0.f, 0.f},
+        {},
+        {},
+        {},
+        {},
+        {},
+        {},
+        glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
+        makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height),
+        sight,
+        {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f},
+        camera.roomUp,
+        view.skyBrightness,
+        glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f),
+        glm::vec4(contact, 0, 0),
+        glm::transpose(camera.board), // Pure rotation in both cameras.
+        {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f},
+        {ball.roughness, ball.metallic, float(ballLightExtent.width), float(ballLightExtent.height / 4)},
+        glm::transpose(glm::mat4_cast(world.ball.orientation)),
+        glm::convertSRGBToLinear(appearance(BoardMaterial::Border))};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
@@ -379,6 +386,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
 
         initSky(physicalDevice, device);
         contacts_.init(physicalDevice, device);
+        ballLight_.init(physicalDevice, device, ballLightExtent, VK_FORMAT_R8G8B8A8_UNORM,
+                        VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_SAMPLER_ADDRESS_MODE_REPEAT);
         visibilityMask_.init(physicalDevice, device);
         // The floor pattern is bound when the level is uploaded.
         const VkDescriptorSetLayoutBinding bindings[] = {
@@ -388,14 +397,16 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
             {2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo setLayout{};
         setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         setLayout.bindingCount = std::size(bindings);
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
-                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4}};
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.maxSets = 1;
@@ -414,7 +425,9 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         const auto sightInfo = visibilityMask_.descriptor();
         const auto skyInfo = sky_.descriptor();
         const auto contactInfo = contacts_.descriptor();
-        VkWriteDescriptorSet writes[5]{};
+        const auto geometryInfo = contacts_.geometry();
+        const auto ballLightInfo = ballLight_.descriptor();
+        VkWriteDescriptorSet writes[7]{};
         writes[0].sType = writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = writes[1].dstSet = descriptors_;
         writes[0].dstBinding = 0;
@@ -433,6 +446,12 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         writes[4] = writes[1];
         writes[4].dstBinding = 5;
         writes[4].pImageInfo = &contactInfo;
+        writes[5] = writes[1];
+        writes[5].dstBinding = 6;
+        writes[5].pImageInfo = &geometryInfo;
+        writes[6] = writes[1];
+        writes[6].dstBinding = 7;
+        writes[6].pImageInfo = &ballLightInfo;
         vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
 
         const VkPushConstantRange drawRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -444,6 +463,12 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         layout.pushConstantRangeCount = 1;
         layout.pPushConstantRanges = &drawRange;
         check(vkCreatePipelineLayout(device, &layout, nullptr, &layout_));
+        VkPipelineVertexInputStateCreateInfo fullscreen{};
+        fullscreen.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+        VkPipelineColorBlendAttachmentState rgb{};
+        rgb.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
+        createTrianglePipeline(device, ballLight_.pass(), layout_, ballLightExtent, fullscreen, rgb,
+                               shaders::fullscreenVertex, shaders::ballLightFragment, ballLightPipeline_);
         const VkPushConstantRange shadowRange{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4)};
         layout.setLayoutCount = 0;
         layout.pSetLayouts = nullptr;
@@ -685,6 +710,9 @@ void BoardRenderer::destroyPipelines(VkDevice device) noexcept
 void BoardRenderer::destroy(VkDevice device) noexcept
 {
     destroyPipelines(device);
+    vkDestroyPipeline(device, ballLightPipeline_, nullptr);
+    ballLightPipeline_ = VK_NULL_HANDLE;
+    ballLight_.destroy(device);
     if (shadowPipeline_)
         vkDestroyPipeline(device, shadowPipeline_, nullptr);
     if (shadowLayout_)
@@ -806,6 +834,14 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     if (ballAboveLava(level, world))
         cast(ball_, modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
+    vkCmdEndRenderPass(commands);
+
+    // Only the main pass samples this target. The producer uses the current shadow map.
+    ballLight_.begin(commands);
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ballLightPipeline_);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
+                            nullptr);
+    vkCmdDraw(commands, 3, 1, 0, 0);
     vkCmdEndRenderPass(commands);
 }
 

@@ -94,6 +94,7 @@ set(_shader_header "${_shader_dir}/board_shaders.h")
 set(_shader_sources
     boardVertex=board.vert
     boardFragment=board.frag
+    ballLightFragment=ball_light.frag
     shadowVertex=shadow.vert
     visibilityVertex=visibility.vert
     visibilityFragment=visibility.frag
@@ -126,7 +127,8 @@ add_custom_command(OUTPUT "${_shader_header}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_shaders.py"
         "${_shader_header}" ${_shader_embeds}
     DEPENDS ${_shader_inputs} assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
-        assets/shaders/color_space.glsl assets/shaders/optical_material.glsl tools/embed_shaders.py
+        assets/shaders/color_space.glsl assets/shaders/optical_material.glsl assets/shaders/football.glsl
+        assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl tools/embed_shaders.py
     VERBATIM)
 add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/visibility.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
 set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)

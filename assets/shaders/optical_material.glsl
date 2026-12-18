@@ -1,4 +1,7 @@
 // All colors here are linear. Roughness is perceptual, independent of mass or friction.
+const float sunIrradiance = 0.80;
+const float dielectricF0 = 0.04;
+
 struct OpticalMaterial {
     vec3 baseColor;
     float roughness;
@@ -38,9 +41,14 @@ vec3 directLight(OpticalMaterial m, vec3 f0, vec3 n, vec3 l, vec3 v) {
     return nl * (diffuse + fresnel * distribution * visibility);
 }
 
+struct IndirectLight {
+    float occlusion;
+    vec3 bounce;
+};
+
 vec3 shade(OpticalMaterial m, vec3 smoothNormal, vec3 n, vec3 light, vec3 eye,
-           float directVisibility, float occlusion) {
-    vec3 f0 = mix(vec3(0.04), m.baseColor, m.metallic);
+           float directVisibility, IndirectLight indirect) {
+    vec3 f0 = mix(vec3(dielectricF0), m.baseColor, m.metallic);
     // Approximate a broad environment with the same hemispheres as the diffuse fill.
     vec3 grazing = max(f0, vec3(1.0 - m.roughness));
     vec3 fresnel = mix(f0, grazing, fresnelWeight(dot(smoothNormal, eye)));
@@ -49,6 +57,6 @@ vec3 shade(OpticalMaterial m, vec3 smoothNormal, vec3 n, vec3 light, vec3 eye,
     vec3 ambient = diffuse * roomFill(smoothNormal, light) + fresnel * roomFill(reflected, light);
     vec3 direct = vec3(0.0);
     if (directVisibility > 0.0)
-        direct = directVisibility * 0.80 * directLight(m, f0, n, light, eye);
-    return ambient * (1.0 - occlusion) + direct + m.emission;
+        direct = directVisibility * sunIrradiance * directLight(m, f0, n, light, eye);
+    return ambient * (1.0 - indirect.occlusion) + diffuse * indirect.bounce + direct + m.emission;
 }

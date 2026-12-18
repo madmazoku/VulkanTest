@@ -116,7 +116,7 @@ void ContactMap::record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSiz
 
     for (int i = 0; i < 2; ++i)
     {
-        images_[1 - i].begin(commands);
+        images_[i + 1].begin(commands);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, blur_);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &sets_[i], 0,
                                 nullptr);

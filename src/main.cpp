@@ -59,7 +59,25 @@ constexpr BallAppearance materialChecks[] = {
     {{.07f, .22f, .95f}, .5f, 0, false},  {{.06f, .06f, .06f}, .5f, 0, false},
     {{.88f, .88f, .88f}, .32f, 0, false}, {{.88f, .88f, .88f}, .9f, 0, false},
     {{.98f, .78f, .37f}, .4f, 1, false},  {}};
-constexpr unsigned rendererCheckFrames = firstMaterialFrame + std::size(materialChecks);
+constexpr unsigned firstBounceFrame = firstMaterialFrame + std::size(materialChecks);
+// White, red, blue, near-black and two orientations of the same football.
+constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
+constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounceMaterials);
+constexpr unsigned rendererCheckFrames = firstPartitionFrame + 2;
+
+void previewBounce(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+{
+    const auto pose = index / std::size(bounceMaterials);
+    const auto finish = index % std::size(bounceMaterials);
+    const float r = level.ball.radius;
+    visible.riseAboveSupport = pose == 2 ? 1.5f * r : 0.f;
+    visible.ball.position = {0, level.halfSize.y - 1.35f * r, r + visible.riseAboveSupport};
+    visible.ball.orientation = finish == 5 ? glm::quat(.5f, .5f, .5f, .5f) : glm::quat(1, 0, 0, 0);
+    view.mode = CameraMode::BehindGlass;
+    view.viewingTilt = {0, pose == 1 ? .16f : .61f};
+    view.zoom = 1.9f;
+    view.ballAppearance = materialChecks[bounceMaterials[finish]];
+}
 
 void previewLighting(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
 {
@@ -670,6 +688,18 @@ int main(int argc, char** argv)
                     lastView.viewingTilt = {-.63f, 0};
                     lastView.zoom = 1.9f;
                 }
+                else if (rendererChecks && frames >= firstPartitionFrame)
+                {
+                    // Only the ball color changes. The floor beyond the partition must stay identical.
+                    visible.ball.position = {0, -.75f, level.ball.radius};
+                    visible.ball.orientation = {1, 0, 0, 0};
+                    visible.tiltRadians = {};
+                    lastView.mode = CameraMode::TiltBoard;
+                    lastView.zoom = 1.9f;
+                    lastView.ballAppearance = materialChecks[frames == firstPartitionFrame ? 1 : 2];
+                }
+                else if (rendererChecks && frames >= firstBounceFrame)
+                    previewBounce(frames - firstBounceFrame, level, visible, lastView);
                 else if (rendererChecks && frames >= firstMaterialFrame)
                 {
                     // Isolate the optical finish with a fixed pose next to the north-wall shadow.
@@ -774,17 +804,25 @@ int main(int argc, char** argv)
                     visibility = VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
-                if (rendererChecks && (frames == 493 || frames == 861))
+                if (rendererChecks && (frames == 493 || frames == 861 || frames == firstPartitionFrame))
                 {
                     LevelDefinition flat;
                     flat.halfSize = {16, 20};
                     if (frames == 861)
                         flat.start = {-7.5f, 0};
                     flat.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
+                    if (frames == firstPartitionFrame)
+                    {
+                        auto maze = std::make_shared<MazeLayout>();
+                        maze->axes = {{{-3, 0}, {3, 0}}};
+                        flat.maze = maze;
+                    }
                     simulation.reset(flat);
                     fog.restart();
                     drawing = BoardDrawing(simulation.mesh());
-                    visibility = VisibilitySystem(*simulation.mesh());
+                    // Show both sides only in this test so fog cannot hide a lighting leak.
+                    visibility = frames == firstPartitionFrame ? VisibilitySystem(flat.halfSize, {})
+                                                               : VisibilitySystem(*simulation.mesh());
                     previous = simulation.frame();
                 }
                 if (rendererChecks && frames == firstHopFrame)

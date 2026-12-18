@@ -49,6 +49,8 @@ class BoardRenderer
     VkPipeline skyPipeline_ = VK_NULL_HANDLE;
     bool skyReady_ = false;
     ContactMap contacts_;
+    boardvk::ColorTarget ballLight_;
+    VkPipeline ballLightPipeline_ = VK_NULL_HANDLE;
     VisibilityMask visibilityMask_;
     glm::mat4 board_{1};
 

@@ -7,6 +7,7 @@
 - Keep the ball, walls and slopes readable in shadow with soft room lighting that responds to board tilt in both camera modes.
 - Add soft contact shading at wall bases and corners. Shading under the ball and on nearby walls fades with its projected area throughout a jump.
 - Light materials and blend the scene in linear RGB. Ball finishes now support colored panels, roughness and metallic reflections. Preserve the sky palette and encode the result for the display after heat haze.
+- Exchange diffuse light between the ball, floor and walls. Nearby surfaces pick up the colors of lit panels as the ball rolls or jumps.
 
 ## [0.9.0] - Unreleased (AI-9)
 

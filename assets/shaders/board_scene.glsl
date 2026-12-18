@@ -23,7 +23,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 contact; // Inverse map span, wall height, reserved.
     mat4 worldToBoard;
     vec4 ballPaint;  // Linear albedo and panel flag.
-    vec4 ballFinish; // Perceptual roughness, metallic, reserved.
+    vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
+    mat4 boardToBall; // Inverse of the rotation applied to the football panels.
+    vec4 wallPaint; // Default linear wall tint before region overrides.
 } scene;
 
 // options.x: 0 beacon, 1 lit surface, 2 football, 3 checkerboard, 4 additive lava light, 5 sky.

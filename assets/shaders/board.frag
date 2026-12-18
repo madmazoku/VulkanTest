@@ -11,10 +11,10 @@ layout(location = 4) in float vertexOpacity;
 layout(location = 5) in vec2 materialPoint;
 layout(location = 0) out vec4 pixel;
 
-layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 3) uniform sampler2D sightMask;
 layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
-layout(set = 0, binding = 5) uniform sampler2D contactMap;
+#include "optical_material.glsl"
+#include "diffuse_source.glsl"
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
@@ -54,51 +54,20 @@ vec2 grainSlope(vec2 p) {
     return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, t.y), mix(c-a, d-b, t.x));
 }
 
-// Each vertex of an icosahedron points at the center of a football pentagon.
-const float a = 0.5257311;
-const float b = 0.8506508;
-const vec3 axes[12] = vec3[](
-    vec3(0,a,b), vec3(0,a,-b), vec3(0,-a,b), vec3(0,-a,-b),
-    vec3(a,b,0), vec3(a,-b,0), vec3(-a,b,0), vec3(-a,-b,0),
-    vec3(b,0,a), vec3(b,0,-a), vec3(-b,0,a), vec3(-b,0,-a)
-);
+#include "football.glsl"
 
-vec3 football(vec3 direction) {
-    if (scene.ballPaint.w == 0.0) return scene.ballPaint.rgb;
-    int panel = 0;
-    float facing = -1.0;
-    for (int i = 0; i < 12; ++i) {
-        float candidate = dot(axes[i], direction);
-        if (candidate > facing) {
-            panel = i;
-            facing = candidate;
-        }
-    }
-    vec3 center = axes[panel];
-    float edge = -1.0;
-    for (int i = 0; i < 12; ++i) {
-        const float neighbor = 0.4472136;
-        if (abs(dot(axes[i], center) - neighbor) < 0.01) {
-            vec3 tangent = (axes[i] - neighbor * center) / 0.8944272;
-            edge = max(edge, dot(direction, tangent));
-        }
-    }
-    float boundary = edge - 0.246 * facing;
-    float outline = 1.0 - smoothstep(-0.007, 0.007, boundary);
-    vec3 dark = panel == 0 ? vec3(0.05, 0.58, 0.72) : vec3(0.055, 0.08, 0.115);
-    return mix(scene.ballPaint.rgb, linearRgb(dark), outline);
-}
-
-vec3 checkerboard() {
+vec3 checkerboard(vec2 point, float chart, float blur) {
     vec2 cells = max(vec2(1.0), round(scene.boardSize.xy));
-    vec2 coordinates = (materialPoint / scene.boardSize.xy + 0.5) * cells;
-    if (draw.options.y >= 1.0 && draw.options.y <= 4.0) {
-        float span = draw.options.y <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
-        coordinates = vec2((materialPoint.x / span + 0.5) * max(1.0, round(span)), materialPoint.y);
+    vec2 coordinates = (point / scene.boardSize.xy + 0.5) * cells;
+    if (chart >= 1.0 && chart <= 4.0) {
+        float span = chart <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
+        coordinates = vec2((point.x / span + 0.5) * max(1.0, round(span)), point.y);
     }
-    vec2 cell = floor(coordinates);
-    bool odd = mod(cell.x + cell.y, 2.0) > 0.5;
-    return odd ? linearRgb(vec3(0.29, 0.48, 0.43)) : linearRgb(vec3(0.39, 0.58, 0.51));
+    vec2 parity = 1.0 - 2.0 * mod(floor(coordinates), 2.0);
+    // Secondary light comes from a patch and crosses tile edges continuously.
+    if (blur > 0.0) parity *= smoothstep(vec2(0.0), vec2(blur), 0.5 - abs(fract(coordinates) - 0.5));
+    return mix(linearRgb(vec3(0.29, 0.48, 0.43)), linearRgb(vec3(0.39, 0.58, 0.51)),
+               0.5 + 0.5 * parity.x * parity.y);
 }
 
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
@@ -162,11 +131,11 @@ float ringCoverage(float r, float center, float width, float aa) {
     return 1.0 - smoothstep(width, width + aa, abs(r - center));
 }
 
-vec3 fieldPaint(vec3 base, vec2 dx, vec2 dy) {
+vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
     for (int i = 0; i < scene.markers.length(); ++i) {
         vec4 marker = scene.markers[i];
         if (marker.z <= 0.0) continue;
-        vec2 p = (materialPoint - marker.xy) / marker.z;
+        vec2 p = (point - marker.xy) / marker.z;
         float r = length(p);
         if (r > 1.85) continue;
         // Project the material gradients onto the radius. The center has no ring edge.
@@ -256,44 +225,42 @@ vec3 seenColor(vec3 color, vec2 sight) {
     return color * sight.x + faded * sight.y;
 }
 
-#include "optical_material.glsl"
-
-// Projected solid angle of the sphere, normalized for diffuse room light.
-// The cosine approximates partial coverage when the sphere straddles the horizon.
-float ballOcclusion(vec3 normal) {
-    float radius = scene.ball.w;
-    if (radius <= 0.0) return 0.0;
-    vec3 delta = scene.ball.xyz - localPosition;
-    float invD = inversesqrt(max(dot(delta, delta), radius * radius));
-    float fraction = radius * invD;
-    float facing = clamp(dot(normal, delta) * invD, 0.0, 1.0);
-    return facing * fraction * fraction;
+// Primary surfaces and secondary sources share material regions and floor finishes.
+vec3 surfacePaint(vec2 point, float chart, vec3 color, float blur, inout float finish, inout float coating) {
+    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(point)) finish = 2.0;
+    if (finish > 0.5 && distance(point, scene.markers[1].xy) < scene.cup.x) finish = 3.0;
+    // Match BoardMesh::materialAt: the last matching region takes precedence.
+    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
+        vec4 region = scene.materialRegions[i];
+        if (region.w == chart && region.z > 0.0 && distance(point, region.xy) <= region.z) {
+            vec4 appearance = scene.regionAppearance[i];
+            coating = 0.0;
+            finish = appearance.w;
+            color = appearance.rgb;
+            break;
+        }
+    }
+    if (finish > 0.5) color = checkerboard(point, chart, blur);
+    if (finish > 2.5) color = mix(color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
+    return color;
 }
 
-float contactOcclusion(bool ball, bool wall) {
-    vec4 field = textureLod(contactMap, localPosition.xy * scene.contact.x + 0.5, 0.0);
-    float coverage = field.r;
-    // Only open floor contributes to the weighted elevation, including on sloping terrain.
-    float floorZ = scene.contact.y * (field.g - field.b) / max(field.a, 0.01);
-    float radius = ball ? scene.ball.w : scene.boardSize.z;
-    float height = abs(localPosition.z - floorZ) / radius;
-    float foot = 1.0 - smoothstep(0.2, 1.65, height);
-    float rim = smoothstep(0.0, radius, scene.contact.y - localPosition.z);
-    if (ball) {
-        vec3 n = normalize(localPosition - scene.ball.xyz);
-        float ground = field.a * max(-n.z, 0.0) * foot;
-        return min(0.75, 0.85 * coverage * rim + 0.65 * ground);
-    }
-    float blocked = coverage;
-    if (wall) {
-        // A straight wall sees its own footprint. Above its foot keep just the extra
-        // coverage in a concave corner, fading it out before the crown.
-        float corner = smoothstep(0.48, 0.78, coverage);
-        blocked = mix(0.35 * corner, coverage, foot) * rim;
-    }
-    float sphere = ballOcclusion(normalize(localDirection));
-    return 1.0 - (1.0 - min(0.65, blocked)) * (1.0 - sphere);
+float finishGrain(float finish) {
+    float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
+    return smoothstep(0.0, 0.15, resistance);
 }
+
+vec3 grainColor(vec3 color, float grain) {
+    float luminance = dot(color, vec3(0.21, 0.72, 0.07));
+    return mix(color, vec3(luminance), 0.21 * grain) * (1.0 - 0.32 * grain);
+}
+
+vec3 reliefColor(vec3 color, float z) {
+    float elevation = clamp(z / scene.boardSize.z, -1.0, 1.0);
+    return color * (vec3(1.0) + vec3(0.17, 0.115, 0.052) * elevation);
+}
+
+#include "indirect_light.glsl"
 
 void main() {
     float mode = draw.options.x;
@@ -331,27 +298,10 @@ void main() {
     // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
-    vec3 color = mode > 2.5 || coating > 0.0 ? checkerboard()
-               : mode > 1.5 ? football(normalize(localDirection))
-               : draw.color.rgb;
     float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
-    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(materialPoint))
-        finish = 2.0;
-    if (finish > 0.5 && distance(materialPoint, scene.markers[1].xy) < scene.cup.x)
-        finish = 3.0;
-    // Match BoardMesh::materialAt: the last matching region takes precedence.
-    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
-        vec4 region = scene.materialRegions[i];
-        if (region.w == draw.options.y && region.z > 0.0 &&
-            distance(materialPoint, region.xy) <= region.z) {
-            vec4 appearance = scene.regionAppearance[i];
-            if (shaft) coating = 0.0;
-            finish = appearance.w;
-            color = finish > 0.5 ? checkerboard() : appearance.rgb;
-            break;
-        }
-    }
-    if (finish > 2.5) color = mix(color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
+    vec3 color = mode == 2.0 ? football(normalize(localDirection)) : draw.color.rgb;
+    if (mode == 1.0 || mode == 3.0)
+        color = surfacePaint(materialPoint, draw.options.y, color, 0.0, finish, coating);
     if (mode > 0.5) {
         bool ball = mode == 2.0;
         vec3 smoothNormal = normalize(worldNormal);
@@ -360,8 +310,7 @@ void main() {
         vec3 eye = normalize(scene.eye.xyz - worldPosition);
         float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
         if (finish > 0.5) {
-            float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
-            float grain = smoothstep(0.0, 0.15, resistance);
+            float grain = finishGrain(finish);
             // Keep the visual cue tied to the surface finish, with its own optical range.
             float floorRoughness = mix(0.52, 0.91, grain);
             roughness = shaft ? mix(roughness, floorRoughness, coating) : floorRoughness;
@@ -377,14 +326,12 @@ void main() {
             if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);
             normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
             // Diffuse finish remains legible at overview zoom, after fine grain filters away.
-            float luminance = dot(color, vec3(0.21, 0.72, 0.07));
-            color = mix(color, vec3(luminance), 0.21 * grain) * (1.0 - 0.32 * grain);
+            color = grainColor(color, grain);
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
-            float elevation = clamp(localPosition.z / scene.boardSize.z, -1.0, 1.0);
-            color *= vec3(1.0) + vec3(0.17, 0.115, 0.052) * elevation;
+            color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
-            else color = fieldPaint(color, dx, dy);
+            else color = fieldPaint(color, materialPoint, dx, dy);
         }
         OpticalMaterial material = OpticalMaterial(color, roughness, ball ? scene.ballFinish.y : 0.0, vec3(0.0));
         if (shaft || lava) {
@@ -407,8 +354,9 @@ void main() {
         if (lava) color = material.emission;
         else {
             float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(smoothNormal) : 0.0;
-            float occluded = contactOcclusion(ball, wall);
-            color = shade(material, smoothNormal, normal, light, eye, visible, occluded);
+            vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
+            IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
+            color = shade(material, smoothNormal, normal, light, eye, visible, indirect);
         }
         if (ball && scene.lava.z > 0.0) {
             // Short-lived response to the impact, even if the sphere hides the lava.
