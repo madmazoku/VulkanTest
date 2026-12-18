@@ -446,7 +446,8 @@ int main(int argc, char** argv)
                     menu.close();
                 }
                 const auto previousTick = simulation.frame().tick;
-                const bool fallCheck = rendererChecks && frames >= 861;
+                const bool shadeCheck = rendererChecks && frames >= 1031;
+                const bool fallCheck = rendererChecks && frames >= 861 && !shadeCheck;
                 if (fallCheck)
                 {
                     // Two 120 Hz ticks per captured frame, independent of controller input and focus.
@@ -531,7 +532,7 @@ int main(int argc, char** argv)
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
                                 : visible.tiltRadians;
                 const auto& level = simulation.level();
-                if (previewMarkers && !fallCheck)
+                if (previewMarkers && !fallCheck && !shadeCheck)
                 {
                     visible.activeCheckpoint = 0;
                     visible.chargingCheckpoint = 1;
@@ -611,7 +612,19 @@ int main(int argc, char** argv)
                     lastView.viewingTilt = tilt;
                     lastView.zoom = step < 16 ? 1.f : 1.9f;
                 }
-                if (fallCheck)
+                if (shadeCheck)
+                {
+                    // Same ball under the north wall, with the room light blocked in both views.
+                    visible.ball.position = {0, level.halfSize.y - level.ball.radius - .08f,
+                                             level.ball.radius};
+                    visible.ball.orientation = {1, 0, 0, 0};
+                    visible.riseAboveSupport = 0;
+                    visible.tiltRadians = frames < 1033 ? glm::vec2(0) : glm::vec2(.24f, -.16f);
+                    lastView.mode = frames % 2 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+                    lastView.viewingTilt = visible.tiltRadians;
+                    lastView.zoom = 1.9f;
+                }
+                else if (fallCheck)
                 {
                     lastView.mode = CameraMode::TiltBoard;
                     lastView.zoom = 1.9f;
@@ -734,7 +747,7 @@ int main(int argc, char** argv)
                             peakRise / simulation.level().ball.radius);
                     peakRise = 0;
                 }
-                if (smoke && frames >= (rendererChecks ? 1031u : 240u))
+                if (smoke && frames >= (rendererChecks ? 1035u : 240u))
                     running = false;
             }
         }

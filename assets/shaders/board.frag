@@ -27,6 +27,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 meteor; // Head XY, unit travel direction ZW.
     vec4 sight; // Inverse XY extent, wall half-width, distance limit.
     vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
+    vec3 roomUp;
     float skyBrightness;
 } scene;
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
@@ -279,6 +280,15 @@ vec3 seenColor(vec3 color, vec2 sight) {
     return color * sight.x + faded * sight.y;
 }
 
+// Soft room fill survives direct shadows. The broad side gradient follows the
+// horizontal component of the fixed light, even when the board tilts.
+vec3 roomFill(vec3 normal, vec3 light) {
+    float upper = 0.5 + 0.5 * dot(normal, scene.roomUp);
+    vec3 hemisphere = mix(vec3(0.16, 0.15, 0.15), vec3(0.48, 0.52, 0.58), upper);
+    vec3 side = light - scene.roomUp * dot(light, scene.roomUp);
+    return hemisphere + 0.15 * dot(normal, side);
+}
+
 void main() {
     float mode = draw.options.x;
     if (mode == 5.0) { pixel = vec4(nightSky(), 0.0); return; }
@@ -339,6 +349,8 @@ void main() {
     if (mode > 0.5) {
         vec3 normal = normalize(worldNormal);
         vec3 light = normalize(scene.lightDirection.xyz);
+        // Use the smooth surface for broad fill and the grain below for direct light.
+        vec3 fill = roomFill(normal, light);
         float visible = dot(normal, light) > 0.0 ? lightVisibility(normal) : 0.0;
         float roughness = 0.0;
         if (finish > 0.5) {
@@ -368,7 +380,7 @@ void main() {
         float facing = max(0.0, dot(normal, light));
         if (shaft) color *= mix(0.20, 1.0, smoothstep(0.25, 1.20, localPosition.z - scene.boardSize.w));
         float lit = facing * visible;
-        color *= 0.40 + 0.60 * lit;
+        color *= mix(fill, vec3(1.0), lit);
         if (finish > 0.5) {
             vec3 halfDirection = normalize(light + normalize(scene.eye.xyz - worldPosition));
             float gloss = pow(max(0.0, dot(normal, halfDirection)), mix(58.0, 7.0, roughness));

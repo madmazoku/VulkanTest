@@ -39,10 +39,12 @@ struct Scene
     SkyMotion sky;
     glm::vec4 sight;  // Inverse field extent, wall half-width and maximum distance.
     glm::vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
-    alignas(16) float skyBrightness;
+    glm::vec3 roomUp;
+    float skyBrightness;
 };
-static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, skyBrightness) == 560 && sizeof(Scene) == 576 &&
-              sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
+static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
+              offsetof(Scene, skyBrightness) == 572 && sizeof(Scene) == 576 && sizeof(SkyMotion) == 32 &&
+              offsetof(SkyMotion, meteorHead) == 16);
 
 // The static floor lattice precedes the vertices in the level buffer. Its descriptor starts at offset zero.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -168,6 +170,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
                 makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height),
                 sight,
                 {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f},
+                camera.roomUp,
                 view.skyBrightness};
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};

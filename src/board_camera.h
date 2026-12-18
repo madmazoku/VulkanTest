@@ -39,9 +39,10 @@ struct BoardCamera
     glm::mat4 viewProjection{1};
     glm::vec3 eye{0};
     glm::vec2 skyOffset{0}; // Background texture coordinates in viewport-height units.
-    // Room light direction and up vector expressed in the shader's world space.
+    // Room directions expressed in the shader's world space.
     glm::vec3 lightDirection{0, 0, 1};
-    glm::vec3 lightUp{0, 1, 0};
+    glm::vec3 lightUp{0, 1, 0}; // Shadow map orientation.
+    glm::vec3 roomUp{0, 0, 1};  // Vertical axis of the ambient light.
 };
 
 inline constexpr unsigned shadowSize = 2048;

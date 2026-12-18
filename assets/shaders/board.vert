@@ -23,6 +23,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 meteor; // Head XY, unit travel direction ZW.
     vec4 sight;
     vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
+    vec3 roomUp;
     float skyBrightness;
 } scene;
 

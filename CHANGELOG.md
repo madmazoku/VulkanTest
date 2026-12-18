@@ -4,6 +4,7 @@
 
 - Add a slowly rotating spiral galaxy, drifting nebulae, two layers of twinkling stars and occasional meteors behind the maze and its fog.
 - Adjust the whole sky with Sky brightness in Graphics. Lava heat haze now lives in the same section.
+- Keep the ball, walls and slopes readable in shadow with soft room lighting that responds to board tilt in both camera modes.
 
 ## [0.9.0] - Unreleased (AI-9)
 

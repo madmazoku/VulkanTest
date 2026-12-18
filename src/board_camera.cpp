@@ -71,6 +71,7 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     const glm::mat3 roomToDevice = glm::transpose(glm::mat3(tiltMatrix(tilt)));
     camera.lightDirection = glm::normalize(roomToDevice * roomLightDirection);
     camera.lightUp = glm::normalize(roomToDevice * glm::vec3(0, 1, 0));
+    camera.roomUp = roomToDevice * glm::vec3(0, 0, 1);
     return camera;
 }
 } // namespace
