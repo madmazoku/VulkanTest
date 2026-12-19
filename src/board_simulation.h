@@ -17,6 +17,7 @@ class BoardSimulation
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
     void restartWithPhysics(const BoardPhysicsSettings& settings);
+    float hopSpeed() const;
     // Returns the strongest collision impulse (N·s) for this step.
     float step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::vec3 boardAcceleration = {},
                float liftSpeed = 0);

@@ -111,7 +111,7 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                                 GoalState goal, const BoardPhysicsSettings& physics,
                                 const BoardPhysicsSettings& defaults, float appliedMaxSlope,
-                                std::optional<std::uint32_t> seed)
+                                std::optional<std::uint32_t> seed, bool hasTouch)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -133,6 +133,12 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     commands.toggle = button(open_ ? "Resume" : "Menu");
     ImGui::SameLine();
     commands.calibrate = button("Neutral");
+    if (hasTouch && !open_ && goal != GoalState::Complete)
+    {
+        if (ImGui::GetContentRegionAvail().x >= 75 * scale)
+            ImGui::SameLine();
+        commands.hop = button("Hop");
+    }
     if (goal == GoalState::Complete && !open_)
     {
         if (ImGui::GetContentRegionAvail().x >= 150 * scale)
@@ -268,15 +274,16 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         {
         case InputSource::Keyboard:
             ImGui::TextWrapped(
-                "WASD / arrows: tilt. E / R: zoom in / out. C / Space: neutral. Esc: menu. Q: quit.");
+                "WASD / arrows: tilt. Space: hop. C: neutral. E / R: zoom in / out. Esc: menu. Q: quit.");
             break;
         case InputSource::Mouse:
-            ImGui::TextWrapped("Right-drag: tilt. Wheel: zoom. Click Menu or Neutral on screen.");
+            ImGui::TextWrapped("Right-drag: tilt. Left-click the field to hop. Wheel: zoom.");
             break;
         case InputSource::GamepadMotion:
         case InputSource::Stick:
             ImGui::TextWrapped(
-                "%s. R1/RB: zoom in. L1/LB: zoom out. South (Cross / A): neutral. Start / Options: menu.",
+                "%s. West (Square / X): hop. South (Cross / A): neutral. R1/RB: zoom in. L1/LB: zoom out. "
+                "Start / Options: menu.",
                 frame.source == InputSource::Stick ? "Left stick: tilt" : "Tilt the controller");
             break;
         case InputSource::DeviceMotion:
@@ -285,8 +292,10 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         default:
             break;
         }
+        if (frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion)
+            ImGui::TextWrapped("Lift the device briefly and stop to hop.");
         if (hasTouch)
-            ImGui::TextWrapped("Spread two fingers on the board to zoom in. Pinch to zoom out.");
+            ImGui::TextWrapped("Tap Hop to jump. Spread two fingers to zoom in. Pinch to zoom out.");
         ImGui::Text("View: %s  |  Display: %s",
                     camera == CameraMode::BehindGlass ? "Behind glass" : "Tilt board",
                     displayLocationName(display));

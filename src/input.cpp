@@ -79,6 +79,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
         frame.physicalTilt = {};
         frame.boardAcceleration = {};
         frame.liftSpeed = 0;
+        frame.actions[actionIndex(Action::Hop)] = {};
     }
     if (!context.focused)
     {

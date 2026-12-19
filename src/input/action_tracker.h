@@ -16,6 +16,8 @@ class ActionTracker
         {
             result[i] = {pulses[i] || (down[i] && !previous_[i]), down[i], previous_[i] && !down[i]};
         }
+        // A button held across focus changes or device selection is not a new jump.
+        result[actionIndex(Action::Hop)].pressed = pulses[actionIndex(Action::Hop)];
         previous_ = down;
         return result;
     }

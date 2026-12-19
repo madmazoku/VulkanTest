@@ -65,6 +65,34 @@ int main()
         check(std::abs(keyboard.poll(0.016f).zoomDelta - 0.2f) < 1e-5f, "screen zoom enters frame");
         check(keyboard.poll(0.016f).zoomDelta == 0, "screen zoom is consumed once");
 
+        event.key.scancode = SDL_SCANCODE_SPACE;
+        keyboard.onEvent(event);
+        const auto hop = keyboard.poll(0.016f);
+        check(hop.pressed(vt::Action::Hop) && !hop.pressed(vt::Action::Calibrate),
+              "Space hops without leveling the board");
+        event.key.repeat = true;
+        keyboard.onEvent(event);
+        check(!keyboard.poll(0.016f).pressed(vt::Action::Hop), "holding Space cannot repeat a hop");
+        event.key.repeat = false;
+        keyboard.onEvent(event);
+        check(!keyboard.poll(0.016f, {true, false, true}).pressed(vt::Action::Hop) &&
+                  !keyboard.poll(0.016f).pressed(vt::Action::Hop),
+              "captured Space never reaches play");
+        keyboard.onEvent(event);
+        event.key.scancode = SDL_SCANCODE_C;
+        keyboard.onEvent(event);
+        const auto neutral = keyboard.poll(0.016f);
+        check(neutral.pressed(vt::Action::Calibrate) && !neutral.pressed(vt::Action::Hop),
+              "C takes priority over a simultaneous hop");
+        keyboard.trigger(vt::Action::Hop);
+        check(keyboard.poll(0.016f, {true, true, true}).pressed(vt::Action::Hop) &&
+                  !keyboard.poll(0.016f).pressed(vt::Action::Hop),
+              "the HUD can issue one hop with UI capture");
+        keyboard.trigger(vt::Action::Hop);
+        check(!keyboard.poll(0.016f, {false, false, false}).pressed(vt::Action::Hop) &&
+                  !keyboard.poll(0.016f).pressed(vt::Action::Hop),
+              "lost focus discards a hop");
+
         vt::InputSystem mouse([](auto) { return std::make_unique<vt::MouseInput>(); });
         event = {};
         event.type = SDL_EVENT_MOUSE_MOTION;

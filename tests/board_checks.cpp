@@ -163,6 +163,21 @@ void boardAccelerationChecks()
     board.step({}, 25, {4, 0, 0});
     expect(board.frame().ball.velocity.x < 0 && board.frame().tiltRadians == glm::vec2(0),
            "Translating the board right moves the ball left without tilting the board");
+
+    for (float radius : {.15f, .40f, .60f})
+    {
+        level.ball.radius = radius;
+        board.reset(level);
+        board.step({}, 25, {}, board.hopSpeed());
+        float peak = 0;
+        for (int i = 0; i < 180; ++i)
+        {
+            board.step({}, 25, {}, i == 12 ? board.hopSpeed() : 0.f);
+            peak = std::max(peak, board.frame().riseAboveSupport);
+        }
+        expect(peak > 1.4f * radius && peak <= 1.5f * radius && board.frame().floorContact,
+               "a button hop scales with radius and an airborne press cannot boost it");
+    }
 }
 
 void meshChecks()

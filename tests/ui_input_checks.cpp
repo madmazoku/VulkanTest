@@ -69,6 +69,19 @@ int main()
     input.onEvent(drag);
     check(frame(400, 400, false).tiltX > 0, "short right drag is kept without a held ImGui mouse button");
     check(frame(20, 20, false).zoomDelta == 0, "interactive widget consumes wheel input");
+    SDL_Event click{};
+    click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    click.button.button = SDL_BUTTON_LEFT;
+    input.onEvent(click);
+    check(frame(400, 400, false).pressed(vt::Action::Hop) && !frame(400, 400, false).pressed(vt::Action::Hop),
+          "one left click on the field issues one hop");
+    input.onEvent(click);
+    check(!frame(20, 20, false).pressed(vt::Action::Hop) && !frame(400, 400, false).pressed(vt::Action::Hop),
+          "clicking a HUD control cannot arm a later hop");
+    click.button.which = SDL_TOUCH_MOUSEID;
+    input.onEvent(click);
+    check(!frame(400, 400, false).pressed(vt::Action::Hop), "a pinch cannot synthesize a mouse hop");
+    click.button.which = 0;
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
     input.onEvent(drag);
     const auto started = frame(400, 400, false);
@@ -87,7 +100,9 @@ int main()
           "right drag started over UI stays captured after leaving the widget");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     frame(400, 400, false);
-    check(frame(400, 400, true).zoomDelta == 0, "open popup consumes wheel input");
+    input.onEvent(click);
+    const auto popup = frame(400, 400, true);
+    check(popup.zoomDelta == 0 && !popup.pressed(vt::Action::Hop), "open popup consumes wheel and hop");
     check(frame(400, 400, false, true).zoomDelta == 0, "popup selection/close frame still captures wheel");
     ImGui::DestroyContext();
     std::printf("UI input checks: %s\n", failures ? "FAILED" : "passed");

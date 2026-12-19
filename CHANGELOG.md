@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.0] - Unreleased (AI-11)
+
+- Hop with Space, a left click on the field, West (Square / X) on a gamepad or the touch HUD. C still levels the board. Motion flicks remain available.
+
 ## [0.10.0] - Unreleased (AI-10)
 
 - Add a slowly rotating spiral galaxy, drifting nebulae, two layers of twinkling stars and occasional meteors behind the maze and its fog.

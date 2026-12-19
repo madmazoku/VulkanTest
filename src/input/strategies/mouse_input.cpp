@@ -20,6 +20,9 @@ void MouseInput::onEvent(const SDL_Event& event)
     {
         wheel_ += event.wheel.y * 0.12f;
     }
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT &&
+        event.button.which != SDL_TOUCH_MOUSEID)
+        pendingHop_ = true;
 }
 
 InputFrame MouseInput::getFrame(const InputUpdate& update)
@@ -33,7 +36,11 @@ InputFrame MouseInput::getFrame(const InputUpdate& update)
         tiltY_ = std::clamp(tiltY_ + pendingY_, -1.0f, 1.0f);
     }
     if (update.context.focused && !update.context.captureMouse)
+    {
         frame.zoomDelta = wheel_;
+        frame.actions[actionIndex(Action::Hop)].pressed = pendingHop_;
+    }
+    pendingHop_ = false;
     frame.tiltX = tiltX_;
     frame.tiltY = tiltY_;
     pendingX_ = pendingY_ = wheel_ = 0;
