@@ -51,7 +51,7 @@ enum class BoardSurface : std::uint8_t
 
 enum class BoardMaterial : std::uint8_t
 {
-    Checkerboard,
+    Smooth,
     Border,
     Hole,
     Grip,
@@ -61,7 +61,7 @@ enum class BoardMaterial : std::uint8_t
 // Entries follow BoardMaterial order and rollingResistance also drives floor grain and gloss.
 using SurfaceMaterials = std::array<ContactMaterial, static_cast<std::size_t>(BoardMaterial::Cup) + 1>;
 inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
-    {.65f, .45f, .020f, .25f},  // Checkerboard
+    {.65f, .45f, .020f, .25f},  // Smooth
     {.10f, .07f, .010f, .475f}, // Border
     {.46f, .30f, .014f, .30f},  // Hole
     {.95f, .75f, .075f, .20f},  // Grip

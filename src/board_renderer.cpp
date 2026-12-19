@@ -74,7 +74,7 @@ enum Surface : int
     Flat = 0,
     Lit = 1,
     Football = 2,
-    Checkerboard = 3,
+    Floor = 3,
     LavaGlow = 4,
     Sky = 5
 };
@@ -146,12 +146,12 @@ glm::vec4 appearance(BoardMaterial material)
 {
     switch (material)
     {
-    case BoardMaterial::Checkerboard:
-        return {1, 1, 1, 1}; // Alpha selects checkerboard shading in the material overrides.
+    case BoardMaterial::Smooth:
+        return {1, 1, 1, 1}; // Alpha selects turf shading in the material overrides.
     case BoardMaterial::Hole:
         return {.19f, .29f, .32f, 0};
     case BoardMaterial::Grip:
-        return {1, 1, 1, 2}; // Rough checkerboard. Both floor finishes share one physical scale.
+        return {1, 1, 1, 2}; // Both floor finishes share one physical scale.
     case BoardMaterial::Cup:
         return {.40f, .34f, .19f, 3};
     case BoardMaterial::Border:
@@ -172,7 +172,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         glm::vec4(camera.lightDirection, 0),
         glm::vec4(camera.eye, 1),
         glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
-        {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
+        {level.surfaces[static_cast<std::size_t>(BoardMaterial::Smooth)].rollingResistance,
          level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
          level.floorPatternSeed ? 1.f : 0.f, 0.f},
         {},
@@ -386,6 +386,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         framebuffer.layers = 1;
         check(vkCreateFramebuffer(device, &framebuffer, nullptr, &shadowFramebuffer_));
 
+        turf_.init(physicalDevice, device);
         initSky(physicalDevice, device);
         contacts_.init(physicalDevice, device);
         ballLight_.init(physicalDevice, device, ballLightExtent, VK_FORMAT_R8G8B8A8_UNORM,
@@ -402,14 +403,15 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
             {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo setLayout{};
         setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         setLayout.bindingCount = std::size(bindings);
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
         const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
-                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6},
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7},
                                               {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -431,7 +433,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         const auto contactInfo = contacts_.descriptor();
         const auto geometryInfo = contacts_.geometry();
         const auto ballLightInfo = ballLight_.descriptor();
-        VkWriteDescriptorSet writes[7]{};
+        const auto turfInfo = turf_.descriptor();
+        VkWriteDescriptorSet writes[8]{};
         writes[0].sType = writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = writes[1].dstSet = descriptors_;
         writes[0].dstBinding = 0;
@@ -456,6 +459,9 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         writes[6] = writes[1];
         writes[6].dstBinding = 7;
         writes[6].pImageInfo = &ballLightInfo;
+        writes[7] = writes[1];
+        writes[7].dstBinding = 9;
+        writes[7].pImageInfo = &turfInfo;
         vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
 
         const VkPushConstantRange drawRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -719,6 +725,8 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
 
 void BoardRenderer::destroyPipelines(VkDevice device) noexcept
 {
+    // A retired swapchain cannot recycle the frame that submitted the upload.
+    turf_.releaseCompletedUpload();
     if (opaquePipeline_)
         vkDestroyPipeline(device, opaquePipeline_, nullptr);
     if (overlayPipeline_)
@@ -747,6 +755,7 @@ void BoardRenderer::destroy(VkDevice device) noexcept
     vkDestroyPipeline(device, skyPipeline_, nullptr);
     vkDestroyPipelineLayout(device, skyLayout_, nullptr);
     sky_.destroy(device);
+    turf_.destroy();
     skyPipeline_ = VK_NULL_HANDLE;
     skyLayout_ = VK_NULL_HANDLE;
     skyReady_ = false;
@@ -805,6 +814,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
 {
     if (!extent.width || !extent.height)
         return;
+    turf_.prepare(commands);
     bakeSky(commands);
     contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
     // The main shader statically samples these descriptors even in its sky-only
@@ -912,7 +922,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         if (!surfaceRanges_[i].count)
             continue;
         const auto material = baseMaterial(static_cast<BoardSurface>(i));
-        const auto shading = material == BoardMaterial::Checkerboard ? Checkerboard : Lit;
+        const auto shading = material == BoardMaterial::Smooth ? Floor : Lit;
         draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1}, shading,
              glm::quat(1, 0, 0, 0), float(i));
     }

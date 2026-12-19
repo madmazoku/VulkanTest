@@ -35,39 +35,16 @@ bool roughAt(vec2 p) {
                mix(node(cell + ivec2(0, 1)), node(cell + ivec2(1)), f.x), f.y) > 0.0;
 }
 
-// Analytic gradient of a stationary, smoothly interpolated grain height field.
-float grainHeight(ivec2 p) {
-    uvec2 v = uvec2(p);
-    uint h = v.x * 1597334677u ^ v.y * 3812015801u;
-    h = (h ^ (h >> 16)) * 2246822519u;
-    h = (h ^ (h >> 13)) * 3266489917u;
-    h ^= h >> 16;
-    return float(h >> 8) / 16777216.0;
-}
-
-vec2 grainSlope(vec2 p) {
-    ivec2 cell = ivec2(floor(p));
-    vec2 f = fract(p);
-    vec2 t = f * f * (3.0 - 2.0 * f);
-    float a = grainHeight(cell), b = grainHeight(cell + ivec2(1, 0));
-    float c = grainHeight(cell + ivec2(0, 1)), d = grainHeight(cell + ivec2(1));
-    return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, t.y), mix(c-a, d-b, t.x));
-}
-
 #include "football.glsl"
 
-vec3 checkerboard(vec2 point, float chart, float blur) {
-    vec2 cells = max(vec2(1.0), round(scene.boardSize.xy));
-    vec2 coordinates = (point / scene.boardSize.xy + 0.5) * cells;
-    if (chart >= 1.0 && chart <= 4.0) {
-        float span = chart <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
-        coordinates = vec2((point.x / span + 0.5) * max(1.0, round(span)), point.y);
-    }
-    vec2 parity = 1.0 - 2.0 * mod(floor(coordinates), 2.0);
-    // Secondary light comes from a patch and crosses tile edges continuously.
-    if (blur > 0.0) parity *= smoothstep(vec2(0.0), vec2(blur), 0.5 - abs(fract(coordinates) - 0.5));
-    return mix(linearRgb(vec3(0.29, 0.48, 0.43)), linearRgb(vec3(0.39, 0.58, 0.51)),
-               0.5 + 0.5 * parity.x * parity.y);
+layout(set = 0, binding = 9) uniform sampler2D turf;
+
+// Separate the slow tint variation from the repeating blade pattern. Both direct
+// and reflected light see the same patch, even where the turf folds over a rim.
+vec3 turfColor(vec2 point) {
+    const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+    float patchValue = textureLod(turf, turn * point / 10.7, 3.0).g;
+    return mix(vec3(0.049, 0.205, 0.067), vec3(0.193, 0.408, 0.076), patchValue);
 }
 
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
@@ -226,7 +203,7 @@ vec3 seenColor(vec3 color, vec2 sight) {
 }
 
 // Primary surfaces and secondary sources share material regions and floor finishes.
-vec3 surfacePaint(vec2 point, float chart, vec3 color, float blur, inout float finish, inout float coating) {
+vec3 surfacePaint(vec2 point, float chart, vec3 color, inout float finish, inout float coating) {
     if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(point)) finish = 2.0;
     if (finish > 0.5 && distance(point, scene.markers[1].xy) < scene.cup.x) finish = 3.0;
     // Match BoardMesh::materialAt: the last matching region takes precedence.
@@ -240,7 +217,7 @@ vec3 surfacePaint(vec2 point, float chart, vec3 color, float blur, inout float f
             break;
         }
     }
-    if (finish > 0.5) color = checkerboard(point, chart, blur);
+    if (finish > 0.5) color = turfColor(point);
     if (finish > 2.5) color = mix(color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
     return color;
 }
@@ -252,7 +229,7 @@ float finishGrain(float finish) {
 
 vec3 grainColor(vec3 color, float grain) {
     float luminance = dot(color, vec3(0.21, 0.72, 0.07));
-    return mix(color, vec3(luminance), 0.21 * grain) * (1.0 - 0.32 * grain);
+    return mix(color, vec3(luminance) * vec3(1.05, 0.79, 0.51), 0.78 * grain) * (1.0 - 0.44 * grain);
 }
 
 vec3 reliefColor(vec3 color, float z) {
@@ -296,13 +273,13 @@ void main() {
         pixel = vec4(nightSky(), 0.0);
         return;
     }
-    // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
+    // The rounded lip starts tangent to the floor. Carry the same turf coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
     float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
     vec3 color = mode == 2.0 ? football(normalize(localDirection)) : draw.color.rgb;
     if (mode == 1.0 || mode == 3.0)
-        color = surfacePaint(materialPoint, draw.options.y, color, 0.0, finish, coating);
+        color = surfacePaint(materialPoint, draw.options.y, color, finish, coating);
     if (mode > 0.5) {
         bool ball = mode == 2.0;
         vec3 smoothNormal = normalize(worldNormal);
@@ -315,13 +292,12 @@ void main() {
             // Keep the visual cue tied to the surface finish, with its own optical range.
             float floorRoughness = mix(0.52, 0.91, grain);
             roughness = shaft ? mix(roughness, floorRoughness, coating) : floorRoughness;
-            // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
-            const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
-            vec2 footprint = abs(dx) + abs(dy);
-            float pixelWidth = max(footprint.x, footprint.y);
-            vec2 resolved = 1.0 - smoothstep(vec2(0.35), vec2(1.0), pixelWidth * vec2(19.0, 29.0));
-            vec2 slope = grain * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
-                       + 0.44 * resolved.y * transpose(turn) * grainSlope(turn * materialPoint * 29.0));
+            // Explicit gradients from before the fog exit keep mip selection
+            // valid across visibility and material boundaries.
+            const float tile = 3.2;
+            vec4 grass = textureGrad(turf, materialPoint / tile, dx / tile, dy / tile);
+            color *= 1.0 + vec3(1.66, 1.24, 0.62) * (grass.r - 0.5) + 0.16 * (grass.g - 0.5);
+            vec2 slope = (grass.ba - 0.5) * mix(0.20, 3.75, grain);
             vec3 perturbation = vec3(slope, 0);
             if (draw.options.y == 1.0 || draw.options.y == 2.0) perturbation = vec3(0, slope);
             if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);

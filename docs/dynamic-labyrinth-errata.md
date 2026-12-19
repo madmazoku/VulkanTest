@@ -26,11 +26,16 @@ that stage, and its second planned commit.
 
 | Stage | Item | Work | Status |
 |---|---|---|---|
-| 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted and committed (`7be69a8`) |
-| 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted |
-| 1 | [1B.1](#pr-1b) | Turf, gravel and stone | Planned |
-| 1 | [1B.2](#pr-1b) | Protected ritual circles and rune progress | Planned |
-| 1 | [1B.3](#pr-1b) | Recovering grass trail | Planned |
+| 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted, merged in #11 (`7be69a8`) |
+| 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted, merged in #11 (`af29c50`) |
+| 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted |
+| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Planned |
+| 1 | [1B.3](#pr-1b) | Gravel, glass pebbles and material edges | Planned |
+| 1 | [1B.4](#pr-1b) | Recovering grass trail and landing marks | Planned |
+| 1 | [1C.1](#pr-1c) | Volumetric masonry, granite and parallax evaluation | Planned |
+| 1 | [1C.2](#pr-1c) | Protected ritual stone circles | Planned |
+| 1 | [1C.3](#pr-1c) | Unique runic addresses, light and capture progress | Planned |
+| 1 | [1D.1](#pr-1d) | Football panels and seams | Planned |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
 | 2 | [2B](#pr-2b) | Live geometry changes and fog preservation | Planned |
 | 3 | [3A](#pr-3a) | Event scheduling and route safety | Planned |
@@ -42,26 +47,29 @@ that stage, and its second planned commit.
 | 7 | [7A](#pr-7a) | Performance and graphics profiles | On hold |
 | 8 | [8A](#pr-8a) | Gameplay audio | Unscheduled |
 
-**Accepted review · 1A.2** · `AI-11-hop-and-hud`, version `0.11.0`.
-The timer follows simulation ticks from the first exit from the start circle.
-The skull counts deaths at lava contact. Check the clock before departure, in the
-menu, during a loss, after respawn and at victory. Restart clears both counters.
-Windows Debug, Windows Release and Linux Release (WSL) passed 8/8 CTest cases each.
-Android Debug built and Windows Debug passed Vulkan smoke. The owner accepted both
-1A changes. The next PR after merging 1A is 1B (garden materials).
+**Accepted review · 1B.1** · `AI-12-living-garden`, version `0.12.0`.
+Base [PR #11](https://github.com/madmazoku/VulkanTest/pull/11) (`769473e`).
+Windows Debug and Release and Linux Release (WSL) each passed 8/8 CTest cases.
+All 19 Python tests passed. Windows Debug smoke and renderer checks reported zero
+validation errors. The Android Debug APK built. All four builds produced identical
+turf data. Phone and Steam Deck hardware checks remain open.
+The owner accepted the base turf. Next come plant variation and landmarks in 1B.2,
+then gravel and its transition to turf in 1B.3.
 
-## Eight stages and twelve proposed PRs
+## Eight stages and fourteen proposed PRs
 
 Read the [shared rules](#shared-rules) before starting a PR. Stages 1–6 cover the
-dynamic labyrinth in ten sequential PRs. Stages 7 and 8 each have their own scope
+dynamic labyrinth in twelve PRs. Stages 7 and 8 each have their own scope
 and acceptance checks. Either can proceed independently of the other. Their timing
 and final PR breakdown remain open.
 
 | Stage | PR | Depends on | Playable or inspectable result | Original scope |
 |---|---|---|---|---|
 | 1 · Living garden | [1A](#pr-1a) | AI-10 | Hop on every input type, run clock and loss counter | 1 |
-| 1 · Living garden | [1B](#pr-1b) | 1A | Garden, ritual circles, legible surfaces and a recovering grass trail | 1 |
-| 2 · Mutable surfaces | [2A](#pr-2a) | 1B | Play a fixed board with irregular, merged pits | 2 |
+| 1 · Living garden | [1B](#pr-1b) | 1A | Turf, gravel, legible surfaces and a recovering grass trail | 1 |
+| 1 · Ancient stones | [1C](#pr-1c) | 1B | Masonry and ritual circles with runic addresses | 1 |
+| 1 · Football | [1D](#pr-1d) | 1A | Detailed football with recessed seams, independently deferrable | 1 |
+| 2 · Mutable surfaces | [2A](#pr-2a) | 1C | Play a fixed board with irregular, merged pits | 2 |
 | 2 · Mutable surfaces | [2B](#pr-2b) | 2A | Change a board during a run using scripted events, preserving fog and play state | 2 |
 | 3 · Meteorites | [3A](#pr-3a) | 2B | Inspect repeatable candidate events and route decisions in test scenarios | 2 |
 | 3 · Meteorites | [3B](#pr-3b) | 3A | Play the opening wave and later floor strikes, including death and shock | 2 |
@@ -210,26 +218,54 @@ after a checkpoint, pause, finish and restart. Review the HUD at phone size.
 
 ### PR 1B
 
-**Garden materials, ritual circles and pressed grass.** Preserve the football, tilt cues,
-camera scale, existing start hill, checkpoint holds, goal cup and current pit gameplay.
+**Living garden.** Keep the existing gameplay and marker shapes. Use a painterly
+miniature world with rounded forms, clear color groups, restrained fine detail
+and soft, physically responsive light. Avoid ink outlines. Keep this style through
+stage 6 as living greens give way to ash and glowing rock.
 
-1. **Surfaces.** Replace the checkerboard with close-cut turf, clover, small daisies
-   and clusters in irregular patches. Combine fine blade variation, flowers at ball
-   scale and broad tonal variation. Avoid a visible grid or mowing stripes. Anchor
-   details in board space so a local rebuild leaves distant flowers in place.
-   Use pebbly soil for Grip, warm fieldstone for interior walls and heavy dark granite
-   for the indestructible perimeter. [FloorPattern](../src/floor_pattern.cpp) and
-   physical material settings drive appearance and rolling feedback. The defaults
-   `0.020` and `0.075` are editable. Filter fine detail at distance and keep average
-   colors consistent with [indirect light](../assets/shaders/diffuse_source.glsl).
-   Try triplanar wall sampling and derivative filtering in
-   [board.frag](../assets/shaders/board.frag). Check that changing a material's
-   rolling resistance still changes the visual grain in the corresponding direction.
-2. **Protected circles.** Place living vegetation around engraved stone rings. Keep
-   their small green refuges through late-stage burning. Preserve the existing marker
-   geometry and capture semantics. Light runes around the perimeter in capture order.
-   Keep beacons under the virtual glass, visible in fog subject to depth occlusion.
-   Ground markings follow the same sight mask as the floor.
+1. **Turf.** Bake a small repeatable material with mipmaps at build time, upload
+   once per device and keep details fixed in board space. Use periodic smooth
+   fields with matching slopes and curvature where appropriate. Filter the fine
+   grain at distance and match the average color in indirect light. Preserve the
+   continuous coating around pit rims. Keep rough patches readable during this step.
+2. **Plant variation.** Combine irregular broad tones, small groups of blades,
+   clover and clusters of daisies into motion cues. Avoid a visible grid or mowing
+   stripes. Use the layout seed and board coordinates so changes to physics or a
+   local rebuild keep distant flowers in place. Start with a surface material.
+3. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
+   soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
+   Use [FloorPattern](../src/floor_pattern.cpp) and explicit overrides for the
+   physical boundary, with a narrow visual transition. Keep editable resistance
+   (defaults 0.020 and 0.075) linked to grain, gloss and rolling feedback.
+4. **Trail.** Compress samples by curvature, speed and age with a bounded storage
+   budget. Preserve turns, bounces, takeoff and landing. Break the trail over non-turf,
+   in flight, at death and on respawn. Stamp a landing on grass. Erase destroyed turf
+   locally. Recover blade direction and sheen over about three seconds. Treat the
+   original 24 points, 400-byte estimate and 98% early-out rate as hypotheses.
+
+**Check.** Compare both cameras at near and far zoom over the same trajectory.
+Check rolling speed perception, distant shimmer, resistance edits and fog.
+Look for a trail across a jump, a shortcut across a bounce or a line joining
+death to spawn. All three are defects.
+
+### PR 1C
+
+**Ancient stones.**
+
+1. **Masonry.** Use warm fieldstone for interior walls and large dark granite
+   blocks for the indestructible frame. Anchor stone identity in board XYZ so
+   rounded ends, crowns and future cuts expose consistent material. In 4A give
+   fresh cuts chips and scorched edges without aged moss. Compare relief from
+   normals with parallax occlusion mapping at the same seed, tilt and zoom.
+2. **Protected circles.** Fit segmented stone rings to the start hill, checkpoint
+   pads and goal cup. Preserve smooth collision surfaces, radii and capture rules.
+   Surround the rings with living vegetation protected through late-stage burning.
+3. **Addresses.** Compose distinct sequences from the 24 Elder Futhark glyphs
+   using the layout seed. Try a common prefix and a per-marker suffix. Retain
+   addresses through restart, respawn and local rebuilds. Use reusable glyphs
+   independent of the stone geometry. Light the symbols in sequence and fill a
+   connecting groove continuously. Preserve four large directional cues, depth
+   occlusion of beacons under the glass and the floor sight mask on engravings.
 
    | Marker | Direction and state |
    |---|---|
@@ -237,16 +273,17 @@ camera scale, existing start hill, checkpoint holds, goal cup and current pit ga
    | Checkpoint | Bidirectional violet runes, changing to blue when active |
    | Goal | Inward gold runes around the cup, clear completion cue |
 
-3. **Trail.** Compress samples by curvature, speed and age with a bounded storage
-   budget. Preserve turns, bounces, takeoff and landing. Break the trail over non-turf,
-   in flight, at death and on respawn. Stamp a landing on grass. Erase destroyed turf
-   locally. Start with about three seconds of recovery. Treat the original 24 points,
-   400-byte estimate and 98% early-out rate as hypotheses.
+**Check.** Verify material continuity at bends and junctions, readable progress
+at phone scale, stable addresses and correct beacon visibility in fog.
 
-**Check.** Compare both camera modes at near and far zoom over the same trajectory.
-Check rolling speed perception, distant shimmer, roughness changes, marker capture
-and legibility in fog. Look for a trail across a jump, a straight shortcut across a
-bounce, or a line joining death to spawn. All three are defects.
+### PR 1D
+
+1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
+   slightly convex panels and fine grain. Start with analytic bump mapping. Preserve
+   the turquoise panel, physical sphere and independent angular motion.
+
+**Check.** Follow seams between white panels during rolling and hopping. Check
+the rotating highlights, contact shadow and reflected colors at both zoom limits.
 
 ## Stage 2 · Mutable surfaces
 
@@ -368,7 +405,8 @@ Check a real controller and phone when available. Verify no vibration with feedb
 ### PR 4A
 
 **One subtraction rule for all raised obstacles.** First apply it to interior stone.
-Use the same rule for basalt in 5B.
+In 5B apply it to whole basalt columns and use their surviving exterior for route
+and sight checks. The minimum area for masonry shards applies only to masonry.
 
 1. **Target and cut.** Begin with the proposed Big-only wall targeting toggle.
    Exclude the outer frame. Subtract the potential crater footprint from the obstacle
@@ -428,11 +466,12 @@ the same spot and confirm old lights, cracks, heat sources and collision disappe
    jump and shock envelope over adjacent terrain. Check the variable ball radius,
    tilt and local relief. Choose a walkable bowl if growth traps the ball, intersects
    it, exceeds the height budget or invalidates a required route.
-2. **Obstacle behavior.** Use the shared exterior contour for collisions and sight.
-   Decorative column seams need no individual obstacles. A thick mass may fade
-   into fog beyond its near edge. Reuse 4A for subsequent hits, including splitting,
-   cleanup and new sightlines. Removed rock becomes crust or debris. A second floor
-   strike can melt it. Test masses touching masonry and the frame.
+2. **Obstacle behavior.** Use a shared hex grid fixed to the board. Try 0.50–0.60
+   board units across flats, independent of the selected ball radius. Remove whole
+   columns on a hit, regroup and reuse 4A for clearance, routes, collision and sight
+   along the new exterior. Preserve intact single columns unless they create traps.
+   Keep direct damage inside the warning. Extra cleanup leaves safe crust or debris.
+   A later floor strike can melt it. Test isolated columns and contacts with the frame.
 3. **Difficulty.** Offer beginner-to-hard presets or a slider backed by independent
    advanced settings for opening count, interval, large-strike chance, warning time,
    shock strength, cooling speed, raised outcome chance and wall targeting. Preserve
@@ -513,7 +552,7 @@ They are **proposals for measurement**. Record results before treating them as d
 | Shock | Strongest just outside the outline, fade over several ball radii | A clear hop with no repeated airborne lift, wall escape or constant rumble |
 | Pit geometry | 2–4 lobes, smooth union near 0.40 board units, 8 lip bands | Usable throats, stable normals, continuous contacts and render cost |
 | Breach | Existing wall width 0.36 units, aim for a clear 1.90-unit lane when feasible | Check full swept clearance. The original 1.35 leaves just 0.075 per side at radius 0.60 |
-| Fragment cleanup | Try minimum thickness 0.36–0.45 units and area 0.25–0.50 square units | Preserve substantial pieces, remove thin shards and avoid unplayable slots |
+| Masonry cleanup | Try minimum thickness 0.36–0.45 units and area 0.25–0.50 square units | Preserve substantial pieces, remove thin shards and avoid unplayable slots. Whole basalt columns use the 5B rule |
 | Maze complexity | Compare the original 30% per-hit shortcut and 55% remaining wall area ideas | Track cumulative start/save-to-goal routes as well. Neither heuristic guarantees playability |
 | Thermal lifetime | Try 0.55–1.45 times an independent nominal lifetime | Test localized reheating, long chains and pool count at several intervals |
 | Cooling and motion | 2 s warning surge, 0.8 s quench, 0.28 s collapse, 0.35 s growth | One clear gameplay transition with consistent support, shadows, effects and lethal state |

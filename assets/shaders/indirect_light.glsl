@@ -109,7 +109,7 @@ vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
         open *= smoothstep(0.0, 0.2, dot(normal, -direction));
         if (open <= 0.0) continue;
         float finish = 1.0, coating = 0.0;
-        vec3 color = surfacePaint(xy, 0.0, vec3(0.0), 0.3, finish, coating);
+        vec3 color = surfacePaint(xy, 0.0, vec3(0.0), finish, coating);
         if (finish > 0.5) color = grainColor(color, finishGrain(finish));
         color = fieldPaint(reliefColor(color, q.z), xy, dx, dy);
         float blocked = textureLod(contactMap, boardUV(xy), 0.0).r;
@@ -149,7 +149,7 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
                 point = q.xz;
             }
             float finish = 0.0, coating = 0.0;
-            vec3 color = surfacePaint(point, chart, scene.wallPaint.rgb, 0.3, finish, coating);
+            vec3 color = surfacePaint(point, chart, scene.wallPaint.rgb, finish, coating);
             if (finish > 0.5) color = grainColor(color, finishGrain(finish));
             return facing * patchVisibility(p, q, ball) * diffuseSource(q, vec3(-toward, 0.0), color, 0.0);
         }

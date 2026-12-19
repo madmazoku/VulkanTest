@@ -3,6 +3,11 @@
 ## Windows / Visual Studio 2026
 
 Установлены Desktop C++, CMake/Ninja, Windows SDK и Vulkan SDK. Нужен Python 3.10+ для инструментов. Шейдеры собирает glslc или glslang из Vulkan SDK.
+На всех платформах CMake вызывает [генератор травы](../tools/bake_turf.py) при первой
+сборке и при изменении генератора. Он использует стандартную библиотеку Python.
+Заголовок `generated/turf_data.h` остаётся в каталоге сборки. Текстура и все уровни
+детализации входят в приложение, отдельные файлы при установке не нужны.
+
 Открыть корень проекта через File → Open → Folder, выбрать Windows x64 Debug и startup item
 VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без отладчика.
 

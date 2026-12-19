@@ -697,7 +697,7 @@ glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position)
 BoardMaterial baseMaterial(BoardSurface surface)
 {
     if (surface == BoardSurface::Floor)
-        return BoardMaterial::Checkerboard;
+        return BoardMaterial::Smooth;
     if (surface == BoardSurface::Hole || surface == BoardSurface::Lava)
         return BoardMaterial::Hole;
     return BoardMaterial::Border;

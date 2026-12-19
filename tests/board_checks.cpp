@@ -58,8 +58,7 @@ void floorPatternChecks()
     BoardSimulation board(prototype);
     const auto& patch = prototype.materialRegions.front();
     expect(board.mesh()->materialAt(BoardSurface::Floor, {patch.center, 0}) == BoardMaterial::Grip &&
-               board.mesh()->materialAt(BoardSurface::Floor, {prototype.start, 0}) ==
-                   BoardMaterial::Checkerboard,
+               board.mesh()->materialAt(BoardSurface::Floor, {prototype.start, 0}) == BoardMaterial::Smooth,
            "The starting layout has a repeatable comparison patch");
 
     float lowest = 1, highest = 0;
@@ -113,14 +112,14 @@ void floorPatternChecks()
                original.floorPattern().samples() != another.floorPattern().samples(),
            "Equal seeds reconstruct the field and different seeds change the surface pattern");
     auto overridden = layout;
-    overridden.materialRegions[0] = {BoardSurface::Floor, {0, 0}, 40, BoardMaterial::Checkerboard};
+    overridden.materialRegions[0] = {BoardSurface::Floor, {0, 0}, 40, BoardMaterial::Smooth};
     const BoardMesh overrideMesh(overridden);
     bool found = false;
     for (auto vertex : original.vertices())
         if (original.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Grip)
         {
             found = true;
-            expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Checkerboard,
+            expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Smooth,
                    "Authored regions override generated patches");
             break;
         }
@@ -266,7 +265,7 @@ void meshChecks()
     const auto surface = board.mesh();
     expect(surface->materialAt(vt::BoardSurface::Floor, {0, -.25f, 0}) == vt::BoardMaterial::Grip &&
                surface->materialAt(vt::BoardSurface::Floor, {0, .25f, 0}) == vt::BoardMaterial::Grip &&
-               surface->materialAt(vt::BoardSurface::Floor, {0, 1, 0}) == vt::BoardMaterial::Checkerboard &&
+               surface->materialAt(vt::BoardSurface::Floor, {0, 1, 0}) == vt::BoardMaterial::Smooth &&
                surface->materialAt(vt::BoardSurface::Floor, {.6f, 0, 0}) == vt::BoardMaterial::Border,
            "Circle coverage crosses floor triangle edges and later regions override earlier ones");
     expect(surface->materialAt(vt::BoardSurface::West, {-8, 2, .25f}) == vt::BoardMaterial::Grip &&
@@ -700,7 +699,7 @@ void contactChecks()
         floor = advanceBall(plane, level, floorBall, gravity, dt).floor;
         grip = advanceBall(plane, level, gripBall, gravity, dt).floor;
     }
-    expect(floor && grip && floor->material == BoardMaterial::Checkerboard &&
+    expect(floor && grip && floor->material == BoardMaterial::Smooth &&
                grip->material == BoardMaterial::Grip &&
                std::abs(floor->tangentialSpeed - floorBall.velocity.x) < 1e-5f &&
                std::abs(grip->tangentialSpeed - gripBall.velocity.x) < 1e-5f,

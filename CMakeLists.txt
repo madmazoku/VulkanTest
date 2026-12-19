@@ -131,12 +131,19 @@ add_custom_command(OUTPUT "${_shader_header}"
         assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl
         assets/shaders/lava_light.glsl tools/embed_shaders.py
     VERBATIM)
+set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
+add_custom_command(OUTPUT "${_turf_header}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
+    DEPENDS tools/bake_turf.py
+    VERBATIM)
 add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/visibility.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
 set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)
 target_compile_definitions(vulkantest_world PUBLIC GLM_FORCE_CTOR_INIT)
-set(APP_SOURCES src/frame_timings.cpp src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/scene_pass.cpp src/color_target.cpp src/contact_map.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}")
+set(APP_SOURCES src/frame_timings.cpp src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/scene_pass.cpp src/color_target.cpp src/contact_map.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}"
+    src/turf_texture.cpp "${_turf_header}")
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})
     set_target_properties(VulkanTest PROPERTIES OUTPUT_NAME main)

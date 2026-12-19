@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.12.0] - Unreleased (AI-12)
+
+- Replace the checkerboard with close-cut turf. The same field covers slopes and rounded pit lips. The existing floor materials still control rolling resistance, grain and haptics.
+
 ## [0.11.0] - Unreleased (AI-11)
 
 - Hop with Space, a left click on the field, West (Square / X) on a gamepad or the touch HUD. C still levels the board. Motion flicks remain available.
