@@ -4,7 +4,7 @@
 
 namespace vt::boardvk
 {
-// A single device-local tile shared by every layout and both cameras.
+// Turf and a plant atlas shared by every layout and both cameras.
 class TurfTexture
 {
   public:

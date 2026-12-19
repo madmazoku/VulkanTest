@@ -55,9 +55,9 @@ static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
               offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
               sizeof(Scene) == 784 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
 
-// Level buffer order: floor lattice, std430 light grid, vertices. The grid starts on a 4 KiB boundary.
+// Level buffer order: floor lattice and garden, std430 light grid, vertices.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
-constexpr VkDeviceSize gridOffset = sizeof(FloorPattern::Samples);
+static_assert(sizeof(glm::ivec4) == 16);
 static_assert(LavaLightGrid::side == 16 && sizeof(LavaLightGrid::ranges) == 256 * 8 &&
               sizeof(glm::vec4) == 16);
 
@@ -397,7 +397,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
             {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
              VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
@@ -410,9 +410,9 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         setLayout.bindingCount = std::size(bindings);
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
-        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
+        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
                                               {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7},
-                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.maxSets = 1;
@@ -555,6 +555,13 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     if (mesh == mesh_)
         return;
     const auto& vertices = drawing.vertices;
+    const auto& garden = drawing.garden;
+    const auto& samples = mesh->floorPattern().samples();
+    const auto groupBytes = garden.groups.size() * sizeof(glm::vec4);
+    const VkDeviceSize patternBytes =
+        sizeof(samples) + sizeof(garden.transform) + sizeof(garden.bounds) + groupBytes;
+    constexpr VkDeviceSize alignment = 256; // Maximum Vulkan storage buffer offset alignment.
+    const VkDeviceSize gridOffset = (patternBytes + alignment - 1) / alignment * alignment;
     const LavaLightGrid grid(mesh->halfSize(), drawing.heatSources);
     const VkDeviceSize diskBytes = grid.disks.size() * sizeof(glm::vec4);
     const VkDeviceSize gridBytes = sizeof(grid.ranges) + diskBytes;
@@ -566,14 +573,17 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         const VkDeviceSize vertexBytes = vertices.size() * sizeof(BoardVertex);
         const VkDeviceSize bytes = vertexOffset + vertexBytes;
         createBuffer(physicalDevice, device, bytes,
-                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
-                         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, buffer,
                      memory);
         void* mapped = nullptr;
         check(vkMapMemory(device, memory, 0, bytes, 0, &mapped));
         auto* base = static_cast<std::byte*>(mapped);
-        std::memcpy(base, mesh->floorPattern().samples().data(), gridOffset);
+        std::memcpy(base, samples.data(), sizeof(samples));
+        auto* layout = base + sizeof(samples);
+        std::memcpy(layout, &garden.transform, sizeof(garden.transform));
+        std::memcpy(layout + sizeof(garden.transform), &garden.bounds, sizeof(garden.bounds));
+        std::memcpy(base + patternBytes - groupBytes, garden.groups.data(), groupBytes);
         std::memcpy(base + gridOffset, grid.ranges.data(), sizeof(grid.ranges));
         if (diskBytes)
             std::memcpy(base + gridOffset + sizeof(grid.ranges), grid.disks.data(), diskBytes);
@@ -595,7 +605,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         vkDestroyBuffer(device, surfaceVertices_, nullptr);
     if (surfaceMemory_)
         vkFreeMemory(device, surfaceMemory_, nullptr);
-    const VkDescriptorBufferInfo patternInfo{buffer, 0, gridOffset};
+    const VkDescriptorBufferInfo patternInfo{buffer, 0, patternBytes};
     const VkDescriptorBufferInfo gridInfo{buffer, gridOffset, gridBytes};
     VkWriteDescriptorSet writes[2]{};
     for (auto& write : writes)
@@ -605,7 +615,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         write.descriptorCount = 1;
     }
     writes[0].dstBinding = 2;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     writes[0].pBufferInfo = &patternInfo;
     writes[1].dstBinding = 8;
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;

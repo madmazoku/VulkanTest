@@ -69,6 +69,12 @@ class BoardMesh
     {
         return floorPattern_;
     }
+    std::optional<std::uint32_t> floorPatternSeed() const
+    {
+        return floorPatternSeed_;
+    }
+    // Conservative clearance for a disk on uninterrupted smooth ground.
+    bool clearSmoothFloor(glm::vec2 center, float radius) const;
 
     // Later regions override earlier regions on the same surface.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;

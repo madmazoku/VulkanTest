@@ -129,7 +129,7 @@ add_custom_command(OUTPUT "${_shader_header}"
     DEPENDS ${_shader_inputs} assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
         assets/shaders/color_space.glsl assets/shaders/optical_material.glsl assets/shaders/football.glsl
         assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl
-        assets/shaders/lava_light.glsl tools/embed_shaders.py
+        assets/shaders/garden.glsl assets/shaders/lava_light.glsl tools/embed_shaders.py
     VERBATIM)
 set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
 add_custom_command(OUTPUT "${_turf_header}"

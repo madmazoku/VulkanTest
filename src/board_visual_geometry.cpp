@@ -3,6 +3,8 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/mat2x2.hpp>
+#include <glm/matrix.hpp>
 
 namespace vt
 {
@@ -26,7 +28,42 @@ LavaLightGrid::LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sou
         }
 }
 
-BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::move(source))
+GardenGrid::GardenGrid(const BoardMesh& mesh)
+{
+    constexpr float spacing = 1.35f;
+    constexpr float reach = .48f;
+    const glm::mat2 turn(.8f, .6f, -.6f, .8f);
+    const auto seed = mesh.floorPatternSeed().value_or(0u) * 2654435769u;
+    const auto offset = glm::vec2(seed & 65535u, seed >> 16) / 256.f;
+    transform = {offset, turn[0] / spacing};
+    const auto middle = turn * offset / spacing;
+    const auto extent =
+        (glm::abs(turn[0]) * mesh.halfSize().x + glm::abs(turn[1]) * mesh.halfSize().y) / spacing;
+    const glm::ivec2 first(glm::floor(middle - extent));
+    const auto count = glm::ivec2(glm::floor(middle + extent)) - first + 1;
+    bounds = {first, count};
+    groups.resize(count.x * count.y, glm::vec4(0));
+    for (int y = 0; y < count.y; ++y)
+        for (int x = 0; x < count.x; ++x)
+        {
+            const auto cell = first + glm::ivec2(x, y);
+            std::uint32_t h = std::uint32_t(cell.x) * 1597334677u ^ std::uint32_t(cell.y) * 3812015801u;
+            h = (h ^ (h >> 16)) * 2246822519u;
+            h = (h ^ (h >> 13)) * 3266489917u;
+            h ^= h >> 16;
+            const float size = glm::mix(.66f, 1.f, float((h >> 4) & 15u) / 15.f);
+            const auto jitter = glm::vec2((h >> 8) & 63u, (h >> 14) & 63u) / 63.f - .5f;
+            // Keep the entire stamp in its cell, including the maximum eye/light shift
+            // (0.375 for the artwork + 0.08 * 1.25 for the highest petals).
+            const auto center = glm::vec2(cell) + .5f + jitter * (1.f - 2.f * reach * size);
+            const auto root = glm::transpose(turn) * (center * spacing) - offset;
+            const float width = spacing * size;
+            if (mesh.clearSmoothFloor(root, reach * width))
+                groups[y * count.x + x] = {root, width, float((h & 15u) | ((h >> 16) & 0xfff0u))};
+        }
+}
+
+BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::move(source)), garden(*mesh)
 {
     for (const auto& tri : mesh->triangles())
         ranges[static_cast<size_t>(tri.surface)].count += 3;

@@ -13,6 +13,7 @@ class FloorPattern
     using Samples = std::array<float, side * side>;
     explicit FloorPattern(const LevelDefinition& level);
     bool roughAt(glm::vec2 position) const;
+    bool roughInBox(glm::vec2 low, glm::vec2 high) const;
     const Samples& samples() const
     {
         return samples_;

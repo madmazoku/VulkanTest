@@ -28,8 +28,8 @@ that stage, and its second planned commit.
 |---|---|---|---|
 | 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted, merged in #11 (`7be69a8`) |
 | 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted, merged in #11 (`af29c50`) |
-| 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted |
-| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Planned |
+| 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted and committed (`217e12c`) |
+| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted |
 | 1 | [1B.3](#pr-1b) | Gravel, glass pebbles and material edges | Planned |
 | 1 | [1B.4](#pr-1b) | Recovering grass trail and landing marks | Planned |
 | 1 | [1C.1](#pr-1c) | Volumetric masonry, granite and parallax evaluation | Planned |
@@ -47,14 +47,15 @@ that stage, and its second planned commit.
 | 7 | [7A](#pr-7a) | Performance and graphics profiles | On hold |
 | 8 | [8A](#pr-8a) | Gameplay audio | Unscheduled |
 
-**Accepted review · 1B.1** · `AI-12-living-garden`, version `0.12.0`.
+**Accepted · 1B.2** · `AI-12-living-garden`, version `0.12.0`.
 Base [PR #11](https://github.com/madmazoku/VulkanTest/pull/11) (`769473e`).
 Windows Debug and Release and Linux Release (WSL) each passed 8/8 CTest cases.
-All 19 Python tests passed. Windows Debug smoke and renderer checks reported zero
+All 21 Python tests passed. Windows Debug smoke and renderer checks reported zero
 validation errors. The Android Debug APK built. All four builds produced identical
-turf data. Phone and Steam Deck hardware checks remain open.
-The owner accepted the base turf. Next come plant variation and landmarks in 1B.2,
-then gravel and its transition to turf in 1B.3.
+turf and plant data. Phone and Steam Deck hardware checks remain open.
+The owner accepted the refined turf, sharper flowers and clearance at walls, pits and rough floor. Rough areas use the temporary darker turf until gravel,
+glass pebbles and the transition to grass in 1B.3. Ball contact with the plants
+and their recovery belong to 1B.4.
 
 ## Eight stages and fourteen proposed PRs
 
@@ -231,17 +232,31 @@ stage 6 as living greens give way to ash and glowing rock.
 2. **Plant variation.** Combine irregular broad tones, small groups of blades,
    clover and clusters of daisies into motion cues. Avoid a visible grid or mowing
    stripes. Use the layout seed and board coordinates so changes to physics or a
-   local rebuild keep distant flowers in place. Start with a surface material.
+   local rebuild keep distant flowers in place. Use a layered surface material.
+   Model tips, clover leaves and flower heads at separate apparent heights. Give
+   each its own bends and cast short shadows along the room light. Sample external
+   shadows at each visible layer's height. In full shade retain diffuse shading
+   on curled petals and soft occlusion under leaves and blooms. Camera and
+   light projections must agree in both views. Keep groups clear of rounded wall
+   ends, fillets, the perimeter, pit lips and rough floor. Reserve enough space for
+   the entire group at maximum projection. Do not displace the collision mesh.
 3. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
    Use [FloorPattern](../src/floor_pattern.cpp) and explicit overrides for the
-   physical boundary, with a narrow visual transition. Keep editable resistance
-   (defaults 0.020 and 0.075) linked to grain, gloss and rolling feedback.
-4. **Trail.** Compress samples by curvature, speed and age with a bounded storage
-   budget. Preserve turns, bounces, takeoff and landing. Break the trail over non-turf,
-   in flight, at death and on respawn. Stamp a landing on grass. Erase destroyed turf
-   locally. Recover blade direction and sheen over about three seconds. Treat the
-   original 24 points, 400-byte estimate and 98% early-out rate as hypotheses.
+   physical boundary, with a narrow visual transition. Keep the whole-group clearance
+   check from 1B.2. Allow for the width of the transition when placing flowers.
+   Keep placement independent of camera tilt and the blended colour of an edge pixel.
+   Keep editable resistance (defaults 0.020 and 0.075) linked to grain, gloss
+   and rolling feedback.
+4. **Trail.** Flatten **grass blades, clover and flower heads** under the ball
+   at each supported contact. Let height, bend, sheen and the short plant shadows
+   respond together to local pressure. Keep the underlying layout fixed. Leave a
+   recovering strip after the ball rolls away, returning to the original plants
+   over about three seconds. Compress samples by curvature, speed and age within a
+   bounded budget. Preserve turns, bounces, takeoff and landing. Break the trail
+   over non-turf, in flight, at death and on respawn. Stamp a landing on grass.
+   Erase destroyed turf locally. Treat the original 24 points, 400-byte estimate
+   and 98% early-out rate as hypotheses.
 
 **Check.** Compare both cameras at near and far zoom over the same trajectory.
 Check rolling speed perception, distant shimmer, resistance edits and fog.

@@ -8,9 +8,9 @@ namespace vt::boardvk
 {
 namespace
 {
-constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, turf::levels, 0, 1};
+constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, turf::levels, 0, turf::layers};
 static_assert(turf::side == (1u << (turf::levels - 1)));
-static_assert(sizeof(turf::pixels) == 4 * (4 * turf::side * turf::side - 1) / 3);
+static_assert(sizeof(turf::pixels) == turf::layers * 4 * (4 * turf::side * turf::side - 1) / 3);
 } // namespace
 
 void TurfTexture::init(VkPhysicalDevice physical, VkDevice device)
@@ -22,7 +22,7 @@ void TurfTexture::init(VkPhysicalDevice physical, VkDevice device)
     image.format = VK_FORMAT_R8G8B8A8_UNORM;
     image.extent = {turf::side, turf::side, 1};
     image.mipLevels = turf::levels;
-    image.arrayLayers = 1;
+    image.arrayLayers = turf::layers;
     image.samples = VK_SAMPLE_COUNT_1_BIT;
     image.tiling = VK_IMAGE_TILING_OPTIMAL;
     image.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -35,7 +35,7 @@ void TurfTexture::init(VkPhysicalDevice physical, VkDevice device)
     VkImageViewCreateInfo view{};
     view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     view.image = image_;
-    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     view.format = image.format;
     view.subresourceRange = range;
     check(vkCreateImageView(device, &view, nullptr, &view_));
@@ -84,9 +84,9 @@ void TurfTexture::prepare(VkCommandBuffer commands)
     {
         const unsigned side = turf::side >> i;
         copies[i].bufferOffset = offset;
-        copies[i].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+        copies[i].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, turf::layers};
         copies[i].imageExtent = {side, side, 1};
-        offset += 4 * side * side;
+        offset += turf::layers * 4 * side * side;
     }
     vkCmdCopyBufferToImage(commands, staging_, image_, barrier.newLayout, turf::levels, copies.data());
     barrier.oldLayout = barrier.newLayout;

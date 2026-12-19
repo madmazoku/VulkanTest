@@ -18,13 +18,15 @@ layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
-layout(std140, set = 0, binding = 2) uniform FloorPattern {
-    vec4 packedSamples[256];
+layout(std430, set = 0, binding = 2) readonly buffer FloorPattern {
+    float samples[1024];
+    vec4 gardenTransform;
+    ivec4 gardenBounds;
+    vec4 groups[];
 } pattern;
 
 float node(ivec2 p) {
-    int i = p.y * 32 + p.x;
-    return pattern.packedSamples[i / 4][i % 4];
+    return pattern.samples[p.y * 32 + p.x];
 }
 
 bool roughAt(vec2 p) {
@@ -35,17 +37,24 @@ bool roughAt(vec2 p) {
                mix(node(cell + ivec2(0, 1)), node(cell + ivec2(1)), f.x), f.y) > 0.0;
 }
 
-#include "football.glsl"
-
-layout(set = 0, binding = 9) uniform sampler2D turf;
-
-// Separate the slow tint variation from the repeating blade pattern. Both direct
-// and reflected light see the same patch, even where the turf folds over a rim.
-vec3 turfColor(vec2 point) {
-    const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
-    float patchValue = textureLod(turf, turn * point / 10.7, 3.0).g;
-    return mix(vec3(0.049, 0.205, 0.067), vec3(0.193, 0.408, 0.076), patchValue);
+// Resolve the finish in the same priority order as BoardMesh::materialAt.
+float finishAt(vec2 point, float chart, float base, out int regionIndex) {
+    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
+        vec4 region = scene.materialRegions[i];
+        if (region.w == chart && region.z > 0.0 && distance(point, region.xy) <= region.z) {
+            regionIndex = i;
+            return scene.regionAppearance[i].w;
+        }
+    }
+    regionIndex = -1;
+    if (base < 0.5) return base;
+    if (distance(point, scene.markers[1].xy) < scene.cup.x) return 3.0;
+    if (scene.floorFinish.z > 0.5 && roughAt(point)) return 2.0;
+    return base;
 }
+
+#include "football.glsl"
+#include "garden.glsl"
 
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
 void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
@@ -62,8 +71,8 @@ void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
     }
 }
 
-float lightVisibility(vec3 normal) {
-    vec3 origin = worldPosition + normal * (0.32 * scene.shadow.x);
+float lightVisibility(vec3 receiver, vec3 normal) {
+    vec3 origin = receiver + normal * (0.32 * scene.shadow.x);
     vec3 projected = (scene.lightViewProjection * vec4(origin, 1.0)).xyz;
     vec2 uv = projected.xy * 0.5 + 0.5;
     vec2 size = vec2(textureSize(shadowMap, 0));
@@ -204,18 +213,11 @@ vec3 seenColor(vec3 color, vec2 sight) {
 
 // Primary surfaces and secondary sources share material regions and floor finishes.
 vec3 surfacePaint(vec2 point, float chart, vec3 color, inout float finish, inout float coating) {
-    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(point)) finish = 2.0;
-    if (finish > 0.5 && distance(point, scene.markers[1].xy) < scene.cup.x) finish = 3.0;
-    // Match BoardMesh::materialAt: the last matching region takes precedence.
-    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
-        vec4 region = scene.materialRegions[i];
-        if (region.w == chart && region.z > 0.0 && distance(point, region.xy) <= region.z) {
-            vec4 appearance = scene.regionAppearance[i];
-            coating = 0.0;
-            finish = appearance.w;
-            color = appearance.rgb;
-            break;
-        }
+    int region;
+    finish = finishAt(point, chart, finish, region);
+    if (region >= 0) {
+        coating = 0.0;
+        color = scene.regionAppearance[region].rgb;
     }
     if (finish > 0.5) color = turfColor(point);
     if (finish > 2.5) color = mix(color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
@@ -225,6 +227,10 @@ vec3 surfacePaint(vec2 point, float chart, vec3 color, inout float finish, inout
 float finishGrain(float finish) {
     float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
     return smoothstep(0.0, 0.15, resistance);
+}
+
+float grainRoughness(float grain) {
+    return mix(0.52, 0.91, grain);
 }
 
 vec3 grainColor(vec3 color, float grain) {
@@ -286,16 +292,18 @@ void main() {
         vec3 normal = smoothNormal;
         vec3 light = normalize(scene.lightDirection.xyz);
         vec3 eye = normalize(scene.eye.xyz - worldPosition);
+        GardenLight plants = GardenLight(vec2(1.0), 0.0);
+        vec3 receiver = worldPosition;
+        vec3 fillNormal = smoothNormal;
         float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
         if (finish > 0.5) {
             float grain = finishGrain(finish);
             // Keep the visual cue tied to the surface finish, with its own optical range.
-            float floorRoughness = mix(0.52, 0.91, grain);
+            float floorRoughness = grainRoughness(grain);
             roughness = shaft ? mix(roughness, floorRoughness, coating) : floorRoughness;
             // Explicit gradients from before the fog exit keep mip selection
             // valid across visibility and material boundaries.
-            const float tile = 3.2;
-            vec4 grass = textureGrad(turf, materialPoint / tile, dx / tile, dy / tile);
+            vec4 grass = grassBlades(materialPoint, dx, dy);
             color *= 1.0 + vec3(1.66, 1.24, 0.62) * (grass.r - 0.5) + 0.16 * (grass.g - 0.5);
             vec2 slope = (grass.ba - 0.5) * mix(0.20, 3.75, grain);
             vec3 perturbation = vec3(slope, 0);
@@ -306,6 +314,19 @@ void main() {
             color = grainColor(color, grain);
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
+            if (finish == 1.0) {
+                float lift = shaft ? coating : 1.0;
+                mat3 toBoard = mat3(scene.worldToBoard);
+                vec3 viewStep = gardenRay(eye, smoothNormal);
+                vec2 viewRay = (toBoard * viewStep).xy;
+                vec2 sunRay = (toBoard * gardenRay(light, smoothNormal)).xy;
+                bladeTips(color, normal, plants, materialPoint, mat2(dx, dy), viewRay, sunRay, lift);
+                plantGroups(color, normal, plants, materialPoint, mat2(dx, dy),
+                            smoothNormal, viewRay, sunRay, lift);
+                // Read the wall and ball shadows at the same height as the visible plant.
+                receiver += plants.height * viewStep;
+                fillNormal = normal;
+            }
             color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
             else color = fieldPaint(color, materialPoint, dx, dy);
@@ -328,12 +349,13 @@ void main() {
         // Lava is self-luminous. The contact map only attenuates ambient light.
         if (lava) color = material.emission;
         else {
-            float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(smoothNormal) : 0.0;
+            float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(receiver, smoothNormal) : 0.0;
             vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
             IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
             if (shaft)
                 indirect.occlusion = combineOcclusion(indirect.occlusion, shaftOcclusion(localPosition) * (1.0 - coating));
-            color = shade(material, smoothNormal, normal, light, eye, visible, indirect);
+            indirect.occlusion = combineOcclusion(indirect.occlusion, 1.0 - plants.transmission.y);
+            color = shade(material, fillNormal, normal, light, eye, visible * plants.transmission.x, indirect);
             mat3 toBoard = mat3(scene.worldToBoard);
             color += lavaLight(localPosition, n, toBoard * normal, toBoard * eye, material, ball);
         }

@@ -127,6 +127,47 @@ void floorPatternChecks()
     std::printf("Generated rough floor over 16 layouts: %.1f to %.1f percent\n", 100 * lowest, 100 * highest);
 }
 
+void gardenChecks()
+{
+    using namespace vt;
+    LevelDefinition level;
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -2}, {0, 1}}};
+    level.maze = maze;
+    level.materialRegions[0] = {BoardSurface::Floor, {-2, 0}, .6f, BoardMaterial::Grip};
+    level.holes.push_back({{2, 0}, .7f});
+    const BoardMesh mesh(level);
+    constexpr float radius = .5f;
+    expect(!mesh.clearSmoothFloor({.75f, 0}, radius) && !mesh.clearSmoothFloor({0, 1.75f}, radius) &&
+               mesh.clearSmoothFloor({0, 2}, radius),
+           "A plant must clear the fillet on the side and around the rounded end of a wall");
+    expect(!mesh.clearSmoothFloor({-2, 1}, radius) && !mesh.clearSmoothFloor({2, 1}, radius) &&
+               !mesh.clearSmoothFloor({3.6f, 0}, radius) && mesh.clearSmoothFloor({-2, 1.2f}, radius),
+           "Roots on grass still need room for the whole group near gravel, pits and the perimeter");
+
+    const BoardMesh generated(makeRandomLevel(913));
+    const GardenGrid garden(generated);
+    int flowers = 0;
+    bool valid = true;
+    for (const auto& group : garden.groups)
+    {
+        if (group.z == 0)
+            continue;
+        const glm::vec2 center(group);
+        const float reach = .48f * group.z;
+        if (std::uint32_t(group.w) & 8u)
+            ++flowers;
+        for (const auto& edge : generated.wallOutline())
+            valid &= distanceTo(center, edge) > reach + MazeLayout::fillet;
+        for (int y = -4; y <= 4; ++y)
+            for (int x = -4; x <= 4; ++x)
+                valid &= !generated.floorPattern().roughAt(center + glm::vec2(x, y) * (reach / 4));
+    }
+    expect(valid && flowers > 0, "Generated flowers keep their entire projected footprint on the lawn");
+    expect(garden.groups == GardenGrid(generated).groups,
+           "Rebuilding the same layout keeps the same flowers");
+}
+
 void boardAccelerationChecks()
 {
     vt::LevelDefinition level;
@@ -1083,6 +1124,7 @@ int main()
     localReliefChecks();
     terrainChecks();
     floorPatternChecks();
+    gardenChecks();
     contactChecks();
     physicsSettingsChecks();
     vt::LevelDefinition level;

@@ -3,6 +3,7 @@
 ## [0.12.0] - Unreleased (AI-12)
 
 - Replace the checkerboard with close-cut turf. The same field covers slopes and rounded pit lips. The existing floor materials still control rolling resistance, grain and haptics.
+- Add raised grass tips, clover, daisies and occasional yellow and blue flowers. Their short shadows follow the light, and tilt reveals the different heights. Plants stay in place across restarts and physics adjustments and change with the layout. The whole cluster stays clear of wall bases, pit rims and rough ground.
 
 ## [0.11.0] - Unreleased (AI-11)
 
