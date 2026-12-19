@@ -23,6 +23,7 @@ class MouseInput final : public IInputStrategy
 
   private:
     bool lost_ = false;
+    bool pendingHop_ = false;
     float tiltX_ = 0;
     float tiltY_ = 0;
     float pendingX_ = 0;

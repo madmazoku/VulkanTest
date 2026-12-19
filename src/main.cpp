@@ -272,17 +272,19 @@ int main(int argc, char** argv)
             Uint64 last = SDL_GetTicksNS();
             while (running)
             {
+                bool suppressLift = background || pendingBoard.valid() || !rendererActive;
                 SDL_Event e;
                 while (SDL_PollEvent(&e))
                 {
                     // SDL also synthesizes a mouse button for the first touch. A field gesture must
                     // never arm an ImGui button, even if multiple finger samples arrive in one frame.
-                    const bool fieldPress = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-                                            e.button.which == SDL_TOUCH_MOUSEID &&
-                                            menu.touchOnField({e.button.x, e.button.y});
-                    if (rendererActive && !fieldPress)
+                    const bool mouseDown = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                    const bool fieldPress = mouseDown && menu.touchOnField({e.button.x, e.button.y});
+                    if (rendererActive && !(fieldPress && e.button.which == SDL_TOUCH_MOUSEID))
                         ImGui_ImplSDL3_ProcessEvent(&e);
-                    input.onEvent(e);
+                    // A click starting on the HUD stays there even if the pointer moves before poll().
+                    if (!mouseDown || fieldPress)
+                        input.onEvent(e);
                     if (e.type >= SDL_EVENT_FINGER_DOWN && e.type <= SDL_EVENT_FINGER_CANCELED &&
                         rendererActive && !background &&
                         (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
@@ -308,6 +310,10 @@ int main(int argc, char** argv)
                     if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WINDOW_MINIMIZED ||
                         e.type == SDL_EVENT_GAMEPAD_REMOVED)
                         haptics.stop();
+                    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WINDOW_MINIMIZED ||
+                        e.type == SDL_EVENT_GAMEPAD_REMOVED || e.type == SDL_EVENT_MOUSE_REMOVED ||
+                        e.type == SDL_EVENT_KEYBOARD_REMOVED)
+                        suppressLift = true;
                     if (previewSky && e.type == SDL_EVENT_KEY_DOWN &&
                         (e.key.key == SDLK_ESCAPE || e.key.key == SDLK_AC_BACK))
                         running = false;
@@ -317,6 +323,7 @@ int main(int argc, char** argv)
                     {
                         haptics.stop();
                         background = true;
+                        suppressLift = true;
                         pinch.reset();
                         accumulator = 0;
                         pendingLift = 0;
@@ -480,7 +487,7 @@ int main(int argc, char** argv)
                 const auto commands = menu.controls(
                     scale, input.requestedSource(), input.maxAngleDegrees, simulation.frame().goal,
                     simulation.level().physicsSettings(), defaultPhysics,
-                    simulation.mesh()->maxTerrainSlope(), simulation.level().floorPatternSeed);
+                    simulation.mesh()->maxTerrainSlope(), simulation.level().floorPatternSeed, touchPresent);
                 if (commands.chooseSource)
                 {
                     haptics.stop();
@@ -491,6 +498,8 @@ int main(int argc, char** argv)
                     input.maxAngleDegrees = *commands.maxAngleDegrees;
                 if (commands.calibrate)
                     input.trigger(Action::Calibrate);
+                if (commands.hop)
+                    input.trigger(Action::Hop);
                 const bool focused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
                 // The open menu is modal for the mouse, so drags cannot tilt the board behind it.
                 input.addZoom(zoom * (pinch.takeFactor() - 1));
@@ -550,9 +559,13 @@ int main(int argc, char** argv)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
-                    if (!frame.available || frame.pressed(Action::Calibrate) || commands.chooseSource)
+                    if (suppressLift || !frame.available || frame.pressed(Action::Calibrate) ||
+                        commands.chooseSource)
                         pendingLift = 0;
-                    pendingLift = std::max(pendingLift, frame.liftSpeed);
+                    else if (frame.pressed(Action::Hop))
+                        pendingLift = simulation.hopSpeed();
+                    else
+                        pendingLift = std::max(pendingLift, frame.liftSpeed);
                     accumulator += dt;
                     while (accumulator >= BoardSimulation::stepSeconds)
                     {

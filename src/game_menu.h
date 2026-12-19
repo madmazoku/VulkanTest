@@ -20,6 +20,7 @@ struct MenuCommands
     std::optional<float> maxAngleDegrees;
     std::optional<BoardPhysicsSettings> restartWithPhysics;
     bool calibrate = false;
+    bool hop = false;
     bool toggle = false;
     bool restart = false;
     bool newLayout = false;
@@ -41,7 +42,7 @@ class GameMenu
     MenuCommands controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                           GoalState goal, const BoardPhysicsSettings& physics,
                           const BoardPhysicsSettings& defaults, float appliedMaxSlope,
-                          std::optional<std::uint32_t> seed);
+                          std::optional<std::uint32_t> seed, bool hasTouch);
     CameraChoice cameraChoice() const
     {
         return camera_;

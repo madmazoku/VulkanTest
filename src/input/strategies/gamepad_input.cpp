@@ -12,6 +12,7 @@ struct Binding
     SDL_GamepadButton button;
 };
 constexpr Binding bindings[] = {{Action::Calibrate, SDL_GAMEPAD_BUTTON_SOUTH},
+                                {Action::Hop, SDL_GAMEPAD_BUTTON_WEST},
                                 {Action::Settings, SDL_GAMEPAD_BUTTON_START},
                                 {Action::Map, SDL_GAMEPAD_BUTTON_BACK}};
 

@@ -1,4 +1,5 @@
 #include "game_menu.h"
+#include "board_simulation.h"
 #include "display_location.h"
 #include "frame_timings.h"
 #include "imgui.h"
@@ -39,6 +40,37 @@ constexpr ForgetSpeed forgetSpeeds[] = {{"Never", 0},
                                         {"Instant", std::numeric_limits<float>::infinity()}};
 constexpr auto defaultSpeed = std::ranges::find(forgetSpeeds, 1.f / 3, &ForgetSpeed::halfLivesPerSecond);
 static_assert(defaultSpeed != std::end(forgetSpeeds));
+
+void drawRunHud(const WorldFrame& world)
+{
+    // Integer simulation ticks keep the displayed tenth stable at every render rate.
+    constexpr auto ticksPerTenth = BoardSimulation::ticksPerSecond / 10;
+    static_assert(BoardSimulation::ticksPerSecond % 10 == 0);
+    const auto tenths = world.runTicks() / ticksPerTenth;
+    ImGui::Text("%02llu:%02llu.%llu", static_cast<unsigned long long>(tenths / 600),
+                static_cast<unsigned long long>(tenths / 10 % 60),
+                static_cast<unsigned long long>(tenths % 10));
+    ImGui::SameLine();
+
+    // The embedded font has no skull glyph. Draw a small silhouette at text height.
+    const float size = ImGui::GetFontSize();
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    auto point = [&](float x, float y) { return ImVec2(p.x + size * x, p.y + size * y); };
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImU32 skull = ImGui::GetColorU32(world.falling ? ImVec4(1, .61f, .46f, 1)
+                                                         : ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    const ImU32 cutout = IM_COL32(16, 22, 29, 255);
+    draw->AddCircleFilled(point(.5f, .40f), .39f * size, skull);
+    draw->AddRectFilled(point(.25f, .55f), point(.75f, .89f), skull, .06f * size);
+    draw->AddCircleFilled(point(.34f, .42f), .11f * size, cutout);
+    draw->AddCircleFilled(point(.66f, .42f), .11f * size, cutout);
+    draw->AddTriangleFilled(point(.50f, .54f), point(.43f, .66f), point(.57f, .66f), cutout);
+    draw->AddLine(point(.42f, .76f), point(.42f, .89f), cutout, .06f * size);
+    draw->AddLine(point(.58f, .76f), point(.58f, .89f), cutout, .06f * size);
+    ImGui::Dummy({size, size});
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::Text("%u", world.losses);
+}
 } // namespace
 
 GameMenu::GameMenu(bool showVisibility, bool showMeasurements, bool heatHaze)
@@ -111,7 +143,7 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
                                 GoalState goal, const BoardPhysicsSettings& physics,
                                 const BoardPhysicsSettings& defaults, float appliedMaxSlope,
-                                std::optional<std::uint32_t> seed)
+                                std::optional<std::uint32_t> seed, bool hasTouch)
 {
     MenuCommands commands;
     hudButtons_.clear();
@@ -133,6 +165,12 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     commands.toggle = button(open_ ? "Resume" : "Menu");
     ImGui::SameLine();
     commands.calibrate = button("Neutral");
+    if (hasTouch && !open_ && goal != GoalState::Complete)
+    {
+        if (ImGui::GetContentRegionAvail().x >= 75 * scale)
+            ImGui::SameLine();
+        commands.hop = button("Hop");
+    }
     if (goal == GoalState::Complete && !open_)
     {
         if (ImGui::GetContentRegionAvail().x >= 150 * scale)
@@ -260,6 +298,7 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
                       CameraMode camera, DisplayLocation display, bool hasTouch,
                       const FrameStats& stats) const
 {
+    drawRunHud(world);
     if (open_)
     {
         // Diagnostics are drawn after input is polled, so they must stay non-interactive.
@@ -268,15 +307,16 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         {
         case InputSource::Keyboard:
             ImGui::TextWrapped(
-                "WASD / arrows: tilt. E / R: zoom in / out. C / Space: neutral. Esc: menu. Q: quit.");
+                "WASD / arrows: tilt. Space: hop. C: neutral. E / R: zoom in / out. Esc: menu. Q: quit.");
             break;
         case InputSource::Mouse:
-            ImGui::TextWrapped("Right-drag: tilt. Wheel: zoom. Click Menu or Neutral on screen.");
+            ImGui::TextWrapped("Right-drag: tilt. Left-click the field to hop. Wheel: zoom.");
             break;
         case InputSource::GamepadMotion:
         case InputSource::Stick:
             ImGui::TextWrapped(
-                "%s. R1/RB: zoom in. L1/LB: zoom out. South (Cross / A): neutral. Start / Options: menu.",
+                "%s. West (Square / X): hop. South (Cross / A): neutral. R1/RB: zoom in. L1/LB: zoom out. "
+                "Start / Options: menu.",
                 frame.source == InputSource::Stick ? "Left stick: tilt" : "Tilt the controller");
             break;
         case InputSource::DeviceMotion:
@@ -285,8 +325,10 @@ void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnost
         default:
             break;
         }
+        if (frame.source == InputSource::DeviceMotion || frame.source == InputSource::GamepadMotion)
+            ImGui::TextWrapped("Lift the device briefly and stop to hop.");
         if (hasTouch)
-            ImGui::TextWrapped("Spread two fingers on the board to zoom in. Pinch to zoom out.");
+            ImGui::TextWrapped("Tap Hop to jump. Spread two fingers to zoom in. Pinch to zoom out.");
         ImGui::Text("View: %s  |  Display: %s",
                     camera == CameraMode::BehindGlass ? "Behind glass" : "Tilt board",
                     displayLocationName(display));

@@ -186,11 +186,12 @@ int checkInputStrategies()
                 return std::make_unique<ProbeInput>(state);
             });
         input.trigger(Action::Map);
+        input.trigger(Action::Hop);
         input.addZoom(1);
         check(input.selectSource(InputSource::Keyboard), "manual selection succeeds");
         auto frame = input.poll(0.016f);
         check(input.requestedSource() == InputSource::Keyboard && !frame.pressed(Action::Map) &&
-                  frame.zoomDelta == 0,
+                  !frame.pressed(Action::Hop) && frame.zoomDelta == 0,
               "selection clears pending UI commands");
         check(!input.selectSource(InputSource::DeviceMotion) &&
                   input.requestedSource() == InputSource::Keyboard,
@@ -251,6 +252,17 @@ int checkInputStrategies()
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, true);
             SDL_UpdateJoysticks();
             check(stick.getFrame(update).zoomDelta < 0, "L1 zooms out");
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, true);
+            SDL_UpdateJoysticks();
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+                stick.onEvent(event);
+            check(stick.getFrame(update).pressed(Action::Hop) && !stick.getFrame(update).pressed(Action::Hop),
+                  "West on a stick pad hops once even when held");
+            stick.getFrame({0.016f, 25, {false, false, false}});
+            check(!stick.getFrame(update).pressed(Action::Hop), "restoring focus with West held cannot hop");
+            SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, false);
+            SDL_UpdateJoysticks();
         }
     }
     auto checkShove = [&](SDL_JoystickID id, SDL_SensorType accel)
@@ -277,6 +289,10 @@ int checkInputStrategies()
         const auto still = sendSample(0);
         check(still.available && still.boardAcceleration == Vec3(0) && pad->diagnostics()->accelSamples > 0,
               "gravity alone produces no board translation");
+        SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, true);
+        check(sendSample(0).pressed(Action::Hop) && !sendSample(0).pressed(Action::Hop),
+              "West also hops exactly once with controller motion enabled");
+        SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, false);
         const auto moving = sendSample(-13.f);
         check(moving.available && glm::distance(moving.boardAcceleration, Vec3(2, -4, -13)) < .001f,
               "a shove from a Y-up controller reaches physics in the calibrated board axes");

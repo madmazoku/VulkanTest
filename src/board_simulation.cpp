@@ -215,6 +215,12 @@ void BoardSimulation::restartWithPhysics(const BoardPhysicsSettings& settings)
     reset(candidate);
 }
 
+float BoardSimulation::hopSpeed() const
+{
+    // A button gives the same 1.5-radius rise as a full flick on level ground (v^2 = 2gh).
+    return std::sqrt(3.f * gravity * level_.ball.radius);
+}
+
 float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::vec3 boardAcceleration,
                             float liftSpeed)
 {
@@ -231,11 +237,8 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
     acceleration -= boardAcceleration;
     if (liftSpeed > 0 && frame_.floorContact && !frame_.falling)
     {
-        // The supported ball inherits one release velocity. In level gravity its assisted
-        // launch alone can climb at most 1.5 radii; measured acceleration still acts in flight. All
-        // subsequent motion goes through contacts.
-        const float limit = std::sqrt(3.f * gravity * level_.ball.radius);
-        frame_.ball.velocity.z = std::max(frame_.ball.velocity.z, std::min(liftSpeed, limit));
+        // The supported ball inherits one release velocity. Measured acceleration still acts in flight.
+        frame_.ball.velocity.z = std::max(frame_.ball.velocity.z, std::min(liftSpeed, hopSpeed()));
     }
     const glm::vec3 previous = frame_.ball.position;
     const float playback =
@@ -245,6 +248,8 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
     const auto contacts = advanceBall(*mesh_, level_, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     const auto& ball = frame_.ball;
+    if (!frame_.runStartTick && glm::distance(glm::vec2(ball.position), level_.start) > level_.startRadius)
+        frame_.runStartTick = frame_.tick;
     if (contacts.floor)
         lastSupportZ_ = ball.position.z;
     frame_.riseAboveSupport = std::max(0.f, ball.position.z - lastSupportZ_);
@@ -275,6 +280,7 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
                     glm::distance(hole.center, glm::vec2(contact)) <= hole.radius * throatScale)
                 {
                     frame_.falling = true;
+                    ++frame_.losses;
                     frame_.fallOrigin = contact;
                     frame_.lavaFlash = 1.f;
                     break;
