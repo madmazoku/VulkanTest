@@ -21,12 +21,13 @@ Assign real branch names, PR numbers and versions when each change is authorized
 
 Update this table at each review. Report the current item, what passed, what still
 needs manual verification and what comes next. Keep implementation, owner acceptance
-and merge status distinct. The suffix after a dot refers to a numbered item in a PR.
+and merge status distinct. A label such as 1A.2 identifies stage 1, PR A within
+that stage, and its second planned commit.
 
 | Stage | Item | Work | Status |
 |---|---|---|---|
-| 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted |
-| 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Planned |
+| 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted and committed (`7be69a8`) |
+| 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted |
 | 1 | [1B.1](#pr-1b) | Turf, gravel and stone | Planned |
 | 1 | [1B.2](#pr-1b) | Protected ritual circles and rune progress | Planned |
 | 1 | [1B.3](#pr-1b) | Recovering grass trail | Planned |
@@ -41,11 +42,13 @@ and merge status distinct. The suffix after a dot refers to a numbered item in a
 | 7 | [7A](#pr-7a) | Performance and graphics profiles | On hold |
 | 8 | [8A](#pr-8a) | Gameplay audio | Unscheduled |
 
-**Accepted review · 1A.1** · `AI-11-hop-and-hud`, version `0.11.0`. Windows Debug and
-Linux Release (WSL) passed 8/8 CTest cases each. Windows Vulkan smoke and renderer
-checks passed. Android arm64 Debug built. Physical controller, phone and Steam Deck
-playtests remain open. Try a short press, hold through landing, press again in the
-air and check that tilt survives takeoff. The next item is the run HUD in 1A.2.
+**Accepted review · 1A.2** · `AI-11-hop-and-hud`, version `0.11.0`.
+The timer follows simulation ticks from the first exit from the start circle.
+The skull counts deaths at lava contact. Check the clock before departure, in the
+menu, during a loss, after respawn and at victory. Restart clears both counters.
+Windows Debug, Windows Release and Linux Release (WSL) passed 8/8 CTest cases each.
+Android Debug built and Windows Debug passed Vulkan smoke. The owner accepted both
+1A changes. The next PR after merging 1A is 1B (garden materials).
 
 ## Eight stages and twelve proposed PRs
 

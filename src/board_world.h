@@ -176,6 +176,8 @@ struct WorldFrame
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.
     std::uint64_t tick = 0;
+    std::optional<std::uint64_t> runStartTick; // First exit from the start circle.
+    std::uint32_t losses = 0;                  // Counted at death, before respawn.
     std::uint32_t respawns = 0;
     bool falling = false;
     float lavaFlash = 0;     // Remaining fraction of the impact effect, from 1 at contact to 0.
@@ -183,6 +185,11 @@ struct WorldFrame
     std::optional<std::size_t> activeCheckpoint;
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;
+
+    std::uint64_t runTicks() const
+    {
+        return runStartTick ? tick - *runStartTick : 0;
+    }
 };
 
 } // namespace vt

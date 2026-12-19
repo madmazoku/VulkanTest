@@ -248,6 +248,8 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
     const auto contacts = advanceBall(*mesh_, level_, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     const auto& ball = frame_.ball;
+    if (!frame_.runStartTick && glm::distance(glm::vec2(ball.position), level_.start) > level_.startRadius)
+        frame_.runStartTick = frame_.tick;
     if (contacts.floor)
         lastSupportZ_ = ball.position.z;
     frame_.riseAboveSupport = std::max(0.f, ball.position.z - lastSupportZ_);
@@ -278,6 +280,7 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
                     glm::distance(hole.center, glm::vec2(contact)) <= hole.radius * throatScale)
                 {
                     frame_.falling = true;
+                    ++frame_.losses;
                     frame_.fallOrigin = contact;
                     frame_.lavaFlash = 1.f;
                     break;

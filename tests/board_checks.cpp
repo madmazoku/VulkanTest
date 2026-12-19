@@ -1092,8 +1092,18 @@ int main()
     expect(glm::vec2(board.frame().ball.position) == level.start &&
                glm::length(board.frame().ball.velocity) == 0,
            "A level board must keep a resting ball at its spawn");
+    expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
+           "Waiting on the start leaves the run clock and losses at zero");
 
-    steps(board, 84, {1, 0});
+    std::optional<std::uint64_t> departure;
+    for (int i = 0; i < 84; ++i)
+    {
+        board.step({1, 0}, 25);
+        if (!departure &&
+            glm::distance(glm::vec2(board.frame().ball.position), level.start) > level.startRadius)
+            departure = board.frame().tick;
+        expect(board.frame().runStartTick == departure, "Clock starts exactly at the first exit");
+    }
     const auto moving = board.frame().ball;
     expect(moving.position.x > level.start.x && moving.velocity.x > 0,
            "Tilt must accelerate the ball downhill");
@@ -1106,6 +1116,18 @@ int main()
     steps(board, 1);
     expect(board.frame().ball.velocity.x > 0 && board.frame().ball.velocity.x < moving.velocity.x,
            "After leveling, inertia still moves the ball while resistance slows it");
+    for (int i = 0; i < 180 && !departure; ++i)
+    {
+        board.step({1, 0}, 25);
+        if (glm::distance(glm::vec2(board.frame().ball.position), level.start) > level.startRadius)
+            departure = board.frame().tick;
+        expect(board.frame().runStartTick == departure, "Clock starts exactly at the first exit");
+    }
+    expect(departure.has_value(), "A rolling ball leaves the start and starts the clock");
+    const auto elapsedBefore = board.frame().runTicks();
+    steps(board, 12);
+    expect(board.frame().runStartTick == departure && board.frame().runTicks() == elapsedBefore + 12,
+           "The clock advances one tenth in twelve simulation steps");
     board.reset(level);
     steps(board, 36, {1, 0});
     const auto onStart = board.frame().ball;
@@ -1145,8 +1167,10 @@ int main()
     expect(board.frame().goal == vt::GoalState::Complete && board.frame().goalHold == 1,
            "The goal must catch and settle a slow ball");
     const auto completeTick = board.frame().tick;
+    const auto completeRunTicks = board.frame().runTicks();
     steps(board, 100, {-1, 0});
     expect(board.frame().tick == completeTick, "A completed board must stay settled");
+    expect(board.frame().runTicks() == completeRunTicks, "Victory freezes the run clock");
     expect(board.frame().tiltRadians.x < 0, "A completed board must keep following the tilt command");
 
     level.start = {-3.5f, 0};
@@ -1174,6 +1198,11 @@ int main()
     }
     expect(board.frame().goal == vt::GoalState::Complete,
            "The authored board must be completable from spawn using ordinary tilt input");
+    expect(board.frame().runStartTick && board.frame().runTicks() > 0,
+           "A completed normal run retains its elapsed time");
+    const auto finishedRunTicks = board.frame().runTicks();
+    steps(board, 120);
+    expect(board.frame().runTicks() == finishedRunTicks, "A completed normal run keeps its result");
 
     auto largeLevel = vt::makePrototypeLevel();
     largeLevel.start.y += .25f; // Approach the rim on a line that misses the center of the hole.
@@ -1190,6 +1219,10 @@ int main()
         rolledOverLip |= inset > .06f && !frame.falling && frame.ball.position.z < largeLevel.ball.radius;
     }
     const auto entry = prototype.frame().ball;
+    const auto deathRunTicks = prototype.frame().runTicks();
+    const auto firstDeparture = prototype.frame().runStartTick;
+    expect(prototype.frame().losses == 1 && prototype.frame().respawns == 0 && firstDeparture,
+           "Count the first loss immediately at lava contact");
     expect(rolledOverLip && prototype.frame().falling && entry.position.z < -largeLevel.ball.radius &&
                entry.velocity.z < 0,
            "Loss is confirmed only below the mouth after a continuous descent over the rim");
@@ -1221,6 +1254,12 @@ int main()
                glm::length(prototype.frame().ball.velocity) == 0 &&
                glm::length(prototype.frame().ball.angularVelocity) == 0,
            "The same layout respawns a stationary ball at its start");
+    expect(prototype.frame().runStartTick == firstDeparture &&
+               prototype.frame().runTicks() == deathRunTicks + 72 && prototype.frame().losses == 1,
+           "Death animation and respawn continue the original clock and count one loss");
+    steps(prototype, 120);
+    expect(prototype.frame().runTicks() == deathRunTicks + 192 && prototype.frame().losses == 1,
+           "Waiting back on the start cannot stop or reset the clock");
 
     vt::LevelDefinition checkpointLevel;
     checkpointLevel.start = {-2.3f, 0};
@@ -1252,16 +1291,23 @@ int main()
     }
     expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
+    const auto checkpointDeathTicks = board.frame().runTicks();
+    expect(board.frame().losses == 1 && board.frame().respawns == 0,
+           "A death after a checkpoint counts immediately too");
     for (int i = 0; i < 145 && !board.frame().respawns; ++i)
         board.step({}, 25);
     expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
                board.frame().ball.position ==
                    glm::vec3(checkpointLevel.checkpoints[1].center, checkpointLevel.ball.radius),
            "After the fall, the ball respawns at the most recently activated checkpoint");
+    expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
+           "Checkpoint respawn preserves the clock and accumulated losses");
     board.reset(checkpointLevel);
     expect(!board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
                board.frame().checkpointHold == 0,
            "A new run clears checkpoint selection and progress");
+    expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
+           "Restart clears both run counters");
 
     // A ball that reaches the hole bevel before the board levels must roll into the hole, not hover.
     vt::LevelDefinition lipLevel;
