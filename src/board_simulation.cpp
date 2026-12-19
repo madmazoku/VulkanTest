@@ -311,6 +311,7 @@ void BoardSimulation::updateCheckpoint()
     if (charging && ++checkpointTicks_ == checkpointTicks)
     {
         frame_.activeCheckpoint = charging;
+        frame_.visitedCheckpoints[*charging] = true;
         frame_.chargingCheckpoint.reset();
         checkpointTicks_ = 0;
     }

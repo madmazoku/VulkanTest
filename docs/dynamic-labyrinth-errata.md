@@ -29,9 +29,10 @@ that stage, and its second planned commit.
 | 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted, merged in #11 (`7be69a8`) |
 | 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted, merged in #11 (`af29c50`) |
 | 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted and committed (`217e12c`) |
-| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted |
-| 1 | [1B.3](#pr-1b) | Gravel, glass pebbles and material edges | Planned |
-| 1 | [1B.4](#pr-1b) | Recovering grass trail and landing marks | Planned |
+| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted and committed (`64c5ac5`) |
+| 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted |
+| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Planned |
+| 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Planned |
 | 1 | [1C.1](#pr-1c) | Volumetric masonry, granite and parallax evaluation | Planned |
 | 1 | [1C.2](#pr-1c) | Protected ritual stone circles | Planned |
 | 1 | [1C.3](#pr-1c) | Unique runic addresses, light and capture progress | Planned |
@@ -53,9 +54,18 @@ Windows Debug and Release and Linux Release (WSL) each passed 8/8 CTest cases.
 All 21 Python tests passed. Windows Debug smoke and renderer checks reported zero
 validation errors. The Android Debug APK built. All four builds produced identical
 turf and plant data. Phone and Steam Deck hardware checks remain open.
-The owner accepted the refined turf, sharper flowers and clearance at walls, pits and rough floor. Rough areas use the temporary darker turf until gravel,
-glass pebbles and the transition to grass in 1B.3. Ball contact with the plants
-and their recovery belong to 1B.4.
+The owner accepted the refined turf, sharper flowers and clearance at walls, pits and rough floor.
+The additional checkpoint task is 1B.3. Rough areas use the temporary darker turf until gravel,
+glass pebbles and the transition to grass in 1B.4. Ball contact with the plants
+and their recovery belong to 1B.5.
+
+**Accepted · 1B.3.** Windows and Linux Release each passed 8/8 CTest cases,
+including checkpoint capture, revisits, death and restart. Windows Debug renderer
+checks completed with zero validation errors, and Android Debug built successfully.
+First captures and recaptures match the original animation frame by frame.
+Previously captured checkpoints keep the dim inner ring while inactive. Phone
+and Steam Deck hardware checks remain open. Next up is gravel and the transition
+to grass in 1B.4.
 
 ## Eight stages and fourteen proposed PRs
 
@@ -240,7 +250,14 @@ stage 6 as living greens give way to ash and glowing rock.
    light projections must agree in both views. Keep groups clear of rounded wall
    ends, fillets, the perimeter, pit lips and rough floor. Reserve enough space for
    the entire group at maximum projection. Do not displace the collision mesh.
-3. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
+3. **Visited checkpoints.** Count distinct captured checkpoints in the run HUD as
+   visited/total. Idle checkpoints have one dim violet ring before the first capture
+   and two after it. Each capture fills the inner ring with a bright violet arc
+   over 0.2 seconds. The thin outer ring stays dim until activation. Only the
+   active respawn point turns blue. The history survives deaths and resets on a
+   new run. Capturing a point again can move the
+   respawn location without increasing the count. Checkpoints remain optional for victory.
+4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
    Use [FloorPattern](../src/floor_pattern.cpp) and explicit overrides for the
    physical boundary, with a narrow visual transition. Keep the whole-group clearance
@@ -248,7 +265,7 @@ stage 6 as living greens give way to ash and glowing rock.
    Keep placement independent of camera tilt and the blended colour of an edge pixel.
    Keep editable resistance (defaults 0.020 and 0.075) linked to grain, gloss
    and rolling feedback.
-4. **Trail.** Flatten **grass blades, clover and flower heads** under the ball
+5. **Trail.** Flatten **grass blades, clover and flower heads** under the ball
    at each supported contact. Let height, bend, sheen and the short plant shadows
    respond together to local pressure. Keep the underlying layout fixed. Leave a
    recovering strip after the ball rolls away, returning to the original plants
@@ -268,7 +285,8 @@ death to spawn. All three are defects.
 **Ancient stones.**
 
 1. **Masonry.** Use warm fieldstone for interior walls and large dark granite
-   blocks for the indestructible frame. Anchor stone identity in board XYZ so
+   blocks for the indestructible frame. Blend grass or gravel into the stone at
+   the wall base, following the existing fillet. Anchor stone identity in board XYZ so
    rounded ends, crowns and future cuts expose consistent material. In 4A give
    fresh cuts chips and scorched edges without aged moss. Compare relief from
    normals with parallax occlusion mapping at the same seed, tilt and zoom.

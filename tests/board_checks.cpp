@@ -1313,7 +1313,8 @@ int main()
         chargedOnPass |= board.frame().checkpointHold > 0;
     }
     expect(chargedOnPass && !board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
-               board.frame().checkpointHold == 0,
+               board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0 &&
+               board.level().checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
 
     checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
@@ -1328,10 +1329,13 @@ int main()
         const auto& frame = board.frame();
         showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                           frame.checkpointHold < 1 && !frame.activeCheckpoint;
-        firstActive |= frame.activeCheckpoint == 0;
+        firstActive |=
+            frame.activeCheckpoint == 0 && frame.visitedCheckpointCount() == 1 && frame.visitedCheckpoints[0];
     }
     expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
+    expect(board.frame().visitedCheckpointCount() == 2 && board.level().checkpointCount() == 2,
+           "Switching checkpoints remembers both captured points and counts only distinct visits");
     const auto checkpointDeathTicks = board.frame().runTicks();
     expect(board.frame().losses == 1 && board.frame().respawns == 0,
            "A death after a checkpoint counts immediately too");
@@ -1343,9 +1347,23 @@ int main()
            "After the fall, the ball respawns at the most recently activated checkpoint");
     expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
            "Checkpoint respawn preserves the clock and accumulated losses");
+    expect(board.frame().visitedCheckpointCount() == 2,
+           "Checkpoint respawn preserves the visited checkpoints");
+    bool reactivationProgress = false;
+    for (int i = 0; i < 360 && board.frame().activeCheckpoint != 0; ++i)
+    {
+        board.step({-1, 0}, 25);
+        const auto& frame = board.frame();
+        reactivationProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
+                                frame.checkpointHold < 1 && frame.activeCheckpoint == 1 &&
+                                frame.visitedCheckpointCount() == 2;
+    }
+    expect(reactivationProgress && board.frame().activeCheckpoint == 0 &&
+               board.frame().visitedCheckpointCount() == 2,
+           "Reactivating a previously visited checkpoint changes the spawn without counting it twice");
     board.reset(checkpointLevel);
     expect(!board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
-               board.frame().checkpointHold == 0,
+               board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0,
            "A new run clears checkpoint selection and progress");
     expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
            "Restart clears both run counters");

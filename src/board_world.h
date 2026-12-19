@@ -1,6 +1,7 @@
 #pragma once
 
 #include "maze_layout.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -114,6 +115,8 @@ struct BoardCheckpoint
     bool operator==(const BoardCheckpoint&) const = default;
 };
 
+inline constexpr std::size_t maxBoardCheckpoints = 2;
+
 struct LevelDefinition
 {
     glm::vec2 halfSize{4, 5};
@@ -130,8 +133,13 @@ struct LevelDefinition
     TerrainSettings terrain;
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
-    std::array<BoardCheckpoint, 2> checkpoints{};
+    std::array<BoardCheckpoint, maxBoardCheckpoints> checkpoints{};
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
+
+    std::size_t checkpointCount() const
+    {
+        return std::ranges::count_if(checkpoints, [](const BoardCheckpoint& pad) { return pad.radius > 0; });
+    }
 
     BoardPhysicsSettings physicsSettings() const
     {
@@ -183,8 +191,14 @@ struct WorldFrame
     float lavaFlash = 0;     // Remaining fraction of the impact effect, from 1 at contact to 0.
     glm::vec3 fallOrigin{0}; // Ball center at first contact with lava, in board space.
     std::optional<std::size_t> activeCheckpoint;
+    std::array<bool, maxBoardCheckpoints> visitedCheckpoints{};
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;
+
+    std::size_t visitedCheckpointCount() const
+    {
+        return std::ranges::count(visitedCheckpoints, true);
+    }
 
     std::uint64_t runTicks() const
     {

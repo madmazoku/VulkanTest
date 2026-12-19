@@ -128,17 +128,20 @@ vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
         vec2 radial = p / max(r, 1e-6);
         float aa = clamp((abs(dot(radial, dx)) + abs(dot(radial, dy))) / marker.z, 0.003, 0.08);
 
-        bool start = i == 0, goal = i == 1;
+        bool start = i == 0, goal = i == 1, checkpoint = i >= 2;
         vec3 tint = scene.markerPaint[i].rgb;
-        float highlighted = scene.markerPaint[i].w;
+        float highlighted = checkpoint ? step(1.0, marker.w) : scene.markerPaint[i].w;
         float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12,
                           ringCoverage(r, 0.96, 0.030, aa) * mix(0.55, 0.86, highlighted));
         if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
         if (goal) paint = max(paint, 0.65 * ringCoverage(r, 0.28, 0.025, aa));
-        if (!start && marker.w > 0.0) {
+        // History only keeps the empty track visible between captures.
+        bool visited = checkpoint && scene.markerPaint[i].w > 0.0;
+        bool hasProgress = marker.w > 0.0;
+        if (!start && (hasProgress || visited)) {
             float arc = fract(atan(p.x, abs(p.y) < 1e-6 ? 1e-6 : p.y) / 6.2831853);
             float track = ringCoverage(r, goal ? 1.08 : 0.79, 0.055, aa);
-            paint = max(paint, track * (arc <= marker.w ? 1.0 : 0.30));
+            paint = max(paint, track * (hasProgress && arc <= marker.w ? 1.0 : 0.30));
         }
 
         // Fold all four cardinal arrows onto one axis, then add the appropriate heads.

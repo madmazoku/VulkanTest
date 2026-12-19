@@ -72,7 +72,8 @@ class GameMenu
         selectionFailed_ = false;
     }
     void status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                CameraMode camera, DisplayLocation display, bool hasTouch, const FrameStats& stats) const;
+                const LevelDefinition& level, CameraMode camera, DisplayLocation display, bool hasTouch,
+                const FrameStats& stats, bool markerPreview) const;
     bool open() const
     {
         return open_;

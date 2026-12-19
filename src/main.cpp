@@ -607,13 +607,6 @@ int main(int argc, char** argv)
                                        !pendingBoard.valid() && !reset && !toggledMenu;
                 if (!measuring)
                     frameTimings.reset();
-                if (previewMarkers && !menu.open() && !menu.showMeasurements())
-                    ImGui::TextDisabled("Marker preview");
-                else
-                    menu.status(frame, input.diagnostics(), simulation.frame(), camera, display, touchPresent,
-                                frameTimings.stats());
-                menu.scrollByTouch();
-                ImGui::End();
                 WorldFrame visible = simulation.frame();
                 const float alpha = static_cast<float>(accumulator / BoardSimulation::stepSeconds);
                 if (previous.respawns == visible.respawns)
@@ -635,13 +628,25 @@ int main(int argc, char** argv)
                 if (previewMarkers && !fallCheck && !shadeCheck)
                 {
                     visible.activeCheckpoint = 0;
+                    visible.visitedCheckpoints = {};
+                    visible.visitedCheckpoints[0] = true;
                     visible.chargingCheckpoint = 1;
                     visible.checkpointHold = .56f;
+                    if (rendererChecks && frames < 40)
+                        visible.checkpointHold = float(frames) / 40.f;
                     if (rendererChecks && frames >= 40 && frames < 80)
                     {
                         visible.activeCheckpoint = 1;
+                        visible.visitedCheckpoints[1] = true;
                         visible.chargingCheckpoint.reset();
                         visible.checkpointHold = 0;
+                        if (frames >= 50 && frames < 76)
+                        {
+                            visible.chargingCheckpoint = 0;
+                            visible.checkpointHold = float(frames - 50) / 26.f;
+                        }
+                        else if (frames >= 76)
+                            visible.activeCheckpoint = 0;
                     }
                     glm::vec2 point{0};
                     if (rendererChecks && frames >= 80)
@@ -677,6 +682,10 @@ int main(int argc, char** argv)
                     visible.goalHold = .64f;
                     visible.falling = false;
                 }
+                menu.status(frame, input.diagnostics(), previewMarkers ? visible : simulation.frame(), level,
+                            camera, display, touchPresent, frameTimings.stats(), previewMarkers);
+                menu.scrollByTouch();
+                ImGui::End();
                 const CameraMode renderedCamera =
                     rendererChecks && frames < 160 ? CameraMode::BehindGlass : camera;
                 lastView = {renderedCamera,  zoom,

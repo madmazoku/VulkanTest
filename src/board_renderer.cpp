@@ -33,7 +33,7 @@ struct Scene
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
     std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
-    std::array<glm::vec4, 4> markerPaint; // Tint RGB and highlight.
+    std::array<glm::vec4, 4> markerPaint; // Tint RGB and start/goal highlight or checkpoint visit flag.
     glm::vec4 cup;                        // Material radius and rolling resistance.
     glm::vec4 lava;                       // impact xy, flash intensity, animation time.
     glm::vec4 skyOffset;                  // Sky displacement and framebuffer extent.
@@ -203,10 +203,10 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         const auto& pad = level.checkpoints[i];
         const bool active = world.activeCheckpoint == i;
         scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
-        scene.markerPaint[2 + i] = {checkpointTint(active), active ? 1.f : 0.f};
+        scene.markerPaint[2 + i] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
     }
     for (auto& paint : scene.markerPaint)
-        paint = glm::convertSRGBToLinear(paint); // Preserve highlight weights in alpha.
+        paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.
     scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
