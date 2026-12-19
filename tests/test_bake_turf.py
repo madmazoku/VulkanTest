@@ -74,6 +74,53 @@ class TurfChecks(unittest.TestCase):
             self.assertTrue(all(any(g) for g in groups))
             self.assertEqual(len(set(map(bytes, groups))), len(groups))
 
+    def test_gravel_is_periodic_and_keeps_glass_rare(self):
+        side = bake_turf.SIDE
+        stones = bake_turf.pebble_layout(side)
+        self.assertEqual(stones, bake_turf.pebble_layout(side))
+        share = sum(glass for _, _, _, glass in stones) / len(stones)
+        self.assertTrue(.02 <= share <= .04)
+        color, relief, placement = bake_turf.gravel(side, stones)
+        self.assertEqual(len(color), len(relief))
+        self.assertEqual(len(color), len(placement))
+        self.assertEqual(len(relief), 4 * side**2)
+        for x, y, _, glass in stones:
+            k = 4 * (int(y)*side + int(x))
+            self.assertEqual(color[k + 3], 255 if glass else 0)
+            self.assertEqual(relief[k + 2], 255)
+        # A covered texel must address a real centre, even near the edge of
+        # the tile. An interpolated address could split a stone across finishes.
+        centers = {(round(4*x) % (4*side), round(4*y) % (4*side)) for x, y, _, _ in stones}
+        for k in range(0, len(placement), 4):
+            if not relief[k + 2]:
+                continue
+            y, x = divmod(k // 4, side)
+            u, v = placement[k] - 128, placement[k + 1] - 128
+            self.assertIn(((4*x + 2 + u) % (4*side), (4*y + 2 + v) % (4*side)), centers)
+            if relief[k + 2] == 255:
+                self.assertLessEqual(math.hypot(u, v), 4 * 16)
+        for value in list(bake_turf.mip_chain(relief, side))[-1][:2]:
+            self.assertAlmostEqual(value, 128, delta=1)
+
+    def test_pebble_across_corner_probes_a_single_centre(self):
+        side = 64
+        _, soil, base = bake_turf.gravel(side, [])
+        for glass in (False, True):
+            color, relief, placement = bake_turf.gravel(side, [(.25, 0, 12, glass)])
+            # A discarded stone must leave the original soil tone and slope.
+            self.assertEqual(relief[3::4], soil[3::4])
+            self.assertEqual(placement[2::4], base[2::4])
+            self.assertEqual(placement[3::4], base[3::4])
+            self.assertIn(255, relief[2::4])
+            for y in range(-16, 16):
+                for x in range(-16, 16):
+                    k = 4 * ((y % side) * side + x % side)
+                    cover = relief[k + 2]
+                    self.assertEqual(color[k + 3], cover if glass else 0)
+                    if cover:
+                        self.assertEqual(x + .5 + (placement[k] - 128) / 4, .25)
+                        self.assertEqual(y + .5 + (placement[k + 1] - 128) / 4, 0)
+
     def test_bad_tile_is_rejected_before_upload(self):
         for side, size in [(0, 0), (3, 36), (4, 63)]:
             with self.assertRaises(ValueError):

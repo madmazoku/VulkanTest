@@ -58,7 +58,7 @@ GardenGrid::GardenGrid(const BoardMesh& mesh)
             const auto center = glm::vec2(cell) + .5f + jitter * (1.f - 2.f * reach * size);
             const auto root = glm::transpose(turn) * (center * spacing) - offset;
             const float width = spacing * size;
-            if (mesh.clearSmoothFloor(root, reach * width))
+            if (mesh.clearSmoothFloor(root, reach * width, gravelMargin))
                 groups[y * count.x + x] = {root, width, float((h & 15u) | ((h >> 16) & 0xfff0u))};
         }
 }

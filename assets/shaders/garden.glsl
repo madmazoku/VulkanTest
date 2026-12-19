@@ -1,5 +1,5 @@
 // Layers match tools/bake_turf.py. Lawn, tips, clover and leaf bends (0..3),
-// two 2x2 flower atlases (4..5) and their paired XY bends (6).
+// two 2x2 flower atlases (4..5), their paired XY bends (6), gravel (7..9).
 layout(set = 0, binding = 9) uniform sampler2DArray garden;
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
@@ -18,6 +18,86 @@ vec4 grassBlades(vec2 point, vec2 dx, vec2 dy) {
     const float tile = 3.2;
     vec2 uv = (point + pattern.gardenTransform.xy) / tile;
     return textureGrad(garden, vec3(uv, 0.0), dx / tile, dy / tile);
+}
+
+struct SurfacePaint {
+    vec3 color;
+    vec2 slope;
+    float roughness;
+    float lawn;
+};
+
+// The largest stone fits in 16 texels of the 512-texel tile.
+float gravelScale() {
+    return 1.0 / (32.0 * scene.floorFinish.w);
+}
+
+vec2 gravelUV(vec2 point) {
+    return patchTurn * (point + pattern.gardenTransform.xy) * gravelScale();
+}
+
+// Addressing is independent of the camera footprint. Only the colour, relief
+// and silhouette are filtered. Wrapped texels still name the same board point.
+vec2 stoneCenter(vec2 point, out vec2 soilSlope) {
+    int side = textureSize(garden, 0).x;
+    ivec2 texel = ivec2(floor(gravelUV(point) * float(side)));
+    ivec2 wrapped = texel & ivec2(side - 1);
+    vec4 data = round(texelFetch(garden, ivec3(wrapped, 9), 0) * 255.0) - 128.0;
+    soilSlope = data.ba;
+    vec2 center = vec2(texel) + 0.5 + 0.25 * data.rg;
+    return transpose(patchTurn) * center / (float(side) * gravelScale()) - pattern.gardenTransform.xy;
+}
+
+// Direct light reads the fine relief. Bounce light only needs the broad
+// reflected color, filtered over many stones rather than a single glint.
+SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detail,
+                         bool keepStone, vec2 soilSlope) {
+    SurfacePaint paint = SurfacePaint(vec3(0), vec2(0), 0.0, 0.0);
+    if (edge < 1.0) {
+        float grain = smoothstep(0.0, 0.15, cup ? scene.cup.y : scene.floorFinish.x);
+        paint.color = turfColor(point);
+        if (cup) paint.color = mix(paint.color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
+        if (detail) {
+            vec4 grass = grassBlades(point, grad[0], grad[1]);
+            paint.color *= 1.0 + vec3(1.66, 1.24, 0.62) * (grass.r - 0.5) + 0.16 * (grass.g - 0.5);
+            paint.slope = (grass.ba - 0.5) * mix(0.20, 3.75, grain);
+        }
+        float luminance = dot(paint.color, vec3(0.21, 0.72, 0.07));
+        paint.color = mix(paint.color, luminance * vec3(1.05, 0.79, 0.51), 0.78 * grain) * (1.0 - 0.44 * grain);
+        paint.roughness = mix(0.52, 0.91, grain);
+        paint.lawn = cup ? 0.0 : 1.0;
+    }
+    if (edge > -1.0 || keepStone) {
+        vec2 uv = gravelUV(point);
+        float weight = smoothstep(-1.0, 1.0, edge);
+        vec4 stones;
+        vec2 slope = vec2(0);
+        if (detail) {
+            mat2 footprint = patchTurn * grad * gravelScale();
+            vec4 relief = textureGrad(garden, vec3(uv, 8), footprint[0], footprint[1]);
+            if (keepStone) {
+                stones = textureGrad(garden, vec3(uv, 7), footprint[0], footprint[1]);
+                // An opaque pebble masks the lawn completely, including raised tips.
+                weight = mix(weight, 1.0, relief.b);
+                slope = relief.rg * 255.0 - 128.0;
+            } else {
+                // Expose bare earth without the rejected stone's outline or highlight.
+                stones = vec4(vec3(50, 31, 18) * (relief.a / 128.0), 0.0);
+                slope = soilSlope;
+            }
+            slope = transpose(patchTurn) * slope / 104.0;
+        } else {
+            stones = textureLod(garden, vec3(uv, 7), 6.0);
+        }
+        float grain = smoothstep(0.0, 0.15, scene.floorFinish.y);
+        // The glass is a smoother dielectric under the same light and shadows.
+        float roughness = mix(mix(0.52, 0.91, grain), mix(0.26, 0.39, grain), stones.a);
+        paint.roughness = mix(paint.roughness, roughness, weight);
+        paint.color = mix(paint.color, stones.rgb * (1.13 - 0.30 * grain), weight);
+        paint.slope = mix(paint.slope, slope * mix(0.43, 1.28, grain), weight);
+        paint.lawn = 1.0 - weight;
+    }
+    return paint;
 }
 
 // Project an eye or light ray up through the short lawn. Limit grazing
@@ -41,7 +121,7 @@ void coverSurface(inout GardenLight field, float height, float alpha, vec2 block
 // Draw a second, sparse set of blades above the close-cut base. Its shadow
 // follows the room light while the tips move relative to the roots with tilt.
 void bladeTips(inout vec3 color, inout vec3 normal, inout GardenLight field,
-               vec2 point, mat2 pixelSize, vec2 viewRay, vec2 sunRay, float lift) {
+               vec2 point, mat2 pixelSize, vec2 viewRay, vec2 sunRay, float lift, float lawn) {
     const float tile = 4.2;
     float height = scene.boardSize.z * 0.09 * lift;
     vec2 base = point + pattern.gardenTransform.xy;
@@ -49,10 +129,10 @@ void bladeTips(inout vec3 color, inout vec3 normal, inout GardenLight field,
     vec4 blade = textureGrad(garden, vec3((base + height * viewRay) / tile, 1.0), grad[0], grad[1]);
     float shadow = textureGrad(garden, vec3((base + height * sunRay) / tile, 1.0),
                                grad[0] * 1.4, grad[1] * 1.4).a;
-    coverSurface(field, height, blade.a, vec2(0.47 * lift * shadow, 0.0));
-    color *= 1.0 - 0.72 * blade.a + vec3(1.55, 1.59, 1.03) * blade.b;
+    coverSurface(field, height, blade.a * lawn, vec2(0.47 * lift * shadow * lawn, 0.0));
+    color *= 1.0 + lawn * (vec3(1.55, 1.59, 1.03) * blade.b - 0.72 * blade.a);
     vec2 bend = (blade.rg * 255.0 - 128.0) / 127.0;
-    normal = normalize(normal + mat3(draw.model) * vec3(lift * bend, 0.0));
+    normal = normalize(normal + mat3(draw.model) * vec3(lift * lawn * bend, 0.0));
 }
 
 // At eight texels per stamp the outermost centres are 7/16 from its centre.

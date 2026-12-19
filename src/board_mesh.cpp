@@ -907,7 +907,7 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     return baseMaterial(surface);
 }
 
-bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius) const
+bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin) const
 {
     if (glm::any(glm::greaterThanEqual(glm::abs(center) + radius, halfSize_)))
         return false;
@@ -919,9 +919,11 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius) const
     for (const auto& region : regions_)
         if (region.surface == BoardSurface::Floor && region.radius > 0 &&
             region.material != BoardMaterial::Smooth &&
-            glm::distance(center, region.center) <= region.radius + radius)
+            glm::distance(center, region.center) <=
+                region.radius + radius + (region.material == BoardMaterial::Grip ? gravelMargin : 0.f))
             return false;
-    if (floorPatternSeed_ && floorPattern_.roughInBox(center - radius, center + radius))
+    const float gravelReach = radius + gravelMargin;
+    if (floorPatternSeed_ && floorPattern_.roughInBox(center - gravelReach, center + gravelReach))
         return false;
     // The outline follows the upright face, including the curved ends. The foot
     // reaches a further fillet radius into the lawn.

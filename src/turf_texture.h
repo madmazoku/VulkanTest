@@ -4,7 +4,7 @@
 
 namespace vt::boardvk
 {
-// Turf and a plant atlas shared by every layout and both cameras.
+// Turf, plant atlases and gravel shared by every layout and both cameras.
 class TurfTexture
 {
   public:

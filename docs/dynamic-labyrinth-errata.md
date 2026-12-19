@@ -30,8 +30,8 @@ that stage, and its second planned commit.
 | 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted, merged in #11 (`af29c50`) |
 | 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted and committed (`217e12c`) |
 | 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted and committed (`64c5ac5`) |
-| 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted |
-| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Planned |
+| 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted and committed (`76c55c2`) |
+| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted |
 | 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Planned |
 | 1 | [1C.1](#pr-1c) | Volumetric masonry, granite and parallax evaluation | Planned |
 | 1 | [1C.2](#pr-1c) | Protected ritual stone circles | Planned |
@@ -55,17 +55,30 @@ All 21 Python tests passed. Windows Debug smoke and renderer checks reported zer
 validation errors. The Android Debug APK built. All four builds produced identical
 turf and plant data. Phone and Steam Deck hardware checks remain open.
 The owner accepted the refined turf, sharper flowers and clearance at walls, pits and rough floor.
-The additional checkpoint task is 1B.3. Rough areas use the temporary darker turf until gravel,
-glass pebbles and the transition to grass in 1B.4. Ball contact with the plants
-and their recovery belong to 1B.5.
 
 **Accepted · 1B.3.** Windows and Linux Release each passed 8/8 CTest cases,
 including checkpoint capture, revisits, death and restart. Windows Debug renderer
 checks completed with zero validation errors, and Android Debug built successfully.
 First captures and recaptures match the original animation frame by frame.
 Previously captured checkpoints keep the dim inner ring while inactive. Phone
-and Steam Deck hardware checks remain open. Next up is gravel and the transition
-to grass in 1B.4.
+and Steam Deck hardware checks remain open.
+
+**Accepted · 1B.4.** Rounded stones sit in warm soil. The baked tile has
+28 glass pebbles among 924 stones. Soil blends with grass along the physical contour.
+Keep or omit each pebble using its fixed centre. The silhouette masks both grass
+layers. Omitted stones leave the underlying soil intact. The planting margin beyond the
+projected flower footprint is 0.28 board units at gravel. Rolling resistance still
+affects grain, gloss and rolling feedback.
+
+Windows Debug, Windows Release and Linux Release (WSL) each passed 8/8 CTest cases.
+All 23 Python tests passed. Windows Debug renderer checks reported zero Vulkan
+validation errors. Android Debug built successfully. All four builds produced
+identical garden data. Windows captures covered the prototype disk and seed 913
+in both cameras at zoom 0.8 and 1.9, including low and high resistance on seed 913.
+Phone and Steam Deck hardware checks remain open. The next item is the recovering
+trail in 1B.5. The transition into masonry at wall bases belongs to 1C.1.
+The owner spotted gravel under the goal markings and pebbles cut by the cup rim.
+Address this with the protected circle footprints in 1C.2.
 
 ## Eight stages and fourteen proposed PRs
 
@@ -292,6 +305,11 @@ death to spawn. All three are defects.
    normals with parallax occlusion mapping at the same seed, tilt and zoom.
 2. **Protected circles.** Fit segmented stone rings to the start hill, checkpoint
    pads and goal cup. Preserve smooth collision surfaces, radii and capture rules.
+   Reserve the full visual footprint of each pad, including the centre, outer
+   ring, progress groove and directional cues. Give it priority over both generated
+   and authored gravel. Keep whole pebbles clear of the footprint by accounting
+   for their radius. Blend the surrounding terrain outside the ring. Keep grass,
+   flowers and trail marks clear of the engravings and the cup.
    Surround the rings with living vegetation protected through late-stage burning.
 3. **Addresses.** Compose distinct sequences from the 24 Elder Futhark glyphs
    using the layout seed. Try a common prefix and a per-marker suffix. Retain
@@ -308,6 +326,10 @@ death to spawn. All three are defects.
 
 **Check.** Verify material continuity at bends and junctions, readable progress
 at phone scale, stable addresses and correct beacon visibility in fog.
+Reproduce the 1B.4 overlap by running a gravel patch across the goal rim and
+under an inward arrow. Check both cameras during capture and after victory.
+No clipped pebbles, exposed terrain seams or vegetation should interrupt the
+circle or its markings. Repeat at the start and a checkpoint.
 
 ### PR 1D
 

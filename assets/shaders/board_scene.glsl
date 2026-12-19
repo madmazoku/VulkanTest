@@ -5,7 +5,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
     vec4 boardSize; // Board extent XY, standard ball radius, lava elevation.
-    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
+    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, blend half-width.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) floor.
     vec4 markers[4];

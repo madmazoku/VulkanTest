@@ -29,7 +29,7 @@ struct Scene
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
     glm::vec4 boardSize;
-    glm::vec4 floorFinish; // Smooth and rough rolling resistance, generated-pattern flag.
+    glm::vec4 floorFinish; // Smooth and rough rolling resistance, pattern flag, blend half-width.
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
     std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
@@ -174,7 +174,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
         {level.surfaces[static_cast<std::size_t>(BoardMaterial::Smooth)].rollingResistance,
          level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
-         level.floorPatternSeed ? 1.f : 0.f, 0.f},
+         level.floorPatternSeed ? 1.f : 0.f, GardenGrid::gravelRadius},
         {},
         {},
         {},

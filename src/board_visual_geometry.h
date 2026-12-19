@@ -37,6 +37,9 @@ struct LavaLightGrid
 // One entry per rotated patch. Zero width reserves a patch without planting it.
 struct GardenGrid
 {
+    // Allow one pebble radius for the soil blend and one for a stone crossing its edge.
+    static constexpr float gravelRadius = .14f;
+    static constexpr float gravelMargin = 2 * gravelRadius;
     glm::vec4 transform;           // Board offset XY and the scaled rotation's first column.
     glm::ivec4 bounds;             // First cell and cell counts in the rotated grid.
     std::vector<glm::vec4> groups; // Board center, width and packed atlas/turn/density bits.

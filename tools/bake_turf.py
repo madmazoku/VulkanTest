@@ -1,4 +1,4 @@
-"""Bake a seamless lawn, blade tips and two tiers of flowering ground cover."""
+"""Bake the lawn, raised plants and gravel into one periodic garden material."""
 
 import math
 from pathlib import Path
@@ -200,6 +200,105 @@ def plants():
     return leaves, leaf_bends, *blooms, curls
 
 
+def pebble_layout(side):
+    """Pack larger stones first, then fill their gaps. The tile is a torus."""
+    rng = random.Random(0x1B40)
+    # Each bin spans at least the largest diameter. Check the eight neighbours too.
+    bins = side // 32
+    cells = [[] for _ in range(bins * bins)]
+    stones = []
+    for size, attempts in ((14, 500), (10, 1500), (7, 3000), (4, 6000)):
+        for _ in range(attempts):
+            x, y = rng.random() * side, rng.random() * side
+            r = rng.uniform(.76, 1.06) * size
+            col, row = int(x * bins / side), int(y * bins / side)
+            nearby = (stone for j in range(row - 1, row + 2) for i in range(col - 1, col + 2)
+                      for stone in cells[(j % bins) * bins + i % bins])
+            if any(math.remainder(x - u, side)**2 + math.remainder(y - v, side)**2 < (r + a)**2
+                   for u, v, a in nearby):
+                continue
+            cells[row * bins + col].append((x, y, r))
+            stones.append((x, y, r))
+    # Choose by count rather than area. Tiny chips would lose the glass glint.
+    glass = set(rng.sample([i for i, (_, _, r) in enumerate(stones) if r > 6],
+                           round(.03 * len(stones))))
+    return [(x, y, r, i in glass) for i, (x, y, r) in enumerate(stones)]
+
+
+def gravel(side, stones):
+    """Composite gravel, surface relief and unfiltered stone placement."""
+    rng = random.Random(0x1B41)
+    earth = field(rng, side, 9)
+    grit = field(rng, side, side // 3)
+    color, relief = bytearray(), bytearray()
+    placement = bytearray((128, 128, 128, 128)) * (side * side)
+    height = [.12 * b for b in grit]
+    nearest = [-2.] * (side * side)
+    for a, b in zip(earth, grit):
+        tone = 1 + .19*a + .23*b + rng.uniform(-.09, .09)
+        color.extend((round(50*tone), round(31*tone), round(18*tone), 0))
+        # Preserve the soil under each stone, including those later omitted.
+        relief.extend((128, 128, 0, round(128*tone)))
+
+    def slopes(layer, channel):
+        # Differentiate the wrapped height so both sides of a seam share a normal.
+        for y in range(side):
+            for x in range(side):
+                i = y*side + x
+                dx = height[y*side + (x+1) % side] - height[y*side + (x-1) % side]
+                dy = height[(i+side) % len(height)] - height[i-side]
+                layer[4*i + channel] = max(0, min(255, round(128 + 52*dx)))
+                layer[4*i + channel + 1] = max(0, min(255, round(128 + 52*dy)))
+
+    slopes(placement, 2)
+
+    mineral = ((94, 74, 54), (115, 86, 58), (75, 70, 60), (130, 114, 85),
+               (76, 60, 51), (98, 64, 42), (66, 64, 61))
+    sea_glass = ((10, 123, 118), (20, 80, 157), (23, 133, 79), (173, 77, 12))
+    for x, y, r, glass in stones:
+        tint = rng.choice(sea_glass if glass else mineral)
+        intensity = rng.uniform(.82, 1.18)
+        angle = rng.random() * math.tau
+        c, s = math.cos(angle), math.sin(angle)
+        aspect = rng.uniform(.81 if glass else .64, .99)
+        # Slightly asymmetric rounded stones. Wrap all writes, including the
+        # contact darkening around a stone that crosses the corner of the tile.
+        extent = r + 2
+        for j in range(math.floor(y - extent), math.ceil(y + extent)):
+            for i in range(math.floor(x - extent), math.ceil(x + extent)):
+                u, v = (i + .5 - x) / r, (j + .5 - y) / r
+                a, b = u*c + v*s, (v*c - u*s) / aspect
+                d = math.hypot(a, b * (1 + .15*a)) * (1 + .08*b)
+                edge = r * (.96 - d)
+                if edge <= -2:
+                    continue
+                index = (j % side) * side + i % side
+                k = index * 4
+                # Extend the same centre into the antialiased edge and contact
+                # shadow. Never interpolate an address with soil or another stone.
+                if edge > nearest[index]:
+                    nearest[index] = edge
+                    placement[k] = 128 + round(4 * (x - i - .5))
+                    placement[k + 1] = 128 + round(4 * (y - j - .5))
+                if edge < 0:
+                    over(color, k, (0, 0, 0), .34 * fade(1 + edge / 2))
+                if edge <= -.5:
+                    continue
+                cover = min(1., edge + .5)
+                dome = max(0., 1 - d*d)
+                tone = intensity * (.56 + .44 * fade(min(1., dome * 1.7)))
+                if glass:
+                    tone *= .72 + .45 * d
+                else:
+                    tone *= 1 + .09*a - .06*b + .055 * grit[index]
+                over(color, k, (*[value*tone for value in tint], 255 if glass else 0), cover)
+                over(relief, k + 2, (255,), cover)
+                height[index] = r * (.46 if glass else .33) * dome**.72
+
+    slopes(relief, 0)
+    return color, relief, placement
+
+
 def mip_chain(data, side):
     """Halve each periodic axis with a box filter centered between texels."""
     if side < 1 or side & (side - 1) or len(data) != 4 * side * side:
@@ -216,7 +315,8 @@ def mip_chain(data, side):
 
 
 def write_header(path):
-    layers = [mip_chain(layer, SIDE) for layer in (bake(SIDE), tips(), *plants())]
+    layers = [mip_chain(layer, SIDE) for layer in
+              (bake(SIDE), tips(), *plants(), *gravel(SIDE, pebble_layout(SIDE)))]
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:

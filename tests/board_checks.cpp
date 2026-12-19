@@ -144,6 +144,14 @@ void gardenChecks()
     expect(!mesh.clearSmoothFloor({-2, 1}, radius) && !mesh.clearSmoothFloor({2, 1}, radius) &&
                !mesh.clearSmoothFloor({3.6f, 0}, radius) && mesh.clearSmoothFloor({-2, 1.2f}, radius),
            "Roots on grass still need room for the whole group near gravel, pits and the perimeter");
+    const float margin = GardenGrid::gravelMargin;
+    expect(!mesh.clearSmoothFloor({-2, 1.1f + .5f * margin}, radius, margin) &&
+               mesh.clearSmoothFloor({-2, 1.11f + margin}, radius, margin) &&
+               mesh.clearSmoothFloor({2, 1.21f}, radius, margin),
+           "Only gravel needs the extra space for loose edge stones and the soil blend");
+    expect(mesh.materialAt(BoardSurface::Floor, {-2, .61f, 0}) == BoardMaterial::Smooth &&
+               mesh.materialAt(BoardSurface::Floor, {-2, .59f, 0}) == BoardMaterial::Grip,
+           "The visual transition preserves the physical boundary of an authored patch");
 
     const BoardMesh generated(makeRandomLevel(913));
     const GardenGrid garden(generated);
@@ -161,7 +169,7 @@ void gardenChecks()
             valid &= distanceTo(center, edge) > reach + MazeLayout::fillet;
         for (int y = -4; y <= 4; ++y)
             for (int x = -4; x <= 4; ++x)
-                valid &= !generated.floorPattern().roughAt(center + glm::vec2(x, y) * (reach / 4));
+                valid &= !generated.floorPattern().roughAt(center + glm::vec2(x, y) * ((reach + margin) / 4));
     }
     expect(valid && flowers > 0, "Generated flowers keep their entire projected footprint on the lawn");
     expect(garden.groups == GardenGrid(generated).groups,
