@@ -1,4 +1,5 @@
 #include "wall_footprint.h"
+#include "board_world.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -19,13 +20,16 @@ class CrownField
     };
 
   public:
-    CrownField(const MazeLayout& maze, glm::vec2 origin, glm::vec2 extent, glm::vec2 halfSize)
-        : origin_(origin), size_(glm::ivec2(glm::ceil(extent)) + 1), bins_(size_.x * size_.y)
+    CrownField(const LevelDefinition& level, glm::vec2 origin, glm::vec2 extent)
+        : origin_(origin), halfSize_(level.halfSize), size_(glm::ivec2(glm::ceil(extent)) + 1),
+          bins_(size_.x * size_.y)
     {
-        for (const auto& source : maze.axes)
+        if (!level.maze)
+            return;
+        for (const auto& source : level.maze->axes)
         {
-            // Keep every contour closed outside the playable area, even for an axis crossing the frame.
-            const auto clipped = clipSegment(source, halfSize + .35f);
+            // Terminate even a crossing partition inside the solid frame.
+            const auto clipped = clipSegment(source, halfSize_);
             if (!clipped)
                 continue;
             const auto& segment = *clipped;
@@ -74,10 +78,27 @@ class CrownField
                 }
             }
             const float d = std::sqrt(best);
+            // Signed distance from the rounded inner rectangle. Its zero stays on the
+            // original playing boundary. Offsetting it outwards gives a constant-width rim.
+            constexpr float corner = .24f;
+            const auto v = glm::abs(q) - (halfSize_ - corner);
+            const auto outside = glm::max(v, glm::vec2(0));
+            const float length = glm::length(outside);
+            const float edge = length + std::min(std::max(v.x, v.y), 0.f) - corner;
+            const float frame = MazeLayout::halfWidth + std::max(-edge, edge - boardWallThickness);
+            // A smooth minimum rounds the two inside corners at each partition root.
+            // Its derivative uses the same weights as the value, including on oblique joins.
+            constexpr float blend = .28f;
+            const float h = std::clamp(.5f + .5f * (frame - d) / blend, 0.f, 1.f);
             if constexpr (derivative)
-                return d > 1.e-8f ? nearest / d : glm::vec2{0};
+            {
+                const auto axis = v.x > v.y ? glm::vec2(1, 0) : glm::vec2(0, 1);
+                const auto outward = glm::sign(q) * (length > 0 ? outside / length : axis);
+                const auto normal = edge > .5f * boardWallThickness ? outward : -outward;
+                return glm::mix(normal, d > 1.e-8f ? nearest / d : glm::vec2{0}, h);
+            }
             else
-                return d;
+                return glm::mix(frame, d, h) - blend * h * (1.f - h);
         };
         constexpr glm::vec2 dx{.055f, 0}, dy{0, .055f};
         const auto center = sample(p);
@@ -93,12 +114,12 @@ class CrownField
     {
         return glm::clamp(glm::ivec2(glm::floor(p - origin_)), glm::ivec2(0), size_ - 1);
     }
-    glm::vec2 origin_;
+    glm::vec2 origin_, halfSize_;
     glm::ivec2 size_;
     std::vector<std::vector<Axis>> bins_;
 };
 
-void chooseStations(WallContour& contour)
+void chooseStations(WallContour& contour, float maxSpan)
 {
     const auto& points = contour.points;
     const auto n = points.size();
@@ -113,7 +134,7 @@ void chooseStations(WallContour& contour)
         {
             const auto& a = point(first);
             const auto& b = point(candidate);
-            if (glm::distance(a.position, b.position) > .48f || glm::dot(a.normal, b.normal) < .955f)
+            if (glm::distance(a.position, b.position) > maxSpan || glm::dot(a.normal, b.normal) < .955f)
                 break;
             bool fits = true;
             for (auto i = first + 1; i < candidate && fits; ++i)
@@ -155,12 +176,12 @@ void chooseStations(WallContour& contour)
 }
 } // namespace
 
-WallFootprint buildWallFootprint(const MazeLayout& maze, glm::vec2 halfSize)
+WallFootprint buildWallFootprint(const LevelDefinition& level)
 {
     constexpr float step = .12f;
-    const glm::vec2 origin = -halfSize - glm::vec2(6 * step);
+    const glm::vec2 origin = -level.halfSize - glm::vec2(boardWallThickness + 2 * step);
     const glm::ivec2 size = glm::ivec2(glm::ceil(-2.f * origin / step)) + 1;
-    const CrownField field(maze, origin, glm::vec2(size) * step, halfSize);
+    const CrownField field(level, origin, glm::vec2(size) * step);
     auto position = [&](int i) { return origin + step * glm::vec2(i % size.x, i / size.x); };
     std::vector<float> values(size.x * size.y);
     for (int i = 0; i < int(values.size()); ++i)
@@ -259,7 +280,16 @@ WallFootprint buildWallFootprint(const MazeLayout& maze, glm::vec2 halfSize)
             contour.points.pop_back();
         if (i == first && contour.points.size() >= 3)
         {
-            chooseStations(contour);
+            contour.exterior =
+                std::any_of(contour.points.begin(), contour.points.end(),
+                            [&](const WallPoint& p)
+                            {
+                                return glm::any(glm::greaterThan(glm::abs(p.position),
+                                                                 level.halfSize + .5f * boardWallThickness));
+                            });
+            // On relief, a long chord can bridge several ridges and leave gaps at the foot.
+            const bool followsTerrain = !contour.exterior && level.terrain.relief > 0;
+            chooseStations(contour, followsTerrain ? .5f * standardBallRadius : .48f);
             result.contours.push_back(std::move(contour));
         }
     }

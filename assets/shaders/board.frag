@@ -215,8 +215,8 @@ vec3 seenColor(vec3 color, vec2 sight) {
 // boundary is soft. The cup and non-floor overrides retain their own finish.
 SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
                           inout float coating, mat2 grad, bool detail) {
-    // A shaft's shoulder inherits the floor, unless that shaft has its own
-    // explicit material. Other wall charts have no procedural floor pattern.
+    // Check overrides in the surface's own chart before carrying the garden
+    // over a shaft lip or up the bank at the foot of a wall.
     float finish = 0.0;
     if (chart != 0.0) {
         for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
@@ -236,6 +236,7 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
                            finish == 2.0, vec2(0));
 
     // Blend soil at the fragment. Choose each whole stone at its fixed centre.
+    if (chart != 0.0) point = localPosition.xy;
     float edge = -1.0;
     bool keepStone = false;
     vec2 center = point, soilSlope = vec2(0);
@@ -263,6 +264,16 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
         }
     }
     if (finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0);
+    if (detail && keepStone) {
+        // The blurred footprint includes curved ends and the frame. A centre in
+        // the wall's margin leaves bare soil across the whole pebble and its shadow.
+        keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16;
+    }
+    if (chart != 0.0 && chart != 5.0) {
+        // Grass thins into earth as the bank steepens. Only an existing gravel
+        // patch may supply stones, even when the soil is fully exposed.
+        edge = max(edge, 1.0 - 2.0 * smoothstep(0.40, 1.0, vertexOpacity));
+    }
     return gardenPaint(point, edge, finish == 3.0, grad, detail, keepStone, soilSlope);
 }
 
@@ -299,6 +310,7 @@ void main() {
     }
     // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
     vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
+    mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
     float cracks = 0.0;
     if (shaft)
         cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
@@ -309,7 +321,8 @@ void main() {
     }
     // The rounded lip starts tangent to the floor. Carry the same garden coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
-    float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
+    float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z)
+                          : wall ? smoothstep(0.0, 0.48, vertexOpacity) : 0.0;
     vec3 color = mode == 2.0 ? football(normalize(localDirection)) : draw.color.rgb;
     if (mode > 0.5) {
         bool ball = mode == 2.0;
@@ -326,39 +339,40 @@ void main() {
             // The gradients were taken before any fragment could exit in the fog.
             bool floorBase = mode == 3.0 || coating > 0.0;
             SurfacePaint paint = surfacePaint(materialPoint, draw.options.y, color, floorBase,
-                                              coating, mat2(dx, dy), true);
+                                              coating, floorBase ? groundGrad : mat2(dx, dy), true);
             color = paint.color;
             lawn = paint.lawn;
-            roughness = shaft ? mix(roughness, paint.roughness, coating) : paint.roughness;
+            bool coated = shaft || (wall && coating > 0.0);
+            roughness = coated ? mix(roughness, paint.roughness, coating) : paint.roughness;
             vec2 slope = paint.slope;
             vec3 perturbation = vec3(slope, 0);
-            if (draw.options.y == 1.0 || draw.options.y == 2.0) perturbation = vec3(0, slope);
-            if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);
-            normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
+            if (!coated && (draw.options.y == 1.0 || draw.options.y == 2.0)) perturbation = vec3(0, slope);
+            if (!coated && (draw.options.y == 3.0 || draw.options.y == 4.0)) perturbation = vec3(slope.x, 0, slope.y);
+            normal = normalize(normal - mat3(draw.model) * perturbation * (coated ? coating : 1.0));
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
             if (lawn > 0.0) {
-                vec3 press = grassPressure(materialPoint);
+                vec3 press = grassPressure(localPosition.xy);
                 float pressure = press.z * lawn;
-                float lift = (shaft ? coating : 1.0) * (1.0 - 0.90 * pressure);
+                float lift = (shaft || wall ? coating : 1.0) * (1.0 - 0.90 * pressure);
                 // Tips splay away from the track. Roots, stone boundaries and marker UVs stay fixed.
-                vec2 tips = materialPoint - press.xy * (0.12 * scene.boardSize.z * pressure);
+                vec2 tips = localPosition.xy - press.xy * (0.12 * scene.boardSize.z * pressure);
                 normal = normalize(mix(normal, smoothNormal, 0.80 * pressure));
                 roughness = mix(roughness, 0.38, pressure);
                 mat3 toBoard = mat3(scene.worldToBoard);
                 vec3 viewStep = gardenRay(eye, smoothNormal);
                 vec2 viewRay = (toBoard * viewStep).xy;
                 vec2 sunRay = (toBoard * gardenRay(light, smoothNormal)).xy;
-                bladeTips(color, normal, plants, tips, mat2(dx, dy), viewRay, sunRay, lift, lawn);
+                bladeTips(color, normal, plants, tips, groundGrad, viewRay, sunRay, lift, lawn);
                 color *= 1.0 - vec3(0.34, 0.29, 0.15) * pressure;
-                plantGroups(color, normal, plants, tips, mat2(dx, dy),
-                            smoothNormal, viewRay, sunRay, lift);
+                if (!wall)
+                    plantGroups(color, normal, plants, tips, groundGrad, smoothNormal, viewRay, sunRay, lift);
                 // Read the wall and ball shadows at the same height as the visible plant.
                 receiver += plants.height * viewStep;
             }
             fillNormal = normal;
             color = reliefColor(color, localPosition.z);
-            if (shaft) color = mix(draw.color.rgb, color, coating);
+            if (shaft || wall) color = mix(draw.color.rgb, color, coating);
             else color = fieldPaint(color, materialPoint, dx, dy);
         }
         OpticalMaterial material = OpticalMaterial(color, roughness, ball ? scene.ballFinish.y : 0.0, vec3(0.0));

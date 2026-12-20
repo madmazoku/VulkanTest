@@ -11,6 +11,7 @@ struct WallPoint
 
 struct WallContour
 {
+    bool exterior = false; // Only the outermost loop drops below the board instead of meeting the floor.
     std::vector<WallPoint> points;     // Closed crown edge, in winding order.
     std::vector<std::size_t> stations; // Indices needed for the curved side profile.
 };
@@ -21,5 +22,5 @@ struct WallFootprint
     std::vector<WallContour> contours;
 };
 
-WallFootprint buildWallFootprint(const MazeLayout& maze, glm::vec2 halfSize);
+WallFootprint buildWallFootprint(const LevelDefinition& level);
 } // namespace vt

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.13.0] - Unreleased (AI-13)
+
+- Widen the outer frame away from the play area. Round the corners and join partitions, wall shoulders and terrain-following bases in one continuous mesh.
+- Carry grass and gravel up the banks at wall bases. Leave exposed soil where a pebble would run into a wall.
+
 ## [0.12.0] - Unreleased (AI-12)
 
 - Replace the checkerboard with close-cut turf. The same field covers slopes and rounded pit lips. The existing floor materials still control rolling resistance, grain and haptics.

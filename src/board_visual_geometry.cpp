@@ -76,6 +76,8 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
     }
     vertices.resize(total);
     const auto normals = floorShadingNormals(*mesh);
+    const auto profiles = mesh->wallNormals();
+    const auto firstWall = mesh->vertices().size() - profiles.size();
     for (const auto& tri : mesh->triangles())
     {
         const auto surface = tri.surface;
@@ -83,25 +85,10 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
         for (auto index : tri.vertices)
         {
             const auto point = mesh->vertices()[index];
-            auto normal = (surface == BoardSurface::Floor || surface == BoardSurface::Hole ||
-                           surface == BoardSurface::InnerWall)
-                              ? normals[index]
-                              : tri.normal;
-            if (surface >= BoardSurface::West && surface <= BoardSurface::North && tri.normal.z > 0 &&
-                tri.normal.z < .9999f)
-            {
-                const int axis = (surface == BoardSurface::West || surface == BoardSurface::East) ? 0 : 1;
-                const float inset = std::max(0.f, std::abs(point[axis]) - mesh->halfSize()[axis]);
-                const float depth = std::max(0.f, mesh->wallHeight() - point.z);
-                const float r = inset + depth + std::sqrt(2 * inset * depth);
-                if (r > 0)
-                {
-                    normal = {0, 0, 1 - depth / r};
-                    normal[axis] = (point[axis] > 0 ? -1.f : 1.f) * (1 - inset / r);
-                    normal = glm::normalize(normal);
-                }
-            }
-            vertices[next++] = {point, normal, 1, surfaceCoordinates(surface, point)};
+            const auto normal = surface == BoardSurface::Lava ? tri.normal : normals[index];
+            // Opaque walls reuse the overlay opacity channel for the floor tangent weight.
+            const float weight = index >= firstWall ? profiles[index - firstWall].w : 1.f;
+            vertices[next++] = {point, normal, weight, surfaceCoordinates(surface, point)};
         }
     }
     glow.first = total;

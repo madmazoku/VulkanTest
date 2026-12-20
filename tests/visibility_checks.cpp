@@ -191,7 +191,12 @@ void openBoard()
     const BoardMesh mesh(makePrototypeLevel());
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, 0});
-    check(frame.polygon.size() == 4, "Pits, start hill, checkpoints and goal do not block the view");
+    const auto half = mesh.halfSize();
+    check(std::abs(range(frame, {1, 0}) - half.x) < .0001 && std::abs(range(frame, {0, 1}) - half.y) < .0001,
+          "Pits, start hill, checkpoints and goal do not block the view");
+    const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
+    check(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
+          "The rounded inner corner blocks only the end of a diagonal sightline");
     compare(mesh, frame, 128);
     const auto* cached = frame.polygon.data();
     check(visibility.update({0, 0}).polygon.data() == cached, "Reuse the stationary view");
