@@ -80,7 +80,7 @@ class CrownField
             const float d = std::sqrt(best);
             // Signed distance from the rounded inner rectangle. Its zero stays on the
             // original playing boundary. Offsetting it outwards gives a constant-width rim.
-            constexpr float corner = .24f;
+            constexpr float corner = boardCornerRadius;
             const auto v = glm::abs(q) - (halfSize_ - corner);
             const auto outside = glm::max(v, glm::vec2(0));
             const float length = glm::length(outside);

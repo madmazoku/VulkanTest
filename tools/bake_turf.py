@@ -1,4 +1,4 @@
-"""Bake the lawn, raised plants and gravel into one periodic garden material."""
+"""Bake periodic garden and masonry fields into the board texture array."""
 
 import math
 from pathlib import Path
@@ -299,6 +299,69 @@ def gravel(side, stones):
     return color, relief, placement
 
 
+def stone_sites():
+    """An 8 by 8 torus with no preferred course direction or very small stones."""
+    # This layout varies by less than 2% in mean joint density over 180
+    # directions before the shader adds small surface irregularities.
+    rng = random.Random(73115)
+    sites = []
+    for _ in range(4096):
+        x, y = rng.random() * 8, rng.random() * 8
+        if all(math.remainder(x-a, 8)**2 + math.remainder(y-b, 8)**2 >= .72**2
+               for a, b, _ in sites):
+            sites.append((x, y, rng.randrange(256)))
+            if len(sites) == 64:
+                return sites
+    raise ValueError("Could not pack fieldstones")
+
+
+def stone_cells(side, sites):
+    """Periodic half-gap between the two closest sites, its XY derivative and stone tint."""
+    # For each square, discard sites that cannot be among the nearest two
+    # even at the farthest corner. Include periodic copies across every edge.
+    bins = []
+    for j in range(8):
+        for i in range(8):
+            cx, cy = i + .5, j + .5
+            ordered = sorted((math.hypot(x-cx, y-cy), x, y, tint)
+                             for a, b, tint in sites
+                             for x in (a-8, a, a+8) for y in (b-8, b, b+8))
+            bins.append([(x, y, tint) for d, x, y, tint in ordered
+                         if d <= ordered[1][0] + math.sqrt(2)])
+    pixels = bytearray()
+    for j in range(side):
+        y = (j + .5) * 8 / side
+        for i in range(side):
+            x = (i + .5) * 8 / side
+            first = second = math.inf
+            for a, b, tint in bins[8 * int(y) + int(x)]:
+                d = (x-a)**2 + (y-b)**2
+                if d < first:
+                    if first < math.inf:
+                        second, bx, by = first, ax, ay
+                    first, ax, ay, color = d, a, b, tint
+                elif d < second:
+                    second, bx, by = d, a, b
+            r, s = math.sqrt(first), math.sqrt(second)
+            dx = (x-bx) / s - (x-ax) / max(r, 1e-9)
+            dy = (y-by) / s - (y-ay) / max(r, 1e-9)
+            pixels.extend((min(255, round(127.5 * (s-r))), 128 + round(63.5 * dx),
+                           128 + round(63.5 * dy), color))
+    return pixels
+
+
+def stone_grain(side):
+    """Two scales of colour variation, chipped edges and mineral flecks."""
+    rng = random.Random(1703)
+    coarse, mid, grit, chips = (field(rng, side, n) for n in (7, 19, 51, 137))
+    pixels = bytearray()
+    for a, b, c, d in zip(coarse, mid, grit, chips, strict=True):
+        pixels.extend((128 + round(89*a + 27*b + 11*c), 128 + round(91*b + 36*c),
+                       128 + round(69*c + 37*d + rng.uniform(-21, 21)),
+                       128 + round(81*d + rng.uniform(-46, 46))))
+    return pixels
+
+
 def mip_chain(data, side):
     """Halve each periodic axis with a box filter centered between texels."""
     if side < 1 or side & (side - 1) or len(data) != 4 * side * side:
@@ -316,7 +379,8 @@ def mip_chain(data, side):
 
 def write_header(path):
     layers = [mip_chain(layer, SIDE) for layer in
-              (bake(SIDE), tips(), *plants(), *gravel(SIDE, pebble_layout(SIDE)))]
+              (bake(SIDE), tips(), *plants(), *gravel(SIDE, pebble_layout(SIDE)),
+               stone_cells(SIDE, stone_sites()), stone_grain(SIDE))]
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:

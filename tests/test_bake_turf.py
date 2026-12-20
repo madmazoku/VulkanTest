@@ -121,6 +121,52 @@ class TurfChecks(unittest.TestCase):
                         self.assertEqual(x + .5 + (placement[k] - 128) / 4, .25)
                         self.assertEqual(y + .5 + (placement[k + 1] - 128) / 4, 0)
 
+    def test_fieldstone_cells_match_nearest_pair_across_tile_edges(self):
+        side = 32
+        sites = bake_turf.stone_sites()
+        self.assertEqual(sites, bake_turf.stone_sites())
+        cells = bake_turf.stone_cells(side, sites)
+        # Reference without spatial bins. An incorrect neighbour can leave
+        # the tint intact but put the bevel on the wrong side of a joint.
+        for j in range(side):
+            for i in range(side):
+                x, y = (i + .5) * 8 / side, (j + .5) * 8 / side
+                offsets = ((math.remainder(x-a, 8), math.remainder(y-b, 8), tint)
+                           for a, b, tint in sites)
+                first, second = sorted((math.hypot(dx, dy), dx, dy, tint)
+                                       for dx, dy, tint in offsets)[:2]
+                k = 4 * (j * side + i)
+                self.assertEqual(cells[k + 3], first[3])
+                self.assertAlmostEqual(cells[k] / 255, (second[0] - first[0]) / 2, delta=.5 / 255)
+                for axis in (1, 2):
+                    slope = (second[axis] / second[0] - first[axis] / first[0]) / 2
+                    self.assertAlmostEqual((cells[k + axis] - 128) / 127, slope, delta=.5 / 127)
+
+    def test_fieldstone_spacing_is_similar_along_axes_and_diagonals(self):
+        side = 128
+        # Bake unique IDs in the tint channel so two stones of the same
+        # shade still count as a joint. Compare equal lengths of wall.
+        sites = [(x, y, i) for i, (x, y, _) in enumerate(bake_turf.stone_sites())]
+        ids = bake_turf.stone_cells(side, sites)[3::4]
+        counts = []
+        for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1), (2, 1), (-1, 2)):
+            crossings = sum(ids[y * side + x] != ids[((y + dy) % side) * side + (x + dx) % side]
+                            for y in range(side) for x in range(side))
+            counts.append(crossings / math.hypot(dx, dy))
+        self.assertLess(max(counts), 1.05 * min(counts))
+
+    def test_mineral_grain_is_repeatable_and_distant_normals_are_neutral(self):
+        side = 128
+        grain = bake_turf.stone_grain(side)
+        self.assertEqual(grain, bake_turf.stone_grain(side))
+        average = list(bake_turf.mip_chain(grain, side))[-1]
+        for channel in range(4):
+            self.assertGreater(max(grain[channel::4]) - min(grain[channel::4]), 100)
+        # Only blue and alpha perturb the light normal. The coarser fields
+        # in red and green give the rock its uneven tint and course height.
+        for channel in (2, 3):
+            self.assertAlmostEqual(average[channel], 128, delta=1)
+
     def test_bad_tile_is_rejected_before_upload(self):
         for side, size in [(0, 0), (3, 36), (4, 63)]:
             with self.assertRaises(ValueError):

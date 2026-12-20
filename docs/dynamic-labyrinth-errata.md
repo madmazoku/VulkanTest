@@ -33,9 +33,9 @@ that stage, and its second planned commit.
 | 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted, merged in #12 (`76c55c2`) |
 | 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted, merged in #12 (`696384e`) |
 | 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, merged in #12 (`0c5a5b0`) |
-| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted |
-| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Planned |
-| 1 | [1C.3](#pr-1c) | Masonry seams, weathering and bank integration | Planned, ground banks in 1C.1 |
+| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted (`6c0a583`) |
+| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted |
+| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases | Planned, ground banks in 1C.1 |
 | 1 | [1D.1](#pr-1d) | Three altar designs, protected ground and textured goal bowl | Planned |
 | 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, inlays and resting states | Planned |
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states and completion | Planned |
@@ -119,6 +119,31 @@ both menu radius limits at a T junction. Windows captures covered an oblique
 join, a corner, a straight frame and a free end surrounded by gravel in both
 camera modes on flat and maximum relief terrain. The Android Debug APK built.
 Phone and Steam Deck hardware checks remain open.
+
+**Accepted · 1C.2.** Warm fieldstone courses and staggered
+granite blocks share board coordinates across sides, crowns and rounded ends.
+The frame follows its rounded inner boundary. Explicit surface regions take
+priority. The two new build-time layers add 2.67 MiB including mipmaps.
+Geometry, contact materials and the grass and gravel banks stay as in 1C.1.
+
+Of 64 fieldstone layouts, seed 73115 gave the smallest directional variation.
+Projecting the periodic Voronoi edges across 180 headings gave 2.030 to
+2.068 joints per board unit before the small surface warp. A regression test
+compares the rasterized spacing in six directions with a 5% tolerance.
+
+Keep normal mapping. Eight-step parallax occlusion added a little depth close
+up but hid thin mortar lines at grazing angles. Windows comparisons covered
+both cameras, a straight and an oblique junction, a bend, a rounded end and a
+frame corner at zero and maximum relief, plus layout 913. On an RTX 5090 at
+1100 × 820 the flat test scene took 0.361 ms with normals and 0.387 ms with
+parallax (median GPU time for the scene pass, 480 timed frames per variant
+across four matching views and three runs). Timings on layout 913 varied
+considerably with GPU load. These figures do not predict phone performance.
+
+Windows Release and Debug and Linux Release (WSL) each passed 8/8 CTest
+cases. Windows smoke and Vulkan validation passed. The Android Debug APK
+built. All three platforms baked identical texture data. Phone and Steam
+Deck hardware checks remain open. Next is the shared wall base in 1C.3.
 
 ## Eight stages and fifteen proposed PRs
 
@@ -352,10 +377,17 @@ Review the playable shape before adding surface detail.
    Compare normal mapping and parallax occlusion mapping on the same joints
    at matched seed, tilt and zoom. Choose by visible depth, stability at grazing
    angles and measured GPU cost. Fresh chips and scorched cuts belong to 4A.
-3. **Wall bases.** Fit the lowest course of masonry to the ground banks from
-   1C.1. Let earth settle between stones. Try sparse moss in sheltered seams,
-   keeping the stone silhouette clear. Check whole pebbles and flower clusters
-   at the new joints and verify that the bank follows the local terrain.
+3. **Wall bases.** Give the banks from 1C.1 one shared visual material for
+   all four combinations of grass or gravel with fieldstone or granite. Use
+   matte, compacted earth with fine angular chips of crushed stone. Keep the
+   chips visibly smaller than the rounded gravel pebbles. Preserve the existing
+   contact materials and collision profile.
+
+   Let grass thin out and whole pebbles become sparser towards the wall.
+   Follow the local terrain and vary the height of the soil line slightly
+   where earth settles into the lowest masonry joints. Try sparse moss in
+   sheltered seams. Check all four combinations on slopes and around rounded
+   ends for clipped pebbles, cut flowers and a conspicuous straight stripe.
 
 **Check.** Compare a straight wall, a bend, a rounded tip and an oblique
 junction with the frame in both cameras on flat ground and at maximum relief.

@@ -50,7 +50,7 @@ struct Scene
     glm::vec4 ballPaint;  // Linear RGB and panel flag.
     glm::vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
     glm::mat4 boardToBall;
-    glm::vec4 wallPaint;
+    glm::vec4 masonry; // Half frame width and inner corner radius, in board units.
     glm::vec4 trailParams{};
     std::array<glm::vec4, GrassTrail::capacity / trailBlock> trailBounds{};
     std::array<glm::vec4, GrassTrail::capacity> trailPoints{};
@@ -221,7 +221,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f},
         {ball.roughness, ball.metallic, float(ballLightExtent.width), float(ballLightExtent.height / 4)},
         glm::transpose(glm::mat4_cast(world.ball.orientation)),
-        glm::convertSRGBToLinear(appearance(BoardMaterial::Border))};
+        {.5f * boardWallThickness, boardCornerRadius, 0, 0}};
     packTrail(scene, world, level.ball.radius);
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};

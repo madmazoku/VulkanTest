@@ -25,7 +25,7 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 ballPaint;  // Linear albedo and panel flag.
     vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
     mat4 boardToBall; // Inverse of the rotation applied to the football panels.
-    vec4 wallPaint; // Default linear wall tint before region overrides.
+    vec4 masonry; // Half frame width and inner corner radius, in board units.
     vec4 trailParams; // Point count and inverse footprint radius.
     vec4 trailBounds[4]; // Board XY bounds for each group of eight segments.
     vec4 trailPoints[32]; // Contact XY, age in recovery periods, reciprocal squared segment length.

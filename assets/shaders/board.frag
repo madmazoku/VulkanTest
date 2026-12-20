@@ -52,6 +52,7 @@ float gravelEdge(vec2 p) {
 
 #include "football.glsl"
 #include "garden.glsl"
+#include "masonry.glsl"
 
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
 void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
@@ -214,15 +215,17 @@ vec3 seenColor(vec3 color, vec2 sight) {
 // Apply the same priorities as BoardMesh::materialAt. Only a grass/gravel
 // boundary is soft. The cup and non-floor overrides retain their own finish.
 SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
-                          inout float coating, mat2 grad, bool detail) {
+                          inout float coating, mat2 grad, bool detail, out bool chartOverride) {
     // Check overrides in the surface's own chart before carrying the garden
     // over a shaft lip or up the bank at the foot of a wall.
     float finish = 0.0;
+    chartOverride = false;
     if (chart != 0.0) {
         for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
             vec4 region = scene.materialRegions[i];
             if (region.w != chart || region.z <= 0.0 || distance(point, region.xy) > region.z) continue;
             vec4 paint = scene.regionAppearance[i];
+            chartOverride = true;
             coating = 0.0;
             floorBase = false;
             finish = paint.w;
@@ -311,6 +314,7 @@ void main() {
     // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
     vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
     mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
+    float footprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
     float cracks = 0.0;
     if (shaft)
         cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
@@ -335,20 +339,21 @@ void main() {
         vec3 fillNormal = smoothNormal;
         float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
         float lawn = 0.0;
+        bool chartOverride = false;
         if (mode == 1.0 || mode == 3.0) {
             // The gradients were taken before any fragment could exit in the fog.
             bool floorBase = mode == 3.0 || coating > 0.0;
             SurfacePaint paint = surfacePaint(materialPoint, draw.options.y, color, floorBase,
-                                              coating, floorBase ? groundGrad : mat2(dx, dy), true);
+                                              coating, floorBase ? groundGrad : mat2(dx, dy), true, chartOverride);
             color = paint.color;
             lawn = paint.lawn;
             bool coated = shaft || (wall && coating > 0.0);
-            roughness = coated ? mix(roughness, paint.roughness, coating) : paint.roughness;
+            roughness = shaft ? mix(roughness, paint.roughness, coating) : paint.roughness;
             vec2 slope = paint.slope;
             vec3 perturbation = vec3(slope, 0);
             if (!coated && (draw.options.y == 1.0 || draw.options.y == 2.0)) perturbation = vec3(0, slope);
             if (!coated && (draw.options.y == 3.0 || draw.options.y == 4.0)) perturbation = vec3(slope.x, 0, slope.y);
-            normal = normalize(normal - mat3(draw.model) * perturbation * (coated ? coating : 1.0));
+            normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
             if (lawn > 0.0) {
@@ -372,8 +377,17 @@ void main() {
             }
             fillNormal = normal;
             color = reliefColor(color, localPosition.z);
-            if (shaft || wall) color = mix(draw.color.rgb, color, coating);
-            else color = fieldPaint(color, materialPoint, dx, dy);
+            if (shaft) color = mix(draw.color.rgb, color, coating);
+            else if (!wall) color = fieldPaint(color, materialPoint, dx, dy);
+        }
+        if (wall && !chartOverride && coating < 1.0) {
+            vec3 rockColor, rockNormal = smoothNormal;
+            float rockRoughness;
+            masonry(localPosition, normalize(localDirection), footprint, rockColor, rockNormal, rockRoughness);
+            color = mix(rockColor, color, coating);
+            roughness = mix(rockRoughness, roughness, coating);
+            normal = normalize(mix(rockNormal, normal, coating));
+            fillNormal = normal;
         }
         OpticalMaterial material = OpticalMaterial(color, roughness, ball ? scene.ballFinish.y : 0.0, vec3(0.0));
         if (shaft || lava) {

@@ -109,7 +109,8 @@ vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
         open *= smoothstep(0.0, 0.2, dot(normal, -direction));
         if (open <= 0.0) continue;
         float coating = 0.0;
-        vec3 color = surfacePaint(xy, 0.0, vec3(0.0), true, coating, mat2(0), false).color;
+        bool chartOverride;
+        vec3 color = surfacePaint(xy, 0.0, vec3(0.0), true, coating, mat2(0), false, chartOverride).color;
         color = fieldPaint(reliefColor(color, q.z), xy, dx, dy);
         float blocked = textureLod(contactMap, boardUV(xy), 0.0).r;
         sum += open * vec4(diffuseSource(q, normal, color, blocked), 1.0);
@@ -148,7 +149,9 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
                 point = q.xz;
             }
             float coating = 0.0;
-            vec3 color = surfacePaint(point, chart, scene.wallPaint.rgb, false, coating, mat2(0), false).color;
+            bool chartOverride;
+            vec3 color = surfacePaint(point, chart, masonryAlbedo(chart != 7.0), false,
+                                      coating, mat2(0), false, chartOverride).color;
             return facing * patchVisibility(p, q, ball) * diffuseSource(q, vec3(-toward, 0.0), color, 0.0);
         }
         previous = coverage;

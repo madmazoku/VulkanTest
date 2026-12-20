@@ -4,6 +4,7 @@
 
 - Widen the outer frame away from the play area. Round the corners and join partitions, wall shoulders and terrain-following bases in one continuous mesh.
 - Carry grass and gravel up the banks at wall bases. Leave exposed soil where a pebble would run into a wall.
+- Build interior walls from warm fieldstone and the outer frame from staggered granite blocks. Mortar joints follow the stone around bends, rounded ends and across the top.
 
 ## [0.12.0] - Unreleased (AI-12)
 
