@@ -1,6 +1,6 @@
 // Layers match tools/bake_turf.py. Lawn, tips, clover and leaf bends (0..3),
 // two 2x2 flower atlases (4..5), their paired XY bends (6), gravel (7..9),
-// horizontal fieldstone sections (10) and masonry grain (11).
+// horizontal fieldstone sections (10), masonry grain (11), wall base (12).
 layout(set = 0, binding = 9) uniform sampler2DArray garden;
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
@@ -26,7 +26,36 @@ struct SurfacePaint {
     vec2 slope;
     float roughness;
     float lawn;
+    float pebble;
 };
+
+// The rounded base carries a single earth finish between either floor and either
+// wall. Use the profile weight so that a hillside cannot lift it off the ground.
+void bankPaint(inout SurfacePaint paint, float footprint) {
+    float rise = 1.0 - vertexOpacity;
+    // Continue the texture around the curve where the XY projection flattens.
+    vec2 p = localPosition.xy + pattern.gardenTransform.xy - 0.065 * rise * localDirection.xy;
+    float texels = float(textureSize(garden, 0).x);
+    float lod = log2(max(footprint * texels, 0.001));
+    vec4 chips = textureLod(garden, vec3(patchTurn * p, 12), lod);
+    const float soilTile = 2.8;
+    vec2 soil = textureLod(garden, vec3(p / soilTile, 11), lod - log2(soilTile)).rg - 0.5;
+    // The end of the garden varies along the bank. Retain any whole gravel
+    // pebble that passed the centre clearance test, including its glass glint.
+    float settled = smoothstep(-0.25, 0.23, soil.x + 0.62 * soil.y);
+    // Leave the very foot of the profile identical to the floor it overlaps.
+    float width = mix(0.32, 0.05, settled);
+    float amount = smoothstep(0.01, width, rise) * (1.0 - paint.pebble);
+    // Small patches of chips show through where the topsoil is thin.
+    float exposed = smoothstep(-0.19, 0.17, soil.y - 0.28 * soil.x);
+    vec3 earth = mix(vec3(0.18, 0.115, 0.070), vec3(0.355, 0.305, 0.245), chips.g * exposed);
+    earth *= (chips.r * 255.0 / 128.0) * (1.0 + 0.36 * soil.x + 0.18 * soil.y);
+    paint.color = mix(paint.color, earth, amount);
+    paint.roughness = mix(paint.roughness, 0.94, amount);
+    vec2 slope = transpose(patchTurn) * (chips.ba * 255.0 - 128.0) / 104.0;
+    paint.slope = mix(paint.slope, slope * mix(0.35, 1.0, exposed), amount);
+    paint.lawn *= 1.0 - amount;
+}
 
 // The largest stone fits in 16 texels of the 512-texel tile.
 float gravelScale() {
@@ -53,7 +82,7 @@ vec2 stoneCenter(vec2 point, out vec2 soilSlope) {
 // reflected color, filtered over many stones rather than a single glint.
 SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detail,
                          bool keepStone, vec2 soilSlope) {
-    SurfacePaint paint = SurfacePaint(vec3(0), vec2(0), 0.0, 0.0);
+    SurfacePaint paint = SurfacePaint(vec3(0), vec2(0), 0.0, 0.0, 0.0);
     if (edge < 1.0) {
         float grain = smoothstep(0.0, 0.15, cup ? scene.cup.y : scene.floorFinish.x);
         paint.color = turfColor(point);
@@ -80,6 +109,7 @@ SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detai
                 stones = textureGrad(garden, vec3(uv, 7), footprint[0], footprint[1]);
                 // An opaque pebble masks the lawn completely, including raised tips.
                 weight = mix(weight, 1.0, relief.b);
+                paint.pebble = relief.b;
                 slope = relief.rg * 255.0 - 128.0;
             } else {
                 // Expose bare earth without the rejected stone's outline or highlight.

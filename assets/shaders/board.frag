@@ -232,7 +232,7 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
             color = paint.rgb;
             break;
         }
-        if (!floorBase && finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0);
+        if (!floorBase && finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0, 0.0);
     }
     if (!floorBase)
         return gardenPaint(point, finish == 2.0 ? 1.0 : -1.0, finish == 3.0, grad, detail,
@@ -266,16 +266,11 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
             keepStone = paint.w == 2.0;
         }
     }
-    if (finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0);
+    if (finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0, 0.0);
     if (detail && keepStone) {
         // The blurred footprint includes curved ends and the frame. A centre in
         // the wall's margin leaves bare soil across the whole pebble and its shadow.
         keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16;
-    }
-    if (chart != 0.0 && chart != 5.0) {
-        // Grass thins into earth as the bank steepens. Only an existing gravel
-        // patch may supply stones, even when the soil is fully exposed.
-        edge = max(edge, 1.0 - 2.0 * smoothstep(0.40, 1.0, vertexOpacity));
     }
     return gardenPaint(point, edge, finish == 3.0, grad, detail, keepStone, soilSlope);
 }
@@ -326,7 +321,7 @@ void main() {
     // The rounded lip starts tangent to the floor. Carry the same garden coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z)
-                          : wall ? smoothstep(0.0, 0.48, vertexOpacity) : 0.0;
+                          : wall ? smoothstep(0.0, 0.75, vertexOpacity) : 0.0;
     vec3 color = mode == 2.0 ? football(normalize(localDirection)) : draw.color.rgb;
     if (mode > 0.5) {
         bool ball = mode == 2.0;
@@ -339,12 +334,14 @@ void main() {
         vec3 fillNormal = smoothNormal;
         float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
         float lawn = 0.0;
+        vec2 wallShading = vec2(1.0);
         bool chartOverride = false;
         if (mode == 1.0 || mode == 3.0) {
             // The gradients were taken before any fragment could exit in the fog.
             bool floorBase = mode == 3.0 || coating > 0.0;
             SurfacePaint paint = surfacePaint(materialPoint, draw.options.y, color, floorBase,
                                               coating, floorBase ? groundGrad : mat2(dx, dy), true, chartOverride);
+            if (wall && coating > 0.0) bankPaint(paint, footprint);
             color = paint.color;
             lawn = paint.lawn;
             bool coated = shaft || (wall && coating > 0.0);
@@ -383,7 +380,9 @@ void main() {
         if (wall && !chartOverride && coating < 1.0) {
             vec3 rockColor, rockNormal = smoothNormal;
             float rockRoughness;
-            masonry(localPosition, normalize(localDirection), footprint, rockColor, rockNormal, rockRoughness);
+            mat3 toBoard = mat3(scene.worldToBoard);
+            masonry(localPosition, normalize(localDirection), toBoard * eye, toBoard * light,
+                    footprint, coating, rockColor, rockNormal, rockRoughness, wallShading);
             color = mix(rockColor, color, coating);
             roughness = mix(rockRoughness, roughness, coating);
             normal = normalize(mix(rockNormal, normal, coating));
@@ -413,7 +412,9 @@ void main() {
             if (shaft)
                 indirect.occlusion = combineOcclusion(indirect.occlusion, shaftOcclusion(localPosition) * (1.0 - coating));
             indirect.occlusion = combineOcclusion(indirect.occlusion, 1.0 - plants.transmission.y);
-            color = shade(material, fillNormal, normal, light, eye, visible * plants.transmission.x, indirect);
+            indirect.occlusion = combineOcclusion(indirect.occlusion, 1.0 - wallShading.x);
+            float direct = visible * plants.transmission.x * wallShading.y;
+            color = shade(material, fillNormal, normal, light, eye, direct, indirect);
             mat3 toBoard = mat3(scene.worldToBoard);
             color += lavaLight(localPosition, n, toBoard * normal, toBoard * eye, material, ball);
         }

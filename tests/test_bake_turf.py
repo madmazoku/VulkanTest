@@ -121,6 +121,35 @@ class TurfChecks(unittest.TestCase):
                         self.assertEqual(x + .5 + (placement[k] - 128) / 4, .25)
                         self.assertEqual(y + .5 + (placement[k + 1] - 128) / 4, 0)
 
+    def test_crushed_stone_wraps_across_a_corner(self):
+        side = 64
+        soil = bake_turf.crushed_stone(side, [])
+        wrapped = bake_turf.crushed_stone(side, [(0, 0, 12, False)])
+        centered = bake_turf.crushed_stone(side, [(32, 32, 12, False)])
+        self.assertIn(255, wrapped[1::4])
+        for y in range(side):
+            for x in range(side):
+                a = 4 * (y * side + x)
+                b = 4 * (((y + 32) % side) * side + (x + 32) % side)
+                self.assertEqual(wrapped[a + 1], centered[b + 1])
+                # Subtract the fixed soil grain before comparing the raised
+                # facets. Rounding each slope can cost one unit per sample.
+                for axis in (2, 3):
+                    self.assertAlmostEqual(wrapped[a + axis] - soil[a + axis],
+                                           centered[b + axis] - soil[b + axis], delta=2)
+
+    def test_crushed_stone_keeps_soil_exposed_and_has_neutral_distant_slopes(self):
+        side = 128
+        stones = bake_turf.pebble_layout(side)
+        layer = bake_turf.crushed_stone(side, stones)
+        self.assertEqual(layer, bake_turf.crushed_stone(side, stones))
+        self.assertEqual(len(layer), 4 * side**2)
+        fraction = sum(layer[1::4]) / (255 * side**2)
+        self.assertTrue(.15 < fraction < .45)
+        average = list(bake_turf.mip_chain(layer, side))[-1]
+        for axis in (2, 3):
+            self.assertAlmostEqual(average[axis], 128, delta=1)
+
     def test_fieldstone_cells_match_nearest_pair_across_tile_edges(self):
         side = 32
         sites = bake_turf.stone_sites()

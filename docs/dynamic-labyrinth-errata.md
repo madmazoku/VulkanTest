@@ -34,8 +34,8 @@ that stage, and its second planned commit.
 | 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted, merged in #12 (`696384e`) |
 | 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, merged in #12 (`0c5a5b0`) |
 | 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted (`6c0a583`) |
-| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted |
-| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases | Planned, ground banks in 1C.1 |
+| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted (`76537bd`) |
+| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted |
 | 1 | [1D.1](#pr-1d) | Three altar designs, protected ground and textured goal bowl | Planned |
 | 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, inlays and resting states | Planned |
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states and completion | Planned |
@@ -143,7 +143,52 @@ considerably with GPU load. These figures do not predict phone performance.
 Windows Release and Debug and Linux Release (WSL) each passed 8/8 CTest
 cases. Windows smoke and Vulkan validation passed. The Android Debug APK
 built. All three platforms baked identical texture data. Phone and Steam
-Deck hardware checks remain open. Next is the shared wall base in 1C.3.
+Deck hardware checks remain open. The owner asked for stronger relief during the 1C.3 review.
+
+**Accepted · 1C.3.** All four floor and wall combinations share
+one bank finish. The same packing as the gravel tile produces angular chips
+at a smaller scale. One tile spans 1 board unit compared with 4.48 for
+gravel. The additional mipmapped RGBA8 layer costs 1.33 MiB. The bank follows
+the existing fillet, leaves whole pebbles exposed and varies in width. Earth
+settles higher in recessed joints with occasional moss. Contact materials,
+physics and wall geometry are unchanged.
+
+The owner accepted the bank appearance and requested deeper masonry. The final
+shader uses parallax occlusion mapping with a 16-step ray and interpolation
+in its last interval. A rounded relief profile of 0.07 units for fieldstone
+and 0.035 for granite drives the surface normal. Up to five additional light
+samples shade the mortar and ambient light is reduced in recesses. The offset
+fades as the view approaches a silhouette, on the bank and when a joint becomes
+subpixel. The masonry still shares its board XYZ layout across surfaces.
+
+Windows captures cover both cameras, grass and gravel against both kinds of
+stone, a curved partition, rounded ends and frame junctions on flat ground
+and at maximum relief. Windows Debug, Windows Release and Linux Release each
+passed 8/8 CTest cases.
+All 28 Python tests passed. After the visual comparison, the owner preferred
+the deeper relief. The subsequent hardware comparison used the same scene,
+five fixed camera poses and the order normal/POM/POM/normal on each device.
+Each pose supplies 352 measured frames per variant after warmup. GPU timestamp
+queries measure preparation, scene rendering and compositing separately from
+present intervals.
+
+On the RTX 5090 at 1600 × 1000, the median full GPU time rose by
+0.078–0.137 ms (0.63–0.69 ms to 0.70–0.83 ms). Both variants reached
+165 FPS. On the Samsung SM-S908B with Xclipse 920 at 1080 × 2316, the
+optimized native Android benchmark sustained 60 FPS in all five poses with
+both variants. Across the three close views the median full GPU time was
+14.10–14.49 ms before and 14.17–14.83 ms after, an increase of 0.06–0.34 ms.
+The default-zoom views returned slightly lower GPU times with POM; automatic
+GPU clock scaling limits conclusions about the intrinsic shader cost.
+The worst new per-pose GPU P95 was 14.98 ms and present-interval P95 stayed
+at or below 17.70 ms. Android reported thermal status 0 throughout the short
+test. The benchmark covers scripted garden views. Extended sessions and future
+scenes with many meteorites remain unmeasured. Retain POM for this PR.
+Windows smoke and Vulkan validation passed. The Android Debug APK built.
+Windows, Linux and Android produced identical texture data. Phone performance
+was checked as above. Steam Deck hardware and extended gameplay checks remain
+open. After integration of 1C, the next PR is 1D, starting with the three
+altar designs.
 
 ## Eight stages and fifteen proposed PRs
 

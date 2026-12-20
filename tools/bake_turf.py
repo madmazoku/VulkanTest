@@ -225,6 +225,17 @@ def pebble_layout(side):
     return [(x, y, r, i in glass) for i, (x, y, r) in enumerate(stones)]
 
 
+def write_slopes(layer, channel, height, side):
+    # Differentiate the wrapped height so both sides of a seam share a normal.
+    for y in range(side):
+        for x in range(side):
+            i = y*side + x
+            dx = height[y*side + (x+1) % side] - height[y*side + (x-1) % side]
+            dy = height[(i+side) % len(height)] - height[i-side]
+            layer[4*i + channel] = max(0, min(255, round(128 + 52*dx)))
+            layer[4*i + channel + 1] = max(0, min(255, round(128 + 52*dy)))
+
+
 def gravel(side, stones):
     """Composite gravel, surface relief and unfiltered stone placement."""
     rng = random.Random(0x1B41)
@@ -240,17 +251,7 @@ def gravel(side, stones):
         # Preserve the soil under each stone, including those later omitted.
         relief.extend((128, 128, 0, round(128*tone)))
 
-    def slopes(layer, channel):
-        # Differentiate the wrapped height so both sides of a seam share a normal.
-        for y in range(side):
-            for x in range(side):
-                i = y*side + x
-                dx = height[y*side + (x+1) % side] - height[y*side + (x-1) % side]
-                dy = height[(i+side) % len(height)] - height[i-side]
-                layer[4*i + channel] = max(0, min(255, round(128 + 52*dx)))
-                layer[4*i + channel + 1] = max(0, min(255, round(128 + 52*dy)))
-
-    slopes(placement, 2)
+    write_slopes(placement, 2, height, side)
 
     mineral = ((94, 74, 54), (115, 86, 58), (75, 70, 60), (130, 114, 85),
                (76, 60, 51), (98, 64, 42), (66, 64, 61))
@@ -295,8 +296,41 @@ def gravel(side, stones):
                 over(relief, k + 2, (255,), cover)
                 height[index] = r * (.46 if glass else .33) * dome**.72
 
-    slopes(relief, 0)
+    write_slopes(relief, 0, height, side)
     return color, relief, placement
+
+
+def crushed_stone(side, stones):
+    """Compact soil with angular fragments. Pack tone, chip coverage and slopes."""
+    rng = random.Random(0x1C30)
+    grit = field(rng, side, side // 3)
+    height = [.15 * g for g in grit]
+    layer = bytearray()
+    for g in grit:
+        layer.extend((128 + round(26 * g + rng.uniform(-13, 13)), 0, 128, 128))
+
+    # Reuse the spacing of the gravel tile at a much smaller world scale.
+    # Intersect five planes to keep a chipped outline and a slanted flat face.
+    for x, y, r, _ in stones:
+        angle = rng.random() * math.tau
+        c, s = math.cos(angle), math.sin(angle)
+        tint = rng.uniform(95, 189)
+        cut = rng.uniform(.50, .91)
+        for j in range(math.floor(y - r - 1), math.ceil(y + r + 1)):
+            for i in range(math.floor(x - r - 1), math.ceil(x + r + 1)):
+                u, v = (i + .5 - x) / r, (j + .5 - y) / r
+                a, b = u*c + v*s, v*c - u*s
+                edge = r * min(a + .67, .56 - b, b + .51, .83 - a - .42*b, cut - a + b)
+                if edge < -1:
+                    continue
+                index = (j % side) * side + i % side
+                if edge < 0:
+                    over(layer, 4 * index, (0,), .36 * (1 + edge))
+                cover = max(0., min(1., edge + .5))
+                over(layer, 4 * index, (tint * (1 + .18*a), 255), cover)
+                height[index] += min(.67 * max(0., edge), r * (.19 + .10*a))
+    write_slopes(layer, 2, height, side)
+    return layer
 
 
 def stone_sites():
@@ -378,9 +412,10 @@ def mip_chain(data, side):
 
 
 def write_header(path):
+    stones = pebble_layout(SIDE)
     layers = [mip_chain(layer, SIDE) for layer in
-              (bake(SIDE), tips(), *plants(), *gravel(SIDE, pebble_layout(SIDE)),
-               stone_cells(SIDE, stone_sites()), stone_grain(SIDE))]
+              (bake(SIDE), tips(), *plants(), *gravel(SIDE, stones),
+               stone_cells(SIDE, stone_sites()), stone_grain(SIDE), crushed_stone(SIDE, stones))]
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:
