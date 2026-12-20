@@ -1,4 +1,4 @@
-"""Bake the lawn, raised plants and gravel into one periodic garden material."""
+"""Bake periodic garden and masonry fields into the board texture array."""
 
 import math
 from pathlib import Path
@@ -225,6 +225,17 @@ def pebble_layout(side):
     return [(x, y, r, i in glass) for i, (x, y, r) in enumerate(stones)]
 
 
+def write_slopes(layer, channel, height, side):
+    # Differentiate the wrapped height so both sides of a seam share a normal.
+    for y in range(side):
+        for x in range(side):
+            i = y*side + x
+            dx = height[y*side + (x+1) % side] - height[y*side + (x-1) % side]
+            dy = height[(i+side) % len(height)] - height[i-side]
+            layer[4*i + channel] = max(0, min(255, round(128 + 52*dx)))
+            layer[4*i + channel + 1] = max(0, min(255, round(128 + 52*dy)))
+
+
 def gravel(side, stones):
     """Composite gravel, surface relief and unfiltered stone placement."""
     rng = random.Random(0x1B41)
@@ -240,17 +251,7 @@ def gravel(side, stones):
         # Preserve the soil under each stone, including those later omitted.
         relief.extend((128, 128, 0, round(128*tone)))
 
-    def slopes(layer, channel):
-        # Differentiate the wrapped height so both sides of a seam share a normal.
-        for y in range(side):
-            for x in range(side):
-                i = y*side + x
-                dx = height[y*side + (x+1) % side] - height[y*side + (x-1) % side]
-                dy = height[(i+side) % len(height)] - height[i-side]
-                layer[4*i + channel] = max(0, min(255, round(128 + 52*dx)))
-                layer[4*i + channel + 1] = max(0, min(255, round(128 + 52*dy)))
-
-    slopes(placement, 2)
+    write_slopes(placement, 2, height, side)
 
     mineral = ((94, 74, 54), (115, 86, 58), (75, 70, 60), (130, 114, 85),
                (76, 60, 51), (98, 64, 42), (66, 64, 61))
@@ -295,8 +296,104 @@ def gravel(side, stones):
                 over(relief, k + 2, (255,), cover)
                 height[index] = r * (.46 if glass else .33) * dome**.72
 
-    slopes(relief, 0)
+    write_slopes(relief, 0, height, side)
     return color, relief, placement
+
+
+def crushed_stone(side, stones):
+    """Compact soil with angular fragments. Pack tone, chip coverage and slopes."""
+    rng = random.Random(0x1C30)
+    grit = field(rng, side, side // 3)
+    height = [.15 * g for g in grit]
+    layer = bytearray()
+    for g in grit:
+        layer.extend((128 + round(26 * g + rng.uniform(-13, 13)), 0, 128, 128))
+
+    # Reuse the spacing of the gravel tile at a much smaller world scale.
+    # Intersect five planes to keep a chipped outline and a slanted flat face.
+    for x, y, r, _ in stones:
+        angle = rng.random() * math.tau
+        c, s = math.cos(angle), math.sin(angle)
+        tint = rng.uniform(95, 189)
+        cut = rng.uniform(.50, .91)
+        for j in range(math.floor(y - r - 1), math.ceil(y + r + 1)):
+            for i in range(math.floor(x - r - 1), math.ceil(x + r + 1)):
+                u, v = (i + .5 - x) / r, (j + .5 - y) / r
+                a, b = u*c + v*s, v*c - u*s
+                edge = r * min(a + .67, .56 - b, b + .51, .83 - a - .42*b, cut - a + b)
+                if edge < -1:
+                    continue
+                index = (j % side) * side + i % side
+                if edge < 0:
+                    over(layer, 4 * index, (0,), .36 * (1 + edge))
+                cover = max(0., min(1., edge + .5))
+                over(layer, 4 * index, (tint * (1 + .18*a), 255), cover)
+                height[index] += min(.67 * max(0., edge), r * (.19 + .10*a))
+    write_slopes(layer, 2, height, side)
+    return layer
+
+
+def stone_sites():
+    """An 8 by 8 torus with no preferred course direction or very small stones."""
+    # This layout varies by less than 2% in mean joint density over 180
+    # directions before the shader adds small surface irregularities.
+    rng = random.Random(73115)
+    sites = []
+    for _ in range(4096):
+        x, y = rng.random() * 8, rng.random() * 8
+        if all(math.remainder(x-a, 8)**2 + math.remainder(y-b, 8)**2 >= .72**2
+               for a, b, _ in sites):
+            sites.append((x, y, rng.randrange(256)))
+            if len(sites) == 64:
+                return sites
+    raise ValueError("Could not pack fieldstones")
+
+
+def stone_cells(side, sites):
+    """Periodic half-gap between the two closest sites, its XY derivative and stone tint."""
+    # For each square, discard sites that cannot be among the nearest two
+    # even at the farthest corner. Include periodic copies across every edge.
+    bins = []
+    for j in range(8):
+        for i in range(8):
+            cx, cy = i + .5, j + .5
+            ordered = sorted((math.hypot(x-cx, y-cy), x, y, tint)
+                             for a, b, tint in sites
+                             for x in (a-8, a, a+8) for y in (b-8, b, b+8))
+            bins.append([(x, y, tint) for d, x, y, tint in ordered
+                         if d <= ordered[1][0] + math.sqrt(2)])
+    pixels = bytearray()
+    for j in range(side):
+        y = (j + .5) * 8 / side
+        for i in range(side):
+            x = (i + .5) * 8 / side
+            first = second = math.inf
+            for a, b, tint in bins[8 * int(y) + int(x)]:
+                d = (x-a)**2 + (y-b)**2
+                if d < first:
+                    if first < math.inf:
+                        second, bx, by = first, ax, ay
+                    first, ax, ay, color = d, a, b, tint
+                elif d < second:
+                    second, bx, by = d, a, b
+            r, s = math.sqrt(first), math.sqrt(second)
+            dx = (x-bx) / s - (x-ax) / max(r, 1e-9)
+            dy = (y-by) / s - (y-ay) / max(r, 1e-9)
+            pixels.extend((min(255, round(127.5 * (s-r))), 128 + round(63.5 * dx),
+                           128 + round(63.5 * dy), color))
+    return pixels
+
+
+def stone_grain(side):
+    """Two scales of colour variation, chipped edges and mineral flecks."""
+    rng = random.Random(1703)
+    coarse, mid, grit, chips = (field(rng, side, n) for n in (7, 19, 51, 137))
+    pixels = bytearray()
+    for a, b, c, d in zip(coarse, mid, grit, chips, strict=True):
+        pixels.extend((128 + round(89*a + 27*b + 11*c), 128 + round(91*b + 36*c),
+                       128 + round(69*c + 37*d + rng.uniform(-21, 21)),
+                       128 + round(81*d + rng.uniform(-46, 46))))
+    return pixels
 
 
 def mip_chain(data, side):
@@ -315,8 +412,10 @@ def mip_chain(data, side):
 
 
 def write_header(path):
+    stones = pebble_layout(SIDE)
     layers = [mip_chain(layer, SIDE) for layer in
-              (bake(SIDE), tips(), *plants(), *gravel(SIDE, pebble_layout(SIDE)))]
+              (bake(SIDE), tips(), *plants(), *gravel(SIDE, stones),
+               stone_cells(SIDE, stone_sites()), stone_grain(SIDE), crushed_stone(SIDE, stones))]
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:

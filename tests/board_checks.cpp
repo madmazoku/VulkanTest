@@ -146,7 +146,7 @@ void floorPatternChecks()
         {
             if (t.surface == BoardSurface::WallTop)
                 outward &= t.normal.z > .999f;
-            if (t.surface != BoardSurface::InnerWall)
+            if (t.vertices[0] < first)
                 continue;
             const auto [a, b, c] = t.vertices;
             outward &= glm::dot(t.normal, glm::vec3(profiles[a - first] + profiles[b - first] +
@@ -214,7 +214,8 @@ void gardenChecks()
                mesh.clearSmoothFloor({0, 2}, radius),
            "A plant must clear the fillet on the side and around the rounded end of a wall");
     expect(!mesh.clearSmoothFloor({-2, 1}, radius) && !mesh.clearSmoothFloor({2, 1}, radius) &&
-               !mesh.clearSmoothFloor({3.6f, 0}, radius) && mesh.clearSmoothFloor({-2, 1.2f}, radius),
+               !mesh.clearSmoothFloor({3.4f, 0}, radius) && mesh.clearSmoothFloor({3.3f, 0}, radius) &&
+               mesh.clearSmoothFloor({-2, 1.2f}, radius),
            "Roots on grass still need room for the whole group near gravel, pits and the perimeter");
     const float margin = GardenGrid::gravelMargin;
     expect(!mesh.clearSmoothFloor({-2, 1.1f + .5f * margin}, radius, margin) &&
@@ -239,6 +240,7 @@ void gardenChecks()
             ++flowers;
         for (const auto& edge : generated.wallOutline())
             valid &= distanceTo(center, edge) > reach + MazeLayout::fillet;
+        valid &= glm::all(glm::lessThan(glm::abs(center) + reach + MazeLayout::fillet, generated.halfSize()));
         for (int y = -4; y <= 4; ++y)
             for (int x = -4; x <= 4; ++x)
                 valid &= !generated.floorPattern().roughAt(center + glm::vec2(x, y) * ((reach + margin) / 4));
@@ -636,6 +638,7 @@ void terrainChecks()
            "Changing relief preserves layout, surface materials and sampling positions");
     float low = 0, high = 0, scalingError = 0;
     bool finiteNormals = true, uniformWalls = true;
+    std::array<float, 4> tops{};
     for (const auto& triangle : strong->triangles())
     {
         finiteNormals &=
@@ -651,15 +654,20 @@ void terrainChecks()
                 high = std::max(high, v.z);
                 scalingError = std::max(scalingError, std::abs(v.z - 2 * medium->vertices()[index].z));
             }
+            if (triangle.surface == BoardSurface::WallTop)
+                uniformWalls &= v.z == level.wallHeight;
             if (triangle.surface >= BoardSurface::West && triangle.surface <= BoardSurface::North)
-                uniformWalls &= (v.z < -standardBallRadius ||
-                                 (v.z >= level.wallHeight - .046f && v.z <= level.wallHeight));
+            {
+                auto& top = tops[std::size_t(triangle.surface) - std::size_t(BoardSurface::West)];
+                top = std::max(top, v.z);
+            }
         }
     }
     expect(finiteNormals && scalingError < .0001f && std::abs(low + standardBallRadius) < .001f &&
                std::abs(high - standardBallRadius) < .001f,
            "Doubling relief doubles the same background heights up to the specified crest and trough");
-    expect(uniformWalls && level.wallHeight - high >= 4 * standardBallRadius - .001f,
+    expect(uniformWalls && std::ranges::all_of(tops, [&](float z) { return z == level.wallHeight; }) &&
+               level.wallHeight - high >= 4 * standardBallRadius - .001f,
            "All four walls have one top elevation at least four standard radii above every crest");
     expect(strong->maxTerrainSlope() > medium->maxTerrainSlope() && strong->maxTerrainSlope() < 60,
            "The applied slope readout responds to actual terrain gradients");
@@ -890,9 +898,10 @@ void contactChecks()
     expect(corner.position.x <= 11.6001f && corner.position.y <= 5.6001f &&
                corner.position.z >= level.ball.radius - 1e-4f,
            "Multiple floor and wall contacts retain a valid pose");
-    // Aim directly at a convex corner from outside all three face projections.
-    const glm::vec3 vertex{level.halfSize + boardWallThickness, level.wallHeight};
+    // The support point of the rounded corner is a real convex vertex of the sweep.
     const glm::vec3 diagonal = glm::normalize(glm::vec3(1));
+    const auto vertex =
+        *std::ranges::max_element(plane.vertices(), {}, [&](glm::vec3 p) { return glm::dot(p, diagonal); });
     BallState vertexHit;
     vertexHit.position = vertex + diagonal * (level.ball.radius + .25f);
     vertexHit.velocity = -100.0f * diagonal;
@@ -1077,9 +1086,26 @@ void wallProfileChecks()
     level.startRadius = .96f;
     level.startHeight = .32f;
     auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}};
+    maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}, {{1, 3}, {3, level.halfSize.y}}};
     level.maze = maze;
-    BoardMesh mesh(level);
+    const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
+    const auto& mesh = *drawing.mesh;
+    for (const auto surface : {BoardSurface::West, BoardSurface::East, BoardSurface::North,
+                               BoardSurface::South, BoardSurface::InnerWall, BoardSurface::WallTop})
+    {
+        const auto range = drawing.ranges[std::size_t(surface)];
+        bool ground = false, transition = false, bare = true;
+        for (std::size_t i = range.first; i < range.first + range.count; ++i)
+        {
+            const auto& vertex = drawing.vertices[i];
+            ground |= vertex.opacity == 1;
+            transition |= vertex.opacity > 0 && vertex.opacity < 1;
+            if (vertex.position.z >= level.wallHeight - MazeLayout::crownRadius || vertex.normal.z <= 0)
+                bare &= vertex.opacity == 0;
+        }
+        expect(range.count && bare && (surface == BoardSurface::WallTop || (ground && transition)),
+               "Garden coverage fades up every bank and leaves upright walls and crowns bare");
+    }
     const auto floorNear = [&](glm::vec2 p)
     {
         const auto nearby = mesh.candidates({p, -1}, {p, 1}, .001f);
@@ -1090,21 +1116,30 @@ void wallProfileChecks()
            "Buried terrain is removed behind the wall foot while the playable hillside remains");
     const auto shading = floorShadingNormals(mesh);
     bool unit = true, inside = true, vertical = true, smoothToe = true, raisedToe = false, hasBevel = false,
-         oriented = true;
+         oriented = true, frameToe = false, frameFace = false, outerFace = false, roundJoin = false;
     using Edge = std::pair<std::uint32_t, std::uint32_t>;
     std::map<Edge, unsigned> uses;
     for (const auto& t : mesh.triangles())
     {
-        if (t.surface != BoardSurface::InnerWall && t.surface != BoardSurface::WallTop)
+        if (t.vertices[0] < mesh.vertices().size() - mesh.wallNormals().size())
             continue;
         const auto [a, b, c] = t.vertices;
-        if (t.surface == BoardSurface::InnerWall)
-            oriented &= glm::dot(t.normal, shading[a] + shading[b] + shading[c]) >= -.001f;
+        oriented &= glm::dot(t.normal, shading[a] + shading[b] + shading[c]) >= -.001f;
         for (int k = 0; k < 3; ++k)
         {
             const auto i = t.vertices[k];
             const auto p = mesh.vertices()[i], n = shading[i];
-            inside &= glm::all(glm::lessThanEqual(glm::abs(glm::vec2(p)), level.halfSize));
+            inside &= glm::all(
+                glm::lessThanEqual(glm::abs(glm::vec2(p)), level.halfSize + boardWallThickness + .00001f));
+            if (t.surface == BoardSurface::West && std::abs(p.y) < 1)
+            {
+                frameToe |= std::abs(p.x + level.halfSize.x - MazeLayout::fillet) < .0001f &&
+                            std::abs(p.z + .003f) < .0001f && n.z > .999f;
+                frameFace |= std::abs(p.x + level.halfSize.x) < .0001f && n.x > .999f;
+                outerFace |= std::abs(p.x + level.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
+            }
+            if (std::abs(p.x) < .5f && p.y < -level.halfSize.y + .5f)
+                roundJoin |= std::abs(n.x) > .25f && n.y > .25f && std::abs(n.z) < .001f;
             unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
             if (t.surface == BoardSurface::InnerWall && std::abs(p.x + MazeLayout::halfWidth) < .003f &&
                 p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < level.wallHeight - .001f)
@@ -1125,18 +1160,49 @@ void wallProfileChecks()
         if (count == 2)
             continue;
         const auto a = mesh.vertices()[edge.first], b = mesh.vertices()[edge.second];
-        const bool boundary = (std::abs(a.x) == level.halfSize.x && a.x == b.x) ||
-                              (std::abs(a.y) == level.halfSize.y && a.y == b.y);
+        const bool boundary = a.z == -2 * standardBallRadius && b.z == a.z;
         const bool toe = std::abs(a.z - mesh.floorHeight(a) + .003f) < .0001f &&
                          std::abs(b.z - mesh.floorHeight(b) + .003f) < .0001f;
         sealed &= count == 1 && (boundary || toe);
     }
-    expect(inside && sealed, "Profile bands meet the crown and are clipped cleanly at the frame");
+    expect(inside && sealed, "Frame and partitions share edges all the way from the toe to the crown");
+    expect(frameToe && frameFace && outerFace && boardWallThickness > 2 * MazeLayout::halfWidth,
+           "The thicker frame extends outwards and curves into the floor at the original inner face");
+    expect(roundJoin, "The upright frame normal turns continuously into the partition");
     expect(unit && hasBevel && vertical,
            "Rounded shoulders use unit lighting normals and leave the vertical face flat");
     expect(raisedToe && smoothToe,
            "The wall toe follows a start hill at zero background relief and matches its shading");
     expect(oriented, "Caps, junctions and rounded profile faces point outwards");
+
+    // Roll against the south face into its T junction. Check both limits of the menu slider.
+    for (const float radius : {.15f, .60f})
+    {
+        level.ball.radius = radius;
+        BallState ball;
+        ball.position = {-3, -level.halfSize.y + radius, radius};
+        ball.velocity = {4, 0, 0};
+        ball.angularVelocity = {0, 4 / radius, 0};
+        float nearest = ball.position.x;
+        bool supported = true, rebounded = false;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            const auto contacts =
+                advanceBall(mesh, level, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
+            nearest = std::max(nearest, ball.position.x);
+            if (contacts.impactImpulse > 0)
+            {
+                // Spin can lift the ball on rebound. The upright face must turn it back.
+                rebounded = ball.velocity.x < 0 && ball.velocity.z < std::abs(ball.velocity.x);
+                break;
+            }
+            supported &= std::abs(ball.position.z - radius) < .001f &&
+                         ball.position.y >= -level.halfSize.y + radius - .001f;
+        }
+        expect(supported && rebounded && nearest > -MazeLayout::halfWidth - radius - .15f &&
+                   nearest <= -MazeLayout::halfWidth - radius + .001f,
+               "Both ball sizes reach the joint without snagging, hopping or crossing either wall");
+    }
 }
 
 void floorPatchChecks()

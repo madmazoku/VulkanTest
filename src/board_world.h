@@ -101,7 +101,8 @@ struct BoardMaterialRegion
 };
 
 inline constexpr std::size_t maxBoardMaterialRegions = 4;
-inline constexpr float boardWallThickness = .24f;
+inline constexpr float boardWallThickness = .48f;
+inline constexpr float boardCornerRadius = .24f;
 
 struct BoardHole
 {

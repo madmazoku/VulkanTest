@@ -28,15 +28,18 @@ that stage, and its second planned commit.
 |---|---|---|---|
 | 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted, merged in #11 (`7be69a8`) |
 | 1 | [1A.2](#pr-1a) | Run timer and skull loss counter | Accepted, merged in #11 (`af29c50`) |
-| 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted and committed (`217e12c`) |
-| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted and committed (`64c5ac5`) |
-| 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted and committed (`76c55c2`) |
-| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted and committed (`696384e`) |
-| 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, included in AI-12 |
-| 1 | [1C.1](#pr-1c) | Masonry, thicker perimeter, ground and wall junctions, parallax evaluation | Planned |
-| 1 | [1C.2](#pr-1c) | Protected ritual stone circles | Planned |
-| 1 | [1C.3](#pr-1c) | Unique runic addresses, light and capture progress | Planned |
-| 1 | [1D.1](#pr-1d) | Football panels and seams | Planned |
+| 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted, merged in #12 (`217e12c`) |
+| 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted, merged in #12 (`64c5ac5`) |
+| 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted, merged in #12 (`76c55c2`) |
+| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted, merged in #12 (`696384e`) |
+| 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, merged in #12 (`0c5a5b0`) |
+| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted (`6c0a583`) |
+| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted (`76537bd`) |
+| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted |
+| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground and textured goal bowl | Planned |
+| 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, inlays and resting states | Planned |
+| 1 | [1D.3](#pr-1d) | Capture wave, beacon states and completion | Planned |
+| 1 | [1E.1](#pr-1e) | Football panels and seams | Planned |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
 | 2 | [2B](#pr-2b) | Live geometry changes and fog preservation | Planned |
 | 3 | [3A](#pr-3a) | Event scheduling and route safety | Planned |
@@ -75,10 +78,10 @@ All 23 Python tests passed. Windows Debug renderer checks reported zero Vulkan
 validation errors. Android Debug built successfully. All four builds produced
 identical garden data. Windows captures covered the prototype disk and seed 913
 in both cameras at zoom 0.8 and 1.9, including low and high resistance on seed 913.
-Phone and Steam Deck hardware checks remain open. The transition into masonry
-at wall bases belongs to 1C.1.
+Phone and Steam Deck hardware checks remain open. Check the finished masonry
+against the ground banks in 1C.3.
 The owner spotted gravel under the goal markings and pebbles cut by the cup rim.
-Address this with the protected circle footprints in 1C.2.
+Address this with the protected altar footprints in 1D.1.
 
 **Accepted · 1B.5.** The ball presses grass, clover and flowers
 at the contact point, including impacts that rebound in the same step. Plants
@@ -94,12 +97,103 @@ Windows captures covered rolling over flowers, jumping, gravel, different
 resistance settings and fog on seed 913. After recovery, a sample of the lawn
 behind the ball matched the unpressed reference pixel for pixel in both camera
 modes at zoom 0.8 and 1.9. Phone and Steam Deck hardware checks remain open.
-The owner accepted the trail and approved the complete PR 1B for merging.
+The complete PR 1B merged in [PR #12](https://github.com/madmazoku/VulkanTest/pull/12)
+(`5f42f41`).
 
-## Eight stages and fourteen proposed PRs
+**Accepted · 1C.1.** Branch `AI-13-ancient-walls`, version `0.13.0`.
+The perimeter extends 0.48 units outwards. One contour joins its crown, corners
+and floor fillets to the partitions. A 0.15-wide, 0.10-high fillet lets the
+smallest ball reach the upright face without riding up a quarter-circle ramp.
+The visibility mask extends its edge texels over the frame.
+
+The owner spotted pebbles sliced at the foot of the wall. The ground bank
+moved forward from 1C.3. Grass and gravel continue onto each fillet in board XY.
+Grass thins to soil as the bank rises. Sampling the blurred wall footprint at
+each pebble centre removes the whole stone if it lies too close to masonry.
+Keep these transitions when introducing granite and fieldstone in 1C.2.
+
+Windows Release and Debug and Linux Release (WSL) each passed 8/8 CTest cases.
+All 23 Python tests passed. Windows Release smoke passed. Windows Debug
+renderer checks reported zero Vulkan validation errors. Contact tests cover
+both menu radius limits at a T junction. Windows captures covered an oblique
+join, a corner, a straight frame and a free end surrounded by gravel in both
+camera modes on flat and maximum relief terrain. The Android Debug APK built.
+Phone and Steam Deck hardware checks remain open.
+
+**Accepted · 1C.2.** Warm fieldstone courses and staggered
+granite blocks share board coordinates across sides, crowns and rounded ends.
+The frame follows its rounded inner boundary. Explicit surface regions take
+priority. The two new build-time layers add 2.67 MiB including mipmaps.
+Geometry, contact materials and the grass and gravel banks stay as in 1C.1.
+
+Of 64 fieldstone layouts, seed 73115 gave the smallest directional variation.
+Projecting the periodic Voronoi edges across 180 headings gave 2.030 to
+2.068 joints per board unit before the small surface warp. A regression test
+compares the rasterized spacing in six directions with a 5% tolerance.
+
+Keep normal mapping. Eight-step parallax occlusion added a little depth close
+up but hid thin mortar lines at grazing angles. Windows comparisons covered
+both cameras, a straight and an oblique junction, a bend, a rounded end and a
+frame corner at zero and maximum relief, plus layout 913. On an RTX 5090 at
+1100 × 820 the flat test scene took 0.361 ms with normals and 0.387 ms with
+parallax (median GPU time for the scene pass, 480 timed frames per variant
+across four matching views and three runs). Timings on layout 913 varied
+considerably with GPU load. These figures do not predict phone performance.
+
+Windows Release and Debug and Linux Release (WSL) each passed 8/8 CTest
+cases. Windows smoke and Vulkan validation passed. The Android Debug APK
+built. All three platforms baked identical texture data. Phone and Steam
+Deck hardware checks remain open. The owner asked for stronger relief during the 1C.3 review.
+
+**Accepted · 1C.3.** All four floor and wall combinations share
+one bank finish. The same packing as the gravel tile produces angular chips
+at a smaller scale. One tile spans 1 board unit compared with 4.48 for
+gravel. The additional mipmapped RGBA8 layer costs 1.33 MiB. The bank follows
+the existing fillet, leaves whole pebbles exposed and varies in width. Earth
+settles higher in recessed joints with occasional moss. Contact materials,
+physics and wall geometry are unchanged.
+
+The owner accepted the bank appearance and requested deeper masonry. The final
+shader uses parallax occlusion mapping with a 16-step ray and interpolation
+in its last interval. A rounded relief profile of 0.07 units for fieldstone
+and 0.035 for granite drives the surface normal. Up to five additional light
+samples shade the mortar and ambient light is reduced in recesses. The offset
+fades as the view approaches a silhouette, on the bank and when a joint becomes
+subpixel. The masonry still shares its board XYZ layout across surfaces.
+
+Windows captures cover both cameras, grass and gravel against both kinds of
+stone, a curved partition, rounded ends and frame junctions on flat ground
+and at maximum relief. Windows Debug, Windows Release and Linux Release each
+passed 8/8 CTest cases.
+All 28 Python tests passed. After the visual comparison, the owner preferred
+the deeper relief. The subsequent hardware comparison used the same scene,
+five fixed camera poses and the order normal/POM/POM/normal on each device.
+Each pose supplies 352 measured frames per variant after warmup. GPU timestamp
+queries measure preparation, scene rendering and compositing separately from
+present intervals.
+
+On the RTX 5090 at 1600 × 1000, the median full GPU time rose by
+0.078–0.137 ms (0.63–0.69 ms to 0.70–0.83 ms). Both variants reached
+165 FPS. On the Samsung SM-S908B with Xclipse 920 at 1080 × 2316, the
+optimized native Android benchmark sustained 60 FPS in all five poses with
+both variants. Across the three close views the median full GPU time was
+14.10–14.49 ms before and 14.17–14.83 ms after, an increase of 0.06–0.34 ms.
+The default-zoom views returned slightly lower GPU times with POM; automatic
+GPU clock scaling limits conclusions about the intrinsic shader cost.
+The worst new per-pose GPU P95 was 14.98 ms and present-interval P95 stayed
+at or below 17.70 ms. Android reported thermal status 0 throughout the short
+test. The benchmark covers scripted garden views. Extended sessions and future
+scenes with many meteorites remain unmeasured. Retain POM for this PR.
+Windows smoke and Vulkan validation passed. The Android Debug APK built.
+Windows, Linux and Android produced identical texture data. Phone performance
+was checked as above. Steam Deck hardware and extended gameplay checks remain
+open. After integration of 1C, the next PR is 1D, starting with the three
+altar designs.
+
+## Eight stages and fifteen proposed PRs
 
 Read the [shared rules](#shared-rules) before starting a PR. Stages 1–6 cover the
-dynamic labyrinth in twelve PRs. Stages 7 and 8 each have their own scope
+dynamic labyrinth in thirteen PRs. Stages 7 and 8 each have their own scope
 and acceptance checks. Either can proceed independently of the other. Their timing
 and final PR breakdown remain open.
 
@@ -107,9 +201,10 @@ and final PR breakdown remain open.
 |---|---|---|---|---|
 | 1 · Living garden | [1A](#pr-1a) | AI-10 | Hop on every input type, run clock and loss counter | 1 |
 | 1 · Living garden | [1B](#pr-1b) | 1A | Turf, gravel, legible surfaces and a recovering grass trail | 1 |
-| 1 · Ancient stones | [1C](#pr-1c) | 1B | Masonry and ritual circles with runic addresses | 1 |
-| 1 · Football | [1D](#pr-1d) | 1A | Detailed football with recessed seams, independently deferrable | 1 |
-| 2 · Mutable surfaces | [2A](#pr-2a) | 1C | Play a fixed board with irregular, merged pits | 2 |
+| 1 · Ancient walls | [1C](#pr-1c) | 1B | Continuous stone walls and natural transitions to the garden | 1 |
+| 1 · Ritual altars | [1D](#pr-1d) | 1C | Read purpose, checkpoint history and capture progress from carved stone and light | 1 |
+| 1 · Football | [1E](#pr-1e) | 1A | Detailed football with recessed seams, independently deferrable | 1 |
+| 2 · Mutable surfaces | [2A](#pr-2a) | 1D | Play a fixed board with irregular, merged pits that respect altar footprints | 2 |
 | 2 · Mutable surfaces | [2B](#pr-2b) | 2A | Change a board during a run using scripted events, preserving fog and play state | 2 |
 | 3 · Meteorites | [3A](#pr-3a) | 2B | Inspect repeatable candidate events and route decisions in test scenarios | 2 |
 | 3 · Meteorites | [3B](#pr-3b) | 3A | Play the opening wave and later floor strikes, including death and shock | 2 |
@@ -128,7 +223,7 @@ remain outside this roadmap.
 | Original assumption | Current decision or correction |
 |---|---|
 | One PR per feature group | Six stages cover the original concept, with separate stages for graphics profiles and sound. Each stage can span several PRs. |
-| A timer and a stone goal cup | Count lost balls with a skull. All three marker types become protected ritual circles with directional runes. |
+| A timer and a stone goal cup | Count lost balls with a skull. Give the start, checkpoints and goal distinct protected altars with stone arrows and carved rune phrases. |
 | Fixed trail sampling | Adapt samples to path curvature, speed and age. Flowers and uneven grass provide motion cues without a grid. |
 | Generated games always start empty | Dynamic starts empty. Classic keeps static hazards. Respawning preserves the current board. |
 | A single latest impact can represent the storm | Every simultaneous warning and impact needs its own timing, footprint and target kind. |
@@ -176,7 +271,8 @@ The destructive subtraction applies only to the obstacle. Test the boundary expl
 each change, preserve a rolling route to the goal from the active checkpoint, or the
 start until a checkpoint is active. Also preserve a route for the surviving ball.
 A direct hit removes the live-ball requirement for that death. The spawn route still
-has to work. Protect the physical circles even when they become unreachable.
+has to work. Protect the complete altar footprints defined in [1D](#pr-1d),
+including projecting arrows, even when a site becomes unreachable.
 
 Old corridors, unused checkpoints, previously active checkpoints and side branches
 may be cut off. A new shortcut may replace an old route. No jump is required on the
@@ -311,48 +407,119 @@ death to spawn. All three are defects.
 
 ### PR 1C
 
-**Ancient stones.**
+**Ancient walls.** The frame should look massive and permanent. Interior
+partitions should read as smaller stones that a later meteorite could break.
+Review the playable shape before adding surface detail.
 
-1. **Masonry.** Use warm fieldstone for interior walls and large dark granite
-   blocks for the indestructible frame. Thicken the perimeter outwards to keep
-   the playable area and passage clearances intact. Add the missing rounded
-   transition from the floor to the perimeter. Inspect the junctions where
-   interior walls meet the frame and blend their geometry and normals into it.
-   Check for gaps and hard seams at both joints on flat and sloping ground.
-   Blend grass or gravel into the stone along the base of both kinds of wall.
-   Anchor stone identity in board XYZ so
-   rounded ends, crowns and future cuts expose consistent material. In 4A give
-   fresh cuts chips and scorched edges without aged moss. Compare relief from
-   normals with parallax occlusion mapping at the same seed, tilt and zoom.
-2. **Protected circles.** Fit segmented stone rings to the start hill, checkpoint
-   pads and goal cup. Preserve smooth collision surfaces, radii and capture rules.
-   Reserve the full visual footprint of each pad, including the centre, outer
-   ring, progress groove and directional cues. Give it priority over both generated
-   and authored gravel. Keep whole pebbles clear of the footprint by accounting
-   for their radius. Blend the surrounding terrain outside the ring. Keep grass,
-   flowers and trail marks clear of the engravings and the cup.
-   Surround the rings with living vegetation protected through late-stage burning.
-3. **Addresses.** Compose distinct sequences from the 24 Elder Futhark glyphs
-   using the layout seed. Try a common prefix and a per-marker suffix. Retain
-   addresses through restart, respawn and local rebuilds. Use reusable glyphs
-   independent of the stone geometry. Light the symbols in sequence and fill a
-   connecting groove continuously. Preserve four large directional cues, depth
-   occlusion of beacons under the glass and the floor sight mask on engravings.
+1. **Wall geometry.** Thicken the frame outwards, keeping its inner face,
+   passage clearances and uniform crown height. Round its base into the floor.
+   Blend the geometry and normals wherever a partition meets the frame. Inspect
+   the outside corners, exposed ends and crown junctions. Keep collision, shadows,
+   visibility and camera bounds consistent with the new profiles.
+2. **Masonry.** Use warm rounded fieldstone for interior walls and large dark
+   granite blocks for the frame. Anchor each stone in board XYZ so the same
+   block continues across a bend, a rounded end, the crown and a future cut.
+   Compare normal mapping and parallax occlusion mapping on the same joints
+   at matched seed, tilt and zoom. Choose by visible depth, stability at grazing
+   angles and measured GPU cost. Fresh chips and scorched cuts belong to 4A.
+3. **Wall bases.** Give the banks from 1C.1 one shared visual material for
+   all four combinations of grass or gravel with fieldstone or granite. Use
+   matte, compacted earth with fine angular chips of crushed stone. Keep the
+   chips visibly smaller than the rounded gravel pebbles. Preserve the existing
+   contact materials and collision profile.
 
-   | Marker | Direction and state |
-   |---|---|
-   | Start | Outward turquoise runes on the hill |
-   | Checkpoint | Bidirectional violet runes, changing to blue when active |
-   | Goal | Inward gold runes around the cup, clear completion cue |
+   Let grass thin out and whole pebbles become sparser towards the wall.
+   Follow the local terrain and vary the height of the soil line slightly
+   where earth settles into the lowest masonry joints. Try sparse moss in
+   sheltered seams. Check all four combinations on slopes and around rounded
+   ends for clipped pebbles, cut flowers and a conspicuous straight stripe.
 
-**Check.** Verify material continuity at bends and junctions, readable progress
-at phone scale, stable addresses and correct beacon visibility in fog.
-Reproduce the 1B.4 overlap by running a gravel patch across the goal rim and
-under an inward arrow. Check both cameras during capture and after victory.
-No clipped pebbles, exposed terrain seams or vegetation should interrupt the
-circle or its markings. Repeat at the start and a checkpoint.
+**Check.** Compare a straight wall, a bend, a rounded tip and an oblique
+junction with the frame in both cameras on flat ground and at maximum relief.
+Look for cracks, hard lighting seams, texture jumps, floating bases and fog leaks.
+Roll along the frame and into junctions with small and large balls. Check for
+snags, unintended hops and narrowed passages.
 
 ### PR 1D
+
+**Ritual altars.** A player should recognize the type from its silhouette and
+the four stone arrows, read its state from light, and identify the individual
+site by its carved phrase. Use broad, gently bevelled shapes, restrained colour
+and a few large details. Reuse the stone finish established in 1C.
+
+1. **Structure and ground.** Fit shallow, slightly raised slabs to the existing
+   terrain. Set the arrows into the stone as four broad projections with coloured
+   inlays. Give the approach a smooth bevel. Keep the hill and bowl as the main
+   physical contours. Use shading for small lips, joints and grain so the ball
+   can roll across them smoothly. Preserve the current trigger radii and rules.
+
+   | Site | Construction | Direction and permanent inlay |
+   |---|---|---|
+   | Start | A raised central cap and four radial stones following the existing hill | Outward, turquoise |
+   | Checkpoint | A level central slab framed by four paired arrowheads. All checkpoints share this design | Both ways, violet |
+   | Goal | A heavier rim and broad descending bands following the existing bowl | Inward, gold |
+
+   Give the braking surface a fine, matte mosaic of closely set stones. Try
+   shallow concentric bands to show the descent. Follow the actual `Cup`
+   material boundary, normally the inner 80% of the goal radius. Tie grain and
+   sheen to its rolling resistance. Keep the contact slope continuous across
+   the bands. Loose garden gravel would suggest the ordinary rough floor.
+
+   Define one footprint per site covering the centre, carved slabs, rim and
+   all arrow tips. Give it visual priority over generated and authored gravel.
+   Exclude whole pebbles by radius, flower clusters, turf and trail marks from
+   this footprint. Blend into the surrounding garden outside the stones.
+   Keep the nearby protected vegetation alive through later burning. Use the
+   footprint for future damage checks and retain the existing gameplay radii.
+   Keep capture feedback visible while the rune presentation is developed.
+
+2. **Carving and identity.** Start with 12 large, separate Elder Futhark
+   glyphs per altar, three in each quadrant between the arrows. Carve them as
+   individual recesses with bevelled edges. Use the four groups and stone seams
+   to set the rhythm. Leave space between glyphs, with no continuous underline
+   or cursive joins. The 24 glyphs form the available set. Generate a distinct
+   phrase for every altar from the layout seed and stable site identity.
+   Keep the phrase through respawn, restart, physics edits and local rebuilds.
+   Keep glyphs independent of the stone mesh. Check readability in shade,
+   with the ball centred and near the edge, before tuning emission.
+
+   | Checkpoint state | Carved glyphs | Beacon |
+   |---|---|---|
+   | Unvisited, inactive | Dark recessed stone | Violet |
+   | Visited, inactive | Soft violet glow | Violet |
+   | Active respawn | Bright blue glow | Blue |
+
+   The permanent inlay identifies the altar even while its glyphs are dark.
+   Give the start a steady turquoise inscription. Use dark carvings and a gold
+   inlay to identify the waiting goal.
+
+3. **Capture and light.** Sweep clockwise once around the inscription using
+   the simulation's `checkpointHold` or `goalHold`. Light the strokes progressively
+   as the front crosses each glyph. Feather the front over neighbouring strokes
+   so motion carries through gaps. Keep the completed portion lit. Use a single
+   progress value for all twelve glyphs, independent of render frame rate.
+   Preserve the 0.2 s checkpoint and 0.3 s settled-goal holds for the first review.
+
+   - A first capture lights dark runes blue. A recapture starts from dim violet
+     and follows the same blue wave. Interruption restores the prior state.
+     The previous respawn stays active until the new capture succeeds, then
+     fades to dim violet. Count each visited checkpoint only once.
+   - Fill the goal inscription with gold as the ball settles. On completion,
+     hold all twelve glyphs lit and give a brief, distinct confirmation.
+   - Use the floor visibility mask for carvings and inlays. Beacons may show
+     in fog, stay below the glass and remain occluded by intervening geometry.
+
+**Check.** Reproduce the 1B.4 gravel overlap across the cup rim and an arrow
+with both a generated patch and an authored disk. Repeat at the start and a
+checkpoint. Check slow entry, fast fly-through, stopping and hopping across
+joints. Compare the braking zone with the physical material at two resistance
+settings. Verify distinct, repeatable phrases and all three checkpoint states.
+Capture, interrupt, switch, revisit, die and respawn. Check the win cue and
+beacons in fog. Review at 30 and 60 FPS, both zoom limits and phone size in
+both cameras. At distance, prioritize direction and the advancing lit sector.
+At close range, each carving should be legible.
+
+### PR 1E
 
 1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
    slightly convex panels and fine grain. Start with analytic bump mapping. Preserve
@@ -456,8 +623,8 @@ candidates and the reason for each rejection.
    warnings consistent with changes to settings. Apply changes that regenerate the
    board explicitly at a new attempt.
 2. **Warning and impact.** Distribute candidates across the arena. Neither hunt the
-   player nor impose an exclusion zone around the ball. Respect protected circles,
-   walls and valid routes. Show the exact irregular boundary, a shrinking countdown
+   player nor impose an exclusion zone around the ball. Respect protected altar
+   footprints, walls and valid routes. Show the exact irregular boundary, a shrinking countdown
    and a descending streak. Make nearby threats readable against turf, ash and fog.
    Keep unknown terrain hidden. Distant impacts may be felt. A first visible, safe
    demonstration is a playtest option. Preserve both the place and the meaning
@@ -569,8 +736,8 @@ event backlog or excessive shortcutting even when the surviving wall area is lar
 1. **World signals.** Derive cumulative devastation from the union of burned ground
    and persistent structural damage. Derive current volcanic activity from live heat,
    open lava and recent impacts. Calibrate them against actual run lengths. All
-   burnable ground may eventually be scarred. Protected circles survive. A route
-   must remain even during peak activity.
+   burnable ground may eventually be scarred. Altars and their protected garden
+   borders survive. A route must remain even during peak activity.
 2. **Local life and particles.** Place small butterflies, bees and pollen over living
    vegetation. Let nearby insects scatter as the ball passes. Keep a few around
    surviving refuges. Introduce drifting ash in damaged areas and rising sparks near

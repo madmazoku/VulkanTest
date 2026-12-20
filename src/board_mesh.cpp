@@ -244,58 +244,6 @@ struct MeshBuilder
         quad(BoardSurface::Hole, {narrowA, -holeBevelDepth}, {narrowB, -holeBevelDepth},
              {narrowB, -throatDepth}, {narrowA, -throatDepth});
     }
-
-    void border(BoardSurface surface, glm::vec2 a, glm::vec2 b, glm::vec2 outerA, glm::vec2 outerB,
-                const LevelDefinition& level)
-    {
-        constexpr float radius = .045f;
-        const float height = level.wallHeight;
-        using Section = std::array<glm::vec3, 7>;
-        const int intervals = level.maze ? int(std::ceil(glm::distance(a, b) / .20f)) : 1;
-        auto radiusAt = [&](int i)
-        {
-            if (!level.maze)
-                return radius;
-            const auto p = glm::mix(a, b, float(i) / intervals);
-            float nearest = 1.f;
-            for (const auto& axis : level.maze->axes)
-                nearest = std::min(nearest, distanceTo(p, axis));
-            // Leave a full-height landing where a partition joins the frame. One sample of
-            // margin keeps the crown watertight even if a thin wall falls between samples.
-            return radius *
-                   glm::smoothstep(MazeLayout::halfWidth + .20f, MazeLayout::halfWidth + .45f, nearest);
-        };
-        auto section = [&](int i, float r)
-        {
-            const float t = float(i) / intervals;
-            const auto inner = glm::mix(a, b, t), outer = glm::mix(outerA, outerB, t);
-            Section points;
-            points[0] = {inner, -2 * standardBallRadius};
-            for (int j = 0; j <= 3; ++j)
-            {
-                const float angle = j * glm::half_pi<float>() / 3;
-                const float inset = j == 3 ? r : r * (1 - std::cos(angle));
-                points[j + 1] = {glm::mix(inner, outer, inset / boardWallThickness),
-                                 j == 3 ? height : height - r * (1 - std::sin(angle))};
-            }
-            points[5] = {outer, height};
-            points[6] = {outer, -2 * standardBallRadius};
-            return points;
-        };
-        float current = radiusAt(0);
-        auto previous = section(0, current);
-        for (int i = 1; i <= intervals; ++i)
-        {
-            const float r = radiusAt(i);
-            if (i < intervals && current == r && r == radiusAt(i + 1))
-                continue;
-            const auto next = section(i, r);
-            for (std::size_t j = 0; j + 1 < next.size(); ++j)
-                quad(surface, previous[j], next[j], next[j + 1], previous[j + 1]);
-            previous = next;
-            current = r;
-        }
-    }
 };
 
 struct ProfileVertex
@@ -311,7 +259,8 @@ struct WallBuilder
     std::size_t firstVertex;
     std::vector<glm::vec4>& normals;
 
-    void face(BoardSurface surface, const ProfileVertex& a, const ProfileVertex& b, const ProfileVertex& c)
+    void triangle(BoardSurface surface, const ProfileVertex& a, const ProfileVertex& b,
+                  const ProfileVertex& c)
     {
         const auto old = mesh.triangles.size();
         mesh.triangle(surface, a.p, b.p, c.p);
@@ -324,56 +273,19 @@ struct WallBuilder
         normals[ids[2] - firstVertex] = c.normal;
     }
 
-    // Clip the complete profile, including its toe, at the vertical inner face of the frame.
-    // Both owners intersect an edge in the same order, preserving collision adjacency.
-    void triangle(BoardSurface surface, ProfileVertex a, ProfileVertex b, ProfileVertex c)
+    BoardSurface surfaceAt(glm::vec2 crown) const
     {
-        // Vertices within float roundoff of the frame share its exact plane.
-        for (auto* v : {&a, &b, &c})
-            for (int axis = 0; axis < 2; ++axis)
-                if (std::abs(std::abs(v->p[axis]) - halfSize[axis]) < .00001f)
-                    v->p[axis] = std::copysign(halfSize[axis], v->p[axis]);
-        const auto extent =
-            glm::max(glm::abs(glm::vec2(a.p)), glm::max(glm::abs(glm::vec2(b.p)), glm::abs(glm::vec2(c.p))));
-        if (glm::all(glm::lessThanEqual(extent, halfSize)))
-        {
-            face(surface, a, b, c);
-            return;
-        }
-        std::array<ProfileVertex, 8> polygon{a, b, c}, next;
-        int count = 3;
-        for (int axis = 0; axis < 2; ++axis)
-            for (float sign : {-1.f, 1.f})
-            {
-                const float cut = sign * halfSize[axis];
-                int n = 0;
-                for (int i = 0; i < count; ++i)
-                {
-                    auto u = polygon[i], v = polygon[(i + 1) % count];
-                    const float du = sign * (u.p[axis] - cut), dv = sign * (v.p[axis] - cut);
-                    if (du <= 0)
-                        next[n++] = u;
-                    if ((du < 0 && dv > 0) || (du > 0 && dv < 0))
-                    {
-                        if (u.p[axis] > v.p[axis])
-                            std::swap(u, v);
-                        float t = (cut - u.p[axis]) / (v.p[axis] - u.p[axis]);
-                        ProfileVertex hit{glm::mix(u.p, v.p, t), glm::mix(u.normal, v.normal, t)};
-                        hit.p[axis] = cut;
-                        next[n++] = hit;
-                    }
-                }
-                std::copy_n(next.begin(), n, polygon.begin());
-                count = n;
-            }
-        for (int i = 2; i < count; ++i)
-            face(surface, polygon[0], polygon[i - 1], polygon[i]);
+        const auto offset = glm::abs(crown) - halfSize;
+        if (std::max(offset.x, offset.y) < -MazeLayout::crownRadius)
+            return BoardSurface::InnerWall;
+        if (offset.x > offset.y)
+            return crown.x < 0 ? BoardSurface::West : BoardSurface::East;
+        return crown.y < 0 ? BoardSurface::South : BoardSurface::North;
     }
 };
 
-void buildInnerWalls(WallBuilder& builder, const WallFootprint& footprint, const BoardMesh& floor,
-                     bool shaped, float height, std::vector<MazeSegment>& outline,
-                     std::vector<MazeSegment>& buriedOutline)
+void buildWalls(WallBuilder& builder, const WallFootprint& footprint, const BoardMesh& floor, bool shaped,
+                float height, std::vector<MazeSegment>& outline, std::vector<MazeSegment>& buriedOutline)
 {
     constexpr glm::vec4 up{0, 0, 1, 0};
     for (const auto& t : footprint.top)
@@ -407,17 +319,33 @@ void buildInnerWalls(WallBuilder& builder, const WallFootprint& footprint, const
             const float scale =
                 std::min({1.f, reachLimit(p, before) / fullReach, reachLimit(p, after) / fullReach});
             auto& profile = profiles[i];
-            for (int j = 0; j <= footSteps; ++j)
+            if (contour.exterior)
             {
-                const float angle = glm::half_pi<float>() * j / footSteps;
-                const float s = j == footSteps ? 1.f : std::sin(angle),
-                            c = j == footSteps ? 0.f : std::cos(angle);
-                auto xy =
-                    p.position + scale * (MazeLayout::crownRadius + (1 - s) * MazeLayout::fillet) * p.normal;
-                const float z =
-                    shaped ? floor.floorHeight(glm::clamp(xy, -builder.halfSize, builder.halfSize)) : 0.f;
-                profile[j] = {{xy, z + (1 - c) * MazeLayout::fillet - (j == 0 ? .003f : 0.f)},
-                              {s * p.normal, c, c}};
+                const auto xy = p.position + MazeLayout::crownRadius * p.normal;
+                profile[footSteps] = {{xy, -2 * standardBallRadius}, {p.normal, 0, 0}};
+            }
+            else
+            {
+                // A circular fillet as tall as the smallest ball acts as a launch ramp.
+                // Keep the full width but bring the upright face below the ball's centre.
+                constexpr float rise = .10f;
+                for (int j = 0; j <= footSteps; ++j)
+                {
+                    const float angle = glm::half_pi<float>() * j / footSteps;
+                    const float s = j == footSteps ? 1.f : std::sin(angle),
+                                c = j == footSteps ? 0.f : std::cos(angle);
+                    auto xy = p.position +
+                              scale * (MazeLayout::crownRadius + (1 - s) * MazeLayout::fillet) * p.normal;
+                    // Keep straight runs exactly on the analytic visibility boundary.
+                    for (int axis = 0; axis < 2; ++axis)
+                        if (std::abs(std::abs(xy[axis]) - builder.halfSize[axis]) < .00001f)
+                            xy[axis] = std::copysign(builder.halfSize[axis], xy[axis]);
+                    const float z =
+                        shaped ? floor.floorHeight(glm::clamp(xy, -builder.halfSize, builder.halfSize)) : 0.f;
+                    const auto n = glm::normalize(glm::vec2(rise * s, MazeLayout::fillet * c));
+                    profile[j] = {{xy, z + (1 - c) * rise - (j == 0 ? .003f : 0.f)},
+                                  {n.x * p.normal, n.y, n.y}};
+                }
             }
             for (int j = 0; j <= crownSteps; ++j)
             {
@@ -434,24 +362,35 @@ void buildInnerWalls(WallBuilder& builder, const WallFootprint& footprint, const
             const std::size_t k = (i + 1) % stations.size();
             const auto& a = profiles[i];
             const auto& b = profiles[k];
-            // Keep an overlap at the outer toe. The next ring already covers the original floor.
-            buriedOutline.push_back({a[1].p, b[1].p});
-            if (auto edge = clipSegment({a[footSteps].p, b[footSteps].p}, builder.halfSize))
-                outline.push_back(*edge);
-            for (int j = 0; j < last - 1; ++j)
+            // Closed loops give the floor cull the right parity even at a frame junction.
+            const int skirt = contour.exterior ? footSteps : 1;
+            buriedOutline.push_back({a[skirt].p, b[skirt].p});
+            if (!contour.exterior)
             {
-                builder.triangle(BoardSurface::InnerWall, a[j], b[j], b[j + 1]);
-                builder.triangle(BoardSurface::InnerWall, a[j], b[j + 1], a[j + 1]);
+                // In an acute join a shortened profile can run into the solid frame.
+                // Keep only the part inside the four straight visibility boundaries.
+                if (const auto edge = clipSegment({a[footSteps].p, b[footSteps].p}, builder.halfSize))
+                {
+                    const auto& [u, v] = *edge;
+                    if (u != v && !(u.x == v.x && std::abs(u.x) == builder.halfSize.x) &&
+                        !(u.y == v.y && std::abs(u.y) == builder.halfSize.y))
+                        outline.push_back(*edge);
+                }
+            }
+            const auto surface = builder.surfaceAt(.5f * glm::vec2(a[last].p + b[last].p));
+            for (int j = contour.exterior ? footSteps : 0; j < last - 1; ++j)
+            {
+                builder.triangle(surface, a[j], b[j], b[j + 1]);
+                builder.triangle(surface, a[j], b[j + 1], a[j + 1]);
             }
             // Stitch the last narrow band to every original crown edge. No T-junctions reach physics.
             const auto first = stations[i], endIndex = k ? stations[k] : contour.points.size(),
                        mid = (first + endIndex) / 2;
             const auto top = [&](std::size_t n) -> ProfileVertex
             { return {{contour.points[n % contour.points.size()].position, height}, up}; };
-            builder.triangle(BoardSurface::InnerWall, a[last - 1], b[last - 1], top(mid));
+            builder.triangle(surface, a[last - 1], b[last - 1], top(mid));
             for (auto n = first; n < endIndex; ++n)
-                builder.triangle(BoardSurface::InnerWall, n < mid ? a[last - 1] : b[last - 1], top(n + 1),
-                                 top(n));
+                builder.triangle(surface, n < mid ? a[last - 1] : b[last - 1], top(n + 1), top(n));
         }
     }
 }
@@ -716,27 +655,18 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     if (shaped)
         maxTerrainSlope_ = shapeFloor(level, vertices_, triangles_);
     const glm::vec2 outer = halfSize_ + boardWallThickness;
-    mesh.border(BoardSurface::West, {-halfSize_.x, -halfSize_.y}, {-halfSize_.x, halfSize_.y}, -outer,
-                {-outer.x, outer.y}, level);
-    mesh.border(BoardSurface::East, {halfSize_.x, halfSize_.y}, {halfSize_.x, -halfSize_.y}, outer,
-                {outer.x, -outer.y}, level);
-    mesh.border(BoardSurface::South, {halfSize_.x, -halfSize_.y}, {-halfSize_.x, -halfSize_.y},
-                {outer.x, -outer.y}, {-outer.x, -outer.y}, level);
-    mesh.border(BoardSurface::North, {-halfSize_.x, halfSize_.y}, {halfSize_.x, halfSize_.y},
-                {-outer.x, outer.y}, {outer.x, outer.y}, level);
-
     gridHalfSize_ = outer;
     gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
     grid_.resize(std::size_t(gridSize_.x) * gridSize_.y);
-    if (maze_)
     {
         // The wall foot samples the same piecewise-linear floor as the ball.
-        indexNewTriangles();
-        const auto footprint = buildWallFootprint(*maze_, halfSize_);
+        if (shaped)
+            indexNewTriangles();
+        const auto footprint = buildWallFootprint(level);
         WallBuilder walls{{vertices_, triangles_, {}}, halfSize_, vertices_.size(), wallNormals_};
         walls.mesh.indices.reserve(footprint.top.size() * 2);
         std::vector<MazeSegment> buriedOutline;
-        buildInnerWalls(walls, footprint, *this, shaped, wallHeight_, wallOutline_, buriedOutline);
+        buildWalls(walls, footprint, *this, shaped, wallHeight_, wallOutline_, buriedOutline);
         removeBuriedFloor(buriedOutline);
     }
     // A sphere can touch a face or wrap around an exposed edge. Interior seams and
@@ -909,7 +839,8 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
 
 bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin) const
 {
-    if (glm::any(glm::greaterThanEqual(glm::abs(center) + radius, halfSize_)))
+    const float reach = radius + MazeLayout::fillet;
+    if (glm::any(glm::greaterThanEqual(glm::abs(center) + reach, halfSize_)))
         return false;
     for (const auto& hole : holes_)
         if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
@@ -927,7 +858,6 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
         return false;
     // The outline follows the upright face, including the curved ends. The foot
     // reaches a further fillet radius into the lawn.
-    const float reach = radius + MazeLayout::fillet;
     for (const auto& edge : wallOutline_)
     {
         if (center.y + reach < std::min(edge.a.y, edge.b.y) ||
