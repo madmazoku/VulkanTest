@@ -31,9 +31,9 @@ that stage, and its second planned commit.
 | 1 | [1B.1](#pr-1b) | Build-time turf texture, mipmaps and rendering | Accepted and committed (`217e12c`) |
 | 1 | [1B.2](#pr-1b) | Grass variation, clover and flower clusters | Accepted and committed (`64c5ac5`) |
 | 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted and committed (`76c55c2`) |
-| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted |
-| 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Planned |
-| 1 | [1C.1](#pr-1c) | Volumetric masonry, granite and parallax evaluation | Planned |
+| 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted and committed (`696384e`) |
+| 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, included in AI-12 |
+| 1 | [1C.1](#pr-1c) | Masonry, thicker perimeter, ground and wall junctions, parallax evaluation | Planned |
 | 1 | [1C.2](#pr-1c) | Protected ritual stone circles | Planned |
 | 1 | [1C.3](#pr-1c) | Unique runic addresses, light and capture progress | Planned |
 | 1 | [1D.1](#pr-1d) | Football panels and seams | Planned |
@@ -75,10 +75,26 @@ All 23 Python tests passed. Windows Debug renderer checks reported zero Vulkan
 validation errors. Android Debug built successfully. All four builds produced
 identical garden data. Windows captures covered the prototype disk and seed 913
 in both cameras at zoom 0.8 and 1.9, including low and high resistance on seed 913.
-Phone and Steam Deck hardware checks remain open. The next item is the recovering
-trail in 1B.5. The transition into masonry at wall bases belongs to 1C.1.
+Phone and Steam Deck hardware checks remain open. The transition into masonry
+at wall bases belongs to 1C.1.
 The owner spotted gravel under the goal markings and pebbles cut by the cup rim.
 Address this with the protected circle footprints in 1C.2.
+
+**Accepted · 1B.5.** The ball presses grass, clover and flowers
+at the contact point, including impacts that rebound in the same step. Plants
+recover over 360 simulation ticks. The trail retains at most 32 samples and
+uses 592 bytes in the scene uniform buffer. Four blocks of eight segments
+allow the shader to skip distant parts. Only live turf receives the effect.
+When local damage arrives, keep this mask in sync with surviving turf.
+
+Windows Release and Debug and Linux Release (WSL) each passed 8/8 CTest cases.
+All 23 Python tests passed. Windows Debug renderer checks reported zero Vulkan
+validation errors. Windows Release smoke passed and the Android Debug APK built.
+Windows captures covered rolling over flowers, jumping, gravel, different
+resistance settings and fog on seed 913. After recovery, a sample of the lawn
+behind the ball matched the unpressed reference pixel for pixel in both camera
+modes at zoom 0.8 and 1.9. Phone and Steam Deck hardware checks remain open.
+The owner accepted the trail and approved the complete PR 1B for merging.
 
 ## Eight stages and fourteen proposed PRs
 
@@ -298,8 +314,13 @@ death to spawn. All three are defects.
 **Ancient stones.**
 
 1. **Masonry.** Use warm fieldstone for interior walls and large dark granite
-   blocks for the indestructible frame. Blend grass or gravel into the stone at
-   the wall base, following the existing fillet. Anchor stone identity in board XYZ so
+   blocks for the indestructible frame. Thicken the perimeter outwards to keep
+   the playable area and passage clearances intact. Add the missing rounded
+   transition from the floor to the perimeter. Inspect the junctions where
+   interior walls meet the frame and blend their geometry and normals into it.
+   Check for gaps and hard seams at both joints on flat and sloping ground.
+   Blend grass or gravel into the stone along the base of both kinds of wall.
+   Anchor stone identity in board XYZ so
    rounded ends, crowns and future cuts expose consistent material. In 4A give
    fresh cuts chips and scorched edges without aged moss. Compare relief from
    normals with parallax occlusion mapping at the same seed, tilt and zoom.

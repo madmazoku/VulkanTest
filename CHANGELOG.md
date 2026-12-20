@@ -6,6 +6,7 @@
 - Add raised grass tips, clover, daisies and occasional yellow and blue flowers. Their short shadows follow the light, and tilt reveals the different heights. Plants stay in place across restarts and physics adjustments and change with the layout. The whole cluster stays clear of wall bases, pit rims and rough ground.
 - Count distinct captured checkpoints in the HUD. Previously captured checkpoints retain a dim inner ring between captures.
 - Cover rough ground with rounded gravel in warm soil and occasional colored glass. Stones follow the grass edge, and flowers keep clear of the transition. Rolling resistance adjusts the relief and highlights without moving the material boundary.
+- Grass, clover and flowers bend under the rolling ball and spring back over three seconds. Jumps leave separate landing marks. The trail stops at gravel and breaks on respawn.
 
 ## [0.11.0] - Unreleased (AI-11)
 

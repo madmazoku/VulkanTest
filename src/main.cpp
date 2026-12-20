@@ -625,6 +625,8 @@ int main(int argc, char** argv)
                     sensorInput ? glm::vec2(frame.physicalTilt.right, frame.physicalTilt.forward)
                                 : visible.tiltRadians;
                 const auto& level = simulation.level();
+                if (previewMarkers && !fallCheck)
+                    visible.grassTrail = {}; // Scripted poses do not follow the simulated contact path.
                 if (previewMarkers && !fallCheck && !shadeCheck)
                 {
                     visible.activeCheckpoint = 0;

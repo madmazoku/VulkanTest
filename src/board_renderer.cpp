@@ -21,6 +21,8 @@ namespace
 {
 using namespace boardvk;
 
+constexpr std::size_t trailBlock = 8;
+
 // Shared by every draw of the main pass. Matches board_scene.glsl.
 struct Scene
 {
@@ -49,11 +51,15 @@ struct Scene
     glm::vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
     glm::mat4 boardToBall;
     glm::vec4 wallPaint;
+    glm::vec4 trailParams{};
+    std::array<glm::vec4, GrassTrail::capacity / trailBlock> trailBounds{};
+    std::array<glm::vec4, GrassTrail::capacity> trailPoints{};
 };
 static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
               offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 &&
               offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
-              sizeof(Scene) == 784 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
+              offsetof(Scene, trailParams) == 784 && GrassTrail::capacity == 32 && trailBlock == 8 &&
+              sizeof(Scene) == 1376 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
 
 // Level buffer order: floor lattice and garden, std430 light grid, vertices.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -160,6 +166,28 @@ glm::vec4 appearance(BoardMaterial material)
     return glm::vec4(1);
 }
 
+void packTrail(Scene& scene, const WorldFrame& world, float ballRadius)
+{
+    const auto path = world.grassTrail.samples();
+    const float width = .82f * ballRadius;
+    scene.trailParams = {float(path.size()), 1.f / width, 0, 0};
+    for (std::size_t i = 0; i < path.size(); ++i)
+    {
+        const auto& sample = path[i];
+        const auto end = sample.point;
+        const auto begin = sample.start ? end : path[i - 1].point;
+        const float length2 = glm::dot(end - begin, end - begin);
+        const float age = float(world.tick - sample.tick) / GrassTrail::lifetimeTicks;
+        scene.trailPoints[i] = {end, age, length2 > 1.e-12f ? 1.f / length2 : 0.f};
+        // Include the segment crossing each block boundary, even on a fast straight run.
+        auto& bounds = scene.trailBounds[i / trailBlock];
+        if (i % trailBlock == 0)
+            bounds = {begin - width, begin + width};
+        bounds = {glm::min(glm::vec2(bounds), end - width),
+                  glm::max(glm::vec2(bounds.z, bounds.w), end + width)};
+    }
+}
+
 Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
                 const BoardCamera& camera, const BoardView& view, const BoardMesh& mesh, glm::vec4 sight,
                 glm::vec2 contact, bool linearShadows)
@@ -194,6 +222,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         {ball.roughness, ball.metallic, float(ballLightExtent.width), float(ballLightExtent.height / 4)},
         glm::transpose(glm::mat4_cast(world.ball.orientation)),
         glm::convertSRGBToLinear(appearance(BoardMaterial::Border))};
+    packTrail(scene, world, level.ball.radius);
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};

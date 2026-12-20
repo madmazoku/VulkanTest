@@ -9,6 +9,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <optional>
+#include <span>
 
 namespace vt
 {
@@ -22,6 +23,7 @@ struct ContactMaterial
 };
 
 inline constexpr float standardBallRadius = .40f;
+inline constexpr unsigned boardTicksPerSecond = 120;
 inline constexpr float lavaHeight = -4.5f * standardBallRadius;
 inline constexpr float cupMaterialRadiusFactor = .80f;
 inline constexpr float throatScale = .84f;
@@ -173,12 +175,39 @@ struct FloorContact
 {
     BoardMaterial material;
     float tangentialSpeed; // Speed along the supporting surface in board units per second.
+    glm::vec2 point{0};    // Actual contact in board XY, offset from the ball centre on slopes.
+};
+
+class GrassTrail
+{
+  public:
+    static constexpr unsigned lifetimeTicks = 3 * boardTicksPerSecond;
+    static constexpr std::size_t capacity = 32;
+    struct Sample
+    {
+        glm::vec2 point;
+        std::uint64_t tick;
+        bool start;
+    };
+
+    void update(std::uint64_t tick, float radius, const std::optional<FloorContact>& support,
+                const std::optional<FloorContact>& landing = {});
+    std::span<const Sample> samples() const
+    {
+        return {samples_.data(), count_};
+    }
+
+  private:
+    std::array<Sample, capacity> samples_{};
+    std::size_t count_ = 0;
+    bool rolling_ = false;
 };
 
 struct WorldFrame
 {
     BallState ball;
     std::optional<FloorContact> floorContact;
+    GrassTrail grassTrail;
     float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in board units.
     glm::vec2 tiltRadians{0};
     GoalState goal = GoalState::Outside;

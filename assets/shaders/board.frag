@@ -338,13 +338,20 @@ void main() {
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
             if (lawn > 0.0) {
-                float lift = shaft ? coating : 1.0;
+                vec3 press = grassPressure(materialPoint);
+                float pressure = press.z * lawn;
+                float lift = (shaft ? coating : 1.0) * (1.0 - 0.90 * pressure);
+                // Tips splay away from the track. Roots, stone boundaries and marker UVs stay fixed.
+                vec2 tips = materialPoint - press.xy * (0.12 * scene.boardSize.z * pressure);
+                normal = normalize(mix(normal, smoothNormal, 0.80 * pressure));
+                roughness = mix(roughness, 0.38, pressure);
                 mat3 toBoard = mat3(scene.worldToBoard);
                 vec3 viewStep = gardenRay(eye, smoothNormal);
                 vec2 viewRay = (toBoard * viewStep).xy;
                 vec2 sunRay = (toBoard * gardenRay(light, smoothNormal)).xy;
-                bladeTips(color, normal, plants, materialPoint, mat2(dx, dy), viewRay, sunRay, lift, lawn);
-                plantGroups(color, normal, plants, materialPoint, mat2(dx, dy),
+                bladeTips(color, normal, plants, tips, mat2(dx, dy), viewRay, sunRay, lift, lawn);
+                color *= 1.0 - vec3(0.34, 0.29, 0.15) * pressure;
+                plantGroups(color, normal, plants, tips, mat2(dx, dy),
                             smoothNormal, viewRay, sunRay, lift);
                 // Read the wall and ball shadows at the same height as the visible plant.
                 receiver += plants.height * viewStep;

@@ -111,6 +111,30 @@ struct GardenLight {
     float height;      // Height of the visible part above the ground, in board units.
 };
 
+// Each segment ends at b. A zero reciprocal starts a new stroke or stamps
+// a single landing. Overlapping passes flatten the same blades only once.
+vec3 grassPressure(vec2 point) {
+    vec3 press = vec3(0.0);
+    int count = int(scene.trailParams.x);
+    for (int first = 0; first < count; first += 8) {
+        vec4 box = scene.trailBounds[first / 8];
+        if (any(lessThan(point, box.xy)) || any(greaterThan(point, box.zw))) continue;
+        vec3 a = scene.trailPoints[max(first - 1, 0)].xyz;
+        for (int i = first; i < min(first + 8, count); ++i) {
+            vec4 b = scene.trailPoints[i];
+            vec2 delta = a.xy - b.xy;
+            float t = clamp(dot(point - b.xy, delta) * b.w, 0.0, 1.0);
+            vec3 closest = mix(b.xyz, a, t);
+            vec2 offset = (point - closest.xy) * scene.trailParams.y;
+            float weight = (1.0 - smoothstep(0.0, 1.0, closest.z))
+                         * (1.0 - smoothstep(0.02, 1.0, dot(offset, offset)));
+            if (weight > press.z) press = vec3(offset, weight);
+            a = b.xyz;
+        }
+    }
+    return press;
+}
+
 // The covered part receives light above this layer. Only exposed lower
 // surfaces receive its shadow. Filtering alpha smooths the silhouette.
 void coverSurface(inout GardenLight field, float height, float alpha, vec2 blocked) {

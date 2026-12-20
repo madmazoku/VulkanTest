@@ -137,7 +137,7 @@ add_custom_command(OUTPUT "${_turf_header}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
     DEPENDS tools/bake_turf.py
     VERBATIM)
-add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/visibility.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp)
+add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/visibility.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp src/grass_trail.cpp)
 set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)

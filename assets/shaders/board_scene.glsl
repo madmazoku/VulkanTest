@@ -26,6 +26,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
     mat4 boardToBall; // Inverse of the rotation applied to the football panels.
     vec4 wallPaint; // Default linear wall tint before region overrides.
+    vec4 trailParams; // Point count and inverse footprint radius.
+    vec4 trailBounds[4]; // Board XY bounds for each group of eight segments.
+    vec4 trailPoints[32]; // Contact XY, age in recovery periods, reciprocal squared segment length.
 } scene;
 
 // options.x: 0 beacon, 1 lit surface, 2 football, 3 floor, 4 additive lava light, 5 sky.
