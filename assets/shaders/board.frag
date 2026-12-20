@@ -18,57 +18,40 @@ layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
 
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // 32x32 signed lattice, using the same coordinates, bilinear interpolation and zero contour.
-layout(std140, set = 0, binding = 2) uniform FloorPattern {
-    vec4 packedSamples[256];
+layout(std430, set = 0, binding = 2) readonly buffer FloorPattern {
+    float samples[1024];
+    vec4 gardenTransform;
+    ivec4 gardenBounds;
+    vec4 groups[];
 } pattern;
 
 float node(ivec2 p) {
-    int i = p.y * 32 + p.x;
-    return pattern.packedSamples[i / 4][i % 4];
+    return pattern.samples[p.y * 32 + p.x];
 }
 
-bool roughAt(vec2 p) {
+float roughField(vec2 p) {
     vec2 grid = clamp(p / scene.boardSize.xy + 0.5, 0.0, 1.0) * 31.0;
     ivec2 cell = min(ivec2(grid), ivec2(30));
     vec2 f = grid - vec2(cell);
     return mix(mix(node(cell), node(cell + ivec2(1, 0)), f.x),
-               mix(node(cell + ivec2(0, 1)), node(cell + ivec2(1)), f.x), f.y) > 0.0;
+               mix(node(cell + ivec2(0, 1)), node(cell + ivec2(1)), f.x), f.y);
 }
 
-// Analytic gradient of a stationary, smoothly interpolated grain height field.
-float grainHeight(ivec2 p) {
-    uvec2 v = uvec2(p);
-    uint h = v.x * 1597334677u ^ v.y * 3812015801u;
-    h = (h ^ (h >> 16)) * 2246822519u;
-    h = (h ^ (h >> 13)) * 3266489917u;
-    h ^= h >> 16;
-    return float(h >> 8) / 16777216.0;
-}
-
-vec2 grainSlope(vec2 p) {
-    ivec2 cell = ivec2(floor(p));
-    vec2 f = fract(p);
-    vec2 t = f * f * (3.0 - 2.0 * f);
-    float a = grainHeight(cell), b = grainHeight(cell + ivec2(1, 0));
-    float c = grainHeight(cell + ivec2(0, 1)), d = grainHeight(cell + ivec2(1));
-    return 6.0 * f * (1.0 - f) * vec2(mix(b-a, d-c, t.y), mix(c-a, d-b, t.x));
+// Estimate the fraction of a step to the nearest zero crossing on either axis.
+// Only an opposite sign within the planting margin can start a blend. This also
+// handles a flat patch close to zero without spreading gravel over the lawn.
+float gravelEdge(vec2 p) {
+    float v = roughField(p);
+    vec2 stepX = vec2(scene.floorFinish.w, 0.0);
+    vec4 nearby = vec4(roughField(p + stepX), roughField(p - stepX),
+                       roughField(p + stepX.yx), roughField(p - stepX.yx));
+    vec4 across = -sign(v) * nearby;
+    float farSide = max(max(across.x, across.y), max(across.z, across.w));
+    return farSide > 0.0 ? v / (abs(v) + farSide) : sign(v);
 }
 
 #include "football.glsl"
-
-vec3 checkerboard(vec2 point, float chart, float blur) {
-    vec2 cells = max(vec2(1.0), round(scene.boardSize.xy));
-    vec2 coordinates = (point / scene.boardSize.xy + 0.5) * cells;
-    if (chart >= 1.0 && chart <= 4.0) {
-        float span = chart <= 2.0 ? scene.boardSize.y : scene.boardSize.x;
-        coordinates = vec2((point.x / span + 0.5) * max(1.0, round(span)), point.y);
-    }
-    vec2 parity = 1.0 - 2.0 * mod(floor(coordinates), 2.0);
-    // Secondary light comes from a patch and crosses tile edges continuously.
-    if (blur > 0.0) parity *= smoothstep(vec2(0.0), vec2(blur), 0.5 - abs(fract(coordinates) - 0.5));
-    return mix(linearRgb(vec3(0.29, 0.48, 0.43)), linearRgb(vec3(0.39, 0.58, 0.51)),
-               0.5 + 0.5 * parity.x * parity.y);
-}
+#include "garden.glsl"
 
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
 void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
@@ -85,8 +68,8 @@ void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
     }
 }
 
-float lightVisibility(vec3 normal) {
-    vec3 origin = worldPosition + normal * (0.32 * scene.shadow.x);
+float lightVisibility(vec3 receiver, vec3 normal) {
+    vec3 origin = receiver + normal * (0.32 * scene.shadow.x);
     vec3 projected = (scene.lightViewProjection * vec4(origin, 1.0)).xyz;
     vec2 uv = projected.xy * 0.5 + 0.5;
     vec2 size = vec2(textureSize(shadowMap, 0));
@@ -142,17 +125,20 @@ vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
         vec2 radial = p / max(r, 1e-6);
         float aa = clamp((abs(dot(radial, dx)) + abs(dot(radial, dy))) / marker.z, 0.003, 0.08);
 
-        bool start = i == 0, goal = i == 1;
+        bool start = i == 0, goal = i == 1, checkpoint = i >= 2;
         vec3 tint = scene.markerPaint[i].rgb;
-        float highlighted = scene.markerPaint[i].w;
+        float highlighted = checkpoint ? step(1.0, marker.w) : scene.markerPaint[i].w;
         float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12,
                           ringCoverage(r, 0.96, 0.030, aa) * mix(0.55, 0.86, highlighted));
         if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
         if (goal) paint = max(paint, 0.65 * ringCoverage(r, 0.28, 0.025, aa));
-        if (!start && marker.w > 0.0) {
+        // History only keeps the empty track visible between captures.
+        bool visited = checkpoint && scene.markerPaint[i].w > 0.0;
+        bool hasProgress = marker.w > 0.0;
+        if (!start && (hasProgress || visited)) {
             float arc = fract(atan(p.x, abs(p.y) < 1e-6 ? 1e-6 : p.y) / 6.2831853);
             float track = ringCoverage(r, goal ? 1.08 : 0.79, 0.055, aa);
-            paint = max(paint, track * (arc <= marker.w ? 1.0 : 0.30));
+            paint = max(paint, track * (hasProgress && arc <= marker.w ? 1.0 : 0.30));
         }
 
         // Fold all four cardinal arrows onto one axis, then add the appropriate heads.
@@ -225,34 +211,59 @@ vec3 seenColor(vec3 color, vec2 sight) {
     return color * sight.x + faded * sight.y;
 }
 
-// Primary surfaces and secondary sources share material regions and floor finishes.
-vec3 surfacePaint(vec2 point, float chart, vec3 color, float blur, inout float finish, inout float coating) {
-    if (finish > 0.5 && scene.floorFinish.z > 0.5 && roughAt(point)) finish = 2.0;
-    if (finish > 0.5 && distance(point, scene.markers[1].xy) < scene.cup.x) finish = 3.0;
-    // Match BoardMesh::materialAt: the last matching region takes precedence.
-    for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
-        vec4 region = scene.materialRegions[i];
-        if (region.w == chart && region.z > 0.0 && distance(point, region.xy) <= region.z) {
-            vec4 appearance = scene.regionAppearance[i];
+// Apply the same priorities as BoardMesh::materialAt. Only a grass/gravel
+// boundary is soft. The cup and non-floor overrides retain their own finish.
+SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
+                          inout float coating, mat2 grad, bool detail) {
+    // A shaft's shoulder inherits the floor, unless that shaft has its own
+    // explicit material. Other wall charts have no procedural floor pattern.
+    float finish = 0.0;
+    if (chart != 0.0) {
+        for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
+            vec4 region = scene.materialRegions[i];
+            if (region.w != chart || region.z <= 0.0 || distance(point, region.xy) > region.z) continue;
+            vec4 paint = scene.regionAppearance[i];
             coating = 0.0;
-            finish = appearance.w;
-            color = appearance.rgb;
+            floorBase = false;
+            finish = paint.w;
+            color = paint.rgb;
             break;
         }
+        if (!floorBase && finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0);
     }
-    if (finish > 0.5) color = checkerboard(point, chart, blur);
-    if (finish > 2.5) color = mix(color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
-    return color;
-}
+    if (!floorBase)
+        return gardenPaint(point, finish == 2.0 ? 1.0 : -1.0, finish == 3.0, grad, detail,
+                           finish == 2.0, vec2(0));
 
-float finishGrain(float finish) {
-    float resistance = finish > 2.5 ? scene.cup.y : finish > 1.5 ? scene.floorFinish.y : scene.floorFinish.x;
-    return smoothstep(0.0, 0.15, resistance);
-}
-
-vec3 grainColor(vec3 color, float grain) {
-    float luminance = dot(color, vec3(0.21, 0.72, 0.07));
-    return mix(color, vec3(luminance), 0.21 * grain) * (1.0 - 0.32 * grain);
+    // Blend soil at the fragment. Choose each whole stone at its fixed centre.
+    float edge = -1.0;
+    bool keepStone = false;
+    vec2 center = point, soilSlope = vec2(0);
+    if (detail) center = stoneCenter(point, soilSlope);
+    finish = distance(point, scene.markers[1].xy) < scene.cup.x ? 3.0 : 1.0;
+    if (finish == 1.0 && scene.floorFinish.z > 0.5) {
+        edge = gravelEdge(point);
+        keepStone = detail && roughField(center) > 0.0;
+    }
+    for (int i = 0; i < scene.materialRegions.length(); ++i) {
+        vec4 region = scene.materialRegions[i];
+        if (region.w != 0.0 || region.z <= 0.0) continue;
+        vec4 paint = scene.regionAppearance[i];
+        if (finish == 1.0 && (paint.w == 1.0 || paint.w == 2.0)) {
+            // Union a gravel disk or subtract a smooth disk. Last override wins.
+            float d = (region.z - distance(point, region.xy)) / scene.floorFinish.w;
+            edge = paint.w == 2.0 ? max(edge, d) : min(edge, -d);
+            edge = clamp(edge, -1.0, 1.0);
+            if (detail && distance(center, region.xy) <= region.z) keepStone = paint.w == 2.0;
+        } else if (distance(point, region.xy) <= region.z) {
+            color = paint.rgb;
+            finish = paint.w == 2.0 ? 1.0 : paint.w;
+            edge = paint.w == 2.0 ? 1.0 : -1.0;
+            keepStone = paint.w == 2.0;
+        }
+    }
+    if (finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0);
+    return gardenPaint(point, edge, finish == 3.0, grad, detail, keepStone, soilSlope);
 }
 
 vec3 reliefColor(vec3 color, float z) {
@@ -296,40 +307,56 @@ void main() {
         pixel = vec4(nightSky(), 0.0);
         return;
     }
-    // The rounded lip starts tangent to the floor. Carry the same checker coordinates and
+    // The rounded lip starts tangent to the floor. Carry the same garden coordinates and
     // finish over its shoulder, then expose rock as the local normal turns into the shaft.
     float coating = shaft ? smoothstep(0.04, 0.82, normalize(localDirection).z) : 0.0;
-    float finish = mode > 2.5 || coating > 0.0 ? 1.0 : 0.0;
     vec3 color = mode == 2.0 ? football(normalize(localDirection)) : draw.color.rgb;
-    if (mode == 1.0 || mode == 3.0)
-        color = surfacePaint(materialPoint, draw.options.y, color, 0.0, finish, coating);
     if (mode > 0.5) {
         bool ball = mode == 2.0;
         vec3 smoothNormal = normalize(worldNormal);
         vec3 normal = smoothNormal;
         vec3 light = normalize(scene.lightDirection.xyz);
         vec3 eye = normalize(scene.eye.xyz - worldPosition);
+        GardenLight plants = GardenLight(vec2(1.0), 0.0);
+        vec3 receiver = worldPosition;
+        vec3 fillNormal = smoothNormal;
         float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
-        if (finish > 0.5) {
-            float grain = finishGrain(finish);
-            // Keep the visual cue tied to the surface finish, with its own optical range.
-            float floorRoughness = mix(0.52, 0.91, grain);
-            roughness = shaft ? mix(roughness, floorRoughness, coating) : floorRoughness;
-            // Blend grain at two orientations to avoid embossing the sampling grid into the floor.
-            const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
-            vec2 footprint = abs(dx) + abs(dy);
-            float pixelWidth = max(footprint.x, footprint.y);
-            vec2 resolved = 1.0 - smoothstep(vec2(0.35), vec2(1.0), pixelWidth * vec2(19.0, 29.0));
-            vec2 slope = grain * (0.78 * resolved.x * grainSlope(materialPoint * 19.0)
-                       + 0.44 * resolved.y * transpose(turn) * grainSlope(turn * materialPoint * 29.0));
+        float lawn = 0.0;
+        if (mode == 1.0 || mode == 3.0) {
+            // The gradients were taken before any fragment could exit in the fog.
+            bool floorBase = mode == 3.0 || coating > 0.0;
+            SurfacePaint paint = surfacePaint(materialPoint, draw.options.y, color, floorBase,
+                                              coating, mat2(dx, dy), true);
+            color = paint.color;
+            lawn = paint.lawn;
+            roughness = shaft ? mix(roughness, paint.roughness, coating) : paint.roughness;
+            vec2 slope = paint.slope;
             vec3 perturbation = vec3(slope, 0);
             if (draw.options.y == 1.0 || draw.options.y == 2.0) perturbation = vec3(0, slope);
             if (draw.options.y == 3.0 || draw.options.y == 4.0) perturbation = vec3(slope.x, 0, slope.y);
             normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
-            // Diffuse finish remains legible at overview zoom, after fine grain filters away.
-            color = grainColor(color, grain);
         }
         if ((mode == 3.0 && draw.options.y == 0.0) || coating > 0.0) {
+            if (lawn > 0.0) {
+                vec3 press = grassPressure(materialPoint);
+                float pressure = press.z * lawn;
+                float lift = (shaft ? coating : 1.0) * (1.0 - 0.90 * pressure);
+                // Tips splay away from the track. Roots, stone boundaries and marker UVs stay fixed.
+                vec2 tips = materialPoint - press.xy * (0.12 * scene.boardSize.z * pressure);
+                normal = normalize(mix(normal, smoothNormal, 0.80 * pressure));
+                roughness = mix(roughness, 0.38, pressure);
+                mat3 toBoard = mat3(scene.worldToBoard);
+                vec3 viewStep = gardenRay(eye, smoothNormal);
+                vec2 viewRay = (toBoard * viewStep).xy;
+                vec2 sunRay = (toBoard * gardenRay(light, smoothNormal)).xy;
+                bladeTips(color, normal, plants, tips, mat2(dx, dy), viewRay, sunRay, lift, lawn);
+                color *= 1.0 - vec3(0.34, 0.29, 0.15) * pressure;
+                plantGroups(color, normal, plants, tips, mat2(dx, dy),
+                            smoothNormal, viewRay, sunRay, lift);
+                // Read the wall and ball shadows at the same height as the visible plant.
+                receiver += plants.height * viewStep;
+            }
+            fillNormal = normal;
             color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
             else color = fieldPaint(color, materialPoint, dx, dy);
@@ -352,12 +379,13 @@ void main() {
         // Lava is self-luminous. The contact map only attenuates ambient light.
         if (lava) color = material.emission;
         else {
-            float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(smoothNormal) : 0.0;
+            float visible = dot(smoothNormal, light) > 0.0 ? lightVisibility(receiver, smoothNormal) : 0.0;
             vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
             IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
             if (shaft)
                 indirect.occlusion = combineOcclusion(indirect.occlusion, shaftOcclusion(localPosition) * (1.0 - coating));
-            color = shade(material, smoothNormal, normal, light, eye, visible, indirect);
+            indirect.occlusion = combineOcclusion(indirect.occlusion, 1.0 - plants.transmission.y);
+            color = shade(material, fillNormal, normal, light, eye, visible * plants.transmission.x, indirect);
             mat3 toBoard = mat3(scene.worldToBoard);
             color += lavaLight(localPosition, n, toBoard * normal, toBoard * eye, material, ball);
         }

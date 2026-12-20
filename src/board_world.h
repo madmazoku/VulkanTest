@@ -1,6 +1,7 @@
 #pragma once
 
 #include "maze_layout.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -8,6 +9,7 @@
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
 #include <optional>
+#include <span>
 
 namespace vt
 {
@@ -21,6 +23,7 @@ struct ContactMaterial
 };
 
 inline constexpr float standardBallRadius = .40f;
+inline constexpr unsigned boardTicksPerSecond = 120;
 inline constexpr float lavaHeight = -4.5f * standardBallRadius;
 inline constexpr float cupMaterialRadiusFactor = .80f;
 inline constexpr float throatScale = .84f;
@@ -51,7 +54,7 @@ enum class BoardSurface : std::uint8_t
 
 enum class BoardMaterial : std::uint8_t
 {
-    Checkerboard,
+    Smooth,
     Border,
     Hole,
     Grip,
@@ -61,7 +64,7 @@ enum class BoardMaterial : std::uint8_t
 // Entries follow BoardMaterial order and rollingResistance also drives floor grain and gloss.
 using SurfaceMaterials = std::array<ContactMaterial, static_cast<std::size_t>(BoardMaterial::Cup) + 1>;
 inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
-    {.65f, .45f, .020f, .25f},  // Checkerboard
+    {.65f, .45f, .020f, .25f},  // Smooth
     {.10f, .07f, .010f, .475f}, // Border
     {.46f, .30f, .014f, .30f},  // Hole
     {.95f, .75f, .075f, .20f},  // Grip
@@ -114,6 +117,8 @@ struct BoardCheckpoint
     bool operator==(const BoardCheckpoint&) const = default;
 };
 
+inline constexpr std::size_t maxBoardCheckpoints = 2;
+
 struct LevelDefinition
 {
     glm::vec2 halfSize{4, 5};
@@ -130,8 +135,13 @@ struct LevelDefinition
     TerrainSettings terrain;
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
-    std::array<BoardCheckpoint, 2> checkpoints{};
+    std::array<BoardCheckpoint, maxBoardCheckpoints> checkpoints{};
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
+
+    std::size_t checkpointCount() const
+    {
+        return std::ranges::count_if(checkpoints, [](const BoardCheckpoint& pad) { return pad.radius > 0; });
+    }
 
     BoardPhysicsSettings physicsSettings() const
     {
@@ -165,12 +175,39 @@ struct FloorContact
 {
     BoardMaterial material;
     float tangentialSpeed; // Speed along the supporting surface in board units per second.
+    glm::vec2 point{0};    // Actual contact in board XY, offset from the ball centre on slopes.
+};
+
+class GrassTrail
+{
+  public:
+    static constexpr unsigned lifetimeTicks = 3 * boardTicksPerSecond;
+    static constexpr std::size_t capacity = 32;
+    struct Sample
+    {
+        glm::vec2 point;
+        std::uint64_t tick;
+        bool start;
+    };
+
+    void update(std::uint64_t tick, float radius, const std::optional<FloorContact>& support,
+                const std::optional<FloorContact>& landing = {});
+    std::span<const Sample> samples() const
+    {
+        return {samples_.data(), count_};
+    }
+
+  private:
+    std::array<Sample, capacity> samples_{};
+    std::size_t count_ = 0;
+    bool rolling_ = false;
 };
 
 struct WorldFrame
 {
     BallState ball;
     std::optional<FloorContact> floorContact;
+    GrassTrail grassTrail;
     float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in board units.
     glm::vec2 tiltRadians{0};
     GoalState goal = GoalState::Outside;
@@ -183,8 +220,14 @@ struct WorldFrame
     float lavaFlash = 0;     // Remaining fraction of the impact effect, from 1 at contact to 0.
     glm::vec3 fallOrigin{0}; // Ball center at first contact with lava, in board space.
     std::optional<std::size_t> activeCheckpoint;
+    std::array<bool, maxBoardCheckpoints> visitedCheckpoints{};
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;
+
+    std::size_t visitedCheckpointCount() const
+    {
+        return std::ranges::count(visitedCheckpoints, true);
+    }
 
     std::uint64_t runTicks() const
     {

@@ -1,0 +1,335 @@
+"""Bake the lawn, raised plants and gravel into one periodic garden material."""
+
+import math
+from pathlib import Path
+import random
+import struct
+import sys
+
+
+SIDE = 512
+LAWN_UNITS = 256  # Keep stroke count and size independent of bake resolution.
+
+
+def fade(t):
+    """Quintic blend with zero slope and curvature at both ends."""
+    return t ** 3 * (10 + t * (6 * t - 15))
+
+
+def field(rng, side, count):
+    grid = [rng.uniform(-1, 1) for _ in range(count * count)]
+
+    def row(y, x, t):
+        start = (y % count) * count
+        return grid[start + x] * (1 - t) + grid[start + (x + 1) % count] * t
+
+    axis = [divmod(i * count, side) for i in range(side)]
+    axis = [(cell, fade(offset / side)) for cell, offset in axis]
+    return [row(y, x, u) * (1 - v) + row(y + 1, x, u) * v
+            for y, v in axis for x, u in axis]
+
+
+def blade(values, side, x, y, angle, length, width, pigment):
+    """Paint a tapered stroke. Wrap the covered texels, including tips across a corner."""
+    c, s = math.cos(angle), math.sin(angle)
+    for j in range(math.floor(y + min(0, length * s) - width),
+                   math.ceil(y + max(0, length * s) + width)):
+        for i in range(math.floor(x + min(0, length * c) - width),
+                       math.ceil(x + max(0, length * c) + width)):
+            t = ((i - x) * c + (j - y) * s) / length
+            if not 0 < t < 1:
+                continue
+            across = abs((j - y) * c - (i - x) * s) / width
+            radius = 1 - 0.85 * t * t
+            if across < radius:
+                # A lighter, tapered tip. Blending strokes avoids a deep pit at every shared root.
+                mask = fade(1 - across / radius) * fade(min(t * 5, 1)) * fade(min((1 - t) * 8, 1))
+                index = (j % side) * side + i % side
+                values[index] += mask * (pigment + 0.18 * t - values[index])
+
+
+def bake(side):
+    rng = random.Random(0x1B01)
+    broad = field(rng, side, 6)
+    tufts = field(rng, side, 21)
+    direction = field(rng, side, 10)
+    scale = max(1, side // LAWN_UNITS)
+    grain = random.Random(0x1B04)
+    detail = [0.13 * t + grain.uniform(-0.013, 0.013) for t in tufts]
+    for _ in range((side // scale) ** 2 // 36):
+        x, y = rng.random() * side, rng.random() * side
+        angle = direction[int(y) * side + int(x)] * math.pi + rng.uniform(-0.8, 0.8)
+        for turn in (-0.48, 0.0, 0.52):
+            blade(detail, side, x, y, angle + turn, rng.uniform(5, 12) * scale,
+                  rng.uniform(1.25, 2.05) * scale, rng.uniform(-0.35, 0.24))
+
+    def at(x, y):
+        return detail[(y % side) * side + x % side]
+
+    # Linear channels: blade value, patch value, signed X/Y slopes biased by 0.5.
+    result = bytearray()
+    for y in range(side):
+        for x in range(side):
+            sample = (at(x, y), 0.5 * broad[y * side + x],
+                      at(x + scale, y) - at(x - scale, y), at(x, y + scale) - at(x, y - scale))
+            result.extend(max(0, min(255, round(127.5 + 255 * v))) for v in sample)
+    return result
+
+
+def over(data, start, values, alpha):
+    for k, value in enumerate(values, start):
+        data[k] = round(data[k] + (value - data[k]) * alpha)
+
+
+def tips():
+    """Periodic fans of folded blades. RG encodes tilt, B tone, A coverage."""
+    rng = random.Random(0x1B03)
+    scale = SIDE / LAWN_UNITS
+    pixels = bytearray((128, 128, 0, 0)) * (SIDE * SIDE)
+    for _ in range(135):
+        x, y = rng.random() * SIDE, rng.random() * SIDE
+        angle = rng.random() * math.tau
+        for tilt in (-0.9, -0.3, 0.3, 0.9):
+            a = angle + tilt + rng.uniform(-0.2, 0.2)
+            c, s = math.cos(a), math.sin(a)
+            length, width = rng.uniform(6, 14) * scale, rng.uniform(1.3, 2.3) * scale
+            bend = rng.uniform(-1.8, 1.8) * scale
+            extent = width + abs(bend) + 1
+            for j in range(math.floor(y + min(0, length*s) - extent),
+                           math.ceil(y + max(0, length*s) + extent)):
+                for i in range(math.floor(x + min(0, length*c) - extent),
+                               math.ceil(x + max(0, length*c) + extent)):
+                    t = ((i - x)*c + (j - y)*s) / length
+                    if not 0 < t < 1:
+                        continue
+                    v = (j - y)*c - (i - x)*s - bend * t*t
+                    half = width * (1 - t*t)
+                    alpha = min(1, half - abs(v) + 0.5, t * 6)
+                    if alpha <= 0:
+                        continue
+                    across = max(-1, min(1, v / half))
+                    u, v = 0.58 * (t - 0.74), 0.64 * across
+                    index = 4 * ((j % SIDE) * SIDE + i % SIDE)
+                    over(pixels, index, (128 + 127*(u*c - v*s), 128 + 127*(u*s + v*c),
+                                         35 + 199*t, 255), alpha)
+    return pixels
+
+
+def plants():
+    """4x4 clover and 2x2 flower atlases. Colors and bends are premultiplied."""
+    rng = random.Random(0x1B02)
+    leaves = bytearray(SIDE * SIDE * 4)
+    leaf_bends = bytearray([128]) * len(leaves)
+    blooms = [bytearray(len(leaves)) for _ in range(2)]
+    # Both flower atlases share one RGBA layer of signed XY slopes.
+    curls = bytearray([128]) * len(leaves)
+    tile = SIDE // 4
+    scale = tile / 64
+
+    def dab(target, x, y, a, b, angle, color, rise=0.0):
+        # Elliptical strokes with a one-texel soft edge, oriented along the stem.
+        layer, bends, offset = target
+        c, s = math.cos(angle), math.sin(angle)
+        extent = max(a, b) + 0.5
+        for j in range(math.floor(y - extent), math.ceil(y + extent)):
+            for i in range(math.floor(x - extent), math.ceil(x + extent)):
+                dx, dy = i + 0.5 - x, j + 0.5 - y
+                u, v = (dx * c + dy * s) / a, (dy * c - dx * s) / b
+                edge = (1.0 - math.sqrt(u*u + v*v)) * min(a, b)
+                if edge <= -0.5:
+                    continue
+                alpha = min(1, edge + 0.5)
+                start = (j * SIDE + i) * 4
+                # Each stroke is a curved petal, leaflet or raised centre. Rotate its
+                # tangent-space bend into the atlas before blending overlapping strokes.
+                along = 0.52*u - rise
+                across = 0.76*v
+                over(bends, start + offset, (128 + 105*(along*c - across*s),
+                                             128 + 105*(along*s + across*c)), alpha)
+                # Inner folds catch less skylight even in a wall's shadow.
+                tone = 1 - 0.35 * max(0, min(1, -u)) if rise else 1
+                over(layer, start, (*[v * tone for v in color], 255), alpha)
+
+    def clover(x, y, r):
+        angle = rng.random() * math.tau
+        for leaf in range(3):
+            t = angle + leaf * math.tau / 3
+            c, s = math.cos(t) * r, math.sin(t) * r
+            for side in (-1, 1):
+                tint = (15, 83, 17) if side < 0 else (32, 118, 26)
+                dab(foliage, x + .56*c - side*.15*s, y + .56*s + side*.15*c,
+                    .46*r, .31*r, t + side*.32, tint, 0.36)
+                dab(foliage, x + .55*c - side*.16*s, y + .55*s + side*.16*c,
+                    .23*r, .09*r, t + side*1.04, (71, 145, 41), 0.22)
+
+    def flower(target, x, y, r, tint, petals):
+        angle = rng.random() * math.tau
+        for petal in range(petals):
+            t = angle + petal * math.tau / petals
+            length = rng.uniform(.93, 1.07) * r
+            dab(target, x + .57*length*math.cos(t), y + .57*length*math.sin(t),
+                .46*length, 1.50*r/petals, t, tint, 0.4)
+        dab(target, x, y, .34*r, .34*r, 0, (196, 84, 4))
+        dab(target, x, y, .25*r, .25*r, 0, (255, 177, 12))
+
+    foliage = leaves, leaf_bends, 0
+    for group in range(16):
+        # Scatter around an off-centre rosette. Leave a transparent gutter on all sides.
+        x, y = (group % 4 + .5) * tile, (group // 4 + .5) * tile
+        for i in range(4 + group % 5):
+            angle = i * 2.4 + rng.uniform(-.4, .4)
+            radius = rng.uniform(4, 18) * scale
+            clover(x + radius*math.cos(angle), y + radius*math.sin(angle), rng.uniform(3.5, 6.4) * scale)
+        # The first half is plain clover. Daisies dominate the flowering half.
+        if group < 8:
+            continue
+        if group == 14:
+            tint, petals = (250, 177, 24), 6
+        elif group == 15:
+            tint, petals = (110, 162, 245), 5
+        else:
+            tint, petals = (238, 239, 208), 8
+        page, index = divmod(group - 8, 4)
+        target = blooms[page], curls, 2 * page
+        x, y = (index % 2 + .5) * 2 * tile, (index // 2 + .5) * 2 * tile
+        for i in range(1 + group % 4):
+            angle = (i + .35) * 2.4
+            radius = (4 + i * 4) * 2 * scale
+            flower(target, x + radius*math.cos(angle), y + radius*math.sin(angle),
+                   rng.uniform(4.4, 6.5) * 2 * scale, tint, petals)
+    return leaves, leaf_bends, *blooms, curls
+
+
+def pebble_layout(side):
+    """Pack larger stones first, then fill their gaps. The tile is a torus."""
+    rng = random.Random(0x1B40)
+    # Each bin spans at least the largest diameter. Check the eight neighbours too.
+    bins = side // 32
+    cells = [[] for _ in range(bins * bins)]
+    stones = []
+    for size, attempts in ((14, 500), (10, 1500), (7, 3000), (4, 6000)):
+        for _ in range(attempts):
+            x, y = rng.random() * side, rng.random() * side
+            r = rng.uniform(.76, 1.06) * size
+            col, row = int(x * bins / side), int(y * bins / side)
+            nearby = (stone for j in range(row - 1, row + 2) for i in range(col - 1, col + 2)
+                      for stone in cells[(j % bins) * bins + i % bins])
+            if any(math.remainder(x - u, side)**2 + math.remainder(y - v, side)**2 < (r + a)**2
+                   for u, v, a in nearby):
+                continue
+            cells[row * bins + col].append((x, y, r))
+            stones.append((x, y, r))
+    # Choose by count rather than area. Tiny chips would lose the glass glint.
+    glass = set(rng.sample([i for i, (_, _, r) in enumerate(stones) if r > 6],
+                           round(.03 * len(stones))))
+    return [(x, y, r, i in glass) for i, (x, y, r) in enumerate(stones)]
+
+
+def gravel(side, stones):
+    """Composite gravel, surface relief and unfiltered stone placement."""
+    rng = random.Random(0x1B41)
+    earth = field(rng, side, 9)
+    grit = field(rng, side, side // 3)
+    color, relief = bytearray(), bytearray()
+    placement = bytearray((128, 128, 128, 128)) * (side * side)
+    height = [.12 * b for b in grit]
+    nearest = [-2.] * (side * side)
+    for a, b in zip(earth, grit):
+        tone = 1 + .19*a + .23*b + rng.uniform(-.09, .09)
+        color.extend((round(50*tone), round(31*tone), round(18*tone), 0))
+        # Preserve the soil under each stone, including those later omitted.
+        relief.extend((128, 128, 0, round(128*tone)))
+
+    def slopes(layer, channel):
+        # Differentiate the wrapped height so both sides of a seam share a normal.
+        for y in range(side):
+            for x in range(side):
+                i = y*side + x
+                dx = height[y*side + (x+1) % side] - height[y*side + (x-1) % side]
+                dy = height[(i+side) % len(height)] - height[i-side]
+                layer[4*i + channel] = max(0, min(255, round(128 + 52*dx)))
+                layer[4*i + channel + 1] = max(0, min(255, round(128 + 52*dy)))
+
+    slopes(placement, 2)
+
+    mineral = ((94, 74, 54), (115, 86, 58), (75, 70, 60), (130, 114, 85),
+               (76, 60, 51), (98, 64, 42), (66, 64, 61))
+    sea_glass = ((10, 123, 118), (20, 80, 157), (23, 133, 79), (173, 77, 12))
+    for x, y, r, glass in stones:
+        tint = rng.choice(sea_glass if glass else mineral)
+        intensity = rng.uniform(.82, 1.18)
+        angle = rng.random() * math.tau
+        c, s = math.cos(angle), math.sin(angle)
+        aspect = rng.uniform(.81 if glass else .64, .99)
+        # Slightly asymmetric rounded stones. Wrap all writes, including the
+        # contact darkening around a stone that crosses the corner of the tile.
+        extent = r + 2
+        for j in range(math.floor(y - extent), math.ceil(y + extent)):
+            for i in range(math.floor(x - extent), math.ceil(x + extent)):
+                u, v = (i + .5 - x) / r, (j + .5 - y) / r
+                a, b = u*c + v*s, (v*c - u*s) / aspect
+                d = math.hypot(a, b * (1 + .15*a)) * (1 + .08*b)
+                edge = r * (.96 - d)
+                if edge <= -2:
+                    continue
+                index = (j % side) * side + i % side
+                k = index * 4
+                # Extend the same centre into the antialiased edge and contact
+                # shadow. Never interpolate an address with soil or another stone.
+                if edge > nearest[index]:
+                    nearest[index] = edge
+                    placement[k] = 128 + round(4 * (x - i - .5))
+                    placement[k + 1] = 128 + round(4 * (y - j - .5))
+                if edge < 0:
+                    over(color, k, (0, 0, 0), .34 * fade(1 + edge / 2))
+                if edge <= -.5:
+                    continue
+                cover = min(1., edge + .5)
+                dome = max(0., 1 - d*d)
+                tone = intensity * (.56 + .44 * fade(min(1., dome * 1.7)))
+                if glass:
+                    tone *= .72 + .45 * d
+                else:
+                    tone *= 1 + .09*a - .06*b + .055 * grit[index]
+                over(color, k, (*[value*tone for value in tint], 255 if glass else 0), cover)
+                over(relief, k + 2, (255,), cover)
+                height[index] = r * (.46 if glass else .33) * dome**.72
+
+    slopes(relief, 0)
+    return color, relief, placement
+
+
+def mip_chain(data, side):
+    """Halve each periodic axis with a box filter centered between texels."""
+    if side < 1 or side & (side - 1) or len(data) != 4 * side * side:
+        raise ValueError("Expected a square power-of-two RGBA tile")
+    while True:
+        yield data
+        if side == 1:
+            return
+        row = 4 * side
+        data = bytearray(round((data[i] + data[i + 4] + data[i + row] + data[i + row + 4]) / 4)
+                         for y in range(0, side, 2) for x in range(0, side, 2)
+                         for i in range(y * row + 4 * x, y * row + 4 * x + 4))
+        side //= 2
+
+
+def write_header(path):
+    layers = [mip_chain(layer, SIDE) for layer in
+              (bake(SIDE), tips(), *plants(), *gravel(SIDE, pebble_layout(SIDE)))]
+    # One tightly packed copy per mip, with all array layers next to each other.
+    pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
+    with path.open("w", encoding="ascii", newline="\n") as header:
+        header.write("#pragma once\n#include <bit>\n#include <cstdint>\nnamespace vt::turf {\n")
+        header.write(f"inline constexpr unsigned side = {SIDE}, levels = {SIDE.bit_length()}, "
+                     f"layers = {len(layers)};\n")
+        # One initializer per RGBA texel reduces compiler memory on Android.
+        header.write("static_assert(std::endian::native == std::endian::little);\n")
+        header.write("inline constexpr std::uint32_t pixels[] = {\n")
+        for i in range(0, len(pixels), 64):
+            header.write("".join(f"0x{v:08x}," for v, in struct.iter_unpack("<I", pixels[i:i + 64])) + "\n")
+        header.write("};\n}\n")
+
+
+if __name__ == "__main__":
+    write_header(Path(sys.argv[1]))

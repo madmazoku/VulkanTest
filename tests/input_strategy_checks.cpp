@@ -374,7 +374,7 @@ int checkInputStrategies()
             active.deviceId = motionId;
             LevelDefinition level;
             WorldFrame world;
-            world.floorContact = FloorContact{BoardMaterial::Checkerboard, 1.f};
+            world.floorContact = FloorContact{BoardMaterial::Smooth, 1.f};
             {
                 BallHaptics feedback;
                 feedback.update(active, world, level, 0, 100);

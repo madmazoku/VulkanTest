@@ -9,8 +9,9 @@ ContactMaterial combineMaterials(const ContactMaterial& a, const ContactMaterial
 
 struct BallContacts
 {
-    std::optional<FloorContact> floor; // Support at the final pose.
-    float impactImpulse = 0;           // Largest normal collision impulse in this step (N·s).
+    std::optional<FloorContact> floor;   // Support at the final pose.
+    std::optional<FloorContact> landing; // Impact even when the ball rebounds within this step.
+    float impactImpulse = 0;             // Largest normal collision impulse in this step (N·s).
 };
 
 // Integrate one sphere against the static mesh.

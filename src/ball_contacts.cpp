@@ -226,6 +226,10 @@ BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, Ba
                     combineMaterials(level.ball.material, level.surfaces[static_cast<std::size_t>(material)]),
                     impact);
         contacts.impactImpulse = std::max(contacts.impactImpulse, impulse);
+        if (impact && hit.surface == BoardSurface::Floor)
+            contacts.landing = FloorContact{
+                material, glm::length(ball.velocity - glm::dot(ball.velocity, hit.normal) * hit.normal),
+                glm::vec2(hit.point)};
         // If a contact manifold consumes the budget, leave the body at its last safe pose.
     }
     const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, level.ball.radius, true);
@@ -234,7 +238,8 @@ BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, Ba
         const float normalSpeed = glm::dot(ball.velocity, support.normal);
         if (normalSpeed <= supportDeparture)
             contacts.floor = FloorContact{mesh.materialAt(support.surface, support.point),
-                                          glm::length(ball.velocity - normalSpeed * support.normal)};
+                                          glm::length(ball.velocity - normalSpeed * support.normal),
+                                          glm::vec2(support.point)};
     }
     return contacts;
 }

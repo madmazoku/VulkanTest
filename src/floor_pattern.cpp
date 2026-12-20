@@ -92,4 +92,22 @@ bool FloorPattern::roughAt(glm::vec2 position) const
     const auto cell = glm::min(glm::ivec2(grid), glm::ivec2(side - 2));
     return interpolate(samples_, cell.x, cell.y, grid - glm::vec2(cell)) > 0;
 }
+
+bool FloorPattern::roughInBox(glm::vec2 low, glm::vec2 high) const
+{
+    // A bilinear patch reaches its maximum at a corner. Include the intersections
+    // with lattice lines so even a thin tongue of gravel inside the box is found.
+    const auto scale = float(side - 1) / (2.f * halfSize_);
+    const auto lo = glm::clamp((low + halfSize_) * scale, 0.f, float(side - 1));
+    const auto hi = glm::clamp((high + halfSize_) * scale, 0.f, float(side - 1));
+    for (int y = int(lo.y); y <= int(std::ceil(hi.y)); ++y)
+        for (int x = int(lo.x); x <= int(std::ceil(hi.x)); ++x)
+        {
+            const auto p = glm::clamp(glm::vec2(x, y), lo, hi);
+            const auto cell = glm::min(glm::ivec2(p), glm::ivec2(side - 2));
+            if (interpolate(samples_, cell.x, cell.y, p - glm::vec2(cell)) > 0)
+                return true;
+        }
+    return false;
+}
 } // namespace vt

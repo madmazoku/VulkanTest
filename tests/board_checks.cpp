@@ -51,6 +51,78 @@ RollMeasurement measureRolling(vt::BoardSimulation& board)
     return {travelTicks, board.frame().ball.position.x - coastStart};
 }
 
+void grassTrailChecks()
+{
+    using namespace vt;
+    GrassTrail trail;
+    const auto touch = [&](unsigned tick, glm::vec2 point)
+    { trail.update(tick, standardBallRadius, FloorContact{BoardMaterial::Smooth, 0, point}); };
+    for (unsigned i = 0; i <= 240; ++i)
+    {
+        // A turn followed by a reversal and a change of speed on the same line.
+        if (i <= 80)
+            touch(i, {.04f * i, 0});
+        else if (i <= 160)
+            touch(i, {3.2f, .04f * (i - 80)});
+        else
+            touch(i, {3.2f, 3.2f - .02f * (i - 160)});
+    }
+    const auto path = trail.samples();
+    expect(!path.empty() && path.size() <= GrassTrail::capacity && path.front().tick == 0 &&
+               path.back().tick == 240 && std::ranges::count(path, true, &GrassTrail::Sample::start) == 1,
+           "A compressed continuous roll retains its endpoints and has no gaps");
+    expect(std::ranges::find(path, 80, &GrassTrail::Sample::tick) != path.end() &&
+               std::ranges::find(path, 160, &GrassTrail::Sample::tick) != path.end(),
+           "Compression preserves a tight turn and a bounce");
+    for (unsigned i = 241; i <= 350; ++i)
+        touch(i, {3.2f, 1.6f});
+    expect(std::ranges::find(trail.samples(), 240, &GrassTrail::Sample::tick) != trail.samples().end(),
+           "Standing still must not refresh the approach to the stopping point");
+    trail.update(351, standardBallRadius, FloorContact{BoardMaterial::Grip, 1.f, {3, 1}});
+    touch(352, {2, 1});
+    expect(trail.samples().back().start, "Grass after gravel starts a separate stroke");
+    trail.update(352 + GrassTrail::lifetimeTicks - 1, standardBallRadius, {});
+    expect(trail.samples().size() == 1, "The last footprint recovers for three simulation seconds");
+    trail.update(352 + GrassTrail::lifetimeTicks, standardBallRadius, {});
+    expect(trail.samples().empty(), "No footprint survives the recovery period");
+    for (unsigned i = 0; i < 100; ++i)
+    {
+        touch(800 + 2 * i, {float(i), 0});
+        trail.update(801 + 2 * i, standardBallRadius, {});
+    }
+    expect(trail.samples().size() == GrassTrail::capacity &&
+               std::ranges::all_of(trail.samples(), &GrassTrail::Sample::start),
+           "Even when full, disconnected prints cannot become a continuous line");
+
+    LevelDefinition level;
+    BoardSimulation ride(level);
+    steps(ride, 48, {1, 0});
+    const auto takeoff = ride.frame().tick;
+    ride.step({}, 0, {}, ride.hopSpeed());
+    steps(ride, 30);
+    expect(!ride.frame().floorContact && !ride.frame().grassTrail.samples().empty() &&
+               ride.frame().grassTrail.samples().back().tick == takeoff,
+           "Airborne travel leaves no marks after takeoff");
+    bool stamped = false;
+    for (int i = 0; i < 120 && !ride.frame().floorContact; ++i)
+    {
+        ride.step({}, 0);
+        const auto marks = ride.frame().grassTrail.samples();
+        if (!marks.empty() && marks.back().tick == ride.frame().tick && !ride.frame().floorContact)
+            stamped |= marks.back().start;
+    }
+    expect(stamped && ride.frame().floorContact, "A brief landing before rebound leaves a separate mark");
+    ride.restartWithPhysics(level.physicsSettings());
+    expect(ride.frame().grassTrail.samples().size() == 1 &&
+               ride.frame().grassTrail.samples().front().point == level.start,
+           "Restarting with physics edits leaves only the new spawn contact");
+    steps(ride, 60, {1, 0});
+    steps(ride, 1600);
+    const auto rest = ride.frame().grassTrail.samples();
+    expect(rest.size() == 1 && rest.front().start && rest.front().tick == ride.frame().tick,
+           "After the approach has recovered only the footprint under the resting ball remains");
+}
+
 void floorPatternChecks()
 {
     using namespace vt;
@@ -58,8 +130,7 @@ void floorPatternChecks()
     BoardSimulation board(prototype);
     const auto& patch = prototype.materialRegions.front();
     expect(board.mesh()->materialAt(BoardSurface::Floor, {patch.center, 0}) == BoardMaterial::Grip &&
-               board.mesh()->materialAt(BoardSurface::Floor, {prototype.start, 0}) ==
-                   BoardMaterial::Checkerboard,
+               board.mesh()->materialAt(BoardSurface::Floor, {prototype.start, 0}) == BoardMaterial::Smooth,
            "The starting layout has a repeatable comparison patch");
 
     float lowest = 1, highest = 0;
@@ -113,19 +184,68 @@ void floorPatternChecks()
                original.floorPattern().samples() != another.floorPattern().samples(),
            "Equal seeds reconstruct the field and different seeds change the surface pattern");
     auto overridden = layout;
-    overridden.materialRegions[0] = {BoardSurface::Floor, {0, 0}, 40, BoardMaterial::Checkerboard};
+    overridden.materialRegions[0] = {BoardSurface::Floor, {0, 0}, 40, BoardMaterial::Smooth};
     const BoardMesh overrideMesh(overridden);
     bool found = false;
     for (auto vertex : original.vertices())
         if (original.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Grip)
         {
             found = true;
-            expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Checkerboard,
+            expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Smooth,
                    "Authored regions override generated patches");
             break;
         }
     expect(found, "The override test must actually find generated rough floor");
     std::printf("Generated rough floor over 16 layouts: %.1f to %.1f percent\n", 100 * lowest, 100 * highest);
+}
+
+void gardenChecks()
+{
+    using namespace vt;
+    LevelDefinition level;
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -2}, {0, 1}}};
+    level.maze = maze;
+    level.materialRegions[0] = {BoardSurface::Floor, {-2, 0}, .6f, BoardMaterial::Grip};
+    level.holes.push_back({{2, 0}, .7f});
+    const BoardMesh mesh(level);
+    constexpr float radius = .5f;
+    expect(!mesh.clearSmoothFloor({.75f, 0}, radius) && !mesh.clearSmoothFloor({0, 1.75f}, radius) &&
+               mesh.clearSmoothFloor({0, 2}, radius),
+           "A plant must clear the fillet on the side and around the rounded end of a wall");
+    expect(!mesh.clearSmoothFloor({-2, 1}, radius) && !mesh.clearSmoothFloor({2, 1}, radius) &&
+               !mesh.clearSmoothFloor({3.6f, 0}, radius) && mesh.clearSmoothFloor({-2, 1.2f}, radius),
+           "Roots on grass still need room for the whole group near gravel, pits and the perimeter");
+    const float margin = GardenGrid::gravelMargin;
+    expect(!mesh.clearSmoothFloor({-2, 1.1f + .5f * margin}, radius, margin) &&
+               mesh.clearSmoothFloor({-2, 1.11f + margin}, radius, margin) &&
+               mesh.clearSmoothFloor({2, 1.21f}, radius, margin),
+           "Only gravel needs the extra space for loose edge stones and the soil blend");
+    expect(mesh.materialAt(BoardSurface::Floor, {-2, .61f, 0}) == BoardMaterial::Smooth &&
+               mesh.materialAt(BoardSurface::Floor, {-2, .59f, 0}) == BoardMaterial::Grip,
+           "The visual transition preserves the physical boundary of an authored patch");
+
+    const BoardMesh generated(makeRandomLevel(913));
+    const GardenGrid garden(generated);
+    int flowers = 0;
+    bool valid = true;
+    for (const auto& group : garden.groups)
+    {
+        if (group.z == 0)
+            continue;
+        const glm::vec2 center(group);
+        const float reach = .48f * group.z;
+        if (std::uint32_t(group.w) & 8u)
+            ++flowers;
+        for (const auto& edge : generated.wallOutline())
+            valid &= distanceTo(center, edge) > reach + MazeLayout::fillet;
+        for (int y = -4; y <= 4; ++y)
+            for (int x = -4; x <= 4; ++x)
+                valid &= !generated.floorPattern().roughAt(center + glm::vec2(x, y) * ((reach + margin) / 4));
+    }
+    expect(valid && flowers > 0, "Generated flowers keep their entire projected footprint on the lawn");
+    expect(garden.groups == GardenGrid(generated).groups,
+           "Rebuilding the same layout keeps the same flowers");
 }
 
 void boardAccelerationChecks()
@@ -266,7 +386,7 @@ void meshChecks()
     const auto surface = board.mesh();
     expect(surface->materialAt(vt::BoardSurface::Floor, {0, -.25f, 0}) == vt::BoardMaterial::Grip &&
                surface->materialAt(vt::BoardSurface::Floor, {0, .25f, 0}) == vt::BoardMaterial::Grip &&
-               surface->materialAt(vt::BoardSurface::Floor, {0, 1, 0}) == vt::BoardMaterial::Checkerboard &&
+               surface->materialAt(vt::BoardSurface::Floor, {0, 1, 0}) == vt::BoardMaterial::Smooth &&
                surface->materialAt(vt::BoardSurface::Floor, {.6f, 0, 0}) == vt::BoardMaterial::Border,
            "Circle coverage crosses floor triangle edges and later regions override earlier ones");
     expect(surface->materialAt(vt::BoardSurface::West, {-8, 2, .25f}) == vt::BoardMaterial::Grip &&
@@ -700,7 +820,7 @@ void contactChecks()
         floor = advanceBall(plane, level, floorBall, gravity, dt).floor;
         grip = advanceBall(plane, level, gripBall, gravity, dt).floor;
     }
-    expect(floor && grip && floor->material == BoardMaterial::Checkerboard &&
+    expect(floor && grip && floor->material == BoardMaterial::Smooth &&
                grip->material == BoardMaterial::Grip &&
                std::abs(floor->tangentialSpeed - floorBall.velocity.x) < 1e-5f &&
                std::abs(grip->tangentialSpeed - gripBall.velocity.x) < 1e-5f,
@@ -1083,7 +1203,9 @@ int main()
     boardVisualChecks();
     localReliefChecks();
     terrainChecks();
+    grassTrailChecks();
     floorPatternChecks();
+    gardenChecks();
     contactChecks();
     physicsSettingsChecks();
     vt::LevelDefinition level;
@@ -1246,6 +1368,9 @@ int main()
         ++waiting;
     }
     expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
+    const auto marks = prototype.frame().grassTrail.samples();
+    expect(marks.size() > 1 && marks.back().start && marks.back().point == largeLevel.start,
+           "Surviving prints must not connect the pit to the respawn point");
     expect(!prototype.frame().falling && prototype.frame().lavaFlash == 0.f &&
                prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
@@ -1272,7 +1397,8 @@ int main()
         chargedOnPass |= board.frame().checkpointHold > 0;
     }
     expect(chargedOnPass && !board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
-               board.frame().checkpointHold == 0,
+               board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0 &&
+               board.level().checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
 
     checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
@@ -1287,10 +1413,13 @@ int main()
         const auto& frame = board.frame();
         showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                           frame.checkpointHold < 1 && !frame.activeCheckpoint;
-        firstActive |= frame.activeCheckpoint == 0;
+        firstActive |=
+            frame.activeCheckpoint == 0 && frame.visitedCheckpointCount() == 1 && frame.visitedCheckpoints[0];
     }
     expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
+    expect(board.frame().visitedCheckpointCount() == 2 && board.level().checkpointCount() == 2,
+           "Switching checkpoints remembers both captured points and counts only distinct visits");
     const auto checkpointDeathTicks = board.frame().runTicks();
     expect(board.frame().losses == 1 && board.frame().respawns == 0,
            "A death after a checkpoint counts immediately too");
@@ -1302,9 +1431,23 @@ int main()
            "After the fall, the ball respawns at the most recently activated checkpoint");
     expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
            "Checkpoint respawn preserves the clock and accumulated losses");
+    expect(board.frame().visitedCheckpointCount() == 2,
+           "Checkpoint respawn preserves the visited checkpoints");
+    bool reactivationProgress = false;
+    for (int i = 0; i < 360 && board.frame().activeCheckpoint != 0; ++i)
+    {
+        board.step({-1, 0}, 25);
+        const auto& frame = board.frame();
+        reactivationProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
+                                frame.checkpointHold < 1 && frame.activeCheckpoint == 1 &&
+                                frame.visitedCheckpointCount() == 2;
+    }
+    expect(reactivationProgress && board.frame().activeCheckpoint == 0 &&
+               board.frame().visitedCheckpointCount() == 2,
+           "Reactivating a previously visited checkpoint changes the spawn without counting it twice");
     board.reset(checkpointLevel);
     expect(!board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
-               board.frame().checkpointHold == 0,
+               board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0,
            "A new run clears checkpoint selection and progress");
     expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
            "Restart clears both run counters");

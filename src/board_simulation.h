@@ -12,7 +12,7 @@ LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& 
 class BoardSimulation
 {
   public:
-    static constexpr unsigned ticksPerSecond = 120;
+    static constexpr unsigned ticksPerSecond = boardTicksPerSecond;
     static constexpr float stepSeconds = 1.0f / ticksPerSecond;
 
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());

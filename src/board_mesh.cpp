@@ -697,7 +697,7 @@ glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position)
 BoardMaterial baseMaterial(BoardSurface surface)
 {
     if (surface == BoardSurface::Floor)
-        return BoardMaterial::Checkerboard;
+        return BoardMaterial::Smooth;
     if (surface == BoardSurface::Hole || surface == BoardSurface::Lava)
         return BoardMaterial::Hole;
     return BoardMaterial::Border;
@@ -905,6 +905,38 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     if (surface == BoardSurface::Floor && floorPatternSeed_ && floorPattern_.roughAt(point))
         return BoardMaterial::Grip;
     return baseMaterial(surface);
+}
+
+bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin) const
+{
+    if (glm::any(glm::greaterThanEqual(glm::abs(center) + radius, halfSize_)))
+        return false;
+    for (const auto& hole : holes_)
+        if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
+            return false;
+    if (goalDepth_ > 0 && glm::distance(center, goal_) <= goalRadius_ * cupMaterialRadiusFactor + radius)
+        return false;
+    for (const auto& region : regions_)
+        if (region.surface == BoardSurface::Floor && region.radius > 0 &&
+            region.material != BoardMaterial::Smooth &&
+            glm::distance(center, region.center) <=
+                region.radius + radius + (region.material == BoardMaterial::Grip ? gravelMargin : 0.f))
+            return false;
+    const float gravelReach = radius + gravelMargin;
+    if (floorPatternSeed_ && floorPattern_.roughInBox(center - gravelReach, center + gravelReach))
+        return false;
+    // The outline follows the upright face, including the curved ends. The foot
+    // reaches a further fillet radius into the lawn.
+    const float reach = radius + MazeLayout::fillet;
+    for (const auto& edge : wallOutline_)
+    {
+        if (center.y + reach < std::min(edge.a.y, edge.b.y) ||
+            center.y - reach > std::max(edge.a.y, edge.b.y))
+            continue;
+        if (distanceTo(center, edge) <= reach)
+            return false;
+    }
+    return true;
 }
 
 glm::ivec2 BoardMesh::cell(glm::vec2 point) const

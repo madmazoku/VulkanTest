@@ -201,7 +201,8 @@ void BoardSimulation::spawnBall(glm::vec2 spawn)
     frame_.lavaFlash = 0;
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = frame_.ball.position.z;
-    frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0};
+    frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
+    frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.floorContact);
 }
 
 void BoardSimulation::restartWithPhysics(const BoardPhysicsSettings& settings)
@@ -287,6 +288,8 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
                 }
         }
     }
+    frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,
+                             frame_.falling ? std::nullopt : contacts.landing);
     updateCheckpoint();
     updateGoal();
     return frame_.falling ? 0.f : contacts.impactImpulse;
@@ -311,6 +314,7 @@ void BoardSimulation::updateCheckpoint()
     if (charging && ++checkpointTicks_ == checkpointTicks)
     {
         frame_.activeCheckpoint = charging;
+        frame_.visitedCheckpoints[*charging] = true;
         frame_.chargingCheckpoint.reset();
         checkpointTicks_ = 0;
     }

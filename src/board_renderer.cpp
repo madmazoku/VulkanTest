@@ -21,6 +21,8 @@ namespace
 {
 using namespace boardvk;
 
+constexpr std::size_t trailBlock = 8;
+
 // Shared by every draw of the main pass. Matches board_scene.glsl.
 struct Scene
 {
@@ -29,11 +31,11 @@ struct Scene
     glm::vec4 lightDirection; // World-space direction towards the light.
     glm::vec4 eye;
     glm::vec4 boardSize;
-    glm::vec4 floorFinish; // Smooth and rough rolling resistance, generated-pattern flag.
+    glm::vec4 floorFinish; // Smooth and rough rolling resistance, pattern flag, blend half-width.
     std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
     std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
-    std::array<glm::vec4, 4> markerPaint; // Tint RGB and highlight.
+    std::array<glm::vec4, 4> markerPaint; // Tint RGB and start/goal highlight or checkpoint visit flag.
     glm::vec4 cup;                        // Material radius and rolling resistance.
     glm::vec4 lava;                       // impact xy, flash intensity, animation time.
     glm::vec4 skyOffset;                  // Sky displacement and framebuffer extent.
@@ -49,15 +51,19 @@ struct Scene
     glm::vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
     glm::mat4 boardToBall;
     glm::vec4 wallPaint;
+    glm::vec4 trailParams{};
+    std::array<glm::vec4, GrassTrail::capacity / trailBlock> trailBounds{};
+    std::array<glm::vec4, GrassTrail::capacity> trailPoints{};
 };
 static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
               offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 &&
               offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
-              sizeof(Scene) == 784 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
+              offsetof(Scene, trailParams) == 784 && GrassTrail::capacity == 32 && trailBlock == 8 &&
+              sizeof(Scene) == 1376 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
 
-// Level buffer order: floor lattice, std430 light grid, vertices. The grid starts on a 4 KiB boundary.
+// Level buffer order: floor lattice and garden, std430 light grid, vertices.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
-constexpr VkDeviceSize gridOffset = sizeof(FloorPattern::Samples);
+static_assert(sizeof(glm::ivec4) == 16);
 static_assert(LavaLightGrid::side == 16 && sizeof(LavaLightGrid::ranges) == 256 * 8 &&
               sizeof(glm::vec4) == 16);
 
@@ -74,7 +80,7 @@ enum Surface : int
     Flat = 0,
     Lit = 1,
     Football = 2,
-    Checkerboard = 3,
+    Floor = 3,
     LavaGlow = 4,
     Sky = 5
 };
@@ -146,18 +152,40 @@ glm::vec4 appearance(BoardMaterial material)
 {
     switch (material)
     {
-    case BoardMaterial::Checkerboard:
-        return {1, 1, 1, 1}; // Alpha selects checkerboard shading in the material overrides.
+    case BoardMaterial::Smooth:
+        return {1, 1, 1, 1}; // Alpha selects turf shading in the material overrides.
     case BoardMaterial::Hole:
         return {.19f, .29f, .32f, 0};
     case BoardMaterial::Grip:
-        return {1, 1, 1, 2}; // Rough checkerboard. Both floor finishes share one physical scale.
+        return {1, 1, 1, 2}; // Both floor finishes share one physical scale.
     case BoardMaterial::Cup:
         return {.40f, .34f, .19f, 3};
     case BoardMaterial::Border:
         return {.23f, .38f, .45f, 0};
     }
     return glm::vec4(1);
+}
+
+void packTrail(Scene& scene, const WorldFrame& world, float ballRadius)
+{
+    const auto path = world.grassTrail.samples();
+    const float width = .82f * ballRadius;
+    scene.trailParams = {float(path.size()), 1.f / width, 0, 0};
+    for (std::size_t i = 0; i < path.size(); ++i)
+    {
+        const auto& sample = path[i];
+        const auto end = sample.point;
+        const auto begin = sample.start ? end : path[i - 1].point;
+        const float length2 = glm::dot(end - begin, end - begin);
+        const float age = float(world.tick - sample.tick) / GrassTrail::lifetimeTicks;
+        scene.trailPoints[i] = {end, age, length2 > 1.e-12f ? 1.f / length2 : 0.f};
+        // Include the segment crossing each block boundary, even on a fast straight run.
+        auto& bounds = scene.trailBounds[i / trailBlock];
+        if (i % trailBlock == 0)
+            bounds = {begin - width, begin + width};
+        bounds = {glm::min(glm::vec2(bounds), end - width),
+                  glm::max(glm::vec2(bounds.z, bounds.w), end + width)};
+    }
 }
 
 Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
@@ -172,9 +200,9 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         glm::vec4(camera.lightDirection, 0),
         glm::vec4(camera.eye, 1),
         glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
-        {level.surfaces[static_cast<std::size_t>(BoardMaterial::Checkerboard)].rollingResistance,
+        {level.surfaces[static_cast<std::size_t>(BoardMaterial::Smooth)].rollingResistance,
          level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
-         level.floorPatternSeed ? 1.f : 0.f, 0.f},
+         level.floorPatternSeed ? 1.f : 0.f, GardenGrid::gravelRadius},
         {},
         {},
         {},
@@ -194,6 +222,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         {ball.roughness, ball.metallic, float(ballLightExtent.width), float(ballLightExtent.height / 4)},
         glm::transpose(glm::mat4_cast(world.ball.orientation)),
         glm::convertSRGBToLinear(appearance(BoardMaterial::Border))};
+    packTrail(scene, world, level.ball.radius);
     scene.markers[0] = {level.start, level.startRadius, 0};
     scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
     scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
@@ -203,10 +232,10 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         const auto& pad = level.checkpoints[i];
         const bool active = world.activeCheckpoint == i;
         scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
-        scene.markerPaint[2 + i] = {checkpointTint(active), active ? 1.f : 0.f};
+        scene.markerPaint[2 + i] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
     }
     for (auto& paint : scene.markerPaint)
-        paint = glm::convertSRGBToLinear(paint); // Preserve highlight weights in alpha.
+        paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.
     scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
                  level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
@@ -386,6 +415,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         framebuffer.layers = 1;
         check(vkCreateFramebuffer(device, &framebuffer, nullptr, &shadowFramebuffer_));
 
+        turf_.init(physicalDevice, device);
         initSky(physicalDevice, device);
         contacts_.init(physicalDevice, device);
         ballLight_.init(physicalDevice, device, ballLightExtent, VK_FORMAT_R8G8B8A8_UNORM,
@@ -396,21 +426,22 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
             {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1,
              VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {2, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
             {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-            {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+            {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+            {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
         VkDescriptorSetLayoutCreateInfo setLayout{};
         setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         setLayout.bindingCount = std::size(bindings);
         setLayout.pBindings = bindings;
         check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &descriptorLayout_));
-        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2},
-                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 6},
-                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+        const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
+                                              {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7},
+                                              {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2}};
         VkDescriptorPoolCreateInfo poolInfo{};
         poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
         poolInfo.maxSets = 1;
@@ -431,7 +462,8 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         const auto contactInfo = contacts_.descriptor();
         const auto geometryInfo = contacts_.geometry();
         const auto ballLightInfo = ballLight_.descriptor();
-        VkWriteDescriptorSet writes[7]{};
+        const auto turfInfo = turf_.descriptor();
+        VkWriteDescriptorSet writes[8]{};
         writes[0].sType = writes[1].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
         writes[0].dstSet = writes[1].dstSet = descriptors_;
         writes[0].dstBinding = 0;
@@ -456,6 +488,9 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         writes[6] = writes[1];
         writes[6].dstBinding = 7;
         writes[6].pImageInfo = &ballLightInfo;
+        writes[7] = writes[1];
+        writes[7].dstBinding = 9;
+        writes[7].pImageInfo = &turfInfo;
         vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
 
         const VkPushConstantRange drawRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
@@ -549,6 +584,13 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     if (mesh == mesh_)
         return;
     const auto& vertices = drawing.vertices;
+    const auto& garden = drawing.garden;
+    const auto& samples = mesh->floorPattern().samples();
+    const auto groupBytes = garden.groups.size() * sizeof(glm::vec4);
+    const VkDeviceSize patternBytes =
+        sizeof(samples) + sizeof(garden.transform) + sizeof(garden.bounds) + groupBytes;
+    constexpr VkDeviceSize alignment = 256; // Maximum Vulkan storage buffer offset alignment.
+    const VkDeviceSize gridOffset = (patternBytes + alignment - 1) / alignment * alignment;
     const LavaLightGrid grid(mesh->halfSize(), drawing.heatSources);
     const VkDeviceSize diskBytes = grid.disks.size() * sizeof(glm::vec4);
     const VkDeviceSize gridBytes = sizeof(grid.ranges) + diskBytes;
@@ -560,14 +602,17 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         const VkDeviceSize vertexBytes = vertices.size() * sizeof(BoardVertex);
         const VkDeviceSize bytes = vertexOffset + vertexBytes;
         createBuffer(physicalDevice, device, bytes,
-                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
-                         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                     VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                      VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, buffer,
                      memory);
         void* mapped = nullptr;
         check(vkMapMemory(device, memory, 0, bytes, 0, &mapped));
         auto* base = static_cast<std::byte*>(mapped);
-        std::memcpy(base, mesh->floorPattern().samples().data(), gridOffset);
+        std::memcpy(base, samples.data(), sizeof(samples));
+        auto* layout = base + sizeof(samples);
+        std::memcpy(layout, &garden.transform, sizeof(garden.transform));
+        std::memcpy(layout + sizeof(garden.transform), &garden.bounds, sizeof(garden.bounds));
+        std::memcpy(base + patternBytes - groupBytes, garden.groups.data(), groupBytes);
         std::memcpy(base + gridOffset, grid.ranges.data(), sizeof(grid.ranges));
         if (diskBytes)
             std::memcpy(base + gridOffset + sizeof(grid.ranges), grid.disks.data(), diskBytes);
@@ -589,7 +634,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         vkDestroyBuffer(device, surfaceVertices_, nullptr);
     if (surfaceMemory_)
         vkFreeMemory(device, surfaceMemory_, nullptr);
-    const VkDescriptorBufferInfo patternInfo{buffer, 0, gridOffset};
+    const VkDescriptorBufferInfo patternInfo{buffer, 0, patternBytes};
     const VkDescriptorBufferInfo gridInfo{buffer, gridOffset, gridBytes};
     VkWriteDescriptorSet writes[2]{};
     for (auto& write : writes)
@@ -599,7 +644,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         write.descriptorCount = 1;
     }
     writes[0].dstBinding = 2;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     writes[0].pBufferInfo = &patternInfo;
     writes[1].dstBinding = 8;
     writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -719,6 +764,8 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
 
 void BoardRenderer::destroyPipelines(VkDevice device) noexcept
 {
+    // A retired swapchain cannot recycle the frame that submitted the upload.
+    turf_.releaseCompletedUpload();
     if (opaquePipeline_)
         vkDestroyPipeline(device, opaquePipeline_, nullptr);
     if (overlayPipeline_)
@@ -747,6 +794,7 @@ void BoardRenderer::destroy(VkDevice device) noexcept
     vkDestroyPipeline(device, skyPipeline_, nullptr);
     vkDestroyPipelineLayout(device, skyLayout_, nullptr);
     sky_.destroy(device);
+    turf_.destroy();
     skyPipeline_ = VK_NULL_HANDLE;
     skyLayout_ = VK_NULL_HANDLE;
     skyReady_ = false;
@@ -805,6 +853,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
 {
     if (!extent.width || !extent.height)
         return;
+    turf_.prepare(commands);
     bakeSky(commands);
     contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
     // The main shader statically samples these descriptors even in its sky-only
@@ -912,7 +961,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         if (!surfaceRanges_[i].count)
             continue;
         const auto material = baseMaterial(static_cast<BoardSurface>(i));
-        const auto shading = material == BoardMaterial::Checkerboard ? Checkerboard : Lit;
+        const auto shading = material == BoardMaterial::Smooth ? Floor : Lit;
         draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1}, shading,
              glm::quat(1, 0, 0, 0), float(i));
     }

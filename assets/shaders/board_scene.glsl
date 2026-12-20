@@ -5,11 +5,11 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 lightDirection; // World-space direction towards the light.
     vec4 eye;
     vec4 boardSize; // Board extent XY, standard ball radius, lava elevation.
-    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, reserved.
+    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, blend half-width.
     vec4 materialRegions[4]; // Center xy, radius z, surface chart w.
-    vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) checkerboard.
+    vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) floor.
     vec4 markers[4];
-    vec4 markerPaint[4]; // Tint RGB and highlight.
+    vec4 markerPaint[4]; // Tint RGB and start/goal highlight or checkpoint visit flag.
     vec4 cup; // Material radius and rolling resistance.
     vec4 lava;
     vec4 skyOffset; // Displacement XY, framebuffer size ZW.
@@ -26,9 +26,12 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
     mat4 boardToBall; // Inverse of the rotation applied to the football panels.
     vec4 wallPaint; // Default linear wall tint before region overrides.
+    vec4 trailParams; // Point count and inverse footprint radius.
+    vec4 trailBounds[4]; // Board XY bounds for each group of eight segments.
+    vec4 trailPoints[32]; // Contact XY, age in recovery periods, reciprocal squared segment length.
 } scene;
 
-// options.x: 0 beacon, 1 lit surface, 2 football, 3 checkerboard, 4 additive lava light, 5 sky.
+// options.x: 0 beacon, 1 lit surface, 2 football, 3 floor, 4 additive lava light, 5 sky.
 layout(push_constant) uniform Draw {
     mat4 model;
     vec4 color;

@@ -41,7 +41,7 @@ constexpr ForgetSpeed forgetSpeeds[] = {{"Never", 0},
 constexpr auto defaultSpeed = std::ranges::find(forgetSpeeds, 1.f / 3, &ForgetSpeed::halfLivesPerSecond);
 static_assert(defaultSpeed != std::end(forgetSpeeds));
 
-void drawRunHud(const WorldFrame& world)
+void drawRunHud(const WorldFrame& world, std::size_t checkpointCount)
 {
     // Integer simulation ticks keep the displayed tenth stable at every render rate.
     constexpr auto ticksPerTenth = BoardSimulation::ticksPerSecond / 10;
@@ -70,6 +70,18 @@ void drawRunHud(const WorldFrame& world)
     ImGui::Dummy({size, size});
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::Text("%u", world.losses);
+    if (checkpointCount)
+    {
+        ImGui::SameLine();
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const ImVec2 center{origin.x + size * .5f, origin.y + size * .5f};
+        const ImU32 checkpoint = ImGui::GetColorU32({.69f, .51f, 1.f, 1.f});
+        draw->AddCircle(center, .42f * size, checkpoint, 0, size * .08f);
+        draw->AddCircle(center, .25f * size, checkpoint, 0, size * .07f);
+        ImGui::Dummy({size, size});
+        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+        ImGui::Text("%zu/%zu", world.visitedCheckpointCount(), checkpointCount);
+    }
 }
 } // namespace
 
@@ -295,10 +307,15 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
 }
 
 void GameMenu::status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                      CameraMode camera, DisplayLocation display, bool hasTouch,
-                      const FrameStats& stats) const
+                      const LevelDefinition& level, CameraMode camera, DisplayLocation display, bool hasTouch,
+                      const FrameStats& stats, bool markerPreview) const
 {
-    drawRunHud(world);
+    drawRunHud(world, level.checkpointCount());
+    if (markerPreview && !open_ && !showMeasurements_)
+    {
+        ImGui::TextDisabled("Marker preview");
+        return;
+    }
     if (open_)
     {
         // Diagnostics are drawn after input is polled, so they must stay non-interactive.
