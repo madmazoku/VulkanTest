@@ -82,7 +82,8 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
                                    const VkPipelineColorBlendAttachmentState& blend,
                                    const uint32_t (&vertex)[N], const uint32_t (&fragment)[M],
                                    VkPipeline& pipeline, bool dynamicScissor = false,
-                                   const VkSpecializationInfo* fragmentConstants = nullptr)
+                                   const VkSpecializationInfo* fragmentConstants = nullptr,
+                                   bool dynamicViewport = false)
 {
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -125,12 +126,12 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
         config.pRasterizationState = &raster;
         config.pMultisampleState = &samples;
         config.pColorBlendState = &colors;
-        const VkDynamicState scissorState = VK_DYNAMIC_STATE_SCISSOR;
+        const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_VIEWPORT};
         VkPipelineDynamicStateCreateInfo dynamic{};
         dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-        dynamic.dynamicStateCount = 1;
-        dynamic.pDynamicStates = &scissorState;
-        config.pDynamicState = dynamicScissor ? &dynamic : nullptr;
+        dynamic.dynamicStateCount = dynamicViewport ? 2u : 1u;
+        dynamic.pDynamicStates = dynamicStates;
+        config.pDynamicState = (dynamicScissor || dynamicViewport) ? &dynamic : nullptr;
         config.layout = layout;
         config.renderPass = pass;
         check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &pipeline));

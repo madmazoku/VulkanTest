@@ -104,6 +104,8 @@ set(_shader_sources
     contactFragment=contact.frag
     contactBlurFragment=contact_blur.frag
     heatHazeFragment=heat_haze.frag
+    bloomDownFragment=bloom_down.frag
+    bloomUpFragment=bloom_up.frag
     fogAgeFragment=fog_age.frag)
 set(_shader_commands)
 set(_shader_inputs)

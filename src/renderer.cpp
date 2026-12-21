@@ -558,6 +558,7 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     g_Scene.begin(commands);
     g_BoardRenderer.draw(commands, extent, level, world, view.skyOnly);
     vkCmdEndRenderPass(commands);
+    g_Scene.bloom(commands);
 
     VkRenderPassBeginInfo output{};
     output.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
