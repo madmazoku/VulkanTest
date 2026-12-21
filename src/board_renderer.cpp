@@ -102,7 +102,6 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(BoardVertex, opacity)},
     {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(BoardVertex, materialPoint)}};
 
-constexpr glm::vec3 up{0, 0, 1};
 constexpr glm::vec3 startTint{.18f, .58f, 1.00f};
 constexpr glm::vec3 respawnTint{.58f, .95f, 1.00f};
 constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
@@ -353,10 +352,17 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
                  const float a = glm::two_pi<float>() * float(i) / sides;
                  const float b = glm::two_pi<float>() * float(i + 1) / sides;
                  const glm::vec2 p{std::cos(a), std::sin(a)}, q{std::cos(b), std::sin(b)};
-                 const BoardVertex bottomP{{p, 0}, up, 1}, bottomQ{{q, 0}, up, 1};
-                 const BoardVertex topP{{p * .50f, 1}, up, 0}, topQ{{q * .50f, 1}, up, 0};
+                 const glm::vec3 nP = glm::normalize(glm::vec3(p, .5f));
+                 const glm::vec3 nQ = glm::normalize(glm::vec3(q, .5f));
+                 const BoardVertex bottomP{{p, 0}, nP, 1, {0, 0}}, bottomQ{{q, 0}, nQ, 1, {0, 0}};
+                 const BoardVertex topP{{p * .50f, 1}, nP, 0, {0, 0}}, topQ{{q * .50f, 1}, nQ, 0, {0, 0}};
                  for (const auto& vertex : {bottomP, bottomQ, topQ, bottomP, topQ, topP})
                      v.push_back(vertex);
+                 // Add a radial base disk tagged with uv.y = 1 so the pillar never looks hollow from above.
+                 const glm::vec3 upNormal{0, 0, 1};
+                 v.push_back({{0, 0, .01f}, upNormal, 1, {0, 1}});
+                 v.push_back({{p, .01f}, upNormal, 1, {1, 1}});
+                 v.push_back({{q, .01f}, upNormal, 1, {1, 1}});
              }
          });
     VkShaderModule shadowShader = VK_NULL_HANDLE;
@@ -1043,6 +1049,8 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         draw(glow_, glm::vec3(0), glm::vec3(1), glm::vec4(1), LavaGlow);
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     }
+    // Alpha-blend beacons with soft cone edges so both inactive and active beams
+    // stay clearly readable in daylight and glow softly in dark fog.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
     const float glassHeight = boardGlassHeight(level);
     const auto beacon = [&](glm::vec2 p, float radius, float progress, glm::vec3 tint)

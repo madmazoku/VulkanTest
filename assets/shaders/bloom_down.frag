@@ -16,7 +16,7 @@ vec3 safeSample(vec2 uv) {
 
 void main() {
     vec2 uv = gl_FragCoord.xy * params.dstInvSize;
-    vec2 o = params.srcTexel;
+    vec2 o = params.threshold > 0.0 ? params.srcTexel * 2.0 : params.srcTexel;
     // 5-tap Dual-Kawase downsample (center + 4 diagonal bilinear taps = 16-texel footprint).
     vec3 color = 0.5 * safeSample(uv);
     color += 0.125 * safeSample(uv + vec2(-o.x, -o.y));

@@ -450,7 +450,32 @@ void main() {
     }
     if (sight.x < 1.0)
         color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
+    if (mode == 0.0) {
+        float lit = smoothstep(0.36, 0.60, draw.color.a);
+        if (materialPoint.y > 0.5) {
+            // Radial glowing base core fills the centre so the beacon never reads as a hollow ring.
+            float r = clamp(length(localPosition.xy), 0.0, 1.0);
+            float core = pow(1.0 - r, 1.55);
+            vec3 coreColor = mix(color, vec3(1.0), 0.30 * core * lit) * mix(1.08, 1.65, lit);
+            float opacity = clamp(draw.color.a * core * 1.15, 0.0, 0.80);
+            pixel = vec4(coreColor, opacity);
+            return;
+        }
+        // Soft-edged volumetric cone: readable in daylight and luminous in dark fog.
+        vec3 n = normalize(worldNormal);
+        vec3 v = normalize(scene.eye.xyz - worldPosition);
+        vec3 axis = normalize(mat3(draw.model) * vec3(0.0, 0.0, 1.0));
+        float topDown = abs(dot(axis, v));
+        float edge = smoothstep(0.0, 0.55, abs(dot(n, v)));
+        float radial = edge * (1.0 - 0.65 * smoothstep(0.72, 0.98, topDown));
+        float h = clamp(localPosition.z, 0.0, 1.0);
+        float hFade = smoothstep(0.0, 0.05, h) * pow(1.0 - h, 1.05);
+        vec3 beamColor = mix(color, vec3(1.0), 0.18 * radial * lit) * mix(1.08, 1.55, lit);
+        float opacity = clamp(draw.color.a * radial * hFade * 1.15, 0.0, 0.78);
+        pixel = vec4(beamColor, opacity);
+        return;
+    }
     // All opaque surfaces, including the ball, expose direct visibility to the
-    // refraction pass. Beacons retain their opacity for blending.
-    pixel = vec4(color, mode == 0.0 ? draw.color.a * vertexOpacity : sight.x);
+    // refraction pass.
+    pixel = vec4(color, sight.x);
 }

@@ -29,7 +29,7 @@ class ScenePass
                    std::span<const HeatSource> sources, const WorldFrame& world, glm::vec4 sight) const;
 
   private:
-    static constexpr std::size_t bloomLevels = 4;
+    static constexpr std::size_t bloomLevels = 3;
     struct Target
     {
         VkImage image = VK_NULL_HANDLE;

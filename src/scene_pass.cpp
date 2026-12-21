@@ -265,7 +265,8 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
     };
     allocSet(color_.view, bloomSceneSet_);
 
-    VkExtent2D mipExtent = extent_;
+    // Start at quarter resolution (1/4, 1/8, 1/16): 4x fewer pixels and 2 fewer TBDR passes on mobile.
+    VkExtent2D mipExtent = {std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
     for (auto& level : bloom_)
     {
         mipExtent = {std::max(1u, mipExtent.width / 2), std::max(1u, mipExtent.height / 2)};

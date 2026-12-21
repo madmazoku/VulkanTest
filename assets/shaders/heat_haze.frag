@@ -14,7 +14,7 @@ layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1) uniform sampler2D sceneDepth;
 layout(set = 0, binding = 2) uniform sampler2D sightMask;
 layout(set = 0, binding = 3) uniform sampler2D bloomTex;
-const float bloomStrength = 0.45;
+const float bloomStrength = 0.52;
 layout(push_constant) uniform Heat {
     mat4 clipToBoard;
     vec4 sight;

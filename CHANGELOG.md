@@ -5,6 +5,7 @@
 - Switch the offscreen scene buffer to linear HDR (`RGBA16F` with `sRGB8` fallback) and add a 4-level mip-chain bloom pass (`B10G11R11_UFLOAT`, `RGBA16F` fallback) before highlight compression and display encoding.
 - Drive rune, jewelled channel, and molten lava crack glow through true HDR emission instead of painted SDF outlines. Keep an ice-white inner spine inside a crisp sapphire halo on Start, turn Start runes off once a checkpoint is active, and breathe the completed goal's green runes and amber gem channel gently upward from steady glow.
 - Warm the basalt pit walls so the lava pool genuinely illuminates the lower shaft walls as well as the ascending fissures.
+- Render checkpoint and goal beacons through the additive glow pipeline with view-dependent radial and height falloff so every beacon reads as a soft volumetric pillar feeding bloom (stronger when active or complete).
 
 ## [0.14.0] - Unreleased (AI-14)
 
