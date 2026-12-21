@@ -115,7 +115,8 @@ float ringCoverage(float r, float center, float width, float aa) {
     return 1.0 - smoothstep(width, width + aa, abs(r - center));
 }
 
-vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
+vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy, out vec3 emission) {
+    emission = vec3(0.0);
     for (int i = 0; i < scene.markers.length(); ++i) {
         vec4 marker = scene.markers[i];
         if (marker.z <= 0.0) continue;
@@ -129,17 +130,33 @@ vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
         bool start = i == 0, goal = i == 1, checkpoint = i >= 2;
         vec3 tint = scene.markerPaint[i].rgb;
         float highlighted = checkpoint ? step(1.0, marker.w) : scene.markerPaint[i].w;
-        float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12,
-                          ringCoverage(r, 0.96, 0.030, aa) * mix(0.55, 0.86, highlighted));
+        float outline = ringCoverage(r, checkpoint ? scene.checkpointRadiusFactor : 0.96, 0.030, aa);
+        float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12, outline * mix(0.55, 0.86, highlighted));
         if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
         if (goal) paint = max(paint, 0.65 * ringCoverage(r, 0.28, 0.025, aa));
-        // History only keeps the empty track visible between captures.
+        // A captured checkpoint shares the start's tint. Its remaining track remembers the visit.
         bool visited = checkpoint && scene.markerPaint[i].w > 0.0;
-        bool hasProgress = marker.w > 0.0;
-        if (!start && (hasProgress || visited)) {
-            float arc = fract(atan(p.x, abs(p.y) < 1e-6 ? 1e-6 : p.y) / 6.2831853);
-            float track = ringCoverage(r, goal ? 1.08 : 0.79, 0.055, aa);
-            paint = max(paint, track * (hasProgress && arc <= marker.w ? 1.0 : 0.30));
+        vec3 fillTint = checkpoint ? scene.markerPaint[0].rgb : tint;
+        float fill = 0.0;
+        if (!start && (marker.w > 0.0 || visited)) {
+            const float halfWidth = 0.055;
+            // Preserve the checkpoint's outside edge when swapping the two stroke widths.
+            float radius = goal ? 1.08 : 0.99 - halfWidth;
+            float track = ringCoverage(r, radius, halfWidth, aa);
+            float distanceToRing = abs(r - radius);
+            if (distanceToRing < 3.0 * halfWidth) {
+                bool lit = marker.w >= 1.0;
+                if (!lit && marker.w > 0.0) {
+                    float arc = fract(atan(p.x, abs(p.y) < 1e-6 ? 1e-6 : p.y) / 6.2831853);
+                    lit = arc <= marker.w;
+                }
+                if (lit) fill = track;
+                else paint = max(paint, 0.30 * track);
+                // Local glow follows the lit stroke and is occluded like the floor itself.
+                float halo = 1.0 - smoothstep(0.0, 3.0 * halfWidth, distanceToRing);
+                vec3 light = lit ? fillTint : visited ? 0.12 * tint : vec3(0.0);
+                emission += light * (0.65 * track + 0.18 * halo * halo);
+            }
         }
 
         // Fold all four cardinal arrows onto one axis, then add the appropriate heads.
@@ -151,7 +168,7 @@ vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy) {
         if (!goal) arrow = min(arrow, max(max(1.81 - headLength - x, x - 1.81), y - (1.81 - x) * headSlope));
         if (!start) arrow = min(arrow, max(max(1.07 - x, x - 1.07 - headLength), y - (x - 1.07) * headSlope));
         paint = max(paint, 0.84 * (1.0 - smoothstep(0.0, aa, arrow)));
-        base = mix(base, tint, paint);
+        base = mix(mix(base, tint, paint), fillTint, fill);
     }
     return base;
 }
@@ -334,6 +351,7 @@ void main() {
         vec3 fillNormal = smoothNormal;
         float roughness = ball ? scene.ballFinish.x : shaft ? 0.88 : 0.65;
         float lawn = 0.0;
+        vec3 markerEmission = vec3(0.0);
         vec2 wallShading = vec2(1.0);
         bool chartOverride = false;
         if (mode == 1.0 || mode == 3.0) {
@@ -375,7 +393,7 @@ void main() {
             fillNormal = normal;
             color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
-            else if (!wall) color = fieldPaint(color, materialPoint, dx, dy);
+            else if (!wall) color = fieldPaint(color, materialPoint, dx, dy, markerEmission);
         }
         if (wall && !chartOverride && coating < 1.0) {
             vec3 rockColor, rockNormal = smoothNormal;
@@ -388,7 +406,7 @@ void main() {
             normal = normalize(mix(rockNormal, normal, coating));
             fillNormal = normal;
         }
-        OpticalMaterial material = OpticalMaterial(color, roughness, ball ? scene.ballFinish.y : 0.0, vec3(0.0));
+        OpticalMaterial material = OpticalMaterial(color, roughness, ball ? scene.ballFinish.y : 0.0, markerEmission);
         if (shaft || lava) {
             float heat = lavaHeat(localPosition.xy);
             float flash = impactGlow(localPosition.xy);

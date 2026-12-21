@@ -36,9 +36,11 @@ struct Scene
     std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
     std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
     std::array<glm::vec4, 4> markerPaint; // Tint RGB and start/goal highlight or checkpoint visit flag.
-    glm::vec4 cup;                        // Material radius and rolling resistance.
-    glm::vec4 lava;                       // impact xy, flash intensity, animation time.
-    glm::vec4 skyOffset;                  // Sky displacement and framebuffer extent.
+    glm::vec2 cup;                        // Material radius and rolling resistance.
+    float checkpointRadiusFactor;
+    float padding;
+    glm::vec4 lava;      // impact xy, flash intensity, animation time.
+    glm::vec4 skyOffset; // Sky displacement and framebuffer extent.
     SkyMotion sky;
     glm::vec4 sight;  // Inverse field extent, wall half-width and maximum distance.
     glm::vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
@@ -207,7 +209,10 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         {},
         {},
         {},
-        {},
+        {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
+         level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance},
+        BoardCheckpoint::captureRadiusFactor,
+        0,
         {},
         glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
         makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height),
@@ -236,8 +241,6 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
     }
     for (auto& paint : scene.markerPaint)
         paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.
-    scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
-                 level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance, 0, 0};
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)

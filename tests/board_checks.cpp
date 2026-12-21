@@ -51,6 +51,53 @@ RollMeasurement measureRolling(vt::BoardSimulation& board)
     return {travelTicks, board.frame().ball.position.x - coastStart};
 }
 
+constexpr unsigned captureDurationTicks = 3 * vt::BoardSimulation::ticksPerSecond / 10; // 0.3 seconds.
+
+void checkpointTimingChecks()
+{
+    vt::LevelDefinition level;
+    level.start = {0, 2.5f};
+    level.checkpoints = {{{{0, 0}, .77f}, {{0, -2.25f}, .77f}}};
+    vt::BoardSimulation board(level);
+    bool interrupted = false;
+    for (std::size_t target : {0u, 1u, 0u})
+    {
+        const auto& pad = level.checkpoints[target];
+        const auto& frame = board.frame();
+        const auto previous = frame.activeCheckpoint;
+        unsigned held = 0;
+        for (int tick = 0; tick < 600 && frame.activeCheckpoint != target; ++tick)
+        {
+            // Interrupt the first attempt at exactly 75% and land back on the same pad.
+            const bool jump = !interrupted && held == 3 * captureDurationTicks / 4;
+            const glm::vec2 tilt =
+                1.8f * (pad.center - glm::vec2(frame.ball.position)) - .85f * glm::vec2(frame.ball.velocity);
+            board.step(tilt, 25.f, {}, jump ? board.hopSpeed() : 0.f);
+            const bool inside = glm::distance(pad.center, glm::vec2(frame.ball.position)) < .79f * pad.radius;
+            if (jump)
+            {
+                interrupted = true;
+                expect(inside && !frame.floorContact, "The jump must interrupt a grounded capture");
+            }
+            held = inside && frame.floorContact ? held + 1 : 0;
+            if (held == captureDurationTicks)
+            {
+                expect(frame.activeCheckpoint == target && !frame.chargingCheckpoint &&
+                           frame.checkpointHold == 0,
+                       "Only the final consecutive tick activates the checkpoint and clears the timer");
+                break;
+            }
+            expect(frame.activeCheckpoint == previous &&
+                       (held ? frame.chargingCheckpoint == target : !frame.chargingCheckpoint) &&
+                       std::abs(frame.checkpointHold - float(held) / captureDurationTicks) < 1e-6f,
+                   "Every capture starts at one tick, advances linearly and resets on loss of contact");
+        }
+        expect(held == captureDurationTicks && frame.activeCheckpoint == target,
+               "A first capture and a later return both require the full hold");
+    }
+    expect(interrupted, "The route exercises an interrupted attempt");
+}
+
 void grassTrailChecks()
 {
     using namespace vt;
@@ -958,7 +1005,7 @@ void contactChecks()
     route.holes.push_back({{0, 0}, .56f});
     route.checkpoints[0] = {{1.65f, 0}, .78f};
     BoardSimulation run(route);
-    int airborneCheckpointTicks = 0;
+    unsigned airborneCheckpointTicks = 0;
     bool crossed = false;
     for (int i = 0; i < 600 && !crossed; ++i)
     {
@@ -966,7 +1013,7 @@ void contactChecks()
         run.step(x < -.65f ? glm::vec2(1, 0) : glm::vec2(0), 25);
         const auto& frame = run.frame();
         if (glm::distance(glm::vec2(frame.ball.position), route.checkpoints[0].center) <
-                route.checkpoints[0].radius &&
+                route.checkpoints[0].captureRadius() &&
             frame.ball.position.z > route.ball.radius + .01f)
         {
             ++airborneCheckpointTicks;
@@ -975,7 +1022,8 @@ void contactChecks()
         }
         crossed = frame.ball.position.x > 2.5f && frame.ball.position.z <= route.ball.radius + .001f;
     }
-    expect(airborneCheckpointTicks >= 24 && crossed && !run.frame().falling && !run.frame().respawns,
+    expect(airborneCheckpointTicks >= captureDurationTicks && crossed && !run.frame().falling &&
+               !run.frame().respawns,
            "A playable flight over a checkpoint rejoins the floor with no loss or capture");
 
     // Roll across many triangle seams and compare with the same pass on a simple flat board.
@@ -1262,6 +1310,7 @@ int main()
             expect(tri.normal.z > .999f, "Wall crowns share a level top");
     wallProfileChecks();
     floorPatchChecks();
+    checkpointTimingChecks();
     boardAccelerationChecks();
     meshChecks();
     cupEntryChecks();
@@ -1351,9 +1400,19 @@ int main()
     board.reset(level);
     steps(board, 1);
     expect(board.frame().ball.velocity.x > 0, "A slow ball rolls down the bowl toward its center");
-    steps(board, 900);
-    expect(board.frame().goal == vt::GoalState::Complete && board.frame().goalHold == 1,
-           "The goal must catch and settle a slow ball");
+    constexpr unsigned goalDurationTicks = 4 * vt::BoardSimulation::ticksPerSecond / 10;
+    unsigned settled = 0;
+    for (int tick = 0; tick < 900 && board.frame().goal != vt::GoalState::Complete; ++tick)
+    {
+        board.step({}, 0);
+        const auto& frame = board.frame();
+        settled = frame.goalHold > 0 ? settled + 1 : 0;
+        expect(std::abs(frame.goalHold - float(settled) / goalDurationTicks) < 1e-6f,
+               "The finish ring must advance uniformly over 0.4 seconds of uninterrupted settling");
+    }
+    expect(settled == goalDurationTicks && board.frame().goal == vt::GoalState::Complete &&
+               board.frame().goalHold == 1,
+           "The goal must catch a slow ball after the full settling time");
     const auto completeTick = board.frame().tick;
     const auto completeRunTicks = board.frame().runTicks();
     steps(board, 100, {-1, 0});
@@ -1466,6 +1525,11 @@ int main()
                board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0 &&
                board.level().checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
+    for (int i = 0; i < 480 && !board.frame().chargingCheckpoint; ++i)
+        board.step({-1, 0}, 25);
+    expect(board.frame().chargingCheckpoint == 0 && !board.frame().activeCheckpoint &&
+               std::abs(board.frame().checkpointHold - 1.f / captureDurationTicks) < 1e-6f,
+           "Returning after a fast pass starts with exactly one tick of progress");
 
     checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
     checkpointLevel.checkpoints[1] = {{-.05f, 0}, .60f};

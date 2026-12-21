@@ -111,9 +111,10 @@ vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
         float coating = 0.0;
         bool chartOverride;
         vec3 color = surfacePaint(xy, 0.0, vec3(0.0), true, coating, mat2(0), false, chartOverride).color;
-        color = fieldPaint(reliefColor(color, q.z), xy, dx, dy);
+        vec3 markerEmission;
+        color = fieldPaint(reliefColor(color, q.z), xy, dx, dy, markerEmission);
         float blocked = textureLod(contactMap, boardUV(xy), 0.0).r;
-        sum += open * vec4(diffuseSource(q, normal, color, blocked), 1.0);
+        sum += open * vec4(diffuseSource(q, normal, color, blocked) + markerEmission, 1.0);
     }
     return sum * 0.25;
 }

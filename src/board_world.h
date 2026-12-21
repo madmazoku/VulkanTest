@@ -113,8 +113,13 @@ struct BoardHole
 
 struct BoardCheckpoint
 {
+    static constexpr float captureRadiusFactor = .79f; // Centerline of the inner ring.
     glm::vec2 center{0};
-    float radius = 0; // A zero radius disables this slot.
+    float radius = 0; // Full pad radius. A zero radius disables this slot.
+    float captureRadius() const
+    {
+        return radius * captureRadiusFactor;
+    }
     bool operator==(const BoardCheckpoint&) const = default;
 };
 

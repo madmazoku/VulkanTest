@@ -66,6 +66,30 @@ constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounce
 constexpr unsigned firstLavaLightFrame = firstPartitionFrame + 2;
 constexpr unsigned rendererCheckFrames = firstLavaLightFrame + 10;
 
+// Only the marker preview and the scripted renderer checks use synthetic capture values.
+void previewCheckpointCapture(WorldFrame& visible, bool rendererChecks, unsigned frames)
+{
+    visible.visitedCheckpoints = {true, false};
+    visible.activeCheckpoint = 0;
+    visible.chargingCheckpoint = 1;
+    if (!rendererChecks || frames >= 80)
+        visible.checkpointHold = .56f;
+    else if (frames < 40)
+        visible.checkpointHold = float(frames) / 40.f;
+    else
+    {
+        visible.activeCheckpoint = frames < 76 ? 1 : 0;
+        visible.visitedCheckpoints[1] = true;
+        visible.chargingCheckpoint.reset();
+        visible.checkpointHold = 0;
+        if (frames >= 50 && frames < 76)
+        {
+            visible.chargingCheckpoint = 0;
+            visible.checkpointHold = float(frames - 50) / 26.f;
+        }
+    }
+}
+
 void previewLava(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
 {
     // Keep the camera, heat wave and ball pose fixed within each exposure pair.
@@ -260,7 +284,7 @@ int main(int argc, char** argv)
             Uint64 loadCheckStart = 0;
             WorldFrame previous = simulation.frame();
             double accumulator = 0;
-            float pendingLift = 0, peakRise = 0;
+            float pendingLift = 0;
             bool running = true, background = false;
             float zoom = 1;
             bool initialZoomPending = true;
@@ -571,13 +595,9 @@ int main(int argc, char** argv)
                     {
                         previous = simulation.frame();
                         const float liftSpeed = std::exchange(pendingLift, 0.f);
-                        if (liftSpeed > 0)
-                            SDL_Log("LIFT request=%.2f supported=%d", liftSpeed,
-                                    int(previous.floorContact.has_value()));
                         const float stepImpulse = simulation.step(
                             frame.available ? glm::vec2(frame.tiltX, frame.tiltY) : glm::vec2(0),
                             input.maxAngleDegrees, frame.boardAcceleration, liftSpeed);
-                        peakRise = std::max(peakRise, simulation.frame().riseAboveSupport);
                         impactImpulse = std::max(impactImpulse, stepImpulse);
                         accumulator -= BoardSimulation::stepSeconds;
                     }
@@ -629,27 +649,7 @@ int main(int argc, char** argv)
                     visible.grassTrail = {}; // Scripted poses do not follow the simulated contact path.
                 if (previewMarkers && !fallCheck && !shadeCheck)
                 {
-                    visible.activeCheckpoint = 0;
-                    visible.visitedCheckpoints = {};
-                    visible.visitedCheckpoints[0] = true;
-                    visible.chargingCheckpoint = 1;
-                    visible.checkpointHold = .56f;
-                    if (rendererChecks && frames < 40)
-                        visible.checkpointHold = float(frames) / 40.f;
-                    if (rendererChecks && frames >= 40 && frames < 80)
-                    {
-                        visible.activeCheckpoint = 1;
-                        visible.visitedCheckpoints[1] = true;
-                        visible.chargingCheckpoint.reset();
-                        visible.checkpointHold = 0;
-                        if (frames >= 50 && frames < 76)
-                        {
-                            visible.chargingCheckpoint = 0;
-                            visible.checkpointHold = float(frames - 50) / 26.f;
-                        }
-                        else if (frames >= 76)
-                            visible.activeCheckpoint = 0;
-                    }
+                    previewCheckpointCapture(visible, rendererChecks, frames);
                     glm::vec2 point{0};
                     if (rendererChecks && frames >= 80)
                     {
@@ -880,19 +880,6 @@ int main(int argc, char** argv)
                 {
                     suspendRenderer();
                     rendererActive = false;
-                }
-                if (frames % 120 == 0)
-                {
-                    const auto& state = simulation.frame();
-                    SDL_Log("INPUT source=%s available=%d tilt=%.3f,%.3f samples=%u,%u validation=%u "
-                            "camera=%s display=%s zoom=%.3f respawns=%u checkpoint=%u risePeakR=%.2f",
-                            sourceName(frame.source), frame.available, frame.tiltX, frame.tiltY,
-                            input.diagnostics().accelSamples, input.diagnostics().gyroSamples,
-                            validationErrors(), camera == CameraMode::BehindGlass ? "glass" : "tilt",
-                            displayLocationName(display), zoom, state.respawns,
-                            state.activeCheckpoint ? static_cast<unsigned>(*state.activeCheckpoint + 1) : 0u,
-                            peakRise / simulation.level().ball.radius);
-                    peakRise = 0;
                 }
                 if (smoke && frames >= (rendererChecks ? rendererCheckFrames : 240u))
                     running = false;

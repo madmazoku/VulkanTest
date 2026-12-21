@@ -33,9 +33,10 @@ that stage, and its second planned commit.
 | 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted, merged in #12 (`76c55c2`) |
 | 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted, merged in #12 (`696384e`) |
 | 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, merged in #12 (`0c5a5b0`) |
-| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted (`6c0a583`) |
-| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted (`76537bd`) |
-| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted |
+| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted, merged in #13 (`6c0a583`) |
+| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted, merged in #13 (`76537bd`) |
+| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted, merged in #13 (`6a462a5`) |
+| 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted |
 | 1 | [1D.1](#pr-1d) | Three altar designs, protected ground and textured goal bowl | Planned |
 | 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, inlays and resting states | Planned |
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states and completion | Planned |
@@ -376,11 +377,12 @@ stage 6 as living greens give way to ash and glowing rock.
    ends, fillets, the perimeter, pit lips and rough floor. Reserve enough space for
    the entire group at maximum projection. Do not displace the collision mesh.
 3. **Visited checkpoints.** Count distinct captured checkpoints in the run HUD as
-   visited/total. Idle checkpoints have one dim violet ring before the first capture
-   and two after it. Each capture fills the inner ring with a bright violet arc
-   over 0.2 seconds. The thin outer ring stays dim until activation. Only the
-   active respawn point turns blue. The history survives deaths and resets on a
-   new run. Capturing a point again can move the
+   visited/total. A thin inner ring marks the capture radius (79% of the pad radius).
+   Keep the centre of the grounded ball inside it for 0.3 seconds to fill the thick
+   outer ring clockwise with a glowing cyan arc. The first attempt reveals the
+   outer track. Its unfilled part glows faintly violet only on a return visit.
+   Only the active respawn point glows cyan all the way around.
+   The history survives deaths and resets on a new run. Capturing a point again can move the
    respawn location without increasing the count. Checkpoints remain optional for victory.
 4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
@@ -474,7 +476,9 @@ and a few large details. Reuse the stone finish established in 1C.
    Keep capture feedback visible while the rune presentation is developed.
 
 2. **Carving and identity.** Start with 12 large, separate Elder Futhark
-   glyphs per altar, three in each quadrant between the arrows. Carve them as
+   glyphs per altar, three in each quadrant between the arrows. Place them on
+   the flat upper face of the outer stone band, clear of the bevel. Mark the
+   checkpoint capture radius with a thin inlay inside this band. Carve the glyphs as
    individual recesses with bevelled edges. Use the four groups and stone seams
    to set the rhythm. Leave space between glyphs, with no continuous underline
    or cursive joins. The 24 glyphs form the available set. Generate a distinct
@@ -498,7 +502,7 @@ and a few large details. Reuse the stone finish established in 1C.
    as the front crosses each glyph. Feather the front over neighbouring strokes
    so motion carries through gaps. Keep the completed portion lit. Use a single
    progress value for all twelve glyphs, independent of render frame rate.
-   Preserve the 0.2 s checkpoint and 0.3 s settled-goal holds for the first review.
+   Preserve the 0.3 s checkpoint and 0.4 s settled-goal holds for the first review.
 
    - A first capture lights dark runes blue. A recapture starts from dim violet
      and follows the same blue wave. Interruption restores the prior state.
@@ -506,6 +510,10 @@ and a few large details. Reuse the stone finish established in 1C.
      fades to dim violet. Count each visited checkpoint only once.
    - Fill the goal inscription with gold as the ball settles. On completion,
      hold all twelve glyphs lit and give a brief, distinct confirmation.
+   - Give lit strokes their own emission and a soft local halo. The halo should
+     follow the glyph contours, leaving dark cuts and spaces between letters
+     readable. Check for contrast in the ball's shadow and for occlusion by
+     the ball itself. Keep the effect local to the altar.
    - Use the floor visibility mask for carvings and inlays. Beacons may show
      in fog, stay below the glass and remain occluded by intervening geometry.
 

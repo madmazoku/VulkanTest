@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.14.0] - Unreleased (AI-14)
+
+- Start checkpoint capture when the grounded ball's centre enters the thin inner ring. Hold for 0.3 seconds at a checkpoint or 0.4 seconds at the goal.
+- Fill the wider outer ring with a luminous cyan or gold arc. Visited checkpoints keep a faint violet glow after the respawn point moves.
+
 ## [0.13.0] - Unreleased (AI-13)
 
 - Widen the outer frame away from the play area. Round the corners and join partitions, wall shoulders and terrain-following bases in one continuous mesh.
