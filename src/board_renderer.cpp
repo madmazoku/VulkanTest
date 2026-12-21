@@ -56,12 +56,17 @@ struct Scene
     glm::vec4 trailParams{};
     std::array<glm::vec4, GrassTrail::capacity / trailBlock> trailBounds{};
     std::array<glm::vec4, GrassTrail::capacity> trailPoints{};
+    std::array<glm::uvec4, 2> altarRunes{};
+    glm::vec4 altarCapture{}; // Capture-zone occupancy for sites 0..3 (2.0 = goal complete).
+    glm::vec4 altarPulse{};   // Brief surge-dip-lock completion pulse for sites 0..3.
 };
 static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
               offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 &&
               offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
-              offsetof(Scene, trailParams) == 784 && GrassTrail::capacity == 32 && trailBlock == 8 &&
-              sizeof(Scene) == 1376 && sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
+              offsetof(Scene, trailParams) == 784 && offsetof(Scene, altarRunes) == 1376 &&
+              offsetof(Scene, altarCapture) == 1408 && offsetof(Scene, altarPulse) == 1424 &&
+              GrassTrail::capacity == 32 && trailBlock == 8 && sizeof(Scene) == 1440 &&
+              sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
 
 // Level buffer order: floor lattice and garden, std430 light grid, vertices.
 static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
@@ -98,7 +103,8 @@ constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(BoardVertex, materialPoint)}};
 
 constexpr glm::vec3 up{0, 0, 1};
-constexpr glm::vec3 respawnTint{.28f, .86f, 1};
+constexpr glm::vec3 startTint{.18f, .58f, 1.00f};
+constexpr glm::vec3 respawnTint{.58f, .95f, 1.00f};
 constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
 
 glm::vec3 goalTint(GoalState goal)
@@ -190,9 +196,26 @@ void packTrail(Scene& scene, const WorldFrame& world, float ballRadius)
     }
 }
 
+float completionPulse(float age)
+{
+    constexpr float duration = 0.55f;
+    if (age < 0.f || age >= duration)
+        return 0.f;
+    const float t = age / duration;
+    const auto smooth = [](float a, float b, float x)
+    {
+        const float u = std::clamp((x - a) / (b - a), 0.f, 1.f);
+        return u * u * (3.f - 2.f * u);
+    };
+    const float up1 = smooth(0.f, 0.22f, t);
+    const float dip = smooth(0.22f, 0.58f, t);
+    const float up2 = smooth(0.58f, 1.00f, t);
+    return glm::mix(glm::mix(0.95f * up1, -0.28f, dip), 0.f, up2);
+}
+
 Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
                 const BoardCamera& camera, const BoardView& view, const BoardMesh& mesh, glm::vec4 sight,
-                glm::vec2 contact, bool linearShadows)
+                glm::vec2 contact, bool linearShadows, glm::vec4 altarPulse)
 {
     const auto shadow = makeShadowProjection(camera, level, world);
     const auto& ball = view.ballAppearance;
@@ -232,16 +255,37 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
     for (std::size_t i = 0; i < altars.size(); ++i)
         scene.markers[i] = {altars[i].center, altars[i].radius, 0};
     scene.markers[1].w = world.goalHold;
-    scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
+    scene.markerPaint[0] = {startTint, world.activeCheckpoint ? 0.f : 1.f};
     scene.markerPaint[1] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
+    scene.altarCapture = {
+        0.f, world.goal == GoalState::Complete ? 2.f : (world.goal == GoalState::InGoal ? 1.f : 0.f), 0.f,
+        0.f};
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
         const bool active = world.activeCheckpoint == i;
         scene.markers[2 + i].w = checkpointProgress(world, i);
         scene.markerPaint[2 + i] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
+        const auto& pad = level.checkpoints[i];
+        const bool inZone = world.chargingCheckpoint == i ||
+                            (pad.radius > 0 && world.floorContact && !world.falling &&
+                             glm::distance(pad.center, glm::vec2(world.ball.position)) < pad.captureRadius());
+        scene.altarCapture[static_cast<glm::length_t>(2 + i)] = inZone ? 1.f : 0.f;
     }
     for (auto& paint : scene.markerPaint)
         paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.
+    const auto phrases = altarRunePhrases(level.floorPatternSeed);
+    for (std::size_t site = 0; site < phrases.size(); ++site)
+    {
+        std::uint32_t lo = 0, hi = 0;
+        for (std::size_t slot = 0; slot < 6; ++slot)
+        {
+            lo |= std::uint32_t(phrases[site][slot]) << (5u * slot);
+            hi |= std::uint32_t(phrases[site][slot + 6]) << (5u * slot);
+        }
+        scene.altarRunes[site / 2][2 * (site % 2)] = lo;
+        scene.altarRunes[site / 2][2 * (site % 2) + 1] = hi;
+    }
+    scene.altarPulse = altarPulse;
     scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
     const auto regions = mesh.materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
@@ -849,6 +893,9 @@ void BoardRenderer::destroy(VkDevice device) noexcept
     surfaceRanges_ = {};
     glow_ = {};
     mesh_.reset();
+    prevActiveCheckpoint_.reset();
+    prevGoalComplete_ = false;
+    pulseStart_.fill(-10.f);
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
@@ -865,8 +912,23 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     const bool skyPreview = view.skyOnly && lightingTargetsReady_;
     if (!skyPreview)
         visibilityMask_.record(commands, sight);
+    const bool goalComplete = world.goal == GoalState::Complete;
+    if (goalComplete && !prevGoalComplete_)
+        pulseStart_[1] = view.ambientSeconds;
+    if (world.activeCheckpoint && world.activeCheckpoint != prevActiveCheckpoint_ &&
+        *world.activeCheckpoint < maxBoardCheckpoints)
+        pulseStart_[2 + *world.activeCheckpoint] = view.ambientSeconds;
+    prevGoalComplete_ = goalComplete;
+    prevActiveCheckpoint_ = world.activeCheckpoint;
+    glm::vec4 altarPulse(0.f);
+    for (std::size_t i = 0; i < pulseStart_.size(); ++i)
+    {
+        if (view.ambientSeconds < pulseStart_[i])
+            pulseStart_[i] = -10.f;
+        altarPulse[static_cast<glm::length_t>(i)] = completionPulse(view.ambientSeconds - pulseStart_[i]);
+    }
     const Scene scene = makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
-                                  contacts_.parameters(), linearShadows_);
+                                  contacts_.parameters(), linearShadows_, altarPulse);
     board_ = camera.board;
     lightViewProjection_ = scene.lightViewProjection;
 

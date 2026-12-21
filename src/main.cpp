@@ -296,6 +296,10 @@ int main(int argc, char** argv)
             Uint64 nextDisplayCheck = 0;
             unsigned frames = 0;
             Uint64 last = SDL_GetTicksNS();
+#ifdef __ANDROID__
+            constexpr Uint64 frameIntervalNs = SDL_NS_PER_SECOND / 30;
+            Uint64 nextFrameNs = 0;
+#endif
             while (running)
             {
                 bool suppressLift = background || pendingBoard.valid() || !rendererActive;
@@ -812,6 +816,23 @@ int main(int argc, char** argv)
                     frameTimings.reset();
                 else if (measuring)
                     frameTimings.presented(SDL_GetTicksNS());
+#ifdef __ANDROID__
+                if (presented && !smoke)
+                {
+                    // Cap Android to 30 FPS (two 60 Hz VSync intervals) to avoid alternating
+                    // 16.7 / 33.3 ms judder under FIFO present mode while frames run 19-28 ms.
+                    const Uint64 after = SDL_GetTicksNS();
+                    if (nextFrameNs == 0 || after >= nextFrameNs)
+                        nextFrameNs = after + frameIntervalNs;
+                    else
+                    {
+                        SDL_DelayNS(nextFrameNs - after);
+                        nextFrameNs += frameIntervalNs;
+                    }
+                }
+                else
+                    nextFrameNs = 0;
+#endif
                 if (loadCheckStart)
                 {
                     SDL_Log("Seed 913 ready in %.1f ms, %u loading frames",

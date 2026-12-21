@@ -1,6 +1,6 @@
 // Layers match tools/bake_turf.py. Lawn, tips, clover and leaf bends (0..3),
 // two 2x2 flower atlases (4..5), their paired XY bends (6), gravel (7..9),
-// fieldstone sections (10), masonry grain (11), wall base (12), altars (13..16).
+// fieldstone sections (10), masonry grain (11), wall base (12), altars (13..17), runes (18).
 layout(set = 0, binding = 9) uniform sampler2DArray garden;
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);

@@ -73,7 +73,8 @@ void checkpointTimingChecks()
             const glm::vec2 tilt =
                 1.8f * (pad.center - glm::vec2(frame.ball.position)) - .85f * glm::vec2(frame.ball.velocity);
             board.step(tilt, 25.f, {}, jump ? board.hopSpeed() : 0.f);
-            const bool inside = glm::distance(pad.center, glm::vec2(frame.ball.position)) < .79f * pad.radius;
+            const bool inside =
+                glm::distance(pad.center, glm::vec2(frame.ball.position)) < pad.captureRadius();
             if (jump)
             {
                 interrupted = true;
@@ -1707,15 +1708,16 @@ int main()
                std::abs(board.frame().checkpointHold - 1.f / captureDurationTicks) < 1e-6f,
            "Returning after a fast pass starts with exactly one tick of progress");
 
-    checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
-    checkpointLevel.checkpoints[1] = {{-.05f, 0}, .60f};
-    checkpointLevel.holes.push_back({{1.65f, 0}, .85f});
+    checkpointLevel.start = {-2.6f, 0};
+    checkpointLevel.checkpoints[0] = {{-1.45f, 0}, .63f};
+    checkpointLevel.checkpoints[1] = {{.05f, 0}, .84f};
+    checkpointLevel.holes.push_back({{1.95f, 0}, .85f});
     board.reset(checkpointLevel);
     bool showedProgress = false;
     bool firstActive = false;
-    for (int i = 0; i < 520 && !board.frame().falling; ++i)
+    for (int i = 0; i < 640 && !board.frame().falling; ++i)
     {
-        board.step({1, 0}, 25);
+        board.step({1, 0}, 16);
         const auto& frame = board.frame();
         showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                           frame.checkpointHold < 1 && !frame.activeCheckpoint;
@@ -1740,9 +1742,9 @@ int main()
     expect(board.frame().visitedCheckpointCount() == 2,
            "Checkpoint respawn preserves the visited checkpoints");
     bool reactivationProgress = false;
-    for (int i = 0; i < 360 && board.frame().activeCheckpoint != 0; ++i)
+    for (int i = 0; i < 480 && board.frame().activeCheckpoint != 0; ++i)
     {
-        board.step({-1, 0}, 25);
+        board.step({-1, 0}, 16);
         const auto& frame = board.frame();
         reactivationProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                                 frame.checkpointHold < 1 && frame.activeCheckpoint == 1 &&
@@ -1932,6 +1934,43 @@ int main()
            "A start outside the board must be clamped to the playable area");
     expect(board.level().start == glm::vec2(limits.x, -limits.y),
            "The stored level must match the clamped start");
+
+    // 1D.2: distinct, repeatable 12-rune Elder Futhark phrases per altar site,
+    // using all 24 glyphs across layouts and preserved across restarts and physics edits.
+    {
+        std::array<bool, vt::elderFutharkCount> seenGlyphs{};
+        for (std::uint32_t seed : {0u, 1u, 42u, 913u, 2026u, 0xDEADBEEFu})
+        {
+            const auto first = vt::altarRunePhrases(seed);
+            const auto repeat = vt::altarRunePhrases(seed);
+            expect(first == repeat, "Altar rune phrases must be deterministic for a layout seed");
+            for (std::size_t site = 0; site < first.size(); ++site)
+            {
+                std::array<bool, vt::elderFutharkCount> used{};
+                for (std::uint8_t glyph : first[site])
+                {
+                    expect(glyph < vt::elderFutharkCount && !used[glyph],
+                           "Each altar phrase must choose 12 distinct glyphs from the 24-glyph set");
+                    used[glyph] = true;
+                    seenGlyphs[glyph] = true;
+                }
+                for (std::size_t other = site + 1; other < first.size(); ++other)
+                    expect(first[site] != first[other],
+                           "Each altar site on a board must have a distinct rune phrase");
+            }
+        }
+        expect(std::all_of(seenGlyphs.begin(), seenGlyphs.end(), [](bool v) { return v; }),
+               "Phrase selection must draw from the full 24-glyph Elder Futhark set");
+        const auto proto = vt::altarRunePhrases(std::nullopt);
+        expect(proto[2] != proto[3], "Both checkpoints on a prototype level must carry different phrases");
+        vt::BoardSimulation runeSim(vt::makeRandomLevel(913));
+        const auto initialPhrases = vt::altarRunePhrases(runeSim.level().floorPatternSeed);
+        auto modified = runeSim.level().physicsSettings();
+        modified.terrain.relief = 1.2f;
+        runeSim.restartWithPhysics(modified);
+        expect(vt::altarRunePhrases(runeSim.level().floorPatternSeed) == initialPhrases,
+               "Altar rune phrases must survive restarts and physics changes");
+    }
 
     std::printf("Board checks: %s\n", failures ? "FAILED" : "passed");
     return failures ? 1 : 0;

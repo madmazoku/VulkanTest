@@ -250,6 +250,87 @@ class TurfChecks(unittest.TestCase):
                 for a, b in zip(inner, outer):
                     self.assertAlmostEqual(a, b)
 
+    def test_altar_channels_and_rim_joints_match_the_three_layouts(self):
+        # Start (55.5%) and Checkpoint (56%) use 8 alternating 60/30-degree rim stones;
+        # Goal (80%) uses 12 equal 30-degree rim stones with joints on the arrow axes.
+        for kind, band in enumerate(bake_turf.ALTAR_CHANNEL):
+            _, joint, _, _, channel = bake_turf.altar_block(kind, 0., band, 0., 0.)
+            self.assertEqual(channel, 1.)
+            self.assertEqual(joint, 0.)
+            r_mid = bake_turf.RUNE_RING_MID[kind]
+            # Every 30-degree rune slot centre sits clear of radial joints.
+            for slot in range(12):
+                a = math.radians(15 + 30 * slot)
+                _, slot_joint, _, _, slot_ch = bake_turf.altar_block(
+                    kind, math.sin(a) * r_mid, math.cos(a) * r_mid, 0., 0.)
+                self.assertEqual(slot_ch, 0.)
+                self.assertGreater(slot_joint, .07)
+            # Check expected joint angles vs solid centres on the rim.
+            axis_joint = bake_turf.altar_block(kind, 0., r_mid, 0., 0.)[1]
+            thirty_joint = bake_turf.altar_block(
+                kind, math.sin(math.radians(30)) * r_mid, math.cos(math.radians(30)) * r_mid, 0., 0.)[1]
+            if kind == 1:
+                self.assertAlmostEqual(axis_joint, 0., delta=1e-6)
+                self.assertLess(thirty_joint, .016)
+            else:
+                self.assertGreater(axis_joint, .10)
+                self.assertLess(thirty_joint, .016)
+
+    def test_elder_futhark_atlas_has_24_distinct_bordered_glyphs(self):
+        self.assertEqual(len(bake_turf.ELDER_FUTHARK), 24)
+        side = 256
+        atlas = bake_turf.runes(side)
+        self.assertEqual(atlas, bake_turf.runes(side))
+        self.assertEqual(len(atlas), 4 * side * side)
+        cell_w, cell_h = side // 8, side // 4
+        cells = []
+        for idx in range(24):
+            col, row = idx % 8, idx // 8
+            buf = bytearray()
+            for j in range(cell_h):
+                for i in range(cell_w):
+                    k = 4 * ((row * cell_h + j) * side + col * cell_w + i)
+                    buf.extend(atlas[k:k + 4])
+                    # Keep a clean zero-SDF gutter on every cell edge.
+                    if i in (0, cell_w - 1) or j in (0, cell_h - 1):
+                        self.assertEqual(atlas[k], 0)
+                        self.assertEqual(atlas[k + 1], 0)
+                        self.assertEqual((atlas[k + 2], atlas[k + 3]), (128, 128))
+            self.assertGreater(max(buf[1::4]), 215)
+            cells.append(bytes(buf))
+        self.assertEqual(len(set(cells)), 24)
+        avg = list(bake_turf.mip_chain(atlas, side))[-1]
+        for ch in (2, 3):
+            self.assertAlmostEqual(avg[ch], 128, delta=1)
+
+    def test_every_elder_futhark_glyph_clears_all_altar_joints_and_channels(self):
+        grain = bake_turf.stone_grain(bake_turf.SIDE)
+        for kind in range(3):
+            rmid = bake_turf.RUNE_RING_MID[kind]
+            hh = bake_turf.RUNE_HALF_HEIGHT[kind]
+            for slot in range(12):
+                a = math.radians(15 + 30 * slot)
+                rad = (math.sin(a), math.cos(a))
+                tan = (math.cos(a), -math.sin(a))
+                for coords in bake_turf.ELDER_FUTHARK:
+                    for i in range(0, len(coords), 2):
+                        for t in (0., .5, 1.):
+                            gx = coords[i][0] * (1 - t) + coords[i + 1][0] * t
+                            gy = coords[i][1] * (1 - t) + coords[i + 1][1] * t
+                            for dx, dy in ((0., 0.), (.11, 0.), (-.11, 0.), (0., .11), (0., -.11)):
+                                u, v = (gx + dx) * hh, (gy + dy) * hh
+                                px = rad[0] * (rmid + v) + tan[0] * u
+                                py = rad[1] * (rmid + v) + tan[1] * u
+                                ix = max(0, min(bake_turf.SIDE - 1, int((px / 4.5 + .5) * bake_turf.SIDE)))
+                                iy = max(0, min(bake_turf.SIDE - 1, int((py / 4.5 + .5) * bake_turf.SIDE)))
+                                k = 4 * (iy * bake_turf.SIDE + ix)
+                                g_x, g_y, grit, _ = (val - 128 for val in grain[k:k + 4])
+                                warp = (.032 * g_x + .014 * g_y) / 128
+                                chip = (.024 * g_y + .012 * grit) / 128
+                                _, joint, _, _, ch = bake_turf.altar_block(kind, px, py, warp, chip)
+                                self.assertEqual(ch, 0.)
+                                self.assertGreater(joint, .035)
+
     def test_bad_tile_is_rejected_before_upload(self):
         for side, size in [(0, 0), (3, 36), (4, 63)]:
             with self.assertRaises(ValueError):

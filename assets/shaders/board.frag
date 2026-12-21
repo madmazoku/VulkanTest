@@ -245,10 +245,9 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
         }
         coverage = smoothstep(-aa, aa, d);
         if (coverage > 0.0) {
-            slab = altarStone(site, p, grad / pad.z, relief, finish == 3.0);
-            // The progress ring spans the seams and stays on the physical capture radius.
-            slab.color = captureInlay(site, marker, clamp(footprint, 0.003, 0.08),
-                                      slab.color * jointShade, emission);
+            bool cup = finish == 3.0 && !(site == 1 && length(p) >= altarChannelRadius(1) - altarChannelHalf(1));
+            slab = altarStone(site, p, grad / pad.z, relief, footprint, cup, detail, emission);
+            slab.color *= jointShade;
             if (coverage >= 1.0) return slab;
             emission *= coverage;
         }

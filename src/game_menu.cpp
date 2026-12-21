@@ -243,28 +243,27 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
-    ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
-                     forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
-    capture();
-    ImGui::Checkbox("Show sight outline", &showVisibility_);
-    capture();
     if (seed)
         ImGui::Text("Seed %u", *seed);
     commands.restart = button("Restart");
     ImGui::SameLine();
     commands.newLayout = button("New layout");
 
-    ImGui::SeparatorText("Graphics");
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 300 * scale));
-    ImGui::SliderInt("Sky brightness", &skyPercent_, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-    adjustingSky_ = ImGui::IsItemActive();
-    capture();
-    ImGui::Checkbox("Lava heat haze", &heatHaze_);
-    capture();
-
+    adjustingSky_ = false;
     if (ImGui::CollapsingHeader("Visualization"))
     {
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
+        ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
+                         forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
+        capture();
+        ImGui::Checkbox("Show sight outline", &showVisibility_);
+        capture();
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 300 * scale));
+        ImGui::SliderInt("Sky brightness", &skyPercent_, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        adjustingSky_ = ImGui::IsItemActive();
+        capture();
+        ImGui::Checkbox("Lava heat haze", &heatHaze_);
+        capture();
         ImGui::Checkbox("Wireframe overlay", &wireframe_);
         capture();
         if (!hasTouch)
