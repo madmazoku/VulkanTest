@@ -17,8 +17,8 @@ namespace
 constexpr float gravity = 9.81f;
 constexpr float captureRadiusFactor = 0.28f;
 constexpr float captureSpeed = 0.16f;
-constexpr unsigned captureTicks = 36;          // 0.3 seconds at 120 Hz.
-constexpr unsigned checkpointTicks = 24;       // 0.2 seconds at 120 Hz.
+constexpr unsigned captureTicks = 48;          // 0.4 seconds at 120 Hz.
+constexpr unsigned checkpointTicks = 36;       // 0.3 seconds at 120 Hz.
 constexpr unsigned lossPresentationTicks = 72; // 0.6 seconds after reaching lava at 120 Hz.
 constexpr unsigned flashTicks = 60;            // Leave 0.1 seconds of calm before respawn.
 static_assert(flashTicks < lossPresentationTicks);
@@ -127,6 +127,7 @@ LevelDefinition makePrototypeLevel()
 {
     LevelDefinition level;
     level.halfSize = {8, 10};
+    level.raisedAltars = true;
     level.startHeight = .4f * standardBallRadius;
     level.goalDepth = .6f * standardBallRadius;
     level.start = {-2.5f, -4.5f};
@@ -302,7 +303,7 @@ void BoardSimulation::updateCheckpoint()
     {
         const auto& checkpoint = level_.checkpoints[i];
         if (frame_.floorContact && !frame_.falling && frame_.activeCheckpoint != i &&
-            glm::distance(checkpoint.center, glm::vec2(frame_.ball.position)) < checkpoint.radius)
+            glm::distance(checkpoint.center, glm::vec2(frame_.ball.position)) < checkpoint.captureRadius())
         {
             charging = i;
             break;

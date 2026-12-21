@@ -10,7 +10,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 regionAppearance[4]; // RGB tint, w selects plain (0), smooth (1) or rough (2) floor.
     vec4 markers[4];
     vec4 markerPaint[4]; // Tint RGB and start/goal highlight or checkpoint visit flag.
-    vec4 cup; // Material radius and rolling resistance.
+    vec2 cup; // Material radius and rolling resistance.
+    float checkpointRadiusFactor;
+    float wireframe;
     vec4 lava;
     vec4 skyOffset; // Displacement XY, framebuffer size ZW.
     vec4 skyMotion; // Galaxy spin XY, cloud drift, meteor intensity.
@@ -29,6 +31,9 @@ layout(set = 0, binding = 0) uniform Scene {
     vec4 trailParams; // Point count and inverse footprint radius.
     vec4 trailBounds[4]; // Board XY bounds for each group of eight segments.
     vec4 trailPoints[32]; // Contact XY, age in recovery periods, reciprocal squared segment length.
+    uvec4 altarRunes[2]; // Two 30-bit words per site (sites 0..3): 6 glyphs x 5 bits each.
+    vec4 altarCapture; // Grounded capture-zone state for sites 0..3 (2.0 = goal complete).
+    vec4 altarPulse;   // Brief surge-dip-lock completion pulse for sites 0..3.
 } scene;
 
 // options.x: 0 beacon, 1 lit surface, 2 football, 3 floor, 4 additive lava light, 5 sky.

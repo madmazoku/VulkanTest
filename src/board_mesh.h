@@ -73,7 +73,7 @@ class BoardMesh
     {
         return floorPatternSeed_;
     }
-    // Conservative clearance for a disk on uninterrupted smooth ground.
+    // Conservative clearance for an entire group of plants, including altar arrows.
     bool clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin = 0) const;
 
     // Later regions override earlier regions on the same surface.
@@ -100,9 +100,9 @@ class BoardMesh
     glm::vec2 halfSize_;
     float wallHeight_;
     TerrainSettings terrain_;
-    glm::vec2 start_, goal_;
-    float startHeight_, goalDepth_, startRadius_, goalRadius_;
-    std::array<BoardCheckpoint, 2> checkpoints_;
+    AltarSites altars_;
+    bool raisedAltars_;
+    float startHeight_, goalDepth_;
     float maxTerrainSlope_ = 0;
     std::vector<BoardHole> holes_;
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> regions_;

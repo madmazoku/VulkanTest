@@ -84,5 +84,8 @@ class BoardRenderer
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
     Mesh ball_, beacon_, glow_;
     glm::mat4 lightViewProjection_{1};
+    std::optional<std::size_t> prevActiveCheckpoint_;
+    bool prevGoalComplete_ = false;
+    std::array<float, 4> pulseStart_{-10.f, -10.f, -10.f, -10.f};
 };
 } // namespace vt

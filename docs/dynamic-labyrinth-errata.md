@@ -33,13 +33,15 @@ that stage, and its second planned commit.
 | 1 | [1B.3](#pr-1b) | Visited checkpoint counter and rings | Accepted, merged in #12 (`76c55c2`) |
 | 1 | [1B.4](#pr-1b) | Gravel, glass pebbles and material edges | Accepted, merged in #12 (`696384e`) |
 | 1 | [1B.5](#pr-1b) | Recovering grass trail and landing marks | Accepted, merged in #12 (`0c5a5b0`) |
-| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted (`6c0a583`) |
-| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted (`76537bd`) |
-| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted |
-| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground and textured goal bowl | Planned |
-| 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, inlays and resting states | Planned |
-| 1 | [1D.3](#pr-1d) | Capture wave, beacon states and completion | Planned |
-| 1 | [1E.1](#pr-1e) | Football panels and seams | Planned |
+| 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted, merged in #13 (`6c0a583`) |
+| 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted, merged in #13 (`76537bd`) |
+| 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted, merged in #13 (`6a462a5`) |
+| 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted (`e880e9f`) |
+| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground, textured goal bowl and wireframe overlay | Accepted (`a2b5f0d`) |
+| 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, jewelled joints and resting states | Accepted |
+| 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted (local glow temporary; bloom moved to 1E) |
+| 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass` | Next (planned release tag after completion) |
+| 1 | [1F.1](#pr-1f) | Football panels and seams | Planned |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
 | 2 | [2B](#pr-2b) | Live geometry changes and fog preservation | Planned |
 | 3 | [3A](#pr-3a) | Event scheduling and route safety | Planned |
@@ -81,7 +83,7 @@ in both cameras at zoom 0.8 and 1.9, including low and high resistance on seed 9
 Phone and Steam Deck hardware checks remain open. Check the finished masonry
 against the ground banks in 1C.3.
 The owner spotted gravel under the goal markings and pebbles cut by the cup rim.
-Address this with the protected altar footprints in 1D.1.
+See the protected altar footprints in 1D.1.
 
 **Accepted · 1B.5.** The ball presses grass, clover and flowers
 at the contact point, including impacts that rebound in the same step. Plants
@@ -187,8 +189,25 @@ scenes with many meteorites remain unmeasured. Retain POM for this PR.
 Windows smoke and Vulkan validation passed. The Android Debug APK built.
 Windows, Linux and Android produced identical texture data. Phone performance
 was checked as above. Steam Deck hardware and extended gameplay checks remain
-open. After integration of 1C, the next PR is 1D, starting with the three
-altar designs.
+open.
+
+**Accepted · 1D.0.** The thin checkpoint ring marks the capture radius.
+The outer ring fills clockwise in cyan over 0.3 s. Visited sites retain a faint
+violet track. The goal fills in gold over 0.4 s. These timings carry over to runes.
+
+**Accepted · 1D.1.** The start hill, both checkpoints and the goal bowl use three
+stone designs. Each has a circular mesh with its base at the mean elevation
+of the original cut circumference. A separate triangulated apron joins the level rim to the graded,
+slightly sloping cut. The height profile matches value, slope and curvature
+at both ends before tessellation. Stones, joints and shallow arrows use
+parallax and self-shadowing. The braking mosaic follows
+the physical braking material. Placement reserves the full reach of the arrows.
+On the ground a tighter outline excludes overlapping pebbles and keeps the gaps
+between stones open. A seed may yield a different layout if the previous one
+left too little space for an altar. The optional wireframe under Visualization
+shows the visible mesh over its textures. The rings stay in place until the
+carved phrases and capture wave in 1D.2–3.
+When profiling geometry later, check triangle density at wall fillets and caps.
 
 ## Eight stages and fifteen proposed PRs
 
@@ -203,7 +222,8 @@ and final PR breakdown remain open.
 | 1 · Living garden | [1B](#pr-1b) | 1A | Turf, gravel, legible surfaces and a recovering grass trail | 1 |
 | 1 · Ancient walls | [1C](#pr-1c) | 1B | Continuous stone walls and natural transitions to the garden | 1 |
 | 1 · Ritual altars | [1D](#pr-1d) | 1C | Read purpose, checkpoint history and capture progress from carved stone and light | 1 |
-| 1 · Football | [1E](#pr-1e) | 1A | Detailed football with recessed seams, independently deferrable | 1 |
+| 1 · Post-process glow | [1E](#pr-1e) | 1D | Soft bloom in `ScenePass` for runes, gems, lava and future meteors | New |
+| 1 · Football | [1F](#pr-1f) | 1A | Detailed football with recessed seams, independently deferrable | 1 |
 | 2 · Mutable surfaces | [2A](#pr-2a) | 1D | Play a fixed board with irregular, merged pits that respect altar footprints | 2 |
 | 2 · Mutable surfaces | [2B](#pr-2b) | 2A | Change a board during a run using scripted events, preserving fog and play state | 2 |
 | 3 · Meteorites | [3A](#pr-3a) | 2B | Inspect repeatable candidate events and route decisions in test scenarios | 2 |
@@ -376,11 +396,12 @@ stage 6 as living greens give way to ash and glowing rock.
    ends, fillets, the perimeter, pit lips and rough floor. Reserve enough space for
    the entire group at maximum projection. Do not displace the collision mesh.
 3. **Visited checkpoints.** Count distinct captured checkpoints in the run HUD as
-   visited/total. Idle checkpoints have one dim violet ring before the first capture
-   and two after it. Each capture fills the inner ring with a bright violet arc
-   over 0.2 seconds. The thin outer ring stays dim until activation. Only the
-   active respawn point turns blue. The history survives deaths and resets on a
-   new run. Capturing a point again can move the
+   visited/total. A thin inner ring marks the capture radius (79% of the pad radius).
+   Keep the centre of the grounded ball inside it for 0.3 seconds to fill the thick
+   outer ring clockwise with a glowing cyan arc. The first attempt reveals the
+   outer track. Its unfilled part glows faintly violet only on a return visit.
+   Only the active respawn point glows cyan all the way around.
+   The history survives deaths and resets on a new run. Capturing a point again can move the
    respawn location without increasing the count. Checkpoints remain optional for victory.
 4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
@@ -447,11 +468,32 @@ the four stone arrows, read its state from light, and identify the individual
 site by its carved phrase. Use broad, gently bevelled shapes, restrained colour
 and a few large details. Reuse the stone finish established in 1C.
 
-1. **Structure and ground.** Fit shallow, slightly raised slabs to the existing
-   terrain. Set the arrows into the stone as four broad projections with coloured
-   inlays. Give the approach a smooth bevel. Keep the hill and bowl as the main
-   physical contours. Use shading for small lips, joints and grain so the ball
-   can roll across them smoothly. Preserve the current trigger radii and rules.
+1. **Structure and ground.** Cut a circular opening and insert a raised stone
+   platform. Before grading any site, sample the original terrain at equal
+   intervals along each cut circumference. Set the base to the mean of these
+   samples and keep the stone rim level. Fit the slope of the outer edge to
+   the same samples and limit it so the ball can climb the apron from the
+   downhill side. Ease back into the original terrain beyond the cut with
+   a quintic blend. Nearby sites whose grading zones reach each other's
+   cuts share a common reference plane.
+
+   The platform rises by 6% of the pad radius. The apron spans another 42%
+   of that radius beyond the rim. Match the circumference and middle of the
+   apron to the terrain sampling pitch. Keep a narrow strip at either end
+   to meet the rim and the cut at a shallow angle. Use a fan for the flat
+   checkpoint and add profile rings only for the hill and the cup. Split
+   only the triangles crossed by the cut. Pits retain the original terrain
+   planes up to the lip without any grading. Use the quintic Hermite weight
+   for the approach and terrain grading. Check the actual triangle angles
+   and roll onto the platform from rest at 25°.
+   The starting hill and goal bowl retain their heights relative to the
+   platform. The ball rides the same broad surface that casts shadows.
+
+   Leave a gap between the rim and each arrow. Use separate low stones with
+   coloured inlays, rounded tips and a square or radially elongated shaft.
+   Mirror the two checkpoint heads. Vary grain and seams slightly. Trace
+   parallax for the carving and half-depth arrow stones. Keep the capture
+   ring anchored to the trigger radius across the joints.
 
    | Site | Construction | Direction and permanent inlay |
    |---|---|---|
@@ -473,15 +515,73 @@ and a few large details. Reuse the stone finish established in 1C.
    footprint for future damage checks and retain the existing gameplay radii.
    Keep capture feedback visible while the rune presentation is developed.
 
-2. **Carving and identity.** Start with 12 large, separate Elder Futhark
-   glyphs per altar, three in each quadrant between the arrows. Carve them as
-   individual recesses with bevelled edges. Use the four groups and stone seams
-   to set the rhythm. Leave space between glyphs, with no continuous underline
-   or cursive joins. The 24 glyphs form the available set. Generate a distinct
-   phrase for every altar from the layout seed and stable site identity.
-   Keep the phrase through respawn, restart, physics edits and local rebuilds.
-   Keep glyphs independent of the stone mesh. Check readability in shade,
-   with the ball centred and near the edge, before tuning emission.
+2. **Carving and identity (1D.2, next).** Use the accepted 1D.1 build
+   (`a2b5f0d`) as the visual baseline. Preserve the four glazed stone arrows,
+   including their shape, colour response, gloss and separation from the rim.
+   Keep the existing stone finishes, parallax, terrain joins and collision
+   profiles. Only the decorative stonework changes in this step.
+
+   **Rune slots.** Lay out 12 separate Elder Futhark glyphs at a constant
+   30° pitch. Start 15° clockwise from the top arrow, placing three signs
+   between each pair of adjacent arrows. Centre every sign in its own radial
+   slot, with consistent height, baseline and stroke weight per altar. Allow
+   for the widest glyph, its bevel, weathering and irregular joints. Keep the
+   complete carving on the face of one stone. No painted slot borders, shared
+   underline or cursive joins. Align the grooves, letters and stone relief
+   under parallax so the inscription stays attached at oblique angles.
+
+   - **Start and checkpoints.** Retain eight rim stones. Alternate four 60°
+     stones centred on the arrow axes with four 30° stones on the diagonals.
+     Each wide stone carries two glyphs and each narrow stone carries one.
+   - **Goal.** Keep twelve 30° stones, one sign per stone. Put the joints
+     between slots, including a joint on each arrow axis.
+
+   Choose a distinct phrase for each site from the full set of 24 glyphs
+   using the layout seed and stable site identity. These are identifying
+   sequences, with no translation required. Both checkpoints share one
+   construction but have different phrases. Preserve them across respawns,
+   restarts, physics changes and local rebuilds. The drawings illustrate
+   spacing only. Keep glyph selection independent of mesh generation.
+
+   **Jewelled joint.** Recess a narrow channel between the rune stones and
+   the inner construction. Set small polished, faceted stones into it. Vary
+   their length, width, facet angle, spacing and tint subtly and repeatably.
+   Keep the channel centred and the stones inside it, including at the wrap
+   around the circle. Leave a little dark grout between pieces. Catch moving
+   highlights as the board tilts. Keep the gems quieter than the lit runes.
+   The rune spacing stays regular even where the individual gems vary.
+   These details do not introduce bumps, steps or changes to ball physics.
+
+   All percentages below are distances from the centre in units of the
+   individual site's gameplay radius, before adding the rim and apron.
+
+   | Site | Inner construction | Channel and gameplay meaning |
+   |---|---|---|
+   | Start | Keep the round summit cap, the joint at 42.5% and the four sloping shoulder stones. | Set turquoise stones in the existing 66.5% seam around all four shoulders. This seam is decorative. |
+   | Checkpoint | Keep a single flat centre slab. Enlarge its visible face by moving the old 70.5% seam. | Centre a single amethyst channel at 79%, matching `BoardCheckpoint::captureRadiusFactor`. It marks where a grounded ball's centre enters capture range. |
+   | Goal | Keep the two descending annular courses, their seams at 59% and 37%, and the darker bottom. Preserve the fine braking mosaic across the cup. | Align the amber channel with the 80% braking boundary (`cupMaterialRadiusFactor`, previously a decorative seam at 80.5%). Leave the inner joints plain. The ball must still settle inside 28% for capture. Distinguish this central area by tone or mosaic detail. |
+
+   **Implementation and review.** Start with `altar_block` and `altars` in
+   `tools/bake_turf.py` and the stone and marker shading in
+   `assets/shaders/altar.glsl` and `assets/shaders/board.frag`. Check every
+   glyph against the usable face of each stone. Compare the same poses with
+   and without the jewelled joint, keeping the glazed arrows unchanged.
+   Check both zoom limits, shadows, grazing angles, and the ball at the
+   centre and rim. Preserve readable capture feedback through 1D.2. Review
+   the static designs with the owner before committing and moving to 1D.3.
+
+   Local reference drawings in this workspace are under the ignored
+   `out/checkpoint-audit/` directory. Open `altar-family.html` for the
+   agreed three layouts, profiles, shared scale, ball and trigger overlays.
+   In `altar-layout.html` the first checkpoint variant is the selected one.
+   These files are optional illustrations. The dimensions above are sufficient
+   for a fresh checkout.
+
+   Final accepted tuning in `1D.2`/`1D.3` shifted the Start channel to `55.5%`,
+   enlarged the Checkpoint rune band by setting the amethyst channel and
+   `BoardCheckpoint::captureRadiusFactor` to `56%`, equalised rune height
+   across all three altars (`0.164` board units, bold glossy V-grooves),
+   and separated Start sapphire blue from active Checkpoint sky-blue.
 
    | Checkpoint state | Carved glyphs | Beacon |
    |---|---|---|
@@ -493,12 +593,14 @@ and a few large details. Reuse the stone finish established in 1C.
    Give the start a steady turquoise inscription. Use dark carvings and a gold
    inlay to identify the waiting goal.
 
-3. **Capture and light.** Sweep clockwise once around the inscription using
+3. **Capture and light (1D.3).** Replace the temporary progress rings with
+   the rune wave. Keep the jewelled seam visible and stationary throughout.
+   Sweep clockwise once around the inscription using
    the simulation's `checkpointHold` or `goalHold`. Light the strokes progressively
    as the front crosses each glyph. Feather the front over neighbouring strokes
    so motion carries through gaps. Keep the completed portion lit. Use a single
    progress value for all twelve glyphs, independent of render frame rate.
-   Preserve the 0.2 s checkpoint and 0.3 s settled-goal holds for the first review.
+   Preserve the 0.3 s checkpoint and 0.4 s settled-goal holds for the first review.
 
    - A first capture lights dark runes blue. A recapture starts from dim violet
      and follows the same blue wave. Interruption restores the prior state.
@@ -506,6 +608,10 @@ and a few large details. Reuse the stone finish established in 1C.
      fades to dim violet. Count each visited checkpoint only once.
    - Fill the goal inscription with gold as the ball settles. On completion,
      hold all twelve glyphs lit and give a brief, distinct confirmation.
+   - Give lit strokes their own emission and a soft local halo. The halo should
+     follow the glyph contours, leaving dark cuts and spaces between letters
+     readable. Check for contrast in the ball's shadow and for occlusion by
+     the ball itself. Keep the effect local to the altar.
    - Use the floor visibility mask for carvings and inlays. Beacons may show
      in fog, stay below the glass and remain occluded by intervening geometry.
 
@@ -520,6 +626,31 @@ both cameras. At distance, prioritize direction and the advancing lit sector.
 At close range, each carving should be legible.
 
 ### PR 1E
+
+**Post-process glow / bloom (next).** The local SDF halo in
+[altar.glsl](../assets/shaders/altar.glsl) is bounded to each glyph cell and
+clipped inside `ScenePass`'s current `R8G8B8A8_SRGB` target, so strong emission
+reads as painted colour inside the carving rather than light spilling across
+nearby stone and the ball.
+
+1. **HDR or emissive bloom.** Extend [ScenePass](../src/scene_pass.cpp) with a
+   downscale, bright-extract, separable blur and additive composite before
+   final display encoding. Use a floating-point/HDR scene format
+   (`R16G16B16A16_SFLOAT` or `R11G11B10_UFLOAT`) or a lightweight quarter-res
+   emissive buffer so values above `1.0` survive into the blur pass.
+2. **Shared emitters.** Replace the temporary per-glyph halo in `altar.glsl`
+   with clean core emission driven into bloom. Apply the same pass to
+   jewelled channels, lava glow and future meteor impacts.
+3. **Mobile budget.** Keep the blur pass cheap on the reference phone (quarter
+   resolution or smaller, toggleable if needed). Pair with later optimisation
+   work in [7A](#pr-7a) to move beyond the temporary Android 30 FPS cap.
+
+**Check.** Compare rune idle, wave flare, completion pulse, shadow contrast,
+lava and beacons at both zoom limits and on the phone. Confirm no outline ring
+remains around lit runes, verify bloom spills naturally onto nearby stone and
+the ball, and measure Android frame times. Plan a release tag after this PR.
+
+### PR 1F
 
 1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
    slightly convex panels and fine grain. Start with analytic bump mapping. Preserve

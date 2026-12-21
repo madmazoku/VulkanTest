@@ -13,8 +13,13 @@ layout(location = 2) out vec3 worldPosition;
 layout(location = 3) out vec3 worldNormal;
 layout(location = 4) out float vertexOpacity;
 layout(location = 5) out vec2 materialPoint;
+layout(location = 6) noperspective out vec2 triangleCoord;
 
 void main() {
+    // Each draw is a non-indexed triangle list. A cyclic shift of the
+    // three corners leaves the distance to the nearest edge unchanged.
+    int corner = gl_VertexIndex % 3;
+    triangleCoord = vec2(corner == 0, corner == 1);
     if (draw.options.x == 5.0) {
         // Clockwise in framebuffer coordinates after the projection's Vulkan Y flip.
         vec2 corners[3] = vec2[3](vec2(-1,-1), vec2(-1,3), vec2(3,-1));

@@ -1,6 +1,6 @@
 // Layers match tools/bake_turf.py. Lawn, tips, clover and leaf bends (0..3),
 // two 2x2 flower atlases (4..5), their paired XY bends (6), gravel (7..9),
-// horizontal fieldstone sections (10), masonry grain (11), wall base (12).
+// fieldstone sections (10), masonry grain (11), wall base (12), altars (13..17), runes (18).
 layout(set = 0, binding = 9) uniform sampler2DArray garden;
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
@@ -225,12 +225,6 @@ void plantGroups(inout vec3 color, inout vec3 normal, inout GardenLight field,
     float footprint = max(length(pixelSize[0]), length(pixelSize[1])) / width;
     if (footprint >= 1.0 / 8.0) return;
     float cover = 1.0 - smoothstep(1.0 / 16.0, 1.0 / 8.0, footprint);
-    for (int i = 0; i < scene.markers.length(); ++i) {
-        vec3 pad = scene.markers[i].xyz;
-        if (pad.z > 0.0)
-            cover = min(cover, smoothstep(1.12, 1.54, distance(point, pad.xy) / pad.z));
-    }
-    if (cover <= 0.0) return;
 
     float angle = float((bits >> 4) & 15u) * 0.39269908;
     float c = cos(angle), s = sin(angle);

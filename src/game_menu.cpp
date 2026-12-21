@@ -85,9 +85,9 @@ void drawRunHud(const WorldFrame& world, std::size_t checkpointCount)
 }
 } // namespace
 
-GameMenu::GameMenu(bool showVisibility, bool showMeasurements, bool heatHaze)
+GameMenu::GameMenu(bool showVisibility, bool showMeasurements, bool heatHaze, bool wireframe)
     : showMeasurements_(showMeasurements), showVisibility_(showVisibility), heatHaze_(heatHaze),
-      forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
+      wireframe_(wireframe), forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
 {
 }
 
@@ -158,6 +158,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
                                 std::optional<std::uint32_t> seed, bool hasTouch)
 {
     MenuCommands commands;
+    if (ImGui::IsKeyPressed(ImGuiKey_F3, false))
+        wireframe_ = !wireframe_;
     hudButtons_.clear();
     const float buttonHeight = 36 * scale;
     auto capture = [&]() { commands.controlsHovered |= ImGui::IsItemHovered(); };
@@ -241,25 +243,35 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
 
     ImGui::SeparatorText("Level");
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
-    ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
-                     forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
-    capture();
-    ImGui::Checkbox("Show sight outline", &showVisibility_);
-    capture();
     if (seed)
         ImGui::Text("Seed %u", *seed);
     commands.restart = button("Restart");
     ImGui::SameLine();
     commands.newLayout = button("New layout");
 
-    ImGui::SeparatorText("Graphics");
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 300 * scale));
-    ImGui::SliderInt("Sky brightness", &skyPercent_, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-    adjustingSky_ = ImGui::IsItemActive();
-    capture();
-    ImGui::Checkbox("Lava heat haze", &heatHaze_);
-    capture();
+    adjustingSky_ = false;
+    if (ImGui::CollapsingHeader("Visualization"))
+    {
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .6f, 300 * scale));
+        ImGui::SliderInt("Forget rate", &forgetSpeed_, 0, IM_ARRAYSIZE(forgetSpeeds) - 1,
+                         forgetSpeeds[forgetSpeed_].label, ImGuiSliderFlags_NoInput);
+        capture();
+        ImGui::Checkbox("Show sight outline", &showVisibility_);
+        capture();
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x * .56f, 300 * scale));
+        ImGui::SliderInt("Sky brightness", &skyPercent_, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+        adjustingSky_ = ImGui::IsItemActive();
+        capture();
+        ImGui::Checkbox("Lava heat haze", &heatHaze_);
+        capture();
+        ImGui::Checkbox("Wireframe overlay", &wireframe_);
+        capture();
+        if (!hasTouch)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("F3");
+        }
+    }
 
     if (ImGui::CollapsingHeader("Physics"))
     {

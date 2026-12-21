@@ -6,7 +6,9 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/noise.hpp>
+#include <glm/matrix.hpp>
 #include <glm/vector_relational.hpp>
+#include <stdexcept>
 #include <unordered_map>
 
 #include <utility>
@@ -19,13 +21,22 @@ namespace
 constexpr float throatDepth = 3.0f;
 constexpr float terrainSpacing = .5f * standardBallRadius;
 constexpr float summitRadiusFraction = .42f;
+constexpr float apronEndSpan = .08f;
+constexpr float apronMainSpan = 1.f - 2.f * apronEndSpan;
+
+// Quintic Hermite weight. Its slope and curvature vanish at both joins.
+float smootherStep(float t)
+{
+    t = glm::clamp(t, 0.f, 1.f);
+    return t * t * t * (t * (6.f * t - 15.f) + 10.f);
+}
 
 // Sample a world-aligned height grid. Extra vertices used to cut openings interpolate
 // the same field; the size of the arena and the distribution of holes cannot rescale it.
 class LocalRelief
 {
   public:
-    explicit LocalRelief(const LevelDefinition& level)
+    LocalRelief(const LevelDefinition& level, std::span<const AltarSite> sites)
     {
         if (level.terrain.relief == 0)
             return;
@@ -44,43 +55,157 @@ class LocalRelief
                 heights_.push_back(amplitude * n * (1.5f - .5f * n * n));
             }
 
-        struct Pad
+        for (const auto& site : sites)
+            pads_.push_back(fitPad(site, level.terrain.relief));
+        if (!pads_.empty())
         {
-            glm::vec2 center;
-            float radius, elevation;
-        };
-        std::vector<Pad> pads;
+            joinNearbyPads();
+            // The diagonal of one grid cell protects all triangles touching a
+            // cut, including narrow ones beside a nearly tangent grid line.
+            for (const auto& pad : pads_)
+                blend(pad, collar, fadeWidth);
+            return;
+        }
+
+        // Unraised test and custom levels keep their original hill and cup.
+        std::vector<Pad> flat;
         const auto addPad = [&](glm::vec2 center, float radius)
         {
             if (radius > 0)
-                pads.push_back({center, radius, height(center)});
+                flat.push_back({center, radius, rawHeight(center)});
         };
-        // Only the summit stays level. The flanks of the start hill merge into the surrounding slope.
         addPad(level.start, summitRadiusFraction * level.startRadius);
         addPad(level.goal, level.goalRadius);
         for (const auto& pad : level.checkpoints)
             addPad(pad.center, pad.radius);
-
-        constexpr float blendWidth = 2.f * standardBallRadius;
-        for (const auto& pad : pads)
-        {
-            const float reach = pad.radius + blendWidth;
-            const auto lo = glm::max(glm::ivec2(0),
-                                     glm::ivec2(glm::ceil((pad.center - reach) / terrainSpacing)) - origin_);
-            const auto hi =
-                glm::min(size_ - 1, glm::ivec2(glm::floor((pad.center + reach) / terrainSpacing)) - origin_);
-            for (int y = lo.y; y <= hi.y; ++y)
-                for (int x = lo.x; x <= hi.x; ++x)
-                {
-                    const glm::vec2 p = glm::vec2(origin_ + glm::ivec2(x, y)) * terrainSpacing;
-                    const float clearance = glm::distance(p, pad.center) - pad.radius;
-                    auto& z = heights_[std::size_t(y) * size_.x + x];
-                    z = glm::mix(pad.elevation, z, glm::smoothstep(0.f, blendWidth, clearance));
-                }
-        }
+        for (const auto& pad : flat)
+            blend(pad, 0, 2.f * standardBallRadius);
     }
 
     float height(glm::vec2 p) const
+    {
+        for (const auto& pad : pads_)
+        {
+            const auto delta = p - pad.center;
+            const float distance = glm::length(delta);
+            if (distance < pad.radius)
+            {
+                const float t = (distance - pad.rim) / (pad.radius - pad.rim);
+                return pad.elevation + glm::dot(pad.slope, delta) * smootherStep(t);
+            }
+        }
+        return rawHeight(p);
+    }
+
+  private:
+    struct Pad
+    {
+        glm::vec2 center;
+        float radius, elevation;
+        glm::vec2 slope{0};
+        float rim = 0;
+    };
+    std::vector<Pad> pads_;
+    static constexpr float collar = glm::root_two<float>() * terrainSpacing;
+    static constexpr float fadeWidth = 3.f * standardBallRadius;
+
+    Pad fitPad(const AltarSite& site, float relief) const
+    {
+        // Sample the untouched cut at equal arc lengths. The grid adds extra
+        // vertices to some chords, so averaging mesh vertices would bias the fit.
+        constexpr int samples = 128;
+        const float cut = site.socketRadius();
+        float sum = 0;
+        glm::vec2 moment(0);
+        for (int i = 0; i < samples / 2; ++i)
+        {
+            const float angle = glm::two_pi<float>() * i / samples;
+            const glm::vec2 direction(std::cos(angle), std::sin(angle));
+            const float a = rawHeight(site.center + cut * direction);
+            const float b = rawHeight(site.center - cut * direction);
+            sum += a + b;
+            moment += (a - b) * direction;
+        }
+
+        // Least-squares plane on a circle. Opposite samples cancel the offset
+        // and each direction component has mean square 1/2.
+        auto slope = moment * (2.f / (samples * cut));
+
+        // Reserve the stone rise on the downhill side. A 32% grade across
+        // the main span leaves headroom under 20 degrees on the actual faces.
+        // Scale the available tilt with relief so doubling relief doubles it.
+        constexpr float grade = .32f;
+        const float run = apronMainSpan * AltarSite::apronWidth * site.radius;
+        const float limit = (grade * run - site.rise()) / cut * (.5f * relief);
+        const float steepness = glm::length(slope);
+        if (steepness > limit)
+            slope *= limit / steepness;
+        return {site.center, cut, sum / samples, slope, site.rim * site.radius};
+    }
+
+    void joinNearbyPads()
+    {
+        // If one approach would run into another cut, fit one common
+        // plane. Otherwise the last site could create a cliff at the first.
+        std::vector<bool> fitted(pads_.size());
+        for (std::size_t i = 0; i < pads_.size(); ++i)
+        {
+            if (fitted[i])
+                continue;
+            std::vector<std::size_t> group{i};
+            fitted[i] = true;
+            for (std::size_t k = 0; k < group.size(); ++k)
+            {
+                const auto& a = pads_[group[k]];
+                for (std::size_t j = i + 1; j < pads_.size(); ++j)
+                {
+                    const auto& b = pads_[j];
+                    if (!fitted[j] &&
+                        glm::distance(a.center, b.center) < a.radius + b.radius + 2 * collar + fadeWidth)
+                    {
+                        group.push_back(j);
+                        fitted[j] = true;
+                    }
+                }
+            }
+            if (group.size() == 1)
+                continue;
+            glm::vec2 center(0), slope(0);
+            float z = 0;
+            for (auto k : group)
+            {
+                center += pads_[k].center;
+                slope += pads_[k].slope;
+                z += pads_[k].elevation;
+            }
+            center /= float(group.size());
+            slope /= float(group.size());
+            for (auto k : group)
+            {
+                pads_[k].slope = slope;
+                pads_[k].elevation = z / float(group.size()) + glm::dot(slope, pads_[k].center - center);
+            }
+        }
+    }
+
+    void blend(const Pad& pad, float margin, float width)
+    {
+        const float reach = pad.radius + margin + width;
+        const auto lo =
+            glm::max(glm::ivec2(0), glm::ivec2(glm::ceil((pad.center - reach) / terrainSpacing)) - origin_);
+        const auto hi =
+            glm::min(size_ - 1, glm::ivec2(glm::floor((pad.center + reach) / terrainSpacing)) - origin_);
+        for (int y = lo.y; y <= hi.y; ++y)
+            for (int x = lo.x; x <= hi.x; ++x)
+            {
+                const auto delta = glm::vec2(origin_ + glm::ivec2(x, y)) * terrainSpacing - pad.center;
+                const float t = (glm::length(delta) - pad.radius - margin) / width;
+                const float weight = pad.rim > 0 ? smootherStep(t) : glm::smoothstep(0.f, 1.f, t);
+                auto& z = heights_[std::size_t(y) * size_.x + x];
+                z = glm::mix(pad.elevation + glm::dot(pad.slope, delta), z, weight);
+            }
+    }
+    float rawHeight(glm::vec2 p) const
     {
         if (heights_.empty())
             return 0;
@@ -89,12 +214,13 @@ class LocalRelief
         const glm::ivec2 cell = glm::min(glm::ivec2(grid), size_ - 2);
         const glm::vec2 f = grid - glm::vec2(cell);
         const auto i = std::size_t(cell.y) * size_.x + cell.x;
-        // Linear along each scan line, even when the opening leaves a very thin strip.
-        return glm::mix(glm::mix(heights_[i], heights_[i + 1], f.x),
-                        glm::mix(heights_[i + size_.x], heights_[i + size_.x + 1], f.x), f.y);
+        // The floor quad has a lower-left to upper-right diagonal. Samples
+        // inserted by a cut must stay on that exact triangle, not a bilinear patch.
+        const float a = heights_[i], b = heights_[i + 1], c = heights_[i + size_.x + 1],
+                    d = heights_[i + size_.x];
+        return f.x >= f.y ? a + f.x * (b - a) + f.y * (c - b) : a + f.y * (d - a) + f.x * (c - d);
     }
 
-  private:
     glm::ivec2 origin_{0}, size_{0};
     std::vector<float> heights_;
 };
@@ -109,10 +235,10 @@ float routeHeight(const LevelDefinition& level, glm::vec2 p)
 }
 
 // The same final vertex heights feed collision, decals, camera queries and both render passes.
-float shapeFloor(const LevelDefinition& level, std::span<glm::vec3> vertices,
-                 std::span<BoardMeshTriangle> triangles)
+float shapeFloor(const LevelDefinition& level, std::span<const AltarSite> sites,
+                 std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
-    const LocalRelief relief(level);
+    const LocalRelief relief(level, sites);
     std::vector<float> featureHeight(vertices.size());
     for (std::size_t i = 0; i < vertices.size(); ++i)
     {
@@ -121,8 +247,9 @@ float shapeFloor(const LevelDefinition& level, std::span<glm::vec3> vertices,
         // share absolute elevations across the level. Perimeter walls are built afterwards.
         if (v.z < -holeBevelDepth)
             continue;
-        featureHeight[i] = routeHeight(level, v);
-        v.z += relief.height(v) + featureHeight[i];
+        const float route = routeHeight(level, v);
+        featureHeight[i] = v.z > 0 ? v.z : route;
+        v.z += relief.height(v) + route;
     }
     float maxGradient = 0;
     for (auto& tri : triangles)
@@ -135,24 +262,6 @@ float shapeFloor(const LevelDefinition& level, std::span<glm::vec3> vertices,
     }
     return glm::degrees(std::atan(maxGradient));
 }
-
-struct HoleOutline
-{
-    glm::vec2 center;
-    // x is half the width. y increases from the south tip to the north tip.
-    std::array<glm::vec2, holeCircleHalfSegments + 1> rows;
-
-    glm::vec2 rangeAt(float y) const
-    {
-        const auto next = std::lower_bound(rows.begin(), rows.end(), y,
-                                           [](glm::vec2 row, float value) { return row.y < value; });
-        const float halfWidth =
-            next == rows.begin() || next == rows.end() || next->y == y
-                ? (next == rows.end() ? 0 : next->x)
-                : glm::mix((next - 1)->x, next->x, (y - (next - 1)->y) / (next->y - (next - 1)->y));
-        return {center.x - halfWidth, center.x + halfWidth};
-    }
-};
 
 struct PointHash
 {
@@ -189,39 +298,6 @@ struct MeshBuilder
     {
         triangle(surface, a, b, c);
         triangle(surface, a, c, d);
-    }
-
-    void floorStrip(float south, float north, glm::vec2 left, glm::vec2 right,
-                    std::span<const float> southCuts, std::span<const float> northCuts)
-    {
-        // Join sorted scan lines with short diagonals. Adjacent strips reuse every boundary vertex.
-        const auto line = [](float lo, float hi, float y, std::span<const float> cuts)
-        {
-            std::vector<glm::vec3> points{{lo, y, 0}};
-            for (float x : cuts)
-                if (x > lo && x < hi)
-                    points.emplace_back(x, y, 0);
-            if (hi > lo)
-                points.emplace_back(hi, y, 0);
-            return points;
-        };
-        const auto lower = line(left.x, right.x, south, southCuts);
-        const auto upper = line(left.y, right.y, north, northCuts);
-        std::size_t i = 0, j = 0;
-        while (i + 1 < lower.size() || j + 1 < upper.size())
-        {
-            if (j + 1 == upper.size() || (i + 1 < lower.size() && std::abs(lower[i + 1].x - upper[j].x) <=
-                                                                      std::abs(upper[j + 1].x - lower[i].x)))
-            {
-                triangle(BoardSurface::Floor, lower[i], lower[i + 1], upper[j]);
-                ++i;
-            }
-            else
-            {
-                triangle(BoardSurface::Floor, lower[i], upper[j + 1], upper[j]);
-                ++j;
-            }
-        }
     }
 
     void shaftSegment(glm::vec2 a, glm::vec2 b, glm::vec2 hole)
@@ -401,14 +477,77 @@ void sortUnique(std::vector<float>& points)
     points.erase(std::unique(points.begin(), points.end()), points.end());
 }
 
-struct FloorPatch
+std::vector<glm::vec2> circleDirections(int sides)
 {
-    glm::ivec2 lo, hi; // Indices of the outer grid lines, inclusive.
-    std::vector<HoleOutline> holes;
-    std::vector<float> rows;
-};
+    std::vector<glm::vec2> directions;
+    directions.reserve(sides);
+    for (int i = 0; i < sides; ++i)
+    {
+        const float a = glm::two_pi<float>() * float(i) / sides;
+        directions.emplace_back(std::cos(a), std::sin(a));
+    }
+    directions[0] = {1, 0};
+    directions[sides / 4] = {0, 1};
+    directions[sides / 2] = {-1, 0};
+    directions[3 * sides / 4] = {0, -1};
+    return directions;
+}
 
-std::vector<float> floorAxis(const LevelDefinition& level, int axis)
+void insertAltar(MeshBuilder& mesh, const LevelDefinition& level, const AltarSite& site,
+                 std::span<const glm::vec2> directions, std::span<const glm::vec2> boundary,
+                 std::span<const std::size_t> chords)
+{
+    const auto sides = directions.size();
+    std::vector<glm::vec3> inner(sides, glm::vec3(site.center, site.rise())), outer(sides);
+    const auto course = [&](float r, float lift)
+    {
+        for (std::size_t i = 0; i < sides; ++i)
+            outer[i] = {site.center + directions[i] * (site.radius * r), lift};
+        for (std::size_t i = 0; i < sides; ++i)
+        {
+            const auto next = (i + 1) % sides;
+            if (inner[i] == inner[next])
+                mesh.triangle(BoardSurface::Floor, inner[i], outer[i], outer[next]);
+            else
+                mesh.quad(BoardSurface::Floor, inner[i], outer[i], outer[next], inner[next]);
+        }
+        inner.swap(outer);
+    };
+    // A checkpoint is planar. Sample only the curved parts of the hill and cup.
+    // Keep an extra station near the outer lip where the slope flattens out.
+    if (site.center == level.start && level.startHeight > 0)
+        for (float r : {summitRadiusFraction, .50f, .64f, .80f, .94f, 1.f})
+            course(r, site.rise());
+    if (site.center == level.goal && level.goalDepth > 0)
+        for (float r : {.16f, .35f, .55f, .74f, .90f, .97f, 1.f})
+            course(r, site.rise());
+    course(site.rim, site.rise());
+
+    // Two short end spans preserve the shallow entry/exit of the quintic.
+    // The middle spans have roughly the same pitch as the terrain.
+    const int spans =
+        std::max(1, int(std::round(apronMainSpan * AltarSite::apronWidth * site.radius / terrainSpacing)));
+    for (int i = 0; i <= spans; ++i)
+    {
+        const float t = glm::mix(apronEndSpan, 1 - apronEndSpan, float(i) / spans);
+        course(site.rim + AltarSite::apronWidth * t, site.rise() * (1.f - smootherStep(t)));
+    }
+    // Zip each final trapezoid to its actual grid intersections.
+    for (std::size_t i = 0; i < sides; ++i)
+    {
+        const auto a = inner[i], b = inner[(i + 1) % sides];
+        const auto at = [&](std::size_t j) { return glm::vec3(boundary[j % boundary.size()], 0); };
+        auto mid = chords[i];
+        for (auto j = mid + 1; j <= chords[i + 1]; ++j)
+            if (glm::distance(at(j), .5f * (a + b)) < glm::distance(at(mid), .5f * (a + b)))
+                mid = j;
+        mesh.triangle(BoardSurface::Floor, a, at(mid), b);
+        for (auto j = chords[i]; j < chords[i + 1]; ++j)
+            mesh.triangle(BoardSurface::Floor, j < mid ? a : b, at(j), at(j + 1));
+    }
+}
+
+std::vector<float> floorAxis(const LevelDefinition& level, std::span<const AltarSite> sites, int axis)
 {
     const float half = level.halfSize[axis];
     std::vector<float> lines{-half, half};
@@ -419,71 +558,22 @@ std::vector<float> floorAxis(const LevelDefinition& level, int axis)
         sortUnique(lines);
         return lines;
     }
+    // Raised platforms carry their own profile. Only legacy hills and bowls
+    // need extra samples on the flat background grid.
+    const bool hill =
+        level.startHeight > 0 && std::ranges::find(sites, level.start, &AltarSite::center) == sites.end();
+    const bool bowl =
+        level.goalDepth > 0 && std::ranges::find(sites, level.goal, &AltarSite::center) == sites.end();
     for (int i = 1; i * terrainSpacing < 2 * half; ++i)
     {
         const float p = -half + i * terrainSpacing;
-        if ((!level.holes.empty() && i % 5 == 0) ||
-            (level.startHeight > 0 &&
-             std::abs(p - level.start[axis]) <= level.startRadius + 2 * terrainSpacing) ||
-            (level.goalDepth > 0 && std::abs(p - level.goal[axis]) <= level.goalRadius + 2 * terrainSpacing))
+        if (((!level.holes.empty() || level.raisedAltars) && i % 5 == 0) ||
+            (hill && std::abs(p - level.start[axis]) <= level.startRadius + 2 * terrainSpacing) ||
+            (bowl && std::abs(p - level.goal[axis]) <= level.goalRadius + 2 * terrainSpacing))
             lines.push_back(p);
     }
     sortUnique(lines);
     return lines;
-}
-
-std::vector<FloorPatch> holePatches(const LevelDefinition& level, const std::vector<float>& x,
-                                    const std::vector<float>& y)
-{
-    std::vector<FloorPatch> patches;
-    for (const auto& hole : level.holes)
-    {
-        if (hole.radius <= 0)
-            continue;
-        FloorPatch patch;
-        const auto bounds = [&](const std::vector<float>& axis, float c)
-        {
-            // Keep the circular lip strictly inside its patch, even when tangent to a grid line.
-            int lo = int(std::lower_bound(axis.begin(), axis.end(), c - hole.radius) - axis.begin()) - 1;
-            int hi = int(std::upper_bound(axis.begin(), axis.end(), c + hole.radius) - axis.begin());
-            return std::pair{std::max(0, lo), std::min(int(axis.size() - 1), hi)};
-        };
-        const auto [x0, x1] = bounds(x, hole.center.x);
-        const auto [y0, y1] = bounds(y, hole.center.y);
-        patch.lo = {x0, y0};
-        patch.hi = {x1, y1};
-        auto& outline = patch.holes.emplace_back();
-        outline.center = hole.center;
-        for (int i = 0; i <= holeCircleHalfSegments; ++i)
-        {
-            const float angle = glm::pi<float>() * float(i) / holeCircleHalfSegments;
-            float rowY = hole.center.y - hole.radius * std::cos(angle);
-            // Coincident circle/grid rows must share a vertex even at cos(pi/2) roundoff.
-            const auto gridRow = std::lower_bound(y.begin(), y.end(), rowY - 1.e-5f);
-            if (gridRow != y.end() && std::abs(*gridRow - rowY) < 1.e-5f)
-                rowY = *gridRow;
-            outline.rows[i] = {i == 0 || i == holeCircleHalfSegments ? 0.f : hole.radius * std::sin(angle),
-                               rowY};
-        }
-        // Merge touching boxes, including any box newly touched by the enlarged rectangle.
-        for (size_t i = 0; i < patches.size();)
-        {
-            const auto& other = patches[i];
-            if (patch.hi.x < other.lo.x || other.hi.x < patch.lo.x || patch.hi.y < other.lo.y ||
-                other.hi.y < patch.lo.y)
-            {
-                ++i;
-                continue;
-            }
-            patch.lo = glm::min(patch.lo, other.lo);
-            patch.hi = glm::max(patch.hi, other.hi);
-            patch.holes.insert(patch.holes.end(), other.holes.begin(), other.holes.end());
-            patches.erase(patches.begin() + i);
-            i = 0;
-        }
-        patches.push_back(std::move(patch));
-    }
-    return patches;
 }
 
 float snapToLine(float value, const std::vector<float>& axis, float tolerance)
@@ -492,133 +582,325 @@ float snapToLine(float value, const std::vector<float>& axis, float tolerance)
     return near != axis.end() && std::abs(*near - value) < tolerance ? *near : value;
 }
 
-// A sliver across two terrain cells can amplify a small slope difference into a vertical ridge.
-// Cut the polygon where it crosses the column and reuse that point for both the floor and the lip.
-void addColumnCrossings(FloorPatch& patch, const std::vector<float>& x)
+// A terrain triangle is kept intact, lies inside a cut, or
+// contains clockwise pieces of the cut boundary. The latter can enclose
+// several separate pieces of floor (e.g. between two neighbouring pits).
+struct FloorCell
 {
-    const auto contourRows = patch.rows;
-    for (const auto& h : patch.holes)
-        for (std::size_t j = 1; j < h.rows.size(); ++j)
-            for (float side : {-1.f, 1.f})
-            {
-                const auto a = h.rows[j - 1], b = h.rows[j];
-                const float x0 = h.center.x + side * a.x, x1 = h.center.x + side * b.x;
-                for (auto it = std::upper_bound(x.begin(), x.end(), std::min(x0, x1));
-                     it != x.end() && *it < std::max(x0, x1); ++it)
-                    patch.rows.push_back(
-                        snapToLine(glm::mix(a.y, b.y, (*it - x0) / (x1 - x0)), contourRows, 1.e-6f));
-            }
-    sortUnique(patch.rows);
+    bool covered = false;
+    std::vector<MazeSegment> edges;
+};
+
+double turn(glm::vec2 a, glm::vec2 b, glm::vec2 c)
+{
+    return glm::determinant(glm::dmat2(glm::dvec2(b) - glm::dvec2(a), glm::dvec2(c) - glm::dvec2(a)));
 }
 
-void cutHoles(MeshBuilder& mesh, FloorPatch& patch, const std::vector<float>& x, const std::vector<float>& y,
-              bool hasRelief)
+// Clip only inside the crossed triangle. Prefer empty circumcircles to avoid
+// leaving long, extremely narrow triangles between a chord and a grid corner.
+void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
 {
-    auto& rows = patch.rows;
-    rows.assign(y.begin() + patch.lo.y, y.begin() + patch.hi.y + 1);
-    for (const auto& h : patch.holes)
-        for (auto r : h.rows)
-            rows.push_back(r.y);
-    sortUnique(rows);
-    if (hasRelief)
-        addColumnCrossings(patch, x);
-    const auto rangeAt = [&](const HoleOutline& hole, float row)
+    while (points.size() >= 3)
     {
-        const auto range = hole.rangeAt(row);
-        // Near a circle tip a 1-ULP row error can shift its intersection several ULPs in X.
-        return hasRelief ? glm::vec2(snapToLine(range.x, x, .0001f), snapToLine(range.y, x, .0001f)) : range;
-    };
-    const auto rowCuts = [&](float row)
-    {
-        std::vector<float> cuts(x.begin() + patch.lo.x, x.begin() + patch.hi.x + 1);
-        for (const auto& h : patch.holes)
-            if (row >= h.rows.front().y && row <= h.rows.back().y)
-            {
-                const auto range = rangeAt(h, row);
-                cuts.push_back(range.x);
-                cuts.push_back(range.y);
-            }
-        sortUnique(cuts);
-        return cuts;
-    };
-    std::sort(patch.holes.begin(), patch.holes.end(),
-              [](const auto& a, const auto& b) { return a.center.x < b.center.x; });
-    auto southCuts = rowCuts(rows.front());
-    for (size_t j = 1; j < rows.size(); ++j)
-    {
-        const float south = rows[j - 1], north = rows[j];
-        auto northCuts = rowCuts(north);
-        glm::vec2 left(x[patch.lo.x]);
-        for (const auto& h : patch.holes)
+        std::size_t ear = points.size();
+        int best = -1;
+        for (std::size_t i = 0; i < points.size(); ++i)
         {
-            if (south < h.rows.front().y || north > h.rows.back().y)
+            const auto a = points[(i + points.size() - 1) % points.size()], b = points[i],
+                       c = points[(i + 1) % points.size()];
+            const auto area = turn(a, b, c);
+            if (area <= 0)
                 continue;
-            const auto a = rangeAt(h, south), b = rangeAt(h, north);
-            mesh.floorStrip(south, north, left, {a.x, b.x}, southCuts, northCuts);
-            mesh.shaftSegment({b.x, north}, {a.x, south}, h.center);
-            mesh.shaftSegment({a.y, south}, {b.y, north}, h.center);
-            left = {a.y, b.y};
+            int score = 1;
+            for (auto p : points)
+            {
+                if (p == a || p == b || p == c)
+                    continue;
+                const double ab = turn(a, b, p), bc = turn(b, c, p), ca = turn(c, a, p);
+                if (ab >= 0 && bc >= 0 && ca >= 0)
+                {
+                    score = -1;
+                    break;
+                }
+                const auto d = [&](glm::vec2 v)
+                {
+                    const auto q = glm::dvec2(v) - glm::dvec2(p);
+                    return glm::dot(q, q);
+                };
+                if (ab * d(c) + bc * d(a) + ca * d(b) > 0)
+                    score = 0;
+            }
+            if (score > best)
+            {
+                ear = i;
+                best = score;
+            }
+            if (best > 0)
+                break;
         }
-        mesh.floorStrip(south, north, left, glm::vec2(x[patch.hi.x]), southCuts, northCuts);
-        southCuts = std::move(northCuts);
+        if (ear == points.size())
+            throw std::logic_error("Invalid floor contour");
+        mesh.triangle(BoardSurface::Floor, {points[(ear + points.size() - 1) % points.size()], 0},
+                      {points[ear], 0}, {points[(ear + 1) % points.size()], 0});
+        points.erase(points.begin() + ear);
     }
 }
 
-// Stitch fine vertical patch edges to their immediate neighbours. All other cells have two triangles.
-void buildFloor(MeshBuilder& mesh, const LevelDefinition& level)
+void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
 {
-    const auto xs = floorAxis(level, 0), ys = floorAxis(level, 1);
-    const int nx = int(xs.size()) - 1, ny = int(ys.size()) - 1;
-    mesh.indices.reserve(xs.size() * ys.size() + level.holes.size() * 200);
-    auto patches = holePatches(level, xs, ys);
-    std::vector<int> owner(nx * ny, -1);
-    for (size_t i = 0; i < patches.size(); ++i)
+    auto& edges = cell.edges;
+    // Upper triangles start at the opposite corner. In both orientations
+    // the three edges run horizontally, vertically, then along the diagonal.
+    const std::array corners{lo, glm::vec2(hi.x, lo.y), hi};
+    if (edges.empty())
     {
-        auto& p = patches[i];
-        cutHoles(mesh, p, xs, ys, level.terrain.relief > 0);
-        for (int y = p.lo.y; y < p.hi.y; ++y)
-            for (int x = p.lo.x; x < p.hi.x; ++x)
-                owner[y * nx + x] = int(i);
+        if (!cell.covered)
+            mesh.triangle(BoardSurface::Floor, {lo, 0}, {corners[1], 0}, {hi, 0});
+        return;
     }
-    for (int y = 0; y < ny; ++y)
-        for (int x = 0; x < nx; ++x)
+    const auto along = [&](glm::vec2 p) -> double
+    {
+        const auto t = (glm::dvec2(p) - glm::dvec2(lo)) / (glm::dvec2(hi) - glm::dvec2(lo));
+        if (p.y == lo.y)
+            return t.x;
+        if (p.x == hi.x)
+            return 1 + t.y;
+        return 3 - t.x;
+    };
+    // Join each open cut to the next one on the triangle boundary.
+    std::vector<glm::vec2> starts, ends;
+    for (auto [a, b] : edges)
+    {
+        if (std::ranges::none_of(edges, [&](auto e) { return e.b == a; }))
+            starts.push_back(a);
+        if (std::ranges::none_of(edges, [&](auto e) { return e.a == b; }))
+            ends.push_back(b);
+    }
+    std::ranges::sort(starts, {}, along);
+    if (starts.size() != ends.size())
+        throw std::logic_error("Unpaired floor cut");
+    for (auto p : ends)
+    {
+        const double from = along(p);
+        auto next = std::ranges::upper_bound(starts, from, {}, along);
+        const bool wrap = next == starts.end();
+        const auto target = wrap ? starts.front() : *next;
+        const double to = along(target) + (wrap ? 3 : 0);
+        for (int j = int(from) + 1; j < to; ++j)
         {
-            if (owner[y * nx + x] >= 0)
-                continue;
-            const float bottom = ys[y], top = ys[y + 1], x0 = xs[x], x1 = xs[x + 1];
-            const int l = x ? owner[y * nx + x - 1] : -1, r = x + 1 < nx ? owner[y * nx + x + 1] : -1;
-            if (l < 0 && r < 0)
+            edges.push_back({p, corners[j % 3]});
+            p = corners[j % 3];
+        }
+        edges.push_back({p, target});
+    }
+    std::vector<glm::vec2> loop;
+    while (!edges.empty())
+    {
+        loop.clear();
+        auto p = edges.back().a;
+        do
+        {
+            loop.push_back(p);
+            auto it = std::ranges::find(edges, p, &MazeSegment::a);
+            if (it == edges.end())
+                throw std::logic_error("Open floor contour");
+            p = it->b;
+            *it = edges.back();
+            edges.pop_back();
+        } while (p != loop.front());
+        fillPolygon(mesh, loop);
+    }
+}
+
+// Subdivide one chord exactly where it crosses the existing terrain grid.
+// Both sides of a seam use these very same floats as vertex keys.
+struct FloorGrid
+{
+    const std::vector<float>& xs;
+    const std::vector<float>& ys;
+    std::vector<std::array<FloorCell, 2>> cells;
+    FloorGrid(const std::vector<float>& x, const std::vector<float>& y)
+        : xs(x), ys(y), cells((x.size() - 1) * (y.size() - 1))
+    {
+    }
+    auto& at(std::size_t x, std::size_t y)
+    {
+        return cells[y * (xs.size() - 1) + x];
+    }
+    static std::size_t index(const std::vector<float>& lines, double p)
+    {
+        return std::clamp<std::size_t>(std::upper_bound(lines.begin(), lines.end(), p) - lines.begin(), 1,
+                                       lines.size() - 1) -
+               1;
+    }
+    void segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut)
+    {
+        const auto start = cut.size();
+        cut.push_back(a);
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            const auto& lines = axis ? ys : xs;
+            const auto end = std::max(a[axis], b[axis]);
+            for (auto it = std::upper_bound(lines.begin(), lines.end(), std::min(a[axis], b[axis]));
+                 it != lines.end() && *it < end; ++it)
             {
-                mesh.quad(BoardSurface::Floor, {x0, bottom, 0}, {x1, bottom, 0}, {x1, top, 0}, {x0, top, 0});
-                continue;
+                const double t = (double(*it) - a[axis]) / (double(b[axis]) - a[axis]);
+                glm::vec2 p = glm::mix(glm::dvec2(a), glm::dvec2(b), t);
+                p[axis] = *it;
+                if (p != a && p != b)
+                    cut.push_back(p);
             }
-            const auto side = [&](int id)
+        }
+        auto first = cut.begin() + start;
+        std::sort(first, cut.end(),
+                  [&](auto u, auto v) { return glm::dot(u - a, b - a) < glm::dot(v - a, b - a); });
+        cut.erase(std::unique(first, cut.end()), cut.end());
+        for (auto i = start + 1; i < cut.size(); ++i)
+        {
+            auto& p = cut[i];
+            const glm::vec2 corner{snapToLine(p.x, xs, 1.e-5f), snapToLine(p.y, ys, 1.e-5f)};
+            if (corner.x != xs[index(xs, corner.x)] || corner.y != ys[index(ys, corner.y)])
+                continue;
+            // If either crossing hits a corner, merge the two events. Keeping
+            // the second one would walk back along a grid edge.
+            const auto shares = [&](glm::vec2 v) { return v.x == corner.x || v.y == corner.y; };
+            p = corner;
+            if (i > start + 1 && shares(cut[i - 1]))
             {
-                if (id < 0)
-                    return std::span<const float>(&ys[y + 1], 1);
-                const auto& rows = patches[id].rows;
-                return std::span<const float>(std::upper_bound(rows.begin(), rows.end(), bottom),
-                                              std::upper_bound(rows.begin(), rows.end(), top));
+                cut.erase(cut.begin() + i - 1);
+                --i;
+            }
+            if (i + 1 < cut.size() && shares(cut[i + 1]))
+                cut.erase(cut.begin() + i + 1);
+        }
+        // Split the pieces at the original terrain diagonals as well. The
+        // two incident faces reuse exactly the same crossing as the rim.
+        for (auto i = start; i < cut.size(); ++i)
+        {
+            const auto u = cut[i], v = i + 1 < cut.size() ? cut[i + 1] : b;
+            const auto mid = (glm::dvec2(u) + glm::dvec2(v)) * .5;
+            const auto x = index(xs, mid.x), y = index(ys, mid.y);
+            const glm::vec2 lo{xs[x], ys[y]}, hi{xs[x + 1], ys[y + 1]};
+            auto& pair = at(x, y);
+            // A contour endpoint resting on a diagonal must not produce
+            // a second point a few ULPs away. Never move a grid crossing.
+            const double tolerance = 1.e-5 * glm::distance(lo, hi);
+            const auto side = [&](glm::vec2 p)
+            {
+                const auto value = turn(lo, hi, p);
+                const bool interior = p.x != lo.x && p.x != hi.x && p.y != lo.y && p.y != hi.y;
+                return interior && std::abs(value) < tolerance ? 0. : value;
             };
-            auto left = side(l), right = side(r);
-            glm::vec3 a{x0, bottom, 0}, b{x1, bottom, 0};
-            while (!left.empty() || !right.empty())
+            const double du = side(u), dv = side(v);
+            if (du * dv < 0)
             {
-                if (right.empty() || (!left.empty() && left.front() < right.front()))
+                const glm::vec2 w = glm::mix(glm::dvec2(u), glm::dvec2(v), du / (du - dv));
+                if (w != u && w != v && w != lo && w != hi)
                 {
-                    glm::vec3 c{x0, left.front(), 0};
-                    mesh.triangle(BoardSurface::Floor, a, b, c);
-                    a = c;
-                    left = left.subspan(1);
-                }
-                else
-                {
-                    glm::vec3 c{x1, right.front(), 0};
-                    mesh.triangle(BoardSurface::Floor, a, b, c);
-                    b = c;
-                    right = right.subspan(1);
+                    pair[du > 0].edges.push_back({w, u});
+                    pair[dv > 0].edges.push_back({v, w});
+                    cut.insert(cut.begin() + i + 1, w);
+                    ++i;
+                    continue;
                 }
             }
+            pair[du + dv > 0].edges.push_back({v, u});
+        }
+    }
+
+    void cut(MeshBuilder& mesh, glm::vec2 center, float radius, int sides, const AltarSite* site,
+             const LevelDefinition& level)
+    {
+        const auto directions = circleDirections(sides);
+        std::vector<glm::vec2> polygon;
+        for (const auto d : directions)
+        {
+            auto p = center + radius * d;
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                const auto& lines = axis ? ys : xs;
+                const auto q = snapToLine(p[axis], lines, 1.e-5f);
+                // A tangent point must not split just one side of a grid edge.
+                if (std::abs(d[axis]) == 1.f && q == lines[index(lines, q)])
+                    p[axis] = q - d[axis] * 1.e-5f;
+                else
+                    p[axis] = q;
+            }
+            polygon.push_back(p);
+        }
+        std::vector<glm::vec2> boundary;
+        std::vector<std::size_t> chords;
+        for (int i = 0; i < sides; ++i)
+        {
+            chords.push_back(boundary.size());
+            segment(polygon[i], polygon[(i + 1) % sides], boundary);
+        }
+        chords.push_back(boundary.size());
+        for (auto y = index(ys, center.y - radius); y <= index(ys, center.y + radius); ++y)
+            for (auto x = index(xs, center.x - radius); x <= index(xs, center.x + radius); ++x)
+            {
+                const glm::vec2 lo{xs[x], ys[y]}, hi{xs[x + 1], ys[y + 1]};
+                for (int q = 0; q < 2; ++q)
+                {
+                    auto& cell = at(x, y)[q];
+                    if (!cell.edges.empty())
+                        continue;
+                    const auto third = q ? glm::vec2(lo.x, hi.y) : glm::vec2(hi.x, lo.y);
+                    const glm::vec2 mid = (lo + hi + third) / 3.f;
+                    if (glm::distance(mid, center) < radius)
+                    {
+                        bool inside = true;
+                        for (int i = 0; i < sides && inside; ++i)
+                            inside = turn(polygon[i], polygon[(i + 1) % sides], mid) > 0;
+                        cell.covered |= inside;
+                    }
+                }
+            }
+        if (site)
+            insertAltar(mesh, level, *site, directions, boundary, chords);
+        else
+            for (std::size_t i = 0; i < boundary.size(); ++i)
+                mesh.shaftSegment(boundary[i], boundary[(i + 1) % boundary.size()], center);
+    }
+};
+
+void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const AltarSite> sites)
+{
+    auto xs = floorAxis(level, sites, 0), ys = floorAxis(level, sites, 1);
+    // A cut needs at least one crossing to avoid a polygon with an interior
+    // hole. This is only needed for small custom openings on a coarse flat floor.
+    const auto split = [&](glm::vec2 p, float r)
+    {
+        if (r <= 0)
+            return;
+        auto contains = [](const std::vector<float>& lines, float center, float radius)
+        {
+            auto it = std::upper_bound(lines.begin(), lines.end(), center - radius + 1.e-5f);
+            return it != lines.end() && *it < center + radius - 1.e-5f;
+        };
+        if (!contains(xs, p.x, r) && !contains(ys, p.y, r))
+            xs.insert(std::lower_bound(xs.begin(), xs.end(), p.x), p.x);
+    };
+    for (auto hole : level.holes)
+        split(hole.center, hole.radius);
+    for (auto site : sites)
+        split(site.center, site.socketRadius());
+    FloorGrid grid(xs, ys);
+    mesh.indices.reserve(xs.size() * ys.size() + level.holes.size() * 200);
+    for (auto hole : level.holes)
+        if (hole.radius > 0)
+            grid.cut(mesh, hole.center, hole.radius, 2 * holeCircleHalfSegments, nullptr, level);
+    for (const auto& site : sites)
+    {
+        const int sides =
+            4 * std::max(6, int(std::ceil(glm::half_pi<float>() * site.socketRadius() / terrainSpacing)));
+        grid.cut(mesh, site.center, site.socketRadius(), sides, &site, level);
+    }
+    for (std::size_t y = 0; y + 1 < ys.size(); ++y)
+        for (std::size_t x = 0; x + 1 < xs.size(); ++x)
+        {
+            fillCell(mesh, grid.at(x, y)[0], {xs[x], ys[y]}, {xs[x + 1], ys[y + 1]});
+            fillCell(mesh, grid.at(x, y)[1], {xs[x + 1], ys[y + 1]}, {xs[x], ys[y]});
         }
 }
 
@@ -644,16 +926,34 @@ BoardMaterial baseMaterial(BoardSurface surface)
 
 BoardMesh::BoardMesh(const LevelDefinition& level)
     : maze_(level.maze), halfSize_(level.halfSize), wallHeight_(level.wallHeight), terrain_(level.terrain),
-      start_(level.start), goal_(level.goal), startHeight_(level.startHeight), goalDepth_(level.goalDepth),
-      startRadius_(level.startRadius), goalRadius_(level.goalRadius), checkpoints_(level.checkpoints),
-      holes_(level.holes), regions_(level.materialRegions), floorPatternSeed_(level.floorPatternSeed),
-      floorPattern_(level)
+      altars_(level.altars()), raisedAltars_(level.raisedAltars), startHeight_(level.startHeight),
+      goalDepth_(level.goalDepth), holes_(level.holes), regions_(level.materialRegions),
+      floorPatternSeed_(level.floorPatternSeed), floorPattern_(level)
 {
     MeshBuilder mesh{vertices_, triangles_, {}};
-    const bool shaped = level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
-    buildFloor(mesh, level);
+    const bool shaped = raisedAltars_ || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
+    std::vector<AltarSite> sites;
+    if (raisedAltars_)
+        for (const auto& site : altars_)
+        {
+            const float radius = site.socketRadius();
+            if (radius <= 0 || glm::any(glm::greaterThanEqual(glm::abs(site.center) + radius, halfSize_)))
+                continue;
+            if (std::ranges::any_of(holes_,
+                                    [&](const auto& hole)
+                                    {
+                                        return hole.radius > 0 &&
+                                               glm::distance(site.center, hole.center) < radius + hole.radius;
+                                    }) ||
+                std::ranges::any_of(
+                    sites, [&](const auto& other)
+                    { return glm::distance(site.center, other.center) < radius + other.socketRadius(); }))
+                continue;
+            sites.push_back(site);
+        }
+    buildFloor(mesh, level, sites);
     if (shaped)
-        maxTerrainSlope_ = shapeFloor(level, vertices_, triangles_);
+        maxTerrainSlope_ = shapeFloor(level, sites, vertices_, triangles_);
     const glm::vec2 outer = halfSize_ + boardWallThickness;
     gridHalfSize_ = outer;
     gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
@@ -775,11 +1075,10 @@ void BoardMesh::indexNewTriangles()
 
 bool BoardMesh::matches(const LevelDefinition& level) const
 {
-    return maze_ == level.maze && terrain_ == level.terrain && start_ == level.start && goal_ == level.goal &&
-           startHeight_ == level.startHeight && goalDepth_ == level.goalDepth &&
-           startRadius_ == level.startRadius && goalRadius_ == level.goalRadius &&
-           checkpoints_ == level.checkpoints && halfSize_ == level.halfSize &&
-           wallHeight_ == level.wallHeight && holes_ == level.holes && regions_ == level.materialRegions &&
+    return maze_ == level.maze && terrain_ == level.terrain && altars_ == level.altars() &&
+           raisedAltars_ == level.raisedAltars && startHeight_ == level.startHeight &&
+           goalDepth_ == level.goalDepth && halfSize_ == level.halfSize && wallHeight_ == level.wallHeight &&
+           holes_ == level.holes && regions_ == level.materialRegions &&
            floorPatternSeed_ == level.floorPatternSeed;
 }
 
@@ -829,8 +1128,9 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         if (region->surface == surface && region->radius > 0 &&
             glm::distance(region->center, point) <= region->radius)
             return region->material;
+    const auto& goal = altars_[1];
     if (surface == BoardSurface::Floor && goalDepth_ > 0 &&
-        glm::distance(point, goal_) < goalRadius_ * cupMaterialRadiusFactor)
+        glm::distance(point, goal.center) < goal.radius * cupMaterialRadiusFactor)
         return BoardMaterial::Cup;
     if (surface == BoardSurface::Floor && floorPatternSeed_ && floorPattern_.roughAt(point))
         return BoardMaterial::Grip;
@@ -845,8 +1145,9 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
     for (const auto& hole : holes_)
         if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
             return false;
-    if (goalDepth_ > 0 && glm::distance(center, goal_) <= goalRadius_ * cupMaterialRadiusFactor + radius)
-        return false;
+    for (const auto& altar : altars_)
+        if (altar.radius > 0 && glm::distance(center, altar.center) <= altar.outerRadius() + radius)
+            return false;
     for (const auto& region : regions_)
         if (region.surface == BoardSurface::Floor && region.radius > 0 &&
             region.material != BoardMaterial::Smooth &&

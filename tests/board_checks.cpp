@@ -51,6 +51,54 @@ RollMeasurement measureRolling(vt::BoardSimulation& board)
     return {travelTicks, board.frame().ball.position.x - coastStart};
 }
 
+constexpr unsigned captureDurationTicks = 3 * vt::BoardSimulation::ticksPerSecond / 10; // 0.3 seconds.
+
+void checkpointTimingChecks()
+{
+    vt::LevelDefinition level;
+    level.start = {0, 2.5f};
+    level.checkpoints = {{{{0, 0}, .77f}, {{0, -2.25f}, .77f}}};
+    vt::BoardSimulation board(level);
+    bool interrupted = false;
+    for (std::size_t target : {0u, 1u, 0u})
+    {
+        const auto& pad = level.checkpoints[target];
+        const auto& frame = board.frame();
+        const auto previous = frame.activeCheckpoint;
+        unsigned held = 0;
+        for (int tick = 0; tick < 600 && frame.activeCheckpoint != target; ++tick)
+        {
+            // Interrupt the first attempt at exactly 75% and land back on the same pad.
+            const bool jump = !interrupted && held == 3 * captureDurationTicks / 4;
+            const glm::vec2 tilt =
+                1.8f * (pad.center - glm::vec2(frame.ball.position)) - .85f * glm::vec2(frame.ball.velocity);
+            board.step(tilt, 25.f, {}, jump ? board.hopSpeed() : 0.f);
+            const bool inside =
+                glm::distance(pad.center, glm::vec2(frame.ball.position)) < pad.captureRadius();
+            if (jump)
+            {
+                interrupted = true;
+                expect(inside && !frame.floorContact, "The jump must interrupt a grounded capture");
+            }
+            held = inside && frame.floorContact ? held + 1 : 0;
+            if (held == captureDurationTicks)
+            {
+                expect(frame.activeCheckpoint == target && !frame.chargingCheckpoint &&
+                           frame.checkpointHold == 0,
+                       "Only the final consecutive tick activates the checkpoint and clears the timer");
+                break;
+            }
+            expect(frame.activeCheckpoint == previous &&
+                       (held ? frame.chargingCheckpoint == target : !frame.chargingCheckpoint) &&
+                       std::abs(frame.checkpointHold - float(held) / captureDurationTicks) < 1e-6f,
+                   "Every capture starts at one tick, advances linearly and resets on loss of contact");
+        }
+        expect(held == captureDurationTicks && frame.activeCheckpoint == target,
+               "A first capture and a later return both require the full hold");
+    }
+    expect(interrupted, "The route exercises an interrupted attempt");
+}
+
 void grassTrailChecks()
 {
     using namespace vt;
@@ -226,7 +274,24 @@ void gardenChecks()
                mesh.materialAt(BoardSurface::Floor, {-2, .59f, 0}) == BoardMaterial::Grip,
            "The visual transition preserves the physical boundary of an authored patch");
 
-    const BoardMesh generated(makeRandomLevel(913));
+    LevelDefinition pads;
+    pads.halfSize = {8, 8};
+    pads.checkpoints[0] = {{0, 0}, .77f};
+    pads.checkpoints[1].center = {-2, 1};
+    const BoardMesh paved(pads);
+    expect(paved.clearSmoothFloor({-2, 1}, .1f), "Disabled checkpoints reserve no garden space");
+    for (const auto& site : pads.altars())
+    {
+        if (site.radius == 0)
+            continue;
+        const auto tip = site.center + glm::vec2(site.outerRadius(), 0);
+        expect(!paved.clearSmoothFloor(tip + glm::vec2(.09f, 0), .1f) &&
+                   paved.clearSmoothFloor(tip + glm::vec2(.12f, 0), .1f),
+               "A whole flower cluster must clear the arrow tip, even on a flat pad");
+    }
+
+    const auto layout = makeRandomLevel(913);
+    const BoardMesh generated(layout);
     const GardenGrid garden(generated);
     int flowers = 0;
     bool valid = true;
@@ -236,6 +301,8 @@ void gardenChecks()
             continue;
         const glm::vec2 center(group);
         const float reach = .48f * group.z;
+        for (const auto& site : layout.altars())
+            valid &= glm::distance(center, site.center) > site.outerRadius() + reach;
         if (std::uint32_t(group.w) & 8u)
             ++flowers;
         for (const auto& edge : generated.wallOutline())
@@ -580,6 +647,17 @@ void localReliefChecks()
 
     float minRim = standardBallRadius, maxRim = -standardBallRadius, rimError = 0;
     int rimPoints = 0;
+    float groundError = 0;
+    for (const auto& tri : carved.triangles())
+    {
+        if (tri.surface != BoardSurface::Floor)
+            continue;
+        const auto [a, b, c] = tri.vertices;
+        const auto centroid = (carved.vertices()[a] + carved.vertices()[b] + carved.vertices()[c]) / 3.f;
+        if (glm::length(glm::vec2(centroid)) < 1.2f)
+            groundError = std::max(groundError, std::abs(centroid.z - uncut.floorHeight(centroid)));
+    }
+    expect(groundError < .0001f, "A pit preserves the terrain planes all the way to its rim");
     bool submerged = true;
     for (const auto& tri : carved.triangles())
         for (auto index : tri.vertices)
@@ -592,16 +670,136 @@ void localReliefChecks()
             ++rimPoints;
             minRim = std::min(minRim, v.z);
             maxRim = std::max(maxRim, v.z);
-            // A cut cell samples the same four lattice elevations as the uncut floor.
-            constexpr float step = .5f * standardBallRadius;
-            const glm::vec2 grid = glm::vec2(v) / step, f = glm::fract(grid), lo = glm::floor(grid) * step;
-            const float expected = glm::mix(
-                glm::mix(uncut.floorHeight(lo), uncut.floorHeight(lo + glm::vec2(step, 0)), f.x),
-                glm::mix(uncut.floorHeight(lo + glm::vec2(0, step)), uncut.floorHeight(lo + step), f.x), f.y);
+            // The lip must follow the actual triangle the ball used before the cut.
+            const float expected = uncut.floorHeight(glm::vec2(v));
             rimError = std::max(rimError, std::abs(v.z - expected));
         }
     expect(rimPoints > 60 && maxRim - minRim > .08f && rimError < .0001f && submerged,
            "The hole cuts the hillside at its natural elevation above a common level lava surface");
+}
+
+void altarChecks()
+{
+    using namespace vt;
+    auto level = makePrototypeLevel();
+    level.holes.clear();
+    level.floorPatternSeed = 412;
+    level.halfSize = {8, 8};
+    level.start = {-4, -4};
+    level.goal = {4, -4};
+    level.checkpoints[0].center = {-4, 4};
+    level.checkpoints[1].center = {4, 4};
+    for (const float relief : {0.f, 2.f})
+    {
+        level.terrain = {relief, TerrainSettings::minScale};
+        const BoardMesh mesh(level);
+        // Keep the reference floor's legacy start/goal grading far from all four cuts.
+        LevelDefinition original;
+        original.halfSize = level.halfSize;
+        original.floorPatternSeed = level.floorPatternSeed;
+        original.terrain = level.terrain;
+        original.start = {-1, 0};
+        original.goal = {1, 0};
+        const BoardMesh uncut(original);
+        const auto sites = level.altars();
+        const auto pad = sites[2];
+        int padFaces = 0;
+        bool local = true;
+        for (const auto& t : mesh.triangles())
+        {
+            if (t.surface != BoardSurface::Floor)
+                continue;
+            bool onPad = true;
+            for (const auto index : t.vertices)
+            {
+                const glm::vec2 p = mesh.vertices()[index];
+                onPad &= glm::distance(p, pad.center) <= pad.socketRadius() + .0001f;
+                if (relief > 0 &&
+                    std::ranges::none_of(
+                        sites, [&](const auto& site)
+                        { return glm::distance(p, site.center) <= site.socketRadius() + .0001f; }))
+                {
+                    constexpr float step = .5f * standardBallRadius;
+                    local &= glm::distance(p, glm::round(p / step) * step) < .0001f;
+                }
+            }
+            padFaces += onPad;
+        }
+        expect(local, "The socket does not extend rows across the surrounding terrain");
+        expect(padFaces > 0 && padFaces < 400,
+               "The level checkpoint and apron need only a few terrain-sized courses");
+        using Edge = std::pair<std::uint32_t, std::uint32_t>;
+        std::map<Edge, std::vector<glm::vec3>> edges;
+        for (const auto& tri : mesh.triangles())
+            if (tri.surface == BoardSurface::Floor)
+                for (int j = 0; j < 3; ++j)
+                    edges[std::minmax(tri.vertices[j], tri.vertices[(j + 1) % 3])].push_back(tri.normal);
+
+        for (const auto& site : level.altars())
+        {
+            const float rim = site.radius * site.rim, cut = site.socketRadius();
+            float low = 1e3f, high = -1e3f, cutLow = 1e3f, cutHigh = -1e3f;
+            float rimDot = 1.f, cutDot = 1.f, minUp = 1.f;
+            int rimEdges = 0, cutEdges = 0;
+            for (const auto& [edge, normals] : edges)
+            {
+                const auto a = mesh.vertices()[edge.first], b = mesh.vertices()[edge.second];
+                const float r = glm::distance(site.center, glm::vec2(a)),
+                            s = glm::distance(site.center, glm::vec2(b));
+                if (std::min(r, s) > cut + .01f)
+                    continue;
+                expect(normals.size() == 2, "Every altar and apron edge is shared by two floor faces");
+                if (normals.size() != 2)
+                    continue;
+                const float cosine = glm::dot(normals[0], normals[1]);
+                if (std::min(r, s) >= rim - .00001f && std::max(r, s) <= cut + .002f)
+                    minUp = std::min({minUp, normals[0].z, normals[1].z});
+                if (std::abs(r - rim) < 1e-5f && std::abs(s - rim) < 1e-5f)
+                {
+                    ++rimEdges;
+                    low = std::min(low, a.z);
+                    high = std::max(high, a.z);
+                    rimDot = std::min(rimDot, cosine);
+                }
+                // A cut chord stays within its sagitta of the circle.
+                if (std::abs(r - cut) < .005f && std::abs(s - cut) < .005f)
+                {
+                    ++cutEdges;
+                    cutLow = std::min(cutLow, a.z);
+                    cutHigh = std::max(cutHigh, a.z);
+                    cutDot = std::min(cutDot, cosine);
+                }
+            }
+            expect(rimEdges >= 24 && rimEdges <= 48 && cutEdges >= rimEdges && high - low < .0001f,
+                   "The circular stone rim stays level along the entire cut");
+            constexpr int samples = 512;
+            float mean = 0;
+            glm::vec2 moment(0);
+            for (int i = 0; i < samples; ++i)
+            {
+                const float angle = glm::two_pi<float>() * (i + .5f) / samples;
+                const glm::vec2 direction(std::cos(angle), std::sin(angle));
+                const float h = uncut.floorHeight(site.center + cut * direction);
+                mean += h / samples;
+                moment += direction * h / float(samples);
+            }
+            expect(std::abs(low - site.rise() - mean) < .0001f,
+                   "The plinth sits at the mean height of the original cut circumference");
+            if (glm::length(moment) > .02f)
+                expect(cutHigh - cutLow > .05f * cut,
+                       "The outer edge retains a measurable tilt on a hillside");
+            expect(std::min(rimDot, cutDot) > std::cos(glm::radians(1.f)),
+                   "The stone and terrain joins stay within one degree");
+            expect(minUp > std::cos(glm::radians(20.f)),
+                   "The approach leaves room for rolling resistance under a 25 degree tilt");
+            if (relief == 0)
+                expect(std::abs(low - site.rise()) < .0001f &&
+                           std::max(std::abs(cutLow), std::abs(cutHigh)) < .0001f,
+                       "A flat approach meets the floor without a step");
+            else
+                expect(cutHigh - cutLow > .001f, "A cut in rough ground retains a varying edge height");
+        }
+    }
 }
 
 void terrainChecks()
@@ -610,8 +808,9 @@ void terrainChecks()
     auto level = makeRandomLevel(41);
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    expect(std::abs(flat->floorHeight(level.start) - level.startHeight) < .01f &&
-               std::abs(flat->floorHeight(level.goal) + level.goalDepth) < .02f &&
+    const auto sites = level.altars();
+    expect(std::abs(flat->floorHeight(level.start) - sites[0].rise() - level.startHeight) < .001f &&
+               std::abs(flat->floorHeight(level.goal) - sites[1].rise() + level.goalDepth) < .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
     expect(flat->materialAt(BoardSurface::Floor, {level.goal, 0}) == BoardMaterial::Cup,
@@ -650,9 +849,21 @@ void terrainChecks()
                 glm::distance(glm::vec2(v), level.start) > level.startRadius &&
                 glm::distance(glm::vec2(v), level.goal) > level.goalRadius)
             {
-                low = std::min(low, v.z);
-                high = std::max(high, v.z);
-                scalingError = std::max(scalingError, std::abs(v.z - 2 * medium->vertices()[index].z));
+                // Only the terrain scales. The fixed plinth and its approach keep their thickness.
+                float rise = 0;
+                for (const auto& site : sites)
+                {
+                    float distance = glm::distance(glm::vec2(v), site.center);
+                    if (distance >= site.socketRadius())
+                        continue;
+                    float t =
+                        glm::clamp((distance / site.radius - site.rim) / AltarSite::apronWidth, 0.f, 1.f);
+                    rise = site.rise() * (1.f - t * t * t * (10.f + t * (6.f * t - 15.f)));
+                }
+                low = std::min(low, v.z - rise);
+                high = std::max(high, v.z - rise);
+                scalingError =
+                    std::max(scalingError, std::abs((v.z - rise) - 2 * (medium->vertices()[index].z - rise)));
             }
             if (triangle.surface == BoardSurface::WallTop)
                 uniformWalls &= v.z == level.wallHeight;
@@ -958,7 +1169,7 @@ void contactChecks()
     route.holes.push_back({{0, 0}, .56f});
     route.checkpoints[0] = {{1.65f, 0}, .78f};
     BoardSimulation run(route);
-    int airborneCheckpointTicks = 0;
+    unsigned airborneCheckpointTicks = 0;
     bool crossed = false;
     for (int i = 0; i < 600 && !crossed; ++i)
     {
@@ -966,7 +1177,7 @@ void contactChecks()
         run.step(x < -.65f ? glm::vec2(1, 0) : glm::vec2(0), 25);
         const auto& frame = run.frame();
         if (glm::distance(glm::vec2(frame.ball.position), route.checkpoints[0].center) <
-                route.checkpoints[0].radius &&
+                route.checkpoints[0].captureRadius() &&
             frame.ball.position.z > route.ball.radius + .01f)
         {
             ++airborneCheckpointTicks;
@@ -975,7 +1186,8 @@ void contactChecks()
         }
         crossed = frame.ball.position.x > 2.5f && frame.ball.position.z <= route.ball.radius + .001f;
     }
-    expect(airborneCheckpointTicks >= 24 && crossed && !run.frame().falling && !run.frame().respawns,
+    expect(airborneCheckpointTicks >= captureDurationTicks && crossed && !run.frame().falling &&
+               !run.frame().respawns,
            "A playable flight over a checkpoint rejoins the floor with no loss or capture");
 
     // Roll across many triangle seams and compare with the same pass on a simple flat board.
@@ -1205,12 +1417,8 @@ void wallProfileChecks()
     }
 }
 
-void floorPatchChecks()
+void checkFloorEdges(const vt::LevelDefinition& stitched)
 {
-    // Local hole patches must meet both one another and the coarse floor without T-junctions.
-    vt::LevelDefinition stitched;
-    stitched.terrain = {1, 8};
-    stitched.holes = {{{-2, -1.1f}, .85f}, {{-.6f, .12f}, .83f}, {{2.1f, 2}, .76f}};
     const vt::BoardMesh stitchedMesh(stitched);
     using FloorEdge = std::pair<std::uint32_t, std::uint32_t>;
     std::map<FloorEdge, int> floorUses;
@@ -1234,7 +1442,23 @@ void floorPatchChecks()
                            (a.y == b.y && std::abs(a.y) == stitched.halfSize.y);
         watertight &= uses == (outer || shaftEdges.contains(edge) ? 1 : 2);
     }
-    expect(watertight, "Neighbouring patches share every floor seam, including dense hole scan lines");
+    expect(watertight, "Local floor cuts meet the original grid and the pit rim without T-junctions");
+}
+
+void floorPatchChecks()
+{
+    vt::LevelDefinition stitched;
+    stitched.terrain = {1, 8};
+    stitched.holes = {{{-2, -1.1f}, .85f}, {{-.6f, .12f}, .83f}, {{2.1f, 2}, .76f}};
+    checkFloorEdges(stitched);
+    // A lip vertex lies on the diagonal of a flat cell. A second opening
+    // passes just beside a corner, crossing the diagonal and both grid lines.
+    stitched.terrain = {};
+    stitched.holes = {{{.1f, -.4f}, .5f}, {{-1.7207413f, -1.6956482f}, .870012f}};
+    checkFloorEdges(stitched);
+    stitched.terrain = {2, vt::TerrainSettings::minScale};
+    stitched.holes = {{{-.3f, .1f}, .5f}};
+    checkFloorEdges(stitched);
 }
 } // namespace
 
@@ -1262,12 +1486,14 @@ int main()
             expect(tri.normal.z > .999f, "Wall crowns share a level top");
     wallProfileChecks();
     floorPatchChecks();
+    checkpointTimingChecks();
     boardAccelerationChecks();
     meshChecks();
     cupEntryChecks();
     cupSeamChecks();
     boardVisualChecks();
     localReliefChecks();
+    altarChecks();
     terrainChecks();
     grassTrailChecks();
     floorPatternChecks();
@@ -1351,9 +1577,19 @@ int main()
     board.reset(level);
     steps(board, 1);
     expect(board.frame().ball.velocity.x > 0, "A slow ball rolls down the bowl toward its center");
-    steps(board, 900);
-    expect(board.frame().goal == vt::GoalState::Complete && board.frame().goalHold == 1,
-           "The goal must catch and settle a slow ball");
+    constexpr unsigned goalDurationTicks = 4 * vt::BoardSimulation::ticksPerSecond / 10;
+    unsigned settled = 0;
+    for (int tick = 0; tick < 900 && board.frame().goal != vt::GoalState::Complete; ++tick)
+    {
+        board.step({}, 0);
+        const auto& frame = board.frame();
+        settled = frame.goalHold > 0 ? settled + 1 : 0;
+        expect(std::abs(frame.goalHold - float(settled) / goalDurationTicks) < 1e-6f,
+               "The finish ring must advance uniformly over 0.4 seconds of uninterrupted settling");
+    }
+    expect(settled == goalDurationTicks && board.frame().goal == vt::GoalState::Complete &&
+               board.frame().goalHold == 1,
+           "The goal must catch a slow ball after the full settling time");
     const auto completeTick = board.frame().tick;
     const auto completeRunTicks = board.frame().runTicks();
     steps(board, 100, {-1, 0});
@@ -1466,16 +1702,22 @@ int main()
                board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0 &&
                board.level().checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
+    for (int i = 0; i < 480 && !board.frame().chargingCheckpoint; ++i)
+        board.step({-1, 0}, 25);
+    expect(board.frame().chargingCheckpoint == 0 && !board.frame().activeCheckpoint &&
+               std::abs(board.frame().checkpointHold - 1.f / captureDurationTicks) < 1e-6f,
+           "Returning after a fast pass starts with exactly one tick of progress");
 
-    checkpointLevel.checkpoints[0] = {{-1.25f, 0}, .45f};
-    checkpointLevel.checkpoints[1] = {{-.05f, 0}, .60f};
-    checkpointLevel.holes.push_back({{1.65f, 0}, .85f});
+    checkpointLevel.start = {-2.6f, 0};
+    checkpointLevel.checkpoints[0] = {{-1.45f, 0}, .63f};
+    checkpointLevel.checkpoints[1] = {{.05f, 0}, .84f};
+    checkpointLevel.holes.push_back({{1.95f, 0}, .85f});
     board.reset(checkpointLevel);
     bool showedProgress = false;
     bool firstActive = false;
-    for (int i = 0; i < 520 && !board.frame().falling; ++i)
+    for (int i = 0; i < 640 && !board.frame().falling; ++i)
     {
-        board.step({1, 0}, 25);
+        board.step({1, 0}, 16);
         const auto& frame = board.frame();
         showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                           frame.checkpointHold < 1 && !frame.activeCheckpoint;
@@ -1500,9 +1742,9 @@ int main()
     expect(board.frame().visitedCheckpointCount() == 2,
            "Checkpoint respawn preserves the visited checkpoints");
     bool reactivationProgress = false;
-    for (int i = 0; i < 360 && board.frame().activeCheckpoint != 0; ++i)
+    for (int i = 0; i < 480 && board.frame().activeCheckpoint != 0; ++i)
     {
-        board.step({-1, 0}, 25);
+        board.step({-1, 0}, 16);
         const auto& frame = board.frame();
         reactivationProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                                 frame.checkpointHold < 1 && frame.activeCheckpoint == 1 &&
@@ -1544,6 +1786,18 @@ int main()
                 expect(vt::distanceTo(hole.center, passage) > hole.radius + .60f,
                        "A maximum-radius ball can cross each selected portal without jumping a pit");
         const auto edge = layout.halfSize - layout.goalRadius;
+        for (const auto& site : layout.altars())
+        {
+            const float clearance = site.outerRadius() + vt::MazeLayout::fillet;
+            expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.halfSize)),
+                   "All four altar arrows must fit inside the frame");
+            for (const auto& axis : layout.maze->axes)
+                expect(vt::distanceTo(site.center, axis) >= clearance + vt::MazeLayout::halfWidth,
+                       "An altar arrow must clear wall bases");
+            for (const auto& hole : layout.holes)
+                expect(glm::distance(site.center, hole.center) >= site.outerRadius() + hole.radius,
+                       "Altar arrows must stay clear of pit rims");
+        }
         expect(glm::distance(layout.start, layout.goal) >= 3.5f && glm::abs(layout.start.x) < edge.x &&
                    glm::abs(layout.goal.x) < edge.x && glm::abs(layout.start.y) < edge.y &&
                    glm::abs(layout.goal.y) < edge.y,
@@ -1680,6 +1934,43 @@ int main()
            "A start outside the board must be clamped to the playable area");
     expect(board.level().start == glm::vec2(limits.x, -limits.y),
            "The stored level must match the clamped start");
+
+    // 1D.2: distinct, repeatable 12-rune Elder Futhark phrases per altar site,
+    // using all 24 glyphs across layouts and preserved across restarts and physics edits.
+    {
+        std::array<bool, vt::elderFutharkCount> seenGlyphs{};
+        for (std::uint32_t seed : {0u, 1u, 42u, 913u, 2026u, 0xDEADBEEFu})
+        {
+            const auto first = vt::altarRunePhrases(seed);
+            const auto repeat = vt::altarRunePhrases(seed);
+            expect(first == repeat, "Altar rune phrases must be deterministic for a layout seed");
+            for (std::size_t site = 0; site < first.size(); ++site)
+            {
+                std::array<bool, vt::elderFutharkCount> used{};
+                for (std::uint8_t glyph : first[site])
+                {
+                    expect(glyph < vt::elderFutharkCount && !used[glyph],
+                           "Each altar phrase must choose 12 distinct glyphs from the 24-glyph set");
+                    used[glyph] = true;
+                    seenGlyphs[glyph] = true;
+                }
+                for (std::size_t other = site + 1; other < first.size(); ++other)
+                    expect(first[site] != first[other],
+                           "Each altar site on a board must have a distinct rune phrase");
+            }
+        }
+        expect(std::all_of(seenGlyphs.begin(), seenGlyphs.end(), [](bool v) { return v; }),
+               "Phrase selection must draw from the full 24-glyph Elder Futhark set");
+        const auto proto = vt::altarRunePhrases(std::nullopt);
+        expect(proto[2] != proto[3], "Both checkpoints on a prototype level must carry different phrases");
+        vt::BoardSimulation runeSim(vt::makeRandomLevel(913));
+        const auto initialPhrases = vt::altarRunePhrases(runeSim.level().floorPatternSeed);
+        auto modified = runeSim.level().physicsSettings();
+        modified.terrain.relief = 1.2f;
+        runeSim.restartWithPhysics(modified);
+        expect(vt::altarRunePhrases(runeSim.level().floorPatternSeed) == initialPhrases,
+               "Altar rune phrases must survive restarts and physics changes");
+    }
 
     std::printf("Board checks: %s\n", failures ? "FAILED" : "passed");
     return failures ? 1 : 0;
