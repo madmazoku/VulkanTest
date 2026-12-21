@@ -38,7 +38,7 @@ struct Scene
     std::array<glm::vec4, 4> markerPaint; // Tint RGB and start/goal highlight or checkpoint visit flag.
     glm::vec2 cup;                        // Material radius and rolling resistance.
     float checkpointRadiusFactor;
-    float padding;
+    float wireframe;
     glm::vec4 lava;      // impact xy, flash intensity, animation time.
     glm::vec4 skyOffset; // Sky displacement and framebuffer extent.
     SkyMotion sky;
@@ -212,7 +212,7 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
          level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance},
         BoardCheckpoint::captureRadiusFactor,
-        0,
+        view.wireframe ? 1.f : 0.f,
         {},
         glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
         makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height),
@@ -228,15 +228,16 @@ Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFram
         glm::transpose(glm::mat4_cast(world.ball.orientation)),
         {.5f * boardWallThickness, boardCornerRadius, 0, 0}};
     packTrail(scene, world, level.ball.radius);
-    scene.markers[0] = {level.start, level.startRadius, 0};
-    scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
+    const auto altars = level.altars();
+    for (std::size_t i = 0; i < altars.size(); ++i)
+        scene.markers[i] = {altars[i].center, altars[i].radius, 0};
+    scene.markers[1].w = world.goalHold;
     scene.markerPaint[0] = {respawnTint, world.activeCheckpoint ? 0.f : 1.f};
     scene.markerPaint[1] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
-        const auto& pad = level.checkpoints[i];
         const bool active = world.activeCheckpoint == i;
-        scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
+        scene.markers[2 + i].w = checkpointProgress(world, i);
         scene.markerPaint[2 + i] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
     }
     for (auto& paint : scene.markerPaint)

@@ -41,6 +41,7 @@ struct BoardView
     float skyBrightness = 1.f; // Overall gain for all sky layers, including the meteor.
     bool skyOnly = false;      // Standalone background preview.
     BallAppearance ballAppearance{};
+    bool wireframe = false;
 };
 
 struct BoardCamera

@@ -30,7 +30,8 @@ struct MenuCommands
 class GameMenu
 {
   public:
-    explicit GameMenu(bool showVisibility = false, bool showMeasurements = false, bool heatHaze = true);
+    explicit GameMenu(bool showVisibility = false, bool showMeasurements = false, bool heatHaze = true,
+                      bool wireframe = false);
     bool showMeasurements() const
     {
         return showMeasurements_;
@@ -54,6 +55,10 @@ class GameMenu
     bool heatHaze() const
     {
         return heatHaze_;
+    }
+    bool wireframe() const
+    {
+        return wireframe_;
     }
     float skyBrightness() const
     {
@@ -116,6 +121,7 @@ class GameMenu
     bool showMeasurements_;
     bool showVisibility_;
     bool heatHaze_;
+    bool wireframe_;
     int forgetSpeed_;
     int skyPercent_ = 100;
     bool adjustingSky_ = false;

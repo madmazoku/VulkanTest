@@ -9,6 +9,7 @@ layout(location = 2) in vec3 worldPosition;
 layout(location = 3) in vec3 worldNormal;
 layout(location = 4) in float vertexOpacity;
 layout(location = 5) in vec2 materialPoint;
+layout(location = 6) noperspective in vec2 triangleCoord;
 layout(location = 0) out vec4 pixel;
 
 layout(set = 0, binding = 3) uniform sampler2D sightMask;
@@ -111,67 +112,7 @@ float fissure(vec2 p) {
     return 1.0 - smoothstep(0.025, 0.045 + clamp(fwidth(gap), 0.015, 0.09), gap);
 }
 
-float ringCoverage(float r, float center, float width, float aa) {
-    return 1.0 - smoothstep(width, width + aa, abs(r - center));
-}
-
-vec3 fieldPaint(vec3 base, vec2 point, vec2 dx, vec2 dy, out vec3 emission) {
-    emission = vec3(0.0);
-    for (int i = 0; i < scene.markers.length(); ++i) {
-        vec4 marker = scene.markers[i];
-        if (marker.z <= 0.0) continue;
-        vec2 p = (point - marker.xy) / marker.z;
-        float r = length(p);
-        if (r > 1.85) continue;
-        // Project the material gradients onto the radius. The center has no ring edge.
-        vec2 radial = p / max(r, 1e-6);
-        float aa = clamp((abs(dot(radial, dx)) + abs(dot(radial, dy))) / marker.z, 0.003, 0.08);
-
-        bool start = i == 0, goal = i == 1, checkpoint = i >= 2;
-        vec3 tint = scene.markerPaint[i].rgb;
-        float highlighted = checkpoint ? step(1.0, marker.w) : scene.markerPaint[i].w;
-        float outline = ringCoverage(r, checkpoint ? scene.checkpointRadiusFactor : 0.96, 0.030, aa);
-        float paint = max((1.0 - smoothstep(0.0, 1.0, r)) * 0.12, outline * mix(0.55, 0.86, highlighted));
-        if (start && highlighted > 0.0) paint = max(paint, 0.72 * ringCoverage(r, 0.76, 0.025, aa));
-        if (goal) paint = max(paint, 0.65 * ringCoverage(r, 0.28, 0.025, aa));
-        // A captured checkpoint shares the start's tint. Its remaining track remembers the visit.
-        bool visited = checkpoint && scene.markerPaint[i].w > 0.0;
-        vec3 fillTint = checkpoint ? scene.markerPaint[0].rgb : tint;
-        float fill = 0.0;
-        if (!start && (marker.w > 0.0 || visited)) {
-            const float halfWidth = 0.055;
-            // Preserve the checkpoint's outside edge when swapping the two stroke widths.
-            float radius = goal ? 1.08 : 0.99 - halfWidth;
-            float track = ringCoverage(r, radius, halfWidth, aa);
-            float distanceToRing = abs(r - radius);
-            if (distanceToRing < 3.0 * halfWidth) {
-                bool lit = marker.w >= 1.0;
-                if (!lit && marker.w > 0.0) {
-                    float arc = fract(atan(p.x, abs(p.y) < 1e-6 ? 1e-6 : p.y) / 6.2831853);
-                    lit = arc <= marker.w;
-                }
-                if (lit) fill = track;
-                else paint = max(paint, 0.30 * track);
-                // Local glow follows the lit stroke and is occluded like the floor itself.
-                float halo = 1.0 - smoothstep(0.0, 3.0 * halfWidth, distanceToRing);
-                vec3 light = lit ? fillTint : visited ? 0.12 * tint : vec3(0.0);
-                emission += light * (0.65 * track + 0.18 * halo * halo);
-            }
-        }
-
-        // Fold all four cardinal arrows onto one axis, then add the appropriate heads.
-        vec2 q = abs(p);
-        float x = max(q.x, q.y), y = min(q.x, q.y);
-        float arrow = max(max(1.14 - x, x - 1.67), y - 0.058);
-        float headLength = start || goal ? 0.39 : 0.24;
-        float headSlope = start || goal ? 0.52 : 0.78;
-        if (!goal) arrow = min(arrow, max(max(1.81 - headLength - x, x - 1.81), y - (1.81 - x) * headSlope));
-        if (!start) arrow = min(arrow, max(max(1.07 - x, x - 1.07 - headLength), y - (x - 1.07) * headSlope));
-        paint = max(paint, 0.84 * (1.0 - smoothstep(0.0, aa, arrow)));
-        base = mix(mix(base, tint, paint), fillTint, fill);
-    }
-    return base;
-}
+#include "altar.glsl"
 
 // All parts of the emission sample one travelling heat wave in board coordinates.
 float lavaHeat(vec2 xy) {
@@ -232,7 +173,8 @@ vec3 seenColor(vec3 color, vec2 sight) {
 // Apply the same priorities as BoardMesh::materialAt. Only a grass/gravel
 // boundary is soft. The cup and non-floor overrides retain their own finish.
 SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
-                          inout float coating, mat2 grad, bool detail, out bool chartOverride) {
+                          inout float coating, mat2 grad, bool detail, out bool chartOverride, out vec3 emission) {
+    emission = vec3(0.0);
     // Check overrides in the surface's own chart before carrying the garden
     // over a shaft lip or up the bank at the foot of a wall.
     float finish = 0.0;
@@ -283,13 +225,51 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
             keepStone = paint.w == 2.0;
         }
     }
-    if (finish == 0.0) return SurfacePaint(color, vec2(0), 0.65, 0.0, 0.0);
+    // Build the altar on the terrain itself. A single outline governs all floor
+    // finishes and the reflected-light pass, even across authored gravel disks.
+    int site = chart == 0.0 ? altarAt(point) : -1;
+    float coverage = 0.0, shade = 1.0;
+    SurfacePaint slab;
+    if (site >= 0) {
+        vec3 pad = scene.markers[site].xyz;
+        vec2 marker = (point - pad.xy) / pad.z;
+        vec2 p = marker;
+        float d = altarEdge(site, p);
+        float relief = altarRelief(site, p);
+        float footprint = max(length(grad[0]), length(grad[1])) / pad.z;
+        float aa = clamp(footprint, 0.006, 0.08);
+        float jointShade = 1.0;
+        if (detail && d > -0.10) {
+            p = carvingHit(site, p, relief, footprint, jointShade);
+            d = altarEdge(site, p);
+        }
+        coverage = smoothstep(-aa, aa, d);
+        if (coverage > 0.0) {
+            slab = altarStone(site, p, grad / pad.z, relief, finish == 3.0);
+            // The progress ring spans the seams and stays on the physical capture radius.
+            slab.color = captureInlay(site, marker, clamp(footprint, 0.003, 0.08),
+                                      slab.color * jointShade, emission);
+            if (coverage >= 1.0) return slab;
+            emission *= coverage;
+        }
+        if (d > -0.22) shade = altarShade(site, p, d, relief);
+    }
     if (detail && keepStone) {
         // The blurred footprint includes curved ends and the frame. A centre in
         // the wall's margin leaves bare soil across the whole pebble and its shadow.
-        keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16;
+        keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16 && clearOfAltar(center);
     }
-    return gardenPaint(point, edge, finish == 3.0, grad, detail, keepStone, soilSlope);
+    SurfacePaint ground = finish == 0.0 ? SurfacePaint(color, vec2(0), 0.65, 0.0, 0.0)
+        : gardenPaint(point, edge, finish == 3.0, grad, detail, keepStone, soilSlope);
+    ground.color *= shade;
+    ground.lawn *= shade;
+    if (coverage > 0.0) {
+        ground.color = mix(ground.color, slab.color, coverage);
+        ground.slope = mix(ground.slope, slab.slope, coverage);
+        ground.roughness = mix(ground.roughness, slab.roughness, coverage);
+        ground.lawn *= 1.0 - coverage;
+    }
+    return ground;
 }
 
 vec3 reliefColor(vec3 color, float z) {
@@ -299,6 +279,21 @@ vec3 reliefColor(vec3 color, float z) {
 
 #include "indirect_light.glsl"
 #include "lava_light.glsl"
+
+// Screen-linear barycentrics divided by their gradients give perpendicular
+// distances in pixels, independent of camera tilt or triangle orientation.
+vec2 wireCoverage() {
+    vec3 b = vec3(triangleCoord, 1.0 - triangleCoord.x - triangleCoord.y);
+    vec3 dx = dFdx(b), dy = dFdy(b);
+    vec3 altitude = inversesqrt(max(dx * dx + dy * dy, vec3(1e-16)));
+    vec3 d = b * altitude;
+    float width = clamp(scene.skyOffset.w / 1250.0, 0.90, 1.60);
+    float edge = min(d.x, min(d.y, d.z)) / width;
+    // Fade subpixel slivers so dense bevels keep their texture.
+    float shortest = min(altitude.x, min(altitude.y, altitude.z)) / width;
+    float strength = mix(0.09, 0.86, smoothstep(0.65, 8.0, shortest));
+    return strength * (1.0 - smoothstep(vec2(0.45, 0.05), vec2(1.65, 0.90), vec2(edge)));
+}
 
 void main() {
     float mode = draw.options.x;
@@ -324,6 +319,8 @@ void main() {
         }
     }
     // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
+    bool wire = scene.wireframe > 0.0 && mode > 0.0;
+    vec2 lines = wire ? wireCoverage() : vec2(0);
     vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
     mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
     float footprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
@@ -358,7 +355,8 @@ void main() {
             // The gradients were taken before any fragment could exit in the fog.
             bool floorBase = mode == 3.0 || coating > 0.0;
             SurfacePaint paint = surfacePaint(materialPoint, draw.options.y, color, floorBase,
-                                              coating, floorBase ? groundGrad : mat2(dx, dy), true, chartOverride);
+                                              coating, floorBase ? groundGrad : mat2(dx, dy), true,
+                                              chartOverride, markerEmission);
             if (wall && coating > 0.0) bankPaint(paint, footprint);
             color = paint.color;
             lawn = paint.lawn;
@@ -393,7 +391,6 @@ void main() {
             fillNormal = normal;
             color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
-            else if (!wall) color = fieldPaint(color, materialPoint, dx, dy, markerEmission);
         }
         if (wall && !chartOverride && coating < 1.0) {
             vec3 rockColor, rockNormal = smoothNormal;
@@ -439,6 +436,10 @@ void main() {
     }
     if (mode > 0.5)
         color = compressHighlight(color);
+    if (wire) {
+        color = mix(color, vec3(0.002, 0.008, 0.016), 0.78 * lines.x);
+        color = mix(color, vec3(0.20, 0.94, 1.0), 0.93 * lines.y);
+    }
     if (sight.x < 1.0)
         color = seenColor(color, sight) + nightSky() * (1.0 - sight.x - sight.y);
     // All opaque surfaces, including the ball, expose direct visibility to the

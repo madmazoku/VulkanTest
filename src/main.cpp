@@ -204,7 +204,7 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
 int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
-    bool showMeasurements = false, heatHaze = true, previewSky = false;
+    bool showMeasurements = false, heatHaze = true, previewSky = false, wireframe = false;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
@@ -215,6 +215,8 @@ int main(int argc, char** argv)
             showVisibility = true;
         if (std::strcmp(argv[i], "--show-measurements") == 0)
             showMeasurements = true;
+        if (std::strcmp(argv[i], "--wireframe") == 0)
+            wireframe = true;
         if (std::strcmp(argv[i], "--no-heat-haze") == 0)
             heatHaze = false;
         if (std::strcmp(argv[i], "--preview-sky") == 0)
@@ -267,7 +269,7 @@ int main(int argc, char** argv)
             InputSystem input;
             BallHaptics haptics;
             RightDragOwner rightDrag = RightDragOwner::None;
-            GameMenu menu(showVisibility, showMeasurements, heatHaze);
+            GameMenu menu(showVisibility, showMeasurements, heatHaze, wireframe);
             FrameTimings frameTimings;
             BoardSimulation simulation(previewMarkers ? makePrototypeLevel() : LevelDefinition{});
             VisibilitySystem visibility(*simulation.mesh());
@@ -693,6 +695,7 @@ int main(int argc, char** argv)
                 lastView = {renderedCamera,  zoom,
                             viewingTilt,     float(double(now) / SDL_NS_PER_SECOND),
                             menu.heatHaze(), menu.skyBrightness()};
+                lastView.wireframe = menu.wireframe();
                 if (rendererChecks && frames < 80)
                 {
                     // Repeat the same camera sweep before and after changing the active checkpoint.

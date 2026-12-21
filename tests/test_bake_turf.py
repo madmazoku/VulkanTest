@@ -196,6 +196,60 @@ class TurfChecks(unittest.TestCase):
         for channel in (2, 3):
             self.assertAlmostEqual(average[channel], 128, delta=1)
 
+    def test_altar_masks_include_the_whole_arrow_and_keep_the_corners_open(self):
+        side = 128
+        grain = bake_turf.stone_grain(side)
+        *slabs, masks, profiles = bake_turf.altars(side, grain)
+        self.assertEqual(len(slabs), 3)
+        self.assertEqual(len(set(map(bytes, slabs))), 3)
+        for kind, reach in enumerate((1.84, 1.73, 1.84)):
+            # The maze and GardenGrid reserve these bounds (AltarSite).
+            arms = set()
+            for i, edge in enumerate(masks[kind::4]):
+                x = ((i % side + .5) / side - .5) * 4.5
+                y = ((i // side + .5) / side - .5) * 4.5
+                r = math.hypot(x, y)
+                if r < 1.0:
+                    self.assertGreater(edge, 128)
+                if r > reach or min(abs(x), abs(y)) > .91:
+                    self.assertLess(edge, 128)
+                if edge < 128:
+                    self.assertEqual(profiles[i*4 + kind], 0)
+                if slabs[kind][4*i + 1] > 128:
+                    self.assertGreater(edge, 128)
+                    if r > 1.48:
+                        arms.add(round(math.atan2(y, x) * 2 / math.pi) % 4)
+            self.assertEqual(arms, {0, 1, 2, 3})
+            self.assertGreater(max(profiles[kind::4]), 240)
+            self.assertGreater(max(slabs[kind][2::4]), 165)
+
+    def test_arrow_stones_clear_the_rim_and_have_radial_shafts(self):
+        for kind, pieces, shaft in [(0, 3, 1), (1, 3, 2), (2, 4, 2)]:
+            # Measure the unweathered profile along a spoke, including the disc.
+            cuts = []
+            inside = False
+            for i in range(1001):
+                x = i / 500
+                stone = bake_turf.altar_block(kind, x, 0, 0, 0)[0] > 0
+                if stone != inside:
+                    cuts.append(x)
+                    inside = stone
+            self.assertEqual(len(cuts), 2 * pieces)
+            self.assertGreater(cuts[2] - cuts[1], .06)
+            low, high = cuts[2 * shaft:2 * shaft + 2]
+            mid = (low + high) / 2
+            half_width = next(i / 500 for i in range(150)
+                              if bake_turf.arrow_stones(kind, mid, i / 500)[0] <= 0)
+            self.assertGreaterEqual(high - low, 2 * half_width)
+
+    def test_checkpoint_heads_share_a_rounded_profile(self):
+        for offset in (0., .04, .13, .19):
+            for lateral in (0., .035, .07, .105):
+                inner = bake_turf.arrow_stones(2, 1.190 + offset, lateral)
+                outer = bake_turf.arrow_stones(2, 1.805 - offset, lateral)
+                for a, b in zip(inner, outer):
+                    self.assertAlmostEqual(a, b)
+
     def test_bad_tile_is_rejected_before_upload(self):
         for side, size in [(0, 0), (3, 36), (4, 63)]:
             with self.assertRaises(ValueError):

@@ -85,9 +85,9 @@ void drawRunHud(const WorldFrame& world, std::size_t checkpointCount)
 }
 } // namespace
 
-GameMenu::GameMenu(bool showVisibility, bool showMeasurements, bool heatHaze)
+GameMenu::GameMenu(bool showVisibility, bool showMeasurements, bool heatHaze, bool wireframe)
     : showMeasurements_(showMeasurements), showVisibility_(showVisibility), heatHaze_(heatHaze),
-      forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
+      wireframe_(wireframe), forgetSpeed_(static_cast<int>(defaultSpeed - forgetSpeeds))
 {
 }
 
@@ -158,6 +158,8 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
                                 std::optional<std::uint32_t> seed, bool hasTouch)
 {
     MenuCommands commands;
+    if (ImGui::IsKeyPressed(ImGuiKey_F3, false))
+        wireframe_ = !wireframe_;
     hudButtons_.clear();
     const float buttonHeight = 36 * scale;
     auto capture = [&]() { commands.controlsHovered |= ImGui::IsItemHovered(); };
@@ -260,6 +262,17 @@ MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> reque
     capture();
     ImGui::Checkbox("Lava heat haze", &heatHaze_);
     capture();
+
+    if (ImGui::CollapsingHeader("Visualization"))
+    {
+        ImGui::Checkbox("Wireframe overlay", &wireframe_);
+        capture();
+        if (!hasTouch)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("F3");
+        }
+    }
 
     if (ImGui::CollapsingHeader("Physics"))
     {

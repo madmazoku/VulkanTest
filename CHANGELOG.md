@@ -4,6 +4,10 @@
 
 - Start checkpoint capture when the grounded ball's centre enters the thin inner ring. Hold for 0.3 seconds at a checkpoint or 0.4 seconds at the goal.
 - Fill the wider outer ring with a luminous cyan or gold arc. Visited checkpoints keep a faint violet glow after the respawn point moves.
+- Set the start, checkpoints and goal into distinct stone altars. Rounded stone arrows stand clear of each rim. A fine mosaic marks the braking surface in the goal bowl.
+- Reserve space for altars when placing walls, pits and flowers. Pebbles near a slab stay whole or give way to soil.
+- Inspect the visible triangle mesh over the textured scene with Visualization → Wireframe overlay, F3 or `--wireframe`.
+- Join raised altar platforms to the terrain with a smooth, rollable apron. The physical mesh follows the same slope as the rendered surface. Local cuts preserve the terrain around pits. Rounded slab edges, recessed joints and lower arrow stones share a parallax height map.
 
 ## [0.13.0] - Unreleased (AI-13)
 

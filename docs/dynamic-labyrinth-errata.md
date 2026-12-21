@@ -36,8 +36,8 @@ that stage, and its second planned commit.
 | 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted, merged in #13 (`6c0a583`) |
 | 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted, merged in #13 (`76537bd`) |
 | 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted, merged in #13 (`6a462a5`) |
-| 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted |
-| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground and textured goal bowl | Planned |
+| 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted (`e880e9f`) |
+| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground, textured goal bowl and wireframe overlay | Accepted |
 | 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, inlays and resting states | Planned |
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states and completion | Planned |
 | 1 | [1E.1](#pr-1e) | Football panels and seams | Planned |
@@ -82,7 +82,7 @@ in both cameras at zoom 0.8 and 1.9, including low and high resistance on seed 9
 Phone and Steam Deck hardware checks remain open. Check the finished masonry
 against the ground banks in 1C.3.
 The owner spotted gravel under the goal markings and pebbles cut by the cup rim.
-Address this with the protected altar footprints in 1D.1.
+See the protected altar footprints in 1D.1.
 
 **Accepted · 1B.5.** The ball presses grass, clover and flowers
 at the contact point, including impacts that rebound in the same step. Plants
@@ -188,8 +188,25 @@ scenes with many meteorites remain unmeasured. Retain POM for this PR.
 Windows smoke and Vulkan validation passed. The Android Debug APK built.
 Windows, Linux and Android produced identical texture data. Phone performance
 was checked as above. Steam Deck hardware and extended gameplay checks remain
-open. After integration of 1C, the next PR is 1D, starting with the three
-altar designs.
+open.
+
+**Accepted · 1D.0.** The thin checkpoint ring marks the capture radius.
+The outer ring fills clockwise in cyan over 0.3 s. Visited sites retain a faint
+violet track. The goal fills in gold over 0.4 s. These timings carry over to runes.
+
+**Accepted · 1D.1.** The start hill, both checkpoints and the goal bowl use three
+stone designs. Each has a circular mesh with its base at the mean elevation
+of the original cut circumference. A separate triangulated apron joins the level rim to the graded,
+slightly sloping cut. The height profile matches value, slope and curvature
+at both ends before tessellation. Stones, joints and shallow arrows use
+parallax and self-shadowing. The braking mosaic follows
+the physical braking material. Placement reserves the full reach of the arrows.
+On the ground a tighter outline excludes overlapping pebbles and keeps the gaps
+between stones open. A seed may yield a different layout if the previous one
+left too little space for an altar. The optional wireframe under Visualization
+shows the visible mesh over its textures. The rings stay in place until the
+carved phrases and capture wave in 1D.2–3.
+When profiling geometry later, check triangle density at wall fillets and caps.
 
 ## Eight stages and fifteen proposed PRs
 
@@ -449,11 +466,32 @@ the four stone arrows, read its state from light, and identify the individual
 site by its carved phrase. Use broad, gently bevelled shapes, restrained colour
 and a few large details. Reuse the stone finish established in 1C.
 
-1. **Structure and ground.** Fit shallow, slightly raised slabs to the existing
-   terrain. Set the arrows into the stone as four broad projections with coloured
-   inlays. Give the approach a smooth bevel. Keep the hill and bowl as the main
-   physical contours. Use shading for small lips, joints and grain so the ball
-   can roll across them smoothly. Preserve the current trigger radii and rules.
+1. **Structure and ground.** Cut a circular opening and insert a raised stone
+   platform. Before grading any site, sample the original terrain at equal
+   intervals along each cut circumference. Set the base to the mean of these
+   samples and keep the stone rim level. Fit the slope of the outer edge to
+   the same samples and limit it so the ball can climb the apron from the
+   downhill side. Ease back into the original terrain beyond the cut with
+   a quintic blend. Nearby sites whose grading zones reach each other's
+   cuts share a common reference plane.
+
+   The platform rises by 6% of the pad radius. The apron spans another 42%
+   of that radius beyond the rim. Match the circumference and middle of the
+   apron to the terrain sampling pitch. Keep a narrow strip at either end
+   to meet the rim and the cut at a shallow angle. Use a fan for the flat
+   checkpoint and add profile rings only for the hill and the cup. Split
+   only the triangles crossed by the cut. Pits retain the original terrain
+   planes up to the lip without any grading. Use the quintic Hermite weight
+   for the approach and terrain grading. Check the actual triangle angles
+   and roll onto the platform from rest at 25°.
+   The starting hill and goal bowl retain their heights relative to the
+   platform. The ball rides the same broad surface that casts shadows.
+
+   Leave a gap between the rim and each arrow. Use separate low stones with
+   coloured inlays, rounded tips and a square or radially elongated shaft.
+   Mirror the two checkpoint heads. Vary grain and seams slightly. Trace
+   parallax for the carving and half-depth arrow stones. Keep the capture
+   ring anchored to the trigger radius across the joints.
 
    | Site | Construction | Direction and permanent inlay |
    |---|---|---|

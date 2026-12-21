@@ -396,6 +396,125 @@ def stone_grain(side):
     return pixels
 
 
+def rounded_head(u, v, length, half_width, fillet):
+    """Signed distance to a rounded triangular block, measured back from its tip."""
+    # Mirror about the arrow axis. Offset a smaller triangle outwards so its
+    # three circular corners meet the straight sides tangentially.
+    x, dx, dy = u - fillet, length - 2 * fillet, half_width - fillet
+    t = max(0., min(1., (x * dx + v * dy) / (dx * dx + dy * dy)))
+    side = math.hypot(x - t * dx, v - t * dy)
+    back = math.hypot(x - dx, max(0., v - dy))
+    distance = min(side, back)
+    inside = x <= dx and v * dx <= x * dy
+    return fillet + (distance if inside else -distance)
+
+
+def arrow_stones(kind, a, b):
+    """Separate stones along a radius. Both checkpoint tips use the same profile."""
+    # Inner end, outer end, head length, head half-width, shaft half-width.
+    inner, outer, length, width, stem = (
+        (1.205, 1.800, .298, .222, .098),  # Outward
+        (1.290, 1.693, .213, .169, .078),  # Inward
+        (1.190, 1.805, .207, .152, .071),  # Paired
+    )[kind]
+    if kind == 0:
+        u = outer - a
+    elif kind == 1:
+        u = a - inner
+    else:
+        u = min(a - inner, outer - a)
+    head = rounded_head(u, b, length, width, .031)
+    low = inner if kind == 0 else inner + length + .012
+    high = outer if kind == 1 else outer - length - .012
+    # The bridge is longer along the radius than across it, including at the goal.
+    x, y = max(low - a, a - high) + .035, b - stem + .035
+    shaft = .035 - math.hypot(max(x, 0.), max(y, 0.)) - min(0., max(x, y))
+    if head > shaft:
+        return head, head - .25 * width, .82
+    return shaft, shaft - .52 * stem, .73
+
+
+def altar_block(kind, x, y, warp, chip):
+    """Return the outline, joint clearance, inlay and tone in units of one pad radius."""
+    r = math.hypot(x, y)
+    a, b = max(abs(x), abs(y)), min(abs(x), abs(y))
+    arm = (0 if x > 0 else 2) if abs(x) > abs(y) else (1 if y > 0 else 3)
+    lean = (.035, -.064, .047, -.023)[arm]
+    start, goal = kind == 0, kind == 1
+    rim = (1.115, 1.205, 1.105)[kind]
+    core = rim - r + warp
+    if a > rim - .22 and b < .65:
+        # Leave daylight between each arrow and the rim. Weather the edges
+        # without changing the proportions of the paired heads.
+        edge, inset, tone = arrow_stones(kind, a + .32 * warp + lean * b, abs(b + .45 * chip))
+        if edge > core:
+            return edge, 1.65 * edge, inset, tone + lean
+    outline = core
+
+    # Staggered joints leave a wide, flat band for the future inscription.
+    angle = math.atan2(y, x)
+    courses = (8, 12, 8)[kind]
+    cell = angle * courses / math.tau + .5 + .025 * math.sin(3 * angle) + .8 * warp
+    seam = min(cell % 1, 1 - cell % 1) * math.tau * r / courses
+    tone = .71 + .17 * (math.floor(cell) * .618 % 1)
+    band = (.665, .805, .705)[kind]
+    distance = r - band + chip
+    joint = min(core, abs(distance))
+    if distance > 0:
+        joint = min(joint, seam)
+    elif start:
+        # Four large shoulder stones below a round summit.
+        joint = min(joint, abs(r - .425 + warp))
+        if r > .425:
+            joint = min(joint, .707 * abs(a - b))
+        tone = .90 if r < .425 else .69 + lean
+    elif goal:
+        # Recessed annular courses lead into the fine braking mosaic.
+        joint = min(joint, abs(r - .59 + chip), abs(r - .37 + warp))
+        tone = .54 + .24 * r
+    else:
+        tone = .77
+    return outline, joint, -1, tone
+
+
+def altars(side, grain):
+    """Stone finishes and RGB fields of footprint and height for the three designs."""
+    span = 4.5
+    masks = bytearray(4 * side * side)
+    profiles = bytearray(len(masks))
+    layers = []
+    for kind in range(3):
+        surface = bytearray(len(masks))
+        height = []
+        for j in range(side):
+            y = ((j + .5) / side - .5) * span
+            for i in range(side):
+                x = ((i + .5) / side - .5) * span
+                k = 4 * (j * side + i)
+                grain_x, grain_y, grit, _ = (v - 128 for v in grain[k:k+4])
+                warp = (.032 * grain_x + .014 * grain_y) / 128
+                chip = (.024 * grain_y + .012 * grit) / 128
+                edge, joint, ink, tone = altar_block(kind, x, y, warp, chip)
+                masks[k + kind] = max(0, min(255, round(128 + 300 * edge)))
+                # A wide rounded shoulder catches oblique light. A gentler crown
+                # breaks up flat highlights without adding collision ridges.
+                bevel = fade(max(0., min(1., (joint - .004) / .078)))
+                crown = fade(max(0., min(1., joint / .15)))
+                stone = fade(max(0., min(1., (joint - .005) / .021)))
+                inlay = fade(max(0., min(1., .5 + ink * side / span)))
+                seat = max(0., 1 - abs(ink) / .021)
+                value = (.14 + (.58 + .28 * bevel) * stone) * tone - .16 * seat
+                surface[k] = max(0, min(255, round(value * 255)))
+                surface[k+1] = round(255 * inlay)
+                # The same relief supplies both ray intersections and normals.
+                h = max(0., .045 * bevel + .009 * stone + .011 * crown + .008 * inlay - .011 * seat)
+                profiles[k + kind] = round(255 * h / .073)
+                height.append(h * side / span)
+        write_slopes(surface, 2, height, side)
+        layers.append(surface)
+    return (*layers, masks, profiles)
+
+
 def mip_chain(data, side):
     """Halve each periodic axis with a box filter centered between texels."""
     if side < 1 or side & (side - 1) or len(data) != 4 * side * side:
@@ -413,9 +532,10 @@ def mip_chain(data, side):
 
 def write_header(path):
     stones = pebble_layout(SIDE)
+    grain = stone_grain(SIDE)
     layers = [mip_chain(layer, SIDE) for layer in
               (bake(SIDE), tips(), *plants(), *gravel(SIDE, stones),
-               stone_cells(SIDE, stone_sites()), stone_grain(SIDE), crushed_stone(SIDE, stones))]
+               stone_cells(SIDE, stone_sites()), grain, crushed_stone(SIDE, stones), *altars(SIDE, grain))]
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:
