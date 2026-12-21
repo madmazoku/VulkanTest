@@ -307,6 +307,10 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
     // onto the bevelled channel lips while the ball is in capture range.
     float captureState = scene.altarCapture[site];
     float zoneLit = clamp(captureState, 0.0, 1.0);
+    bool goalComplete = site == 1 && captureState >= 1.5;
+    // Symmetrical exponential cusp (~3.6 s period): long steady glow, brief bright bloom peak, smooth return.
+    float breathPhase = fract(scene.lava.w / 3.6);
+    float goalBreath = goalComplete ? exp(-11.0 * abs(breathPhase - 0.5)) : 0.0;
     float pulse = scene.altarPulse[site];
     vec3 sitePulseTint = site == 1 ? scene.markerPaint[1].rgb : linearRgb(vec3(0.58, 0.95, 1.00));
     float stonePulse = pulse;
@@ -330,21 +334,17 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
             paint.roughness = mix(paint.roughness, gem.roughness, gem.cover);
         }
     }
-    if (zoneLit > 0.0 && site != 0 && dr < chanHalf + 0.095) {
+    if ((zoneLit > 0.0 || goalComplete) && site != 0 && dr < chanHalf + 0.095) {
         vec3 gemTint = site == 1 ? linearRgb(vec3(1.00, 0.72, 0.20))
                                  : linearRgb(vec3(0.76, 0.54, 1.00));
+        float gemLevel = goalComplete ? mix(0.85, 2.10, goalBreath) : zoneLit;
         float gemBoost = 1.0 + 0.45 * max(pulse, 0.0);
         if (gem.channel > 0.0) {
             vec3 hotGem = mix(gemTint, vec3(1.0), 0.28 * gem.cover);
-            float innerGlow = mix(0.26, 1.0, gem.cover) * gem.channel * zoneLit;
-            paint.color = mix(paint.color, hotGem * 1.15, 0.58 * innerGlow);
-            emission += hotGem * (0.92 * gem.cover + 0.20) * gem.channel * zoneLit * gemBoost;
+            float innerGlow = mix(0.26, 1.0, gem.cover) * gem.channel * min(gemLevel, 1.0);
+            paint.color = mix(paint.color, hotGem * 0.90, 0.45 * innerGlow);
+            emission += hotGem * (1.35 * gem.cover + 0.16) * gem.channel * gemLevel * gemBoost;
         }
-        // Soft light spill onto the bevelled stone lips bordering the lit gem channel.
-        float lipDist = max(dr - chanHalf, 0.0);
-        float lipFade = max(0.0, 1.0 - lipDist / 0.095);
-        float spill = lipFade * lipFade * lipFade / (1.0 + 18.0 * (lipDist / 0.095) * (lipDist / 0.095));
-        emission += gemTint * (0.12 * spill * (1.0 - gem.channel) * zoneLit * gemBoost);
     }
 
     // Apply carved Elder Futhark glyphs and the dramatic whole-rune clockwise capture wave.
@@ -373,21 +373,30 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
 
         float glow = 0.0;
         float flare = 0.0;
+        float extraCoreWhite = 0.0;
         vec3 glyphTint = scene.markerPaint[0].rgb;
         if (site == 0) {
-            // Start: vivid electric sapphire blue so it reads as glowing rather than dimmed.
-            glow = 1.32;
+            // Start glows only while it is still the active respawn point.
+            bool startActive = scene.markerPaint[0].w > 0.0;
             glyphTint = scene.markerPaint[0].rgb;
+            if (startActive) {
+                // Keep a bright ice-white spine inside a crisp sapphire halo so it reads as light without washing the stone.
+                glow = 1.38;
+                extraCoreWhite = 0.34;
+            } else {
+                paint.color = mix(paint.color, glyphTint * 0.45, 0.40 * groove);
+                glow = 0.0;
+            }
         } else if (site == 1) {
-            // Goal: quiet gilded waiting inlay (dim in shadow) -> dramatic gold flare-dip-lock wave.
-            bool complete = captureState >= 1.5;
+            // Goal: quiet gilded waiting inlay -> dramatic gold wave -> softly breathing emerald runes.
+            bool complete = goalComplete;
             vec3 dimGold = linearRgb(vec3(0.95, 0.70, 0.24));
             vec3 litGold = scene.markerPaint[1].rgb;
             paint.color = mix(paint.color, dimGold * 0.65, 0.26 * groove);
-            float baseGlow = complete ? 0.92 : mix(0.08, steadyGlow, blendT);
+            float baseGlow = complete ? mix(0.90, 2.25, goalBreath) : mix(0.08, steadyGlow, blendT);
             float waveSurge = complete ? 0.0 : max(env - steadyGlow, 0.0);
             glow = max(0.08, baseGlow + waveSurge + (complete ? 1.15 * pulse : 0.0));
-            flare = waveSurge / 1.88 + (complete ? max(pulse, 0.0) : 0.0);
+            flare = waveSurge / 1.88 + (complete ? max(pulse, 0.0) + 0.48 * goalBreath : 0.0);
             glyphTint = mix(dimGold, litGold, complete ? 1.0 : blendT);
         } else {
             // Checkpoint: unvisited dark or visited readable violet -> lighter icy blue flare-dip-lock wave.
@@ -406,22 +415,17 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
         if (glow > 0.0) {
             float flareAmt = clamp(flare, 0.0, 1.0);
             float activeGlow = smoothstep(0.18, 0.62, glow);
-            // Keep the primary light seated inside the bold V-cut groove (brighter along its deepest spine).
+            // Drive true HDR emission strictly from the carved V-cut groove so
+            // post-process bloom spills optical light across neighbouring stone and the ball.
             float cut = max(groove, (1.0 - smoothstep(0.080, 0.185 + aaGlyph, dist)) *
                                         smoothstep(0.012, 0.048, footprint));
             float spine = cut * cut;
-            // Subtle soft stone glow seated close to the bold V-cut; no painted outline.
-            float t = smoothstep(0.0, 0.90, rune.r);
-            float aura = t * t * t;
-            float whiteMix = (0.12 + 0.65 * flareAmt) * activeGlow;
-            vec3 coreColor = mix(glyphTint, vec3(1.0), whiteMix * (0.35 + 0.65 * spine));
-            paint.color = mix(paint.color, coreColor * (1.05 + 0.30 * flareAmt),
-                              cut * min(1.0, glow * 0.95));
-            // Keep the glossy inlaid sheen on lit runes as well.
+            float whiteMix = max((0.08 + 0.55 * flareAmt) * activeGlow, extraCoreWhite);
+            vec3 coreColor = mix(glyphTint, vec3(1.0), whiteMix * (0.20 + 0.80 * spine));
+            // Keep the glossy inlaid sheen inside the recessed cut; light comes from HDR emission.
             paint.roughness = mix(paint.roughness, 0.16, cut);
-            float cutEmit = (0.38 * cut + 0.72 * spine) * glow;
-            float spillEmit = (0.09 + 0.16 * flareAmt) * aura * min(glow, 1.45) * activeGlow;
-            emission += coreColor * cutEmit + glyphTint * spillEmit;
+            float cutEmit = (0.85 * cut + (1.45 + 0.35 * extraCoreWhite) * spine) * glow;
+            emission += coreColor * cutEmit;
         }
     }
 

@@ -13,7 +13,7 @@ float throughOpening(vec3 p, vec3 q, vec4 opening, float patchRadius, out vec3 h
 // the same radiance with the actual fine-scale fissure pattern.
 float veinHeight(float flash) { return 0.85 + 0.5 * min(1.0, flash); }
 vec3 veinRadiance(float heat, float flash) {
-    return vec3(.44, .016, .002) * (.09 + .91 * heat) + vec3(1.55, .245, .016) * flash;
+    return vec3(1.45, .09, .006) * (.18 + .82 * heat) + vec3(2.1, .34, .022) * flash;
 }
 
 const vec2 ring[6] = vec2[](vec2(1,0), vec2(-1,0), vec2(.5,.8660254),
@@ -97,7 +97,7 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
 
         float heat = lavaHeat(q.xy);
         float flash = impact ? impactGlow(q.xy) : 0.0;
-        vec3 emission = vec3(1.0, .078, .006) * (.24 + .76 * heat)
+        vec3 emission = vec3(2.8, .34, .02) * (.28 + .72 * heat)
                       + vec3(5.0, .95, .05) * flash;
         result += open * emission * litPatch(m, f0, n, eye, ray, vec3(0,0,1), patchArea);
     }

@@ -13,6 +13,8 @@ layout(location = 0) out vec4 pixel;
 layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1) uniform sampler2D sceneDepth;
 layout(set = 0, binding = 2) uniform sampler2D sightMask;
+layout(set = 0, binding = 3) uniform sampler2D bloomTex;
+const float bloomStrength = 0.45;
 layout(push_constant) uniform Heat {
     mat4 clipToBoard;
     vec4 sight;
@@ -89,13 +91,14 @@ vec3 sampleScene(ivec2 p, ivec2 size, vec3 original) {
 void main() {
     ivec2 p = ivec2(gl_FragCoord.xy);
     vec4 base = texelFetch(scene, p, 0);
+    ivec2 size = textureSize(scene, 0);
     if (heat.pit.w == 0.0) {
-        pixel = presentColor(base.rgb);
+        vec3 glow = texture(bloomTex, gl_FragCoord.xy / vec2(size)).rgb;
+        pixel = presentColor(compressHighlight(base.rgb + bloomStrength * glow));
         return;
     }
 
     if (base.a == 0.0) discard;
-    ivec2 size = textureSize(scene, 0);
     vec2 clip = 2.0 * gl_FragCoord.xy / vec2(size) - 1.0;
     float depth = texelFetch(sceneDepth, p, 0).r;
     vec3 hit = boardPoint(clip, depth);
@@ -122,5 +125,7 @@ void main() {
     vec2 f = fract(shift);
     vec3 a = mix(sampleScene(q, size, base.rgb), sampleScene(q + ivec2(1, 0), size, base.rgb), f.x);
     vec3 b = mix(sampleScene(q + ivec2(0, 1), size, base.rgb), sampleScene(q + ivec2(1), size, base.rgb), f.x);
-    pixel = presentColor(mix(a, b, f.y));
+    vec2 bloomUv = clamp((vec2(q) + f + 0.5) / vec2(size), 0.0, 1.0);
+    vec3 glow = texture(bloomTex, bloomUv).rgb;
+    pixel = presentColor(compressHighlight(mix(a, b, f.y) + bloomStrength * glow));
 }

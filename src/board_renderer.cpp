@@ -163,7 +163,7 @@ glm::vec4 appearance(BoardMaterial material)
     case BoardMaterial::Smooth:
         return {1, 1, 1, 1}; // Alpha selects turf shading in the material overrides.
     case BoardMaterial::Hole:
-        return {.19f, .29f, .32f, 0};
+        return {.26f, .22f, .20f, 0};
     case BoardMaterial::Grip:
         return {1, 1, 1, 2}; // Both floor finishes share one physical scale.
     case BoardMaterial::Cup:

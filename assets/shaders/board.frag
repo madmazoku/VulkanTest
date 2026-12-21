@@ -137,7 +137,8 @@ float impactGlow(vec2 xy) {
 vec4 crackLight(vec2 xy, vec2 uv, float aa) {
     float heat = lavaHeat(xy);
     float flash = impactGlow(xy);
-    vec3 ember = mix(vec3(0.10, 0.002, 0.001), vec3(1.0, 0.13, 0.006), heat);
+    // Push hot molten cracks into HDR so thin lines survive the half-res bloom downsample.
+    vec3 ember = mix(vec3(0.14, 0.003, 0.001), vec3(2.8, 0.36, 0.02), heat);
     if (uv.y < 0.0) {
         float d = abs(uv.x);
         float core = 1.0 - smoothstep(0.08, 0.16 + aa, d);
@@ -313,7 +314,7 @@ void main() {
                 return;
             }
             pixel = crackLight(localPosition.xy, materialPoint, aa);
-            pixel.rgb = seenColor(compressHighlight(pixel.rgb), sight);
+            pixel.rgb = seenColor(pixel.rgb, sight);
             return;
         }
     }
@@ -431,10 +432,18 @@ void main() {
             color = shade(material, fillNormal, normal, light, eye, direct, indirect);
             mat3 toBoard = mat3(scene.worldToBoard);
             color += lavaLight(localPosition, n, toBoard * normal, toBoard * eye, material, ball);
+            if (shaft && coating < 1.0) {
+                float depth = localPosition.z - scene.boardSize.w;
+                float heat = lavaHeat(localPosition.xy);
+                float flash = impactGlow(localPosition.xy);
+                float up = 1.0 - smoothstep(0.0, 1.15, depth);
+                // Warm diffuse upwelling light from the molten pool onto the lower basalt shaft wall.
+                color += (1.0 - coating) * up * up *
+                         (vec3(0.42, 0.068, 0.008) * (0.35 + 0.65 * heat) +
+                          vec3(1.10, 0.24, 0.025) * flash);
+            }
         }
     }
-    if (mode > 0.5)
-        color = compressHighlight(color);
     if (wire) {
         color = mix(color, vec3(0.002, 0.008, 0.016), 0.78 * lines.x);
         color = mix(color, vec3(0.20, 0.94, 1.0), 0.93 * lines.y);
