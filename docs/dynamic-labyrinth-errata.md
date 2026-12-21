@@ -38,9 +38,10 @@ that stage, and its second planned commit.
 | 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted, merged in #13 (`6a462a5`) |
 | 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted (`e880e9f`) |
 | 1 | [1D.1](#pr-1d) | Three altar designs, protected ground, textured goal bowl and wireframe overlay | Accepted (`a2b5f0d`) |
-| 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, jewelled joints and resting states | Accepted |
-| 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted (local glow temporary; bloom moved to 1E) |
-| 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass` | Next (planned release tag after completion) |
+| 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, jewelled joints and resting states | Accepted, merged in #14 (`ff83839`) |
+| 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted, merged in #14 (`ff83839`; bloom moved to 1E) |
+| 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass`, altar cusp pulse and warm lava walls | Accepted, merged in #15 (`4d8af13`) |
+| 1 | [1E.2](#pr-1e) | Quarter-res bloom optimization and soft-edged beacon cores | Accepted, merged in #15 (`8f2dab0`) |
 | 1 | [1F.1](#pr-1f) | Football panels and seams | Planned |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
 | 2 | [2B](#pr-2b) | Live geometry changes and fog preservation | Planned |
@@ -627,7 +628,7 @@ At close range, each carving should be legible.
 
 ### PR 1E
 
-**Post-process glow / bloom (next).** The local SDF halo in
+**Post-process glow / bloom.** The local SDF halo in
 [altar.glsl](../assets/shaders/altar.glsl) is bounded to each glyph cell and
 clipped inside `ScenePass`'s current `R8G8B8A8_SRGB` target, so strong emission
 reads as painted colour inside the carving rather than light spilling across
@@ -893,9 +894,17 @@ Verify readability on a small screen and measure sustained performance.
 
 ### PR 7A
 
-**Formerly PR11, currently on hold.** Collect frame and GPU timings throughout the
-labyrinth series on Windows, Steam Deck and Android. Use them to tune a live slider
-from Performance to Quality. Keep Balanced if measurements justify the extra step.
+**Formerly PR11, currently on hold.** During gameplay development, aim for
+more than 30 FPS on the reference Samsung. Revisit sustained 60 FPS once the
+core mechanics are playable. Update the [frame budget](frame-budget.md) at
+release tags and on explicit request. Record per-device CPU and GPU timings,
+amortized event costs and the last measured revision for unavailable devices.
+Test camera culling first, then assess any additional savings from fog culling.
+Preserve off-screen shadows, indirect light, fog memory and beacon occlusion.
+Keep native resolution and current shading in Quality. Consider simpler shaders
+and dynamic resolution for low-end hardware in Performance only.
+Use Windows, Steam Deck and Android results to tune a live slider from
+Performance to Quality. Keep Balanced if measurements justify the extra step.
 See the [graphics profile proposal](rendering-plan.md#pr11--производительность-и-профили-графики).
 
 **Check.** Compare the same warmed-up scene and trajectory across profiles. Verify

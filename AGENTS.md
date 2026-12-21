@@ -9,6 +9,9 @@ before changing architecture or repository workflows.
 - Update [the code reference](docs/code-reference.md) in the same change when modules, classes,
   responsibilities or public contracts change. Update the relevant guide when commands or behavior change.
   Add new documents to [the index](docs/README.md). Keep README quick-start links accurate.
+- Update the [frame budget](docs/frame-budget.md) only when tagging a release or on explicit
+  request. Use the fixed scenario on available hardware and record the measured revision.
+  For unavailable devices, keep the previous measurements with their revision.
 - Format owned C++/Java with tools/format-code.ps1; do not format or edit third_party without a specific task.
 - VERSION is the numeric version authority. Use tools/version.py for full release/tag metadata.
 - Never stage signing/, credentials, local configuration, generated builds or logs. Check the actual staged diff.
