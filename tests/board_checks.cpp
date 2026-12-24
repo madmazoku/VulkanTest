@@ -1816,6 +1816,22 @@ int main()
         }
     }
 
+    // The game draws any 32-bit seed. Spread the sample over that range and name each failure.
+    for (std::uint32_t i = 0; i < 128; ++i)
+    {
+        const std::uint32_t seed = i * 2654435769u;
+        try
+        {
+            const vt::BoardMesh mesh(vt::makeRandomLevel(seed));
+            expect(!mesh.triangles().empty(), "A generated layout must produce a mesh");
+        }
+        catch (const std::exception& error)
+        {
+            std::fprintf(stderr, "Layout seed %u: %s\n", static_cast<unsigned>(seed), error.what());
+            expect(false, "Every sampled seed must produce a mesh");
+        }
+    }
+
     const auto rejects = [&](auto change)
     {
         vt::LevelDefinition invalid;

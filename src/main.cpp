@@ -31,6 +31,27 @@ struct LoadedBoard
     std::optional<BoardDrawing> drawing;
 };
 
+// A rare generated outline can defeat the floor mesher. Another seed is as good as the first one.
+void resetRandomLevel(BoardSimulation& simulation, const BoardPhysicsSettings& settings, std::uint32_t seed)
+{
+    constexpr int attempts = 4;
+    for (int attempt = 1;; ++attempt, seed += 0x9e3779b9u)
+    {
+        try
+        {
+            simulation.reset(makeRandomLevel(seed, settings));
+            return;
+        }
+        catch (const std::logic_error& error)
+        {
+            SDL_Log("Layout seed %u failed (attempt %d of %d): %s", static_cast<unsigned>(seed), attempt,
+                    attempts, error.what());
+            if (attempt == attempts)
+                throw;
+        }
+    }
+}
+
 // Workers own their simulation copy. Vulkan, ImGui and the active run stay on the main thread.
 auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::optional<std::uint32_t> seed)
 {
@@ -39,7 +60,7 @@ auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::opti
                       {
                           const auto previousMesh = current.mesh();
                           if (seed)
-                              current.reset(makeRandomLevel(*seed, settings));
+                              resetRandomLevel(current, settings, *seed);
                           else
                               current.restartWithPhysics(settings);
                           LoadedBoard result{std::move(current), std::nullopt};
@@ -465,17 +486,19 @@ int main(int argc, char** argv)
                             ++loadCheckFrames;
                         continue;
                     }
+                    // If even the first load fails, play continues on the default board.
+                    loadingFirstBoard = false;
                     try
                     {
                         auto next = pendingBoard.get();
-                        loadingFirstBoard = false;
-                        simulation = std::move(next.simulation);
-                        fog.restart();
+                        // Build everything that can fail before replacing the active board.
                         if (next.drawing)
                         {
+                            visibility = VisibilitySystem(*next.simulation.mesh());
                             drawing = std::move(*next.drawing);
-                            visibility = VisibilitySystem(*simulation.mesh());
                         }
+                        simulation = std::move(next.simulation);
+                        fog.restart();
                         previous = simulation.frame();
                         accumulator = 0;
                         pendingLift = 0;
@@ -483,8 +506,9 @@ int main(int argc, char** argv)
                         dt = 0;
                         menu.close();
                     }
-                    catch (const std::invalid_argument& error)
+                    catch (const std::exception& error)
                     {
+                        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Board loading failed: %s", error.what());
                         menu.reportPhysicsError(error.what());
                     }
                 }

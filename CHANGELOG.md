@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.18.0] - Unreleased (AI-18)
+
+- Retry random layout generation with another seed when a floor mesh cannot be built, and log the failing seed. If every attempt fails, keep the current board instead of closing the game.
+
 ## [0.15.0] - Unreleased (AI-15)
 
 - Switch the offscreen scene buffer to linear HDR (`RGBA16F` with `sRGB8` fallback) and add a 4-level mip-chain bloom pass (`B10G11R11_UFLOAT`, `RGBA16F` fallback) before highlight compression and display encoding.
