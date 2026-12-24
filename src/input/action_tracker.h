@@ -22,6 +22,12 @@ class ActionTracker
         return result;
     }
 
+    // Accept the current button state without reporting presses.
+    void hold(const ActionFlags& down)
+    {
+        previous_ = down;
+    }
+
   private:
     ActionFlags previous_{};
 };

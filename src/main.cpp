@@ -393,7 +393,8 @@ int main(int argc, char** argv)
                         background = false;
                         last = SDL_GetTicksNS();
                     }
-                    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK && !e.key.repeat)
+                    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK && !e.key.repeat &&
+                        !pendingBoard.valid())
                     {
                         menu.toggle();
                         pinch.reset();
@@ -467,12 +468,14 @@ int main(int argc, char** argv)
                 const bool validViewport = viewport->Size.x > 0 && viewport->Size.y > 0;
                 if (pendingBoard.valid())
                 {
+                    // Presses made on the loading screen must not act on the new board.
+                    input.discardPending();
+                    pinch.reset();
                     if (pendingBoard.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                     {
                         haptics.stop();
                         accumulator = 0;
                         pendingLift = 0;
-                        pinch.reset();
                         if (loadingFirstBoard)
                             ImGui::GetForegroundDrawList()->AddRectFilled(
                                 viewport->Pos,

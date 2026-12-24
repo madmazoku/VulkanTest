@@ -25,6 +25,12 @@ void MouseInput::onEvent(const SDL_Event& event)
         pendingHop_ = true;
 }
 
+void MouseInput::discardPending()
+{
+    pendingHop_ = false;
+    pendingX_ = pendingY_ = wheel_ = 0;
+}
+
 InputFrame MouseInput::getFrame(const InputUpdate& update)
 {
     InputFrame frame;

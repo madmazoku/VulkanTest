@@ -59,6 +59,19 @@ void KeyboardInput::onEvent(const SDL_Event& event)
     }
 }
 
+void KeyboardInput::discardPending()
+{
+    int numkeys = 0;
+    const bool* keys = SDL_GetKeyboardState(&numkeys);
+    ActionFlags down{};
+    for (const auto& binding : bindings)
+    {
+        down[actionIndex(binding.action)] = keys && binding.key < numkeys && keys[binding.key];
+    }
+    actions_.hold(down);
+    pendingPresses_ = {};
+}
+
 InputFrame KeyboardInput::getFrame(const InputUpdate& update)
 {
     const bool enabled = update.context.focused && !update.context.captureKeyboard;

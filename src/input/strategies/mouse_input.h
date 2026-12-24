@@ -13,6 +13,7 @@ class MouseInput final : public IInputStrategy
         return InputSource::Mouse;
     }
     void onEvent(const SDL_Event& event) override;
+    void discardPending() override;
     InputFrame getFrame(const InputUpdate& update) override;
     void calibrate() override;
 

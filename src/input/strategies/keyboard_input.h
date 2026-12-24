@@ -19,6 +19,7 @@ class KeyboardInput final : public IInputStrategy
         return InputSource::Keyboard;
     }
     void onEvent(const SDL_Event& event) override;
+    void discardPending() override;
     InputFrame getFrame(const InputUpdate& update) override;
     void calibrate() override;
 

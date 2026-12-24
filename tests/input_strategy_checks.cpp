@@ -262,7 +262,22 @@ int checkInputStrategies()
             stick.getFrame({0.016f, 25, {false, false, false}});
             check(!stick.getFrame(update).pressed(Action::Hop), "restoring focus with West held cannot hop");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, false);
-            SDL_UpdateJoysticks();
+            const auto setStart = [&](bool down)
+            {
+                SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_START, down);
+                SDL_UpdateJoysticks();
+                while (SDL_PollEvent(&event))
+                    stick.onEvent(event);
+            };
+            setStart(true);
+            stick.discardPending();
+            check(!stick.getFrame(update).pressed(Action::Settings),
+                  "a button held through loading is not a new press");
+            setStart(false);
+            stick.getFrame(update);
+            setStart(true);
+            check(stick.getFrame(update).pressed(Action::Settings), "pressing it again after loading works");
+            setStart(false);
         }
     }
     auto checkShove = [&](SDL_JoystickID id, SDL_SensorType accel)

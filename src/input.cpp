@@ -46,6 +46,13 @@ void InputSystem::onEvent(const SDL_Event& event)
     strategy_->onEvent(event);
 }
 
+void InputSystem::discardPending()
+{
+    strategy_->discardPending();
+    uiPresses_ = {};
+    uiZoom_ = 0;
+}
+
 InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
 {
     if (!strategy_->connected())
