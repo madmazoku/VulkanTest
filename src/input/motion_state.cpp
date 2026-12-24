@@ -120,6 +120,15 @@ void MotionState::calibrate()
     diagnostics_.tilt = {};
 }
 
+void MotionState::rotateScreen(int quarterTurns)
+{
+    for (auto* samples : {&acceleration_, &gyro_})
+        samples->sum = glm::dvec3(screenAxes(Vec3(samples->sum), quarterTurns));
+    diagnostics_.acceleration = screenAxes(diagnostics_.acceleration, quarterTurns);
+    diagnostics_.angularVelocity = screenAxes(diagnostics_.angularVelocity, quarterTurns);
+    estimator_.rotateScreen(quarterTurns);
+}
+
 void MotionState::reset()
 {
     *this = MotionState{};

@@ -42,6 +42,7 @@ VkDescriptorPool g_DescriptorPool = VK_NULL_HANDLE;
 ImGui_ImplVulkanH_Window g_MainWindowData;
 vt::SwapchainPlan g_SwapchainPlan;
 bool g_SwapChainRebuild = false;
+bool g_SwapChainSuboptimal = false;
 bool g_SurfaceLost = false;
 vt::BoardRenderer g_BoardRenderer;
 vt::ScenePass g_Scene;
@@ -316,7 +317,7 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     swapchain.imageArrayLayers = 1;
     swapchain.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     swapchain.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    swapchain.preTransform = caps.currentTransform;
+    swapchain.preTransform = plan.transform;
     swapchain.compositeAlpha = alpha;
     swapchain.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     swapchain.clipped = VK_TRUE;
@@ -409,8 +410,9 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     }
     g_BoardRenderer.createPipelines(g_Device, g_Scene.renderPass());
     wd->FrameIndex = wd->SemaphoreIndex = 0;
-    SDL_Log("Swapchain ready: request=%dx%d extent=%ux%u images=%u", plan.requestedWidth,
-            plan.requestedHeight, extent.width, extent.height, wd->ImageCount);
+    SDL_Log("Swapchain ready: request=%dx%d extent=%ux%u images=%u transform=%#x (screen %#x)",
+            plan.requestedWidth, plan.requestedHeight, extent.width, extent.height, wd->ImageCount,
+            static_cast<unsigned>(plan.transform), static_cast<unsigned>(caps.currentTransform));
 }
 
 // Destroy only actually created objects, including a partially initialized swapchain.
@@ -524,10 +526,12 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
         g_SwapChainRebuild = true;
         return false;
     }
-    if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR)
-        g_SwapChainRebuild = true;
+    g_SwapChainSuboptimal |= err == VK_SUBOPTIMAL_KHR;
     if (err == VK_ERROR_OUT_OF_DATE_KHR)
+    {
+        g_SwapChainRebuild = true;
         return false;
+    }
     if (err != VK_SUBOPTIMAL_KHR)
         check_vk_result(err);
 
@@ -611,10 +615,12 @@ bool FramePresent(ImGui_ImplVulkanH_Window* wd)
         g_SwapChainRebuild = true;
         return false;
     }
-    if (err == VK_ERROR_OUT_OF_DATE_KHR || err == VK_SUBOPTIMAL_KHR)
-        g_SwapChainRebuild = true;
+    g_SwapChainSuboptimal |= err == VK_SUBOPTIMAL_KHR;
     if (err == VK_ERROR_OUT_OF_DATE_KHR)
+    {
+        g_SwapChainRebuild = true;
         return false;
+    }
     if (err != VK_SUBOPTIMAL_KHR)
         check_vk_result(err);
     wd->SemaphoreIndex =
@@ -720,8 +726,10 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
     SDL_GetWindowSizeInPixels(window, &width, &height);
     if (width <= 0 || height <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
         return false;
-    if (g_SwapChainRebuild || !g_MainWindowData.Swapchain ||
-        !g_SwapchainPlan.matchesRequest(width, height, minimumImages))
+    bool rebuild = g_SwapChainRebuild || !g_MainWindowData.Swapchain ||
+                   !g_SwapchainPlan.matchesRequest(width, height, minimumImages);
+    SwapchainPlan plan;
+    if (rebuild || g_SwapChainSuboptimal)
     {
         // Preflight while the old swapchain/backend are still intact.
         VkSurfaceCapabilitiesKHR caps{};
@@ -736,9 +744,15 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
         if (state == SwapchainResult::Retry)
             return false;
         check_vk_result(result);
-        const auto plan = planSwapchain(caps, width, height, minimumImages);
+        plan = planSwapchain(caps, width, height, minimumImages);
         if (!plan.drawable())
             return false;
+        // A swapchain rotated by the system stays suboptimal. Keep it until its output changes.
+        rebuild |= !plan.rotatedBySystem() || !plan.sameOutput(g_SwapchainPlan);
+        g_SwapChainSuboptimal = false;
+    }
+    if (rebuild)
+    {
         check_vk_result(vkDeviceWaitIdle(g_Device));
         if (ImGui::GetIO().BackendRendererUserData)
             ImGui_ImplVulkan_Shutdown();
@@ -797,7 +811,7 @@ void suspendRenderer() noexcept
         ImGui::DestroyContext();
     }
     CleanupVulkanWindow();
-    g_SwapChainRebuild = g_SurfaceLost = false;
+    g_SwapChainRebuild = g_SwapChainSuboptimal = g_SurfaceLost = false;
     g_SwapchainPlan = {};
     g_CleaningUp = false;
 }

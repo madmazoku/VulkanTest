@@ -16,6 +16,8 @@ class MotionState
     void angularVelocity(const Vec3& value, std::uint64_t timestampNs);
     void update(float deltaSeconds, std::uint64_t nowNs);
     void calibrate();
+    // Bring stored samples and the gravity estimate to the axes of a turned screen.
+    void rotateScreen(int quarterTurns);
     void reset();
     [[nodiscard]] const MotionDiagnostics& diagnostics() const
     {

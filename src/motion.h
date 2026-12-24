@@ -7,6 +7,9 @@ struct Angles
 {
     float right = 0, forward = 0;
 }; // radians
+// Convert device axes to screen axes. Quarter turns follow Android's Display.getRotation().
+Vec3 screenAxes(const Vec3& device, int quarterTurns);
+
 // Input-domain algorithm: gravity/gyro fusion and a user-defined neutral pose.
 // Vector mathematics is provided by GLM.
 class MotionEstimator
@@ -15,6 +18,8 @@ class MotionEstimator
     void update(const Vec3& acceleration, const Vec3& gyro, bool hasAccel, bool hasGyro, float dt);
     void reset();
     void calibrate();
+    // The screen turned relative to the device. The neutral pose stays as the user sees it.
+    void rotateScreen(int quarterTurns);
     [[nodiscard]] Angles tilt() const;
     [[nodiscard]] Vec3 linearAcceleration(Vec3 reading) const;
     [[nodiscard]] bool ready() const

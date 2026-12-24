@@ -58,9 +58,20 @@ struct SwapchainPlan
     VkExtent2D extent{};
     int requestedWidth = 0, requestedHeight = 0;
     uint32_t requestedMinimum = 2, minimumImages = 2;
+    VkSurfaceTransformFlagBitsKHR transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     bool drawable() const
     {
         return extent.width != 0 && extent.height != 0;
+    }
+    // Such a swapchain reports VK_SUBOPTIMAL_KHR for as long as the screen stays rotated.
+    bool rotatedBySystem() const
+    {
+        return transform != capabilities.currentTransform;
+    }
+    bool sameOutput(const SwapchainPlan& other) const
+    {
+        return extent.width == other.extent.width && extent.height == other.extent.height &&
+               transform == other.transform;
     }
     bool matchesRequest(int width, int height, uint32_t minimum) const
     {
@@ -76,6 +87,10 @@ inline SwapchainPlan planSwapchain(const VkSurfaceCapabilitiesKHR& caps, int wid
     plan.requestedWidth = width;
     plan.requestedHeight = height;
     plan.requestedMinimum = minimum;
+    // The scene is drawn upright in window coordinates. Let the system rotate it to the panel.
+    plan.transform = caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+                         ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+                         : caps.currentTransform;
     if (minimum < 2)
         throw std::invalid_argument("ImGui requires at least two swapchain images");
     if (width <= 0 || height <= 0 || caps.maxImageExtent.width == 0 || caps.maxImageExtent.height == 0)

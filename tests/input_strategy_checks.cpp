@@ -3,6 +3,7 @@
 #include "board_simulation.h"
 #include "input.h"
 #include "input/motion_state.h"
+#include "input/strategies/device_motion_input.h"
 #include "input/strategies/gamepad_motion_input.h"
 #include "input/strategies/gamepad_stick_input.h"
 #include <SDL3/SDL.h>
@@ -639,6 +640,24 @@ int checkInputStrategies()
     check(narrow.tiltX != wide.tiltX && narrow.physicalTilt.right == wide.physicalTilt.right &&
               narrow.physicalTilt.forward == wide.physicalTilt.forward,
           "camera receives the calibrated angle independently of gameplay sensitivity");
+
+    check(screenQuarterTurns(SDL_ORIENTATION_PORTRAIT, SDL_ORIENTATION_PORTRAIT) == 0 &&
+              screenQuarterTurns(SDL_ORIENTATION_PORTRAIT, SDL_ORIENTATION_LANDSCAPE) == 1 &&
+              screenQuarterTurns(SDL_ORIENTATION_PORTRAIT, SDL_ORIENTATION_LANDSCAPE_FLIPPED) == 3,
+          "a phone counts screen turns from portrait");
+    check(screenQuarterTurns(SDL_ORIENTATION_LANDSCAPE, SDL_ORIENTATION_LANDSCAPE) == 0 &&
+              screenQuarterTurns(SDL_ORIENTATION_LANDSCAPE, SDL_ORIENTATION_PORTRAIT_FLIPPED) == 1 &&
+              screenQuarterTurns(SDL_ORIENTATION_LANDSCAPE, SDL_ORIENTATION_PORTRAIT) == 3,
+          "a landscape tablet counts screen turns from landscape");
+    check(screenQuarterTurns(SDL_ORIENTATION_UNKNOWN, SDL_ORIENTATION_LANDSCAPE) == 0,
+          "an unknown orientation leaves sensor axes unchanged");
+
+    MotionState turning;
+    turning.acceleration({0, 9.80665f, 0}, 1'000'000'000);
+    turning.rotateScreen(1);
+    turning.update(0.016f, 1'010'000'000);
+    check(turning.diagnostics().acceleration.x < -9.8f && turning.diagnostics().acceleration.y == 0,
+          "queued samples move to the turned screen axes");
 
     MotionState sensor;
     sensor.acceleration({0, 0, 9.80665f}, 1'000'000'000);

@@ -24,6 +24,26 @@ bool normalized(const Vec3& candidate, Vec3& result)
 }
 } // namespace
 
+Vec3 screenAxes(const Vec3& device, int quarterTurns)
+{
+    switch (quarterTurns & 3)
+    {
+    case 1:
+        return {-device.y, device.x, device.z};
+    case 2:
+        return {-device.x, -device.y, device.z};
+    case 3:
+        return {device.y, -device.x, device.z};
+    default:
+        return device;
+    }
+}
+
+void MotionEstimator::rotateScreen(int quarterTurns)
+{
+    gravity_ = screenAxes(gravity_, quarterTurns);
+}
+
 void MotionEstimator::reset()
 {
     *this = MotionEstimator{};

@@ -7,6 +7,9 @@
 namespace vt
 {
 
+// Quarter turns of the screen from the natural pose, as in Display.getRotation().
+int screenQuarterTurns(SDL_DisplayOrientation natural, SDL_DisplayOrientation current);
+
 // Owns the device accelerometer and optional gyroscope exposed by the SDL sensor backend.
 // Touch menu actions arrive separately through InputSystem::trigger/addZoom.
 class DeviceMotionInput final : public IInputStrategy
@@ -29,6 +32,8 @@ class DeviceMotionInput final : public IInputStrategy
 
   private:
     void scan();
+    void followScreen();
+    int screenTurns_ = 0;
     SDL_Sensor* acceleration_ = nullptr;
     SDL_Sensor* gyro_ = nullptr;
     MotionState motion_;
