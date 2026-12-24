@@ -697,11 +697,15 @@ bool initRenderer(SDL_Window* window)
         if (retry && g_Device && !ImGui::GetCurrentContext())
         {
             suspendRenderer();
+            SDL_SetError("%s", error.what());
             return false;
         }
         shutdownRenderer();
         if (retry)
+        {
+            SDL_SetError("%s", error.what());
             return false;
+        }
         throw;
     }
     catch (...)

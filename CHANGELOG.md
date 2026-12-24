@@ -4,6 +4,7 @@
 
 - Retry random layout generation with another seed when a floor mesh cannot be built, and log the failing seed. If every attempt fails, keep the current board instead of closing the game.
 - Ignore keys, buttons, mouse and pinch gestures made while a layout is loading. A button held through loading must be pressed again.
+- Poll events ten times per second while minimized or in the background, and ignore input received there. Log why a Vulkan surface cannot be created and retry it less often.
 
 ## [0.15.0] - Unreleased (AI-15)
 

@@ -13,6 +13,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -316,6 +317,15 @@ int main(int argc, char** argv)
             DisplayLocation display = DisplayLocation::Unknown;
             Uint64 nextDisplayCheck = 0;
             unsigned frames = 0;
+            unsigned surfaceFailures = 0;
+            // Log attempts 1, 2, 4, 8... and slow down while the window has no usable surface.
+            const auto waitForSurface = [&surfaceFailures](const char* reason)
+            {
+                if (std::has_single_bit(++surfaceFailures))
+                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Vulkan surface unavailable (attempt %u): %s",
+                                surfaceFailures, reason);
+                SDL_Delay(std::min(16u * surfaceFailures, 250u));
+            };
             Uint64 last = SDL_GetTicksNS();
 #ifdef __ANDROID__
             constexpr Uint64 frameIntervalNs = SDL_NS_PER_SECOND / 30;
@@ -407,9 +417,13 @@ int main(int argc, char** argv)
                 last = now;
                 if (background || !rendererActive || rendererSurfaceLost() || pendingBoard.valid())
                     frameTimings.reset();
-                if (background)
+                if (background || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
                 {
-                    SDL_Delay(16);
+                    // Sensor and gamepad events keep arriving, so waiting for an event would not idle.
+                    input.discardPending();
+                    haptics.stop();
+                    frameTimings.reset();
+                    SDL_Delay(100);
                     continue;
                 }
                 if (rendererActive && rendererSurfaceLost())
@@ -421,11 +435,6 @@ int main(int argc, char** argv)
                 }
                 if (!rendererActive)
                 {
-                    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
-                    {
-                        SDL_Delay(16);
-                        continue;
-                    }
 #ifdef __ANDROID__
                     if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
                     {
@@ -435,7 +444,7 @@ int main(int argc, char** argv)
 #endif
                     if (!initRenderer(window))
                     {
-                        SDL_Delay(16);
+                        waitForSurface(SDL_GetError());
                         continue;
                     }
                     baseStyle = ImGui::GetStyle();
@@ -450,9 +459,13 @@ int main(int argc, char** argv)
                 {
                     frameTimings.reset();
                     haptics.stop();
-                    SDL_Delay(16);
+                    if (rendererSurfaceLost())
+                        waitForSurface("lost while preparing a frame");
+                    else
+                        SDL_Delay(16);
                     continue;
                 }
+                surfaceFailures = 0;
                 if (previewSky)
                 {
                     lastView.skyOnly = true;
