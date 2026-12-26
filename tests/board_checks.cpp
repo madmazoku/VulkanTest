@@ -1775,6 +1775,20 @@ int main()
     steps(board, 120);
     expect(board.frame().falling, "A ball on the hole bevel must roll into the hole even on a level board");
 
+    // Throw the ball over the frame, then let it fall beside the board.
+    board.reset(vt::LevelDefinition{});
+    const auto homeBall = board.frame().ball.position;
+    for (int i = 0; i < 90; ++i)
+        board.step({}, 0, {-30, 0, -30}, i == 0 ? board.hopSpeed() : 0.f);
+    expect(board.frame().ball.position.x > board.level().halfSize.x + vt::boardWallThickness &&
+               board.frame().losses == 0,
+           "The test throw must clear the outer frame");
+    for (int i = 0; i < 2000 && !board.frame().respawns; ++i)
+        board.step({}, 0);
+    expect(board.frame().losses == 1 && board.frame().respawns == 1 && !board.frame().falling &&
+               glm::distance(board.frame().ball.position, homeBall) < .01f,
+           "A ball that leaves the board is lost once and respawns");
+
     for (std::uint32_t seed = 0; seed < 1000; ++seed)
     {
         const auto layout = vt::makeRandomLevel(seed);

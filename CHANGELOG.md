@@ -10,6 +10,7 @@
 - Keep the Back button opening the menu on Android 16 and newer, and survive display size changes without closing the game.
 - Require a fresh press after returning to the window. A held button no longer opens the menu or resets the neutral pose.
 - Keep the calibrated neutral pose when motion sensor data pauses.
+- Respawn a ball that leaves the board over the outer frame.
 
 ## [0.15.0] - Unreleased (AI-15)
 

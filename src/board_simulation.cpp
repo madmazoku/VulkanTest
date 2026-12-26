@@ -276,17 +276,11 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
         if (previous.z > contactHeight && ball.position.z <= contactHeight)
         {
             const float fraction = (previous.z - contactHeight) / (previous.z - ball.position.z);
-            const glm::vec3 contact = glm::mix(previous, ball.position, fraction);
-            for (const auto& hole : level_.holes)
-                if (hole.radius > 0 &&
-                    glm::distance(hole.center, glm::vec2(contact)) <= hole.radius * throatScale)
-                {
-                    frame_.falling = true;
-                    ++frame_.losses;
-                    frame_.fallOrigin = contact;
-                    frame_.lavaFlash = 1.f;
-                    break;
-                }
+            // Only a pit or the outside of the frame leads this deep. Both lose the ball.
+            frame_.falling = true;
+            ++frame_.losses;
+            frame_.fallOrigin = glm::mix(previous, ball.position, fraction);
+            frame_.lavaFlash = 1.f;
         }
     }
     frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,
