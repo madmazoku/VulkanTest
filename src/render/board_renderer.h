@@ -17,17 +17,15 @@ namespace vt
 class BoardRenderer
 {
   public:
-    BoardRenderer() = default;
+    // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask and scene uniforms.
+    BoardRenderer(VkPhysicalDevice physicalDevice, VkDevice device);
     BoardRenderer(const BoardRenderer&) = delete;
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
-    // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask and scene uniforms.
-    void init(VkPhysicalDevice physicalDevice, VkDevice device);
     void setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing);
     // Swapchain-lifetime resources: pipelines compatible with the main render pass.
     void createPipelines(VkDevice device, VkRenderPass renderPass);
-    void destroyPipelines(VkDevice device) noexcept;
-    void destroy(VkDevice device) noexcept;
+    void destroyPipelines() noexcept;
     const VisibilityMask& visibilityMask() const
     {
         return visibilityMask_;
@@ -43,44 +41,44 @@ class BoardRenderer
   private:
     using Mesh = BoardDrawRange;
 
-    void initSky(VkPhysicalDevice physical, VkDevice device);
+    void createSkyPipeline(VkDevice device);
+    void createGeometry(VkPhysicalDevice physicalDevice, VkDevice device);
+    void createShadowMap(VkPhysicalDevice physicalDevice, VkDevice device);
+    void createDescriptors(VkDevice device);
+    void createBallLightPipeline(VkDevice device);
+    void createShadowPipeline(VkDevice device);
     void bakeSky(VkCommandBuffer commands);
 
     boardvk::TurfTexture turf_;
     boardvk::ColorTarget sky_;
-    VkPipelineLayout skyLayout_ = VK_NULL_HANDLE;
-    VkPipeline skyPipeline_ = VK_NULL_HANDLE;
+    boardvk::PipelineLayout skyLayout_;
+    boardvk::Pipeline skyPipeline_;
     bool skyReady_ = false;
     bool lightingTargetsReady_ = false;
     ContactMap contacts_;
     boardvk::ColorTarget ballLight_;
-    VkPipeline ballLightPipeline_ = VK_NULL_HANDLE;
+    boardvk::Pipeline ballLightPipeline_;
     VisibilityMask visibilityMask_;
     glm::mat4 board_{1};
 
-    VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline opaquePipeline_ = VK_NULL_HANDLE;
-    VkPipeline overlayPipeline_ = VK_NULL_HANDLE;
-    VkPipeline glowPipeline_ = VK_NULL_HANDLE;
-    VkPipelineLayout shadowLayout_ = VK_NULL_HANDLE;
-    VkPipeline shadowPipeline_ = VK_NULL_HANDLE;
-    VkRenderPass shadowPass_ = VK_NULL_HANDLE;
-    VkFramebuffer shadowFramebuffer_ = VK_NULL_HANDLE;
-    VkImage shadowImage_ = VK_NULL_HANDLE;
-    VkDeviceMemory shadowMemory_ = VK_NULL_HANDLE;
-    VkImageView shadowView_ = VK_NULL_HANDLE;
-    VkSampler shadowSampler_ = VK_NULL_HANDLE;
+    boardvk::PipelineLayout layout_;
+    boardvk::Pipeline opaquePipeline_;
+    boardvk::Pipeline overlayPipeline_;
+    boardvk::Pipeline glowPipeline_;
+    boardvk::PipelineLayout shadowLayout_;
+    boardvk::Pipeline shadowPipeline_;
+    boardvk::RenderPass shadowPass_;
+    boardvk::Framebuffer shadowFramebuffer_;
+    boardvk::Image shadowImage_;
+    boardvk::Sampler shadowSampler_;
     bool linearShadows_ = false;
-    VkDescriptorSetLayout descriptorLayout_ = VK_NULL_HANDLE;
-    VkDescriptorPool descriptorPool_ = VK_NULL_HANDLE;
+    boardvk::DescriptorSetLayout descriptorLayout_;
+    boardvk::DescriptorPool descriptorPool_;
     VkDescriptorSet descriptors_ = VK_NULL_HANDLE;
-    VkBuffer scene_ = VK_NULL_HANDLE;
-    VkDeviceMemory sceneMemory_ = VK_NULL_HANDLE;
-    VkBuffer vertices_ = VK_NULL_HANDLE;
-    VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
-    VkBuffer surfaceVertices_ = VK_NULL_HANDLE;
+    boardvk::Buffer scene_;
+    boardvk::Buffer vertices_;
+    boardvk::Buffer surfaceVertices_;
     VkDeviceSize surfaceVertexOffset_ = 0;
-    VkDeviceMemory surfaceMemory_ = VK_NULL_HANDLE;
     std::shared_ptr<const BoardMesh> mesh_;
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
     Mesh ball_, beacon_, glow_;

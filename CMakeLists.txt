@@ -197,6 +197,7 @@ set(APP_SOURCES
     src/render/turf_texture.cpp
     src/render/visibility_mask.cpp
     src/render/vk/color_target.cpp
+    src/render/vk/resources.cpp
     src/ui/display_location.cpp
     src/ui/frame_timings.cpp
     src/ui/game_menu.cpp

@@ -9,8 +9,7 @@ namespace vt
 class ContactMap
 {
   public:
-    void init(VkPhysicalDevice physical, VkDevice device);
-    void destroy(VkDevice device) noexcept;
+    ContactMap(VkPhysicalDevice physical, VkDevice device);
     void setMesh(const BoardMesh& mesh);
     void record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSize offset,
                 std::span<const BoardDrawRange> ranges);
@@ -30,12 +29,12 @@ class ContactMap
 
   private:
     boardvk::ColorTarget images_[3]; // Raw height and wall footprint, horizontal blur, final blur.
-    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
-    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    boardvk::DescriptorSetLayout setLayout_;
+    boardvk::DescriptorPool pool_;
     VkDescriptorSet sets_[2]{};
-    VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline project_ = VK_NULL_HANDLE;
-    VkPipeline blur_ = VK_NULL_HANDLE;
+    boardvk::PipelineLayout layout_;
+    boardvk::Pipeline project_;
+    boardvk::Pipeline blur_;
     glm::vec2 parameters_{0}; // Inverse span (UV per board unit) and wall height (board units).
     bool ready_ = false;
 };

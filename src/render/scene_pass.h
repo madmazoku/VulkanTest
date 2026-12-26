@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/vk/resources.h"
 #include "view/camera.h"
 #include "view/visual_geometry.h"
 #include <array>
@@ -13,12 +14,8 @@ namespace vt
 class ScenePass
 {
   public:
-    ScenePass() = default;
-    ScenePass(const ScenePass&) = delete;
-    ScenePass& operator=(const ScenePass&) = delete;
-    void init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
+    ScenePass(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
               VkFormat outputFormat, VkDescriptorImageInfo sight);
-    void destroy(VkDevice device) noexcept;
     VkRenderPass renderPass() const
     {
         return pass_;
@@ -30,44 +27,36 @@ class ScenePass
 
   private:
     static constexpr std::size_t bloomLevels = 3;
-    struct Target
-    {
-        VkImage image = VK_NULL_HANDLE;
-        VkDeviceMemory memory = VK_NULL_HANDLE;
-        VkImageView view = VK_NULL_HANDLE;
-        VkExtent2D extent{};
-    };
     struct BloomLevel
     {
-        Target target;
-        VkFramebuffer downFramebuffer = VK_NULL_HANDLE;
-        VkFramebuffer upFramebuffer = VK_NULL_HANDLE;
+        VkExtent2D extent{};
+        boardvk::Image image;
+        boardvk::Framebuffer downFramebuffer;
+        boardvk::Framebuffer upFramebuffer;
         VkDescriptorSet readSet = VK_NULL_HANDLE;
     };
-    void createTarget(VkPhysicalDevice physical, VkDevice device, Target& target, VkExtent2D extent,
-                      VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect);
     void createBloom(VkPhysicalDevice physical, VkDevice device);
     void createPipeline(VkDevice device, VkRenderPass output, VkFormat outputFormat,
                         VkDescriptorImageInfo sight);
-    VkExtent2D extent_{};
-    Target color_, depth_;
+    VkExtent2D extent_;
+    boardvk::Image color_, depth_;
     std::array<BloomLevel, bloomLevels> bloom_{};
-    VkRenderPass pass_ = VK_NULL_HANDLE;
-    VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
-    VkRenderPass bloomDownPass_ = VK_NULL_HANDLE;
-    VkRenderPass bloomUpPass_ = VK_NULL_HANDLE;
-    VkSampler sampler_ = VK_NULL_HANDLE;
-    VkSampler bloomSampler_ = VK_NULL_HANDLE;
-    VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
-    VkDescriptorPool pool_ = VK_NULL_HANDLE;
+    boardvk::RenderPass pass_;
+    boardvk::Framebuffer framebuffer_;
+    boardvk::RenderPass bloomDownPass_;
+    boardvk::RenderPass bloomUpPass_;
+    boardvk::Sampler sampler_;
+    boardvk::Sampler bloomSampler_;
+    boardvk::DescriptorSetLayout setLayout_;
+    boardvk::DescriptorPool pool_;
     VkDescriptorSet set_ = VK_NULL_HANDLE;
-    VkDescriptorSetLayout bloomSetLayout_ = VK_NULL_HANDLE;
-    VkDescriptorPool bloomPool_ = VK_NULL_HANDLE;
+    boardvk::DescriptorSetLayout bloomSetLayout_;
+    boardvk::DescriptorPool bloomPool_;
     VkDescriptorSet bloomSceneSet_ = VK_NULL_HANDLE;
-    VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline pipeline_ = VK_NULL_HANDLE;
-    VkPipelineLayout bloomLayout_ = VK_NULL_HANDLE;
-    VkPipeline bloomDownPipeline_ = VK_NULL_HANDLE;
-    VkPipeline bloomUpPipeline_ = VK_NULL_HANDLE;
+    boardvk::PipelineLayout layout_;
+    boardvk::Pipeline pipeline_;
+    boardvk::PipelineLayout bloomLayout_;
+    boardvk::Pipeline bloomDownPipeline_;
+    boardvk::Pipeline bloomUpPipeline_;
 };
 } // namespace vt

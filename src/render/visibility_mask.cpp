@@ -31,23 +31,18 @@ VkFormat maskFormat(VkPhysicalDevice physical)
 }
 } // namespace
 
-void VisibilityMask::init(VkPhysicalDevice physical, VkDevice device)
+VisibilityMask::VisibilityMask(VkPhysicalDevice physical, VkDevice device)
+    : target_(physical, device, {side, side}, maskFormat(physical), VK_ATTACHMENT_LOAD_OP_LOAD,
+              VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
 {
-    // BoardRenderer owns the cleanup path even if initialization stops midway.
-    target_.init(physical, device, {side, side}, maskFormat(physical), VK_ATTACHMENT_LOAD_OP_LOAD,
-                 VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-    createPipeline(device);
+    createPipelines(device);
 }
 
-void VisibilityMask::createPipeline(VkDevice device)
+void VisibilityMask::createPipelines(VkDevice device)
 {
     const VkPushConstantRange ranges[] = {{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(MaskData)},
                                           {VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset, sizeof(float)}};
-    VkPipelineLayoutCreateInfo layout{};
-    layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout.pushConstantRangeCount = std::size(ranges);
-    layout.pPushConstantRanges = ranges;
-    check(vkCreatePipelineLayout(device, &layout, nullptr, &layout_));
+    layout_ = makePipelineLayout(device, VK_NULL_HANDLE, ranges);
 
     // Two views of the same ring, one vertex apart. Each instance consumes one edge.
     const VkVertexInputBindingDescription bindings[] = {
@@ -68,12 +63,12 @@ void VisibilityMask::createPipeline(VkDevice device)
     blend.srcAlphaBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_MIN;
     blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
-    createTrianglePipeline(device, target_.pass(), layout_, {side, side}, input, blend,
-                           shaders::visibilityVertex, shaders::visibilityFragment, pipeline_);
+    pipeline_ = createTrianglePipeline(device, target_.pass(), layout_, {side, side}, input, blend,
+                                       shaders::visibilityVertex, shaders::visibilityFragment);
     input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 0;
     blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_ADD;
-    createTrianglePipeline(device, target_.pass(), layout_, {side, side}, input, blend,
-                           shaders::fullscreenVertex, shaders::fogAgeFragment, agePipeline_);
+    agePipeline_ = createTrianglePipeline(device, target_.pass(), layout_, {side, side}, input, blend,
+                                          shaders::fullscreenVertex, shaders::fogAgeFragment);
 }
 
 void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh)
@@ -85,17 +80,12 @@ void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const B
     parameters_ = {.5f / mesh.halfSize(), MazeLayout::halfWidth, limit};
     // At most two angular events per edge, each with a near and a far vertex.
     const VkDeviceSize bytes = (4ull * (mesh.wallOutline().size() + 4) + 1) * sizeof(glm::vec2);
-    if (bytes <= capacity_)
+    if (bytes <= vertices_.size())
         return;
-    vkDestroyBuffer(device, vertices_, nullptr);
-    vkFreeMemory(device, verticesMemory_, nullptr);
-    vertices_ = VK_NULL_HANDLE;
-    verticesMemory_ = VK_NULL_HANDLE;
-    capacity_ = 0;
-    createBuffer(physical, device, bytes,
-                 VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                 VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, vertices_, verticesMemory_);
-    capacity_ = bytes;
+    vertices_ = {}; // Release the old buffer before allocating a larger one.
+    vertices_ =
+        Buffer(physical, device, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 }
 
 void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sight)
@@ -109,7 +99,7 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     const bool moved = !sameAttempt || sight.origin != lastOrigin_;
     if (!moved && (elapsed == 0 || (sight.clock.instant() && lastClock_.instant())))
         return;
-    if (polygon.size_bytes() + sizeof(glm::vec2) > capacity_)
+    if (polygon.size_bytes() + sizeof(glm::vec2) > vertices_.size())
         throw std::logic_error("Visibility polygon does not belong to the active board");
     if (moved && !polygon.empty())
     {
@@ -179,23 +169,5 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     lastOrigin_ = sight.origin;
     lastClock_ = sight.clock;
     ready_ = !polygon.empty();
-}
-
-void VisibilityMask::destroy(VkDevice device) noexcept
-{
-    vkDestroyPipeline(device, agePipeline_, nullptr);
-    vkDestroyPipeline(device, pipeline_, nullptr);
-    vkDestroyPipelineLayout(device, layout_, nullptr);
-    target_.destroy(device);
-    vkDestroyBuffer(device, vertices_, nullptr);
-    vkFreeMemory(device, verticesMemory_, nullptr);
-    agePipeline_ = VK_NULL_HANDLE;
-    pipeline_ = VK_NULL_HANDLE;
-    layout_ = VK_NULL_HANDLE;
-    vertices_ = VK_NULL_HANDLE;
-    verticesMemory_ = VK_NULL_HANDLE;
-    capacity_ = 0;
-    initialized_ = false;
-    ready_ = false;
 }
 } // namespace vt

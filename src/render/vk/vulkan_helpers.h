@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/vk/handles.h"
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -25,65 +26,26 @@ inline VkFormat sampledDepthFormat(VkPhysicalDevice physicalDevice)
                                                                      : VK_FORMAT_D16_UNORM;
 }
 
-inline VkShaderModule shader(VkDevice device, const uint32_t* code, std::size_t bytes)
+inline ShaderModule shader(VkDevice device, const uint32_t* code, std::size_t bytes)
 {
-    VkShaderModule result = VK_NULL_HANDLE;
     VkShaderModuleCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
     info.codeSize = bytes;
     info.pCode = code;
-    check(vkCreateShaderModule(device, &info, nullptr, &result));
+    ShaderModule result;
+    check(vkCreateShaderModule(device, &info, nullptr, result.receive(device)));
     return result;
-}
-
-inline uint32_t memoryType(VkPhysicalDevice physicalDevice, uint32_t allowed, VkMemoryPropertyFlags required)
-{
-    VkPhysicalDeviceMemoryProperties types{};
-    vkGetPhysicalDeviceMemoryProperties(physicalDevice, &types);
-    for (uint32_t type = 0; type < types.memoryTypeCount; ++type)
-    {
-        if ((allowed & (1u << type)) && (types.memoryTypes[type].propertyFlags & required) == required)
-            return type;
-    }
-    throw std::runtime_error("No suitable Vulkan memory type for the board renderer");
-}
-
-inline void allocate(VkPhysicalDevice physicalDevice, VkDevice device,
-                     const VkMemoryRequirements& requirements, VkMemoryPropertyFlags flags,
-                     VkDeviceMemory& memory)
-{
-    VkMemoryAllocateInfo allocation{};
-    allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = memoryType(physicalDevice, requirements.memoryTypeBits, flags);
-    check(vkAllocateMemory(device, &allocation, nullptr, &memory));
-}
-
-inline void createBuffer(VkPhysicalDevice physicalDevice, VkDevice device, VkDeviceSize bytes,
-                         VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, VkBuffer& buffer,
-                         VkDeviceMemory& memory)
-{
-    VkBufferCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    info.size = bytes;
-    info.usage = usage;
-    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    check(vkCreateBuffer(device, &info, nullptr, &buffer));
-    VkMemoryRequirements requirements{};
-    vkGetBufferMemoryRequirements(device, buffer, &requirements);
-    allocate(physicalDevice, device, requirements, properties, memory);
-    check(vkBindBufferMemory(device, buffer, memory, 0));
 }
 
 // Fixed viewport triangle passes for screen-sized textures and the fog mask.
 template <std::size_t N, std::size_t M>
-inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout,
-                                   VkExtent2D extent, const VkPipelineVertexInputStateCreateInfo& input,
-                                   const VkPipelineColorBlendAttachmentState& blend,
-                                   const uint32_t (&vertex)[N], const uint32_t (&fragment)[M],
-                                   VkPipeline& pipeline, bool dynamicScissor = false,
-                                   const VkSpecializationInfo* fragmentConstants = nullptr,
-                                   bool dynamicViewport = false)
+inline Pipeline createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout,
+                                       VkExtent2D extent, const VkPipelineVertexInputStateCreateInfo& input,
+                                       const VkPipelineColorBlendAttachmentState& blend,
+                                       const uint32_t (&vertex)[N], const uint32_t (&fragment)[M],
+                                       bool dynamicScissor = false,
+                                       const VkSpecializationInfo* fragmentConstants = nullptr,
+                                       bool dynamicViewport = false)
 {
     VkPipelineInputAssemblyStateCreateInfo assembly{};
     assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
@@ -106,44 +68,38 @@ inline void createTrianglePipeline(VkDevice device, VkRenderPass pass, VkPipelin
     colors.attachmentCount = 1;
     colors.pAttachments = &blend;
 
+    const auto vertexModule = shader(device, vertex, sizeof(vertex));
+    const auto fragmentModule = shader(device, fragment, sizeof(fragment));
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+    stages[0].module = vertexModule;
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+    stages[1].module = fragmentModule;
     stages[1].pSpecializationInfo = fragmentConstants;
     stages[0].pName = stages[1].pName = "main";
-    try
-    {
-        stages[0].module = shader(device, vertex, sizeof(vertex));
-        stages[1].module = shader(device, fragment, sizeof(fragment));
-        VkGraphicsPipelineCreateInfo config{};
-        config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-        config.stageCount = 2;
-        config.pStages = stages;
-        config.pVertexInputState = &input;
-        config.pInputAssemblyState = &assembly;
-        config.pViewportState = &viewport;
-        config.pRasterizationState = &raster;
-        config.pMultisampleState = &samples;
-        config.pColorBlendState = &colors;
-        const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_VIEWPORT};
-        VkPipelineDynamicStateCreateInfo dynamic{};
-        dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-        dynamic.dynamicStateCount = dynamicViewport ? 2u : 1u;
-        dynamic.pDynamicStates = dynamicStates;
-        config.pDynamicState = (dynamicScissor || dynamicViewport) ? &dynamic : nullptr;
-        config.layout = layout;
-        config.renderPass = pass;
-        check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, &pipeline));
-    }
-    catch (...)
-    {
-        for (auto& stage : stages)
-            vkDestroyShaderModule(device, stage.module, nullptr);
-        throw;
-    }
-    for (auto& stage : stages)
-        vkDestroyShaderModule(device, stage.module, nullptr);
+
+    const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_VIEWPORT};
+    VkPipelineDynamicStateCreateInfo dynamic{};
+    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dynamic.dynamicStateCount = dynamicViewport ? 2u : 1u;
+    dynamic.pDynamicStates = dynamicStates;
+    VkGraphicsPipelineCreateInfo config{};
+    config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+    config.stageCount = 2;
+    config.pStages = stages;
+    config.pVertexInputState = &input;
+    config.pInputAssemblyState = &assembly;
+    config.pViewportState = &viewport;
+    config.pRasterizationState = &raster;
+    config.pMultisampleState = &samples;
+    config.pColorBlendState = &colors;
+    config.pDynamicState = (dynamicScissor || dynamicViewport) ? &dynamic : nullptr;
+    config.layout = layout;
+    config.renderPass = pass;
+    Pipeline pipeline;
+    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, pipeline.receive(device)));
+    return pipeline;
 }
 
 } // namespace vt::boardvk

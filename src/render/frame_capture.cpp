@@ -43,14 +43,12 @@ void FrameCapture::record(VkPhysicalDevice physical, VkDevice device, VkCommandB
                           VkExtent2D extent, VkFormat format)
 {
     const VkDeviceSize bytes = bytesPerPixel * extent.width * extent.height;
-    if (bytes > capacity_)
+    if (bytes > pixels_.size())
     {
         // The renderer waits for every capture, so the old buffer is no longer in use.
-        destroy(device);
-        createBuffer(physical, device, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, pixels_,
-                     memory_);
-        capacity_ = bytes;
+        pixels_ = {};
+        pixels_ = Buffer(physical, device, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     }
     extent_ = extent;
     format_ = format;
@@ -82,26 +80,16 @@ void FrameCapture::record(VkPhysicalDevice physical, VkDevice device, VkCommandB
                          0, nullptr, 0, nullptr);
 }
 
-void FrameCapture::save(VkDevice device, const char* path) const
+void FrameCapture::save(const char* path) const
 {
     const auto format = pixelFormat(format_);
-    void* mapped = nullptr;
-    check(vkMapMemory(device, memory_, 0, VK_WHOLE_SIZE, 0, &mapped));
-    auto* surface = SDL_CreateSurfaceFrom(static_cast<int>(extent_.width), static_cast<int>(extent_.height),
-                                          format, mapped, static_cast<int>(bytesPerPixel * extent_.width));
+    const auto mapped = pixels_.map();
+    auto* surface =
+        SDL_CreateSurfaceFrom(static_cast<int>(extent_.width), static_cast<int>(extent_.height), format,
+                              mapped.data(), static_cast<int>(bytesPerPixel * extent_.width));
     const bool saved = surface && SDL_SaveBMP(surface, path);
     SDL_DestroySurface(surface);
-    vkUnmapMemory(device, memory_);
     if (!saved)
         throw std::runtime_error(std::string("Frame capture failed: ") + SDL_GetError());
-}
-
-void FrameCapture::destroy(VkDevice device) noexcept
-{
-    vkDestroyBuffer(device, pixels_, nullptr);
-    vkFreeMemory(device, memory_, nullptr);
-    pixels_ = VK_NULL_HANDLE;
-    memory_ = VK_NULL_HANDLE;
-    capacity_ = 0;
 }
 } // namespace vt::boardvk

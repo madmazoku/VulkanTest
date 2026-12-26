@@ -11,28 +11,31 @@ namespace
 using namespace boardvk;
 constexpr VkExtent2D extent{768, 768};
 constexpr auto pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+
+ColorTarget makeImage(VkPhysicalDevice physical, VkDevice device)
+{
+    return ColorTarget(physical, device, extent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                       VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+}
 } // namespace
 
-void ContactMap::init(VkPhysicalDevice physical, VkDevice device)
+ContactMap::ContactMap(VkPhysicalDevice physical, VkDevice device)
+    : images_{makeImage(physical, device), makeImage(physical, device), makeImage(physical, device)}
 {
-    for (auto& image : images_)
-        image.init(physical, device, extent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-                   VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-
     constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     const VkDescriptorSetLayoutBinding binding{0, type, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
     VkDescriptorSetLayoutCreateInfo set{};
     set.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     set.bindingCount = 1;
     set.pBindings = &binding;
-    check(vkCreateDescriptorSetLayout(device, &set, nullptr, &setLayout_));
+    check(vkCreateDescriptorSetLayout(device, &set, nullptr, setLayout_.receive(device)));
     const VkDescriptorPoolSize size{type, 2};
     VkDescriptorPoolCreateInfo pool{};
     pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool.poolSizeCount = 1;
     pool.pPoolSizes = &size;
     pool.maxSets = 2;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, &pool_));
+    check(vkCreateDescriptorPool(device, &pool, nullptr, pool_.receive(device)));
     const VkDescriptorSetLayout layouts[]{setLayout_, setLayout_};
     VkDescriptorSetAllocateInfo alloc{};
     alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
@@ -53,12 +56,7 @@ void ContactMap::init(VkPhysicalDevice physical, VkDevice device)
     }
 
     const VkPushConstantRange range{pushStages, 0, sizeof(glm::vec4)};
-    VkPipelineLayoutCreateInfo layout{};
-    layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout.setLayoutCount = layout.pushConstantRangeCount = 1;
-    layout.pSetLayouts = &setLayout_;
-    layout.pPushConstantRanges = &range;
-    check(vkCreatePipelineLayout(device, &layout, nullptr, &layout_));
+    layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
     const VkVertexInputBindingDescription vertex{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
     const VkVertexInputAttributeDescription position{0, 0, VK_FORMAT_R32G32B32_SFLOAT,
@@ -71,11 +69,11 @@ void ContactMap::init(VkPhysicalDevice physical, VkDevice device)
     VkPipelineColorBlendAttachmentState blend{};
     blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
                            VK_COLOR_COMPONENT_A_BIT;
-    createTrianglePipeline(device, images_[0].pass(), layout_, extent, input, blend, shaders::contactVertex,
-                           shaders::contactFragment, project_);
+    project_ = createTrianglePipeline(device, images_[0].pass(), layout_, extent, input, blend,
+                                      shaders::contactVertex, shaders::contactFragment);
     input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 0;
-    createTrianglePipeline(device, images_[0].pass(), layout_, extent, input, blend,
-                           shaders::fullscreenVertex, shaders::contactBlurFragment, blur_);
+    blur_ = createTrianglePipeline(device, images_[0].pass(), layout_, extent, input, blend,
+                                   shaders::fullscreenVertex, shaders::contactBlurFragment);
 }
 
 void ContactMap::setMesh(const BoardMesh& mesh)
@@ -125,21 +123,5 @@ void ContactMap::record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSiz
         vkCmdEndRenderPass(commands);
     }
     ready_ = true;
-}
-
-void ContactMap::destroy(VkDevice device) noexcept
-{
-    vkDestroyPipeline(device, blur_, nullptr);
-    vkDestroyPipeline(device, project_, nullptr);
-    vkDestroyPipelineLayout(device, layout_, nullptr);
-    vkDestroyDescriptorPool(device, pool_, nullptr);
-    vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
-    for (auto& image : images_)
-        image.destroy(device);
-    blur_ = project_ = VK_NULL_HANDLE;
-    layout_ = VK_NULL_HANDLE;
-    pool_ = VK_NULL_HANDLE;
-    setLayout_ = VK_NULL_HANDLE;
-    ready_ = false;
 }
 } // namespace vt

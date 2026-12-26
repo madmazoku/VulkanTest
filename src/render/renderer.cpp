@@ -15,6 +15,7 @@
 #include <cstring>
 #include <glm/gtc/color_space.hpp>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <stdio.h> // printf, fprintf
 #include <string>
@@ -46,8 +47,8 @@ vt::SwapchainPlan g_SwapchainPlan;
 bool g_SwapChainRebuild = false;
 bool g_SwapChainSuboptimal = false;
 bool g_SurfaceLost = false;
-vt::BoardRenderer g_BoardRenderer;
-vt::ScenePass g_Scene;
+std::optional<vt::BoardRenderer> g_BoardRenderer; // Lives as long as the device.
+std::optional<vt::ScenePass> g_Scene;             // Lives as long as the swapchain.
 vt::boardvk::FrameCapture g_FrameCapture;
 bool g_CaptureEnabled = false;
 std::string g_CapturePath; // The next frame is saved here unless empty.
@@ -374,8 +375,8 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     renderPass.dependencyCount = 1;
     renderPass.pDependencies = &dependency;
     check_vk_result(vkCreateRenderPass(g_Device, &renderPass, g_Allocator, &wd->RenderPass));
-    g_Scene.init(g_PhysicalDevice, g_Device, extent, wd->RenderPass, wd->SurfaceFormat.format,
-                 g_BoardRenderer.visibilityMask().descriptor());
+    g_Scene.emplace(g_PhysicalDevice, g_Device, extent, wd->RenderPass, wd->SurfaceFormat.format,
+                    g_BoardRenderer->visibilityMask().descriptor());
     for (uint32_t i = 0; i < wd->ImageCount; ++i)
     {
         auto& frame = wd->Frames[i];
@@ -419,7 +420,7 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
         check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.ImageAcquiredSemaphore));
         check_vk_result(vkCreateSemaphore(g_Device, &info, g_Allocator, &semaphores.RenderCompleteSemaphore));
     }
-    g_BoardRenderer.createPipelines(g_Device, g_Scene.renderPass());
+    g_BoardRenderer->createPipelines(g_Device, g_Scene->renderPass());
     wd->FrameIndex = wd->SemaphoreIndex = 0;
     SDL_Log("Swapchain ready: request=%dx%d extent=%ux%u images=%u transform=%#x (screen %#x)",
             plan.requestedWidth, plan.requestedHeight, extent.width, extent.height, wd->ImageCount,
@@ -450,8 +451,9 @@ void CleanupVulkanWindow(bool destroySurface = true) noexcept
             if (semaphores.RenderCompleteSemaphore)
                 vkDestroySemaphore(g_Device, semaphores.RenderCompleteSemaphore, g_Allocator);
         }
-        g_BoardRenderer.destroyPipelines(g_Device);
-        g_Scene.destroy(g_Device);
+        if (g_BoardRenderer)
+            g_BoardRenderer->destroyPipelines();
+        g_Scene.reset();
         if (wd.Pipeline)
             vkDestroyPipeline(g_Device, wd.Pipeline, g_Allocator);
         if (wd.RenderPass)
@@ -474,11 +476,8 @@ void CleanupVulkanWindow(bool destroySurface = true) noexcept
 
 void CleanupVulkan() noexcept
 {
-    if (g_Device)
-    {
-        g_BoardRenderer.destroy(g_Device);
-        g_FrameCapture.destroy(g_Device);
-    }
+    g_BoardRenderer.reset();
+    g_FrameCapture = {};
     if (g_Device && g_DescriptorPool)
         vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
     g_DescriptorPool = VK_NULL_HANDLE;
@@ -573,11 +572,11 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     const VkExtent2D extent{static_cast<uint32_t>(wd->Width), static_cast<uint32_t>(wd->Height)};
     const auto camera = vt::makeBoardCamera(float(extent.width) / extent.height, level, world, view);
     const auto commands = fd->CommandBuffer;
-    g_BoardRenderer.prepare(commands, extent, level, world, camera, view, sight);
-    g_Scene.begin(commands);
-    g_BoardRenderer.draw(commands, extent, level, world, view.skyOnly);
+    g_BoardRenderer->prepare(commands, extent, level, world, camera, view, sight);
+    g_Scene->begin(commands);
+    g_BoardRenderer->draw(commands, extent, level, world, view.skyOnly);
     vkCmdEndRenderPass(commands);
-    g_Scene.bloom(commands);
+    g_Scene->bloom(commands);
 
     VkRenderPassBeginInfo output{};
     output.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -585,8 +584,8 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     output.framebuffer = fd->Framebuffer;
     output.renderArea.extent = extent;
     vkCmdBeginRenderPass(commands, &output, VK_SUBPASS_CONTENTS_INLINE);
-    g_Scene.composite(commands, camera, view, drawing.heatSources, world,
-                      g_BoardRenderer.visibilityMask().parameters());
+    g_Scene->composite(commands, camera, view, drawing.heatSources, world,
+                       g_BoardRenderer->visibilityMask().parameters());
     if (!capture)
     {
         if (vt::encodesSrgb(wd->SurfaceFormat.format))
@@ -652,7 +651,7 @@ bool FramePresent(ImGui_ImplVulkanH_Window* wd)
 void SaveCapturedFrame(const ImGui_ImplVulkanH_Window& wd, const std::string& path)
 {
     check_vk_result(vkWaitForFences(g_Device, 1, &wd.Frames[wd.FrameIndex].Fence, VK_TRUE, UINT64_MAX));
-    g_FrameCapture.save(g_Device, path.c_str());
+    g_FrameCapture.save(path.c_str());
 }
 
 void InitVulkanBackend()
@@ -709,7 +708,7 @@ bool initRenderer(SDL_Window* window)
             for (Uint32 i = 0; i < count; ++i)
                 extensions.push_back(names[i]);
             SetupVulkan(window, extensions);
-            g_BoardRenderer.init(g_PhysicalDevice, g_Device);
+            g_BoardRenderer.emplace(g_PhysicalDevice, g_Device);
         }
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(g_PhysicalDevice, &props);
@@ -822,7 +821,7 @@ bool renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, cons
     // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
-    g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
+    g_BoardRenderer->setMesh(g_PhysicalDevice, g_Device, drawing);
     if (!FrameRender(&g_MainWindowData, drawData, level, drawing, world, view, sight, capture))
         return false;
     if (capture)

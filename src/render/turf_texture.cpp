@@ -13,47 +13,22 @@ static_assert(turf::side == (1u << (turf::levels - 1)));
 static_assert(sizeof(turf::pixels) == turf::layers * 4 * (4 * turf::side * turf::side - 1) / 3);
 } // namespace
 
-void TurfTexture::init(VkPhysicalDevice physical, VkDevice device)
+TurfTexture::TurfTexture(VkPhysicalDevice physical, VkDevice device)
+    : staging_(physical, device, sizeof(turf::pixels), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+               VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
 {
-    device_ = device;
-    VkImageCreateInfo image{};
-    image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image.imageType = VK_IMAGE_TYPE_2D;
-    image.format = VK_FORMAT_R8G8B8A8_UNORM;
-    image.extent = {turf::side, turf::side, 1};
+    auto image = imageInfo({turf::side, turf::side}, VK_FORMAT_R8G8B8A8_UNORM,
+                           VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
     image.mipLevels = turf::levels;
     image.arrayLayers = turf::layers;
-    image.samples = VK_SAMPLE_COUNT_1_BIT;
-    image.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    check(vkCreateImage(device, &image, nullptr, &image_));
-    VkMemoryRequirements requirements{};
-    vkGetImageMemoryRequirements(device, image_, &requirements);
-    allocate(physical, device, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, memory_);
-    check(vkBindImageMemory(device, image_, memory_, 0));
+    image_ = Image(physical, device, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_VIEW_TYPE_2D_ARRAY);
 
-    VkImageViewCreateInfo view{};
-    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view.image = image_;
-    view.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
-    view.format = image.format;
-    view.subresourceRange = range;
-    check(vkCreateImageView(device, &view, nullptr, &view_));
-    VkSamplerCreateInfo sampler{};
-    sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+    auto sampler = samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_REPEAT);
     sampler.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    sampler.addressModeU = sampler.addressModeV = sampler.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
     sampler.maxLod = float(turf::levels - 1);
-    check(vkCreateSampler(device, &sampler, nullptr, &sampler_));
+    sampler_ = makeSampler(device, sampler);
 
-    createBuffer(physical, device, sizeof(turf::pixels), VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, staging_,
-                 stagingMemory_);
-    void* mapped = nullptr;
-    check(vkMapMemory(device, stagingMemory_, 0, sizeof(turf::pixels), 0, &mapped));
-    std::memcpy(mapped, turf::pixels, sizeof(turf::pixels));
-    vkUnmapMemory(device, stagingMemory_);
+    std::memcpy(staging_.map().data(), turf::pixels, sizeof(turf::pixels));
 }
 
 void TurfTexture::prepare(VkCommandBuffer commands)
@@ -102,30 +77,7 @@ void TurfTexture::releaseCompletedUpload() noexcept
 {
     if (!uploadFrame_)
         return;
-    vkDestroyBuffer(device_, staging_, nullptr);
-    vkFreeMemory(device_, stagingMemory_, nullptr);
-    staging_ = VK_NULL_HANDLE;
-    stagingMemory_ = VK_NULL_HANDLE;
+    staging_ = {};
     uploadFrame_ = VK_NULL_HANDLE;
-}
-
-void TurfTexture::destroy() noexcept
-{
-    if (!device_)
-        return;
-    vkDestroyBuffer(device_, staging_, nullptr);
-    vkFreeMemory(device_, stagingMemory_, nullptr);
-    vkDestroySampler(device_, sampler_, nullptr);
-    vkDestroyImageView(device_, view_, nullptr);
-    vkDestroyImage(device_, image_, nullptr);
-    vkFreeMemory(device_, memory_, nullptr);
-    device_ = VK_NULL_HANDLE;
-    staging_ = VK_NULL_HANDLE;
-    stagingMemory_ = VK_NULL_HANDLE;
-    uploadFrame_ = VK_NULL_HANDLE;
-    sampler_ = VK_NULL_HANDLE;
-    view_ = VK_NULL_HANDLE;
-    image_ = VK_NULL_HANDLE;
-    memory_ = VK_NULL_HANDLE;
 }
 } // namespace vt::boardvk

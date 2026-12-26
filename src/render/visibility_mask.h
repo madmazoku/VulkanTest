@@ -11,12 +11,7 @@ namespace vt
 class VisibilityMask
 {
   public:
-    VisibilityMask() = default;
-    VisibilityMask(const VisibilityMask&) = delete;
-    VisibilityMask& operator=(const VisibilityMask&) = delete;
-
-    void init(VkPhysicalDevice physical, VkDevice device);
-    void destroy(VkDevice device) noexcept;
+    VisibilityMask(VkPhysicalDevice physical, VkDevice device);
     // Only called when the previous level is no longer in flight.
     void setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh);
     void record(VkCommandBuffer commands, const VisibilityFrame& sight);
@@ -30,15 +25,13 @@ class VisibilityMask
     }
 
   private:
-    void createPipeline(VkDevice device);
+    void createPipelines(VkDevice device);
 
     boardvk::ColorTarget target_;
-    VkPipelineLayout layout_ = VK_NULL_HANDLE;
-    VkPipeline pipeline_ = VK_NULL_HANDLE;
-    VkPipeline agePipeline_ = VK_NULL_HANDLE;
-    VkBuffer vertices_ = VK_NULL_HANDLE;
-    VkDeviceMemory verticesMemory_ = VK_NULL_HANDLE;
-    VkDeviceSize capacity_ = 0;
+    boardvk::PipelineLayout layout_;
+    boardvk::Pipeline pipeline_;
+    boardvk::Pipeline agePipeline_;
+    boardvk::Buffer vertices_;
     glm::vec4 parameters_{0}; // Inverse XY extent, wall half-width, distance limit.
     glm::vec2 lastOrigin_{0};
     FogClock lastClock_;

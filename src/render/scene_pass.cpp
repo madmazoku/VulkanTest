@@ -60,44 +60,20 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 
 } // namespace
 
-void ScenePass::createTarget(VkPhysicalDevice physical, VkDevice device, Target& target, VkExtent2D extent,
-                             VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect)
-{
-    target.extent = extent;
-    VkImageCreateInfo image{};
-    image.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    image.imageType = VK_IMAGE_TYPE_2D;
-    image.format = format;
-    image.extent = {extent.width, extent.height, 1};
-    image.mipLevels = image.arrayLayers = 1;
-    image.samples = VK_SAMPLE_COUNT_1_BIT;
-    image.tiling = VK_IMAGE_TILING_OPTIMAL;
-    image.usage = usage;
-    check(vkCreateImage(device, &image, nullptr, &target.image));
-    VkMemoryRequirements requirements{};
-    vkGetImageMemoryRequirements(device, target.image, &requirements);
-    allocate(physical, device, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, target.memory);
-    check(vkBindImageMemory(device, target.image, target.memory, 0));
-    VkImageViewCreateInfo view{};
-    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    view.image = target.image;
-    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    view.format = format;
-    view.subresourceRange = {aspect, 0, 1, 0, 1};
-    check(vkCreateImageView(device, &view, nullptr, &target.view));
-}
-
-void ScenePass::init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
+ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
                      VkFormat outputFormat, VkDescriptorImageInfo sight)
+    : extent_(extent)
 {
-    extent_ = extent;
     const auto colorFormat = sceneColorFormat(physical);
     const auto depth = sampledDepthFormat(physical);
-    createTarget(physical, device, color_, extent_, colorFormat,
-                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
-    createTarget(physical, device, depth_, extent_, depth,
-                 VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                 VK_IMAGE_ASPECT_DEPTH_BIT);
+    color_ = Image(
+        physical, device,
+        imageInfo(extent_, colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+        VK_IMAGE_ASPECT_COLOR_BIT);
+    depth_ = Image(
+        physical, device,
+        imageInfo(extent_, depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+        VK_IMAGE_ASPECT_DEPTH_BIT);
 
     VkAttachmentDescription attachments[2]{};
     for (auto& attachment : attachments)
@@ -144,17 +120,9 @@ void ScenePass::init(VkPhysicalDevice physical, VkDevice device, VkExtent2D exte
     pass.pSubpasses = &subpass;
     pass.dependencyCount = std::size(dependencies);
     pass.pDependencies = dependencies;
-    check(vkCreateRenderPass(device, &pass, nullptr, &pass_));
-    const VkImageView views[] = {color_.view, depth_.view};
-    VkFramebufferCreateInfo framebuffer{};
-    framebuffer.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-    framebuffer.renderPass = pass_;
-    framebuffer.attachmentCount = std::size(views);
-    framebuffer.pAttachments = views;
-    framebuffer.width = extent.width;
-    framebuffer.height = extent.height;
-    framebuffer.layers = 1;
-    check(vkCreateFramebuffer(device, &framebuffer, nullptr, &framebuffer_));
+    check(vkCreateRenderPass(device, &pass, nullptr, pass_.receive(device)));
+    const VkImageView views[] = {color_.view(), depth_.view()};
+    framebuffer_ = makeFramebuffer(device, pass_, views, extent_);
 
     createBloom(physical, device);
     createPipeline(device, output, outputFormat, sight);
@@ -163,15 +131,10 @@ void ScenePass::init(VkPhysicalDevice physical, VkDevice device, VkExtent2D exte
 void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
 {
     const auto format = bloomColorFormat(physical);
-    VkSamplerCreateInfo sampler{};
-    sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
-    sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
-        VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    check(vkCreateSampler(device, &sampler, nullptr, &bloomSampler_));
+    bloomSampler_ = makeSampler(device, samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
 
     // Downsample overwrites each mip; upsample loads it and adds the blurred coarser mip.
-    const auto makePass = [&](VkAttachmentLoadOp load, VkImageLayout initial, VkRenderPass& out)
+    const auto makePass = [&](VkAttachmentLoadOp load, VkImageLayout initial)
     {
         VkAttachmentDescription color{};
         color.format = format;
@@ -204,10 +167,12 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
         info.pSubpasses = &subpass;
         info.dependencyCount = std::size(dependencies);
         info.pDependencies = dependencies;
-        check(vkCreateRenderPass(device, &info, nullptr, &out));
+        RenderPass result;
+        check(vkCreateRenderPass(device, &info, nullptr, result.receive(device)));
+        return result;
     };
-    makePass(VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED, bloomDownPass_);
-    makePass(VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, bloomUpPass_);
+    bloomDownPass_ = makePass(VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED);
+    bloomUpPass_ = makePass(VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
     constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     const VkDescriptorSetLayoutBinding binding{0, type, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
@@ -215,7 +180,7 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
     setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     setLayout.bindingCount = 1;
     setLayout.pBindings = &binding;
-    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &bloomSetLayout_));
+    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, bloomSetLayout_.receive(device)));
 
     constexpr uint32_t setCount = 1 + static_cast<uint32_t>(bloomLevels);
     const VkDescriptorPoolSize poolSize{type, setCount};
@@ -224,7 +189,7 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
     pool.maxSets = setCount;
     pool.poolSizeCount = 1;
     pool.pPoolSizes = &poolSize;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, &bloomPool_));
+    check(vkCreateDescriptorPool(device, &pool, nullptr, bloomPool_.receive(device)));
 
     const auto allocSet = [&](VkImageView view, VkDescriptorSet& dst)
     {
@@ -232,7 +197,7 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
         alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
         alloc.descriptorPool = bloomPool_;
         alloc.descriptorSetCount = 1;
-        alloc.pSetLayouts = &bloomSetLayout_;
+        alloc.pSetLayouts = &bloomSetLayout_.get();
         check(vkAllocateDescriptorSets(device, &alloc, &dst));
         const VkDescriptorImageInfo image{bloomSampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         VkWriteDescriptorSet write{};
@@ -244,50 +209,35 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
         write.pImageInfo = &image;
         vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
     };
-    allocSet(color_.view, bloomSceneSet_);
+    allocSet(color_.view(), bloomSceneSet_);
 
     // Start at quarter resolution (1/4, 1/8, 1/16): 4x fewer pixels and 2 fewer TBDR passes on mobile.
     VkExtent2D mipExtent = {std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
     for (auto& level : bloom_)
     {
         mipExtent = {std::max(1u, mipExtent.width / 2), std::max(1u, mipExtent.height / 2)};
-        createTarget(physical, device, level.target, mipExtent, format,
-                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                     VK_IMAGE_ASPECT_COLOR_BIT);
-        const auto makeFb = [&](VkRenderPass pass, VkFramebuffer& fb)
-        {
-            VkFramebufferCreateInfo info{};
-            info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-            info.renderPass = pass;
-            info.attachmentCount = 1;
-            info.pAttachments = &level.target.view;
-            info.width = mipExtent.width;
-            info.height = mipExtent.height;
-            info.layers = 1;
-            check(vkCreateFramebuffer(device, &info, nullptr, &fb));
-        };
-        makeFb(bloomDownPass_, level.downFramebuffer);
-        makeFb(bloomUpPass_, level.upFramebuffer);
-        allocSet(level.target.view, level.readSet);
+        level.extent = mipExtent;
+        level.image = Image(
+            physical, device,
+            imageInfo(mipExtent, format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+            VK_IMAGE_ASPECT_COLOR_BIT);
+        const VkImageView views[] = {level.image.view()};
+        level.downFramebuffer = makeFramebuffer(device, bloomDownPass_, views, mipExtent);
+        level.upFramebuffer = makeFramebuffer(device, bloomUpPass_, views, mipExtent);
+        allocSet(level.image.view(), level.readSet);
     }
 
     const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomData)};
-    VkPipelineLayoutCreateInfo layout{};
-    layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout.setLayoutCount = 1;
-    layout.pSetLayouts = &bloomSetLayout_;
-    layout.pushConstantRangeCount = 1;
-    layout.pPushConstantRanges = &range;
-    check(vkCreatePipelineLayout(device, &layout, nullptr, &bloomLayout_));
+    bloomLayout_ = makePipelineLayout(device, bloomSetLayout_, {&range, 1});
 
     VkPipelineVertexInputStateCreateInfo input{};
     input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     VkPipelineColorBlendAttachmentState replace{};
     replace.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
                              VK_COLOR_COMPONENT_A_BIT;
-    createTrianglePipeline(device, bloomDownPass_, bloomLayout_, extent_, input, replace,
-                           shaders::fullscreenVertex, shaders::bloomDownFragment, bloomDownPipeline_, true,
-                           nullptr, true);
+    bloomDownPipeline_ =
+        createTrianglePipeline(device, bloomDownPass_, bloomLayout_, extent_, input, replace,
+                               shaders::fullscreenVertex, shaders::bloomDownFragment, true, nullptr, true);
 
     VkPipelineColorBlendAttachmentState additive = replace;
     additive.blendEnable = VK_TRUE;
@@ -297,24 +247,20 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
     additive.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     additive.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     additive.alphaBlendOp = VK_BLEND_OP_ADD;
-    createTrianglePipeline(device, bloomUpPass_, bloomLayout_, extent_, input, additive,
-                           shaders::fullscreenVertex, shaders::bloomUpFragment, bloomUpPipeline_, true,
-                           nullptr, true);
+    bloomUpPipeline_ =
+        createTrianglePipeline(device, bloomUpPass_, bloomLayout_, extent_, input, additive,
+                               shaders::fullscreenVertex, shaders::bloomUpFragment, true, nullptr, true);
 }
 
 void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat outputFormat,
                                VkDescriptorImageInfo sight)
 {
-    VkSamplerCreateInfo sampler{};
-    sampler.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sampler.addressModeU = sampler.addressModeV = sampler.addressModeW =
-        VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    check(vkCreateSampler(device, &sampler, nullptr, &sampler_));
+    sampler_ = makeSampler(device, samplerInfo(VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
     const VkDescriptorImageInfo images[] = {
-        {sampler_, color_.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-        {sampler_, depth_.view, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
+        {sampler_, color_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
+        {sampler_, depth_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
         sight,
-        {bloomSampler_, bloom_[0].target.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+        {bloomSampler_, bloom_[0].image.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
     constexpr uint32_t count = std::size(images);
     constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     VkDescriptorSetLayoutBinding bindings[count]{};
@@ -324,18 +270,18 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
     setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     setLayout.bindingCount = count;
     setLayout.pBindings = bindings;
-    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, &setLayout_));
+    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, setLayout_.receive(device)));
     const VkDescriptorPoolSize size{type, count};
     VkDescriptorPoolCreateInfo pool{};
     pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pool.maxSets = pool.poolSizeCount = 1;
     pool.pPoolSizes = &size;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, &pool_));
+    check(vkCreateDescriptorPool(device, &pool, nullptr, pool_.receive(device)));
     VkDescriptorSetAllocateInfo alloc{};
     alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     alloc.descriptorPool = pool_;
     alloc.descriptorSetCount = 1;
-    alloc.pSetLayouts = &setLayout_;
+    alloc.pSetLayouts = &setLayout_.get();
     check(vkAllocateDescriptorSets(device, &alloc, &set_));
     VkWriteDescriptorSet writes[count]{};
     for (uint32_t i = 0; i < count; ++i)
@@ -350,13 +296,7 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
     vkUpdateDescriptorSets(device, count, writes, 0, nullptr);
 
     const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(HeatData)};
-    VkPipelineLayoutCreateInfo layout{};
-    layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
-    layout.setLayoutCount = 1;
-    layout.pSetLayouts = &setLayout_;
-    layout.pushConstantRangeCount = 1;
-    layout.pPushConstantRanges = &range;
-    check(vkCreatePipelineLayout(device, &layout, nullptr, &layout_));
+    layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
     VkPipelineVertexInputStateCreateInfo input{};
     input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     VkPipelineColorBlendAttachmentState blend{};
@@ -365,8 +305,9 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
     const VkBool32 hardwareSrgb = encodesSrgb(outputFormat);
     const VkSpecializationMapEntry entry{0, 0, sizeof(hardwareSrgb)};
     const VkSpecializationInfo constants{1, &entry, sizeof(hardwareSrgb), &hardwareSrgb};
-    createTrianglePipeline(device, output, layout_, extent_, input, blend, shaders::fullscreenVertex,
-                           shaders::heatHazeFragment, pipeline_, true, &constants);
+    pipeline_ =
+        createTrianglePipeline(device, output, layout_, extent_, input, blend, shaders::fullscreenVertex,
+                               shaders::heatHazeFragment, true, &constants);
 }
 
 void ScenePass::begin(VkCommandBuffer commands) const
@@ -416,9 +357,9 @@ void ScenePass::bloom(VkCommandBuffer commands) const
     {
         const float threshold = i == 0 ? 0.90f : 0.f;
         const float knee = i == 0 ? 0.30f : 0.f;
-        drawMip(bloomDownPass_, bloom_[i].downFramebuffer, bloom_[i].target.extent, srcExtent,
-                bloomDownPipeline_, srcSet, threshold, knee);
-        srcExtent = bloom_[i].target.extent;
+        drawMip(bloomDownPass_, bloom_[i].downFramebuffer, bloom_[i].extent, srcExtent, bloomDownPipeline_,
+                srcSet, threshold, knee);
+        srcExtent = bloom_[i].extent;
         srcSet = bloom_[i].readSet;
     }
     // Upsample additively back to mip 0 for a smooth, wide optical falloff.
@@ -426,8 +367,8 @@ void ScenePass::bloom(VkCommandBuffer commands) const
     {
         const auto& src = bloom_[i];
         const auto& dst = bloom_[i - 1];
-        drawMip(bloomUpPass_, dst.upFramebuffer, dst.target.extent, src.target.extent, bloomUpPipeline_,
-                src.readSet, 1.0f, 1.0f);
+        drawMip(bloomUpPass_, dst.upFramebuffer, dst.extent, src.extent, bloomUpPipeline_, src.readSet, 1.0f,
+                1.0f);
     }
 }
 
@@ -468,57 +409,5 @@ void ScenePass::composite(VkCommandBuffer commands, const BoardCamera& camera, c
                          : 0.f;
         draw(rect);
     }
-}
-
-void ScenePass::destroy(VkDevice device) noexcept
-{
-    vkDestroyPipeline(device, pipeline_, nullptr);
-    vkDestroyPipelineLayout(device, layout_, nullptr);
-    vkDestroyDescriptorPool(device, pool_, nullptr);
-    vkDestroyDescriptorSetLayout(device, setLayout_, nullptr);
-    vkDestroySampler(device, sampler_, nullptr);
-    vkDestroyPipeline(device, bloomUpPipeline_, nullptr);
-    vkDestroyPipeline(device, bloomDownPipeline_, nullptr);
-    vkDestroyPipelineLayout(device, bloomLayout_, nullptr);
-    vkDestroyDescriptorPool(device, bloomPool_, nullptr);
-    vkDestroyDescriptorSetLayout(device, bloomSetLayout_, nullptr);
-    vkDestroySampler(device, bloomSampler_, nullptr);
-    vkDestroyRenderPass(device, bloomUpPass_, nullptr);
-    vkDestroyRenderPass(device, bloomDownPass_, nullptr);
-    for (auto& level : bloom_)
-    {
-        vkDestroyFramebuffer(device, level.upFramebuffer, nullptr);
-        vkDestroyFramebuffer(device, level.downFramebuffer, nullptr);
-        vkDestroyImageView(device, level.target.view, nullptr);
-        vkDestroyImage(device, level.target.image, nullptr);
-        vkFreeMemory(device, level.target.memory, nullptr);
-        level = {};
-    }
-    vkDestroyFramebuffer(device, framebuffer_, nullptr);
-    vkDestroyRenderPass(device, pass_, nullptr);
-    for (auto* target : {&color_, &depth_})
-    {
-        vkDestroyImageView(device, target->view, nullptr);
-        vkDestroyImage(device, target->image, nullptr);
-        vkFreeMemory(device, target->memory, nullptr);
-        *target = {};
-    }
-    pipeline_ = VK_NULL_HANDLE;
-    layout_ = VK_NULL_HANDLE;
-    pool_ = VK_NULL_HANDLE;
-    setLayout_ = VK_NULL_HANDLE;
-    set_ = VK_NULL_HANDLE;
-    sampler_ = VK_NULL_HANDLE;
-    bloomUpPipeline_ = VK_NULL_HANDLE;
-    bloomDownPipeline_ = VK_NULL_HANDLE;
-    bloomLayout_ = VK_NULL_HANDLE;
-    bloomPool_ = VK_NULL_HANDLE;
-    bloomSetLayout_ = VK_NULL_HANDLE;
-    bloomSceneSet_ = VK_NULL_HANDLE;
-    bloomSampler_ = VK_NULL_HANDLE;
-    bloomUpPass_ = VK_NULL_HANDLE;
-    bloomDownPass_ = VK_NULL_HANDLE;
-    framebuffer_ = VK_NULL_HANDLE;
-    pass_ = VK_NULL_HANDLE;
 }
 } // namespace vt

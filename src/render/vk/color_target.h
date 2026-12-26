@@ -1,6 +1,6 @@
 #pragma once
 
-#include <vulkan/vulkan.h>
+#include "render/vk/resources.h"
 
 namespace vt::boardvk
 {
@@ -8,17 +8,12 @@ namespace vt::boardvk
 class ColorTarget
 {
   public:
-    ColorTarget() = default;
-    ColorTarget(const ColorTarget&) = delete;
-    ColorTarget& operator=(const ColorTarget&) = delete;
-
-    void init(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkFormat format,
-              VkAttachmentLoadOp load, VkSamplerAddressMode address);
-    void destroy(VkDevice device) noexcept;
+    ColorTarget(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkFormat format,
+                VkAttachmentLoadOp load, VkSamplerAddressMode address);
     void begin(VkCommandBuffer commands) const;
     VkDescriptorImageInfo descriptor() const
     {
-        return {sampler_, view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        return {sampler_, image_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     }
     VkImage image() const
     {
@@ -30,12 +25,10 @@ class ColorTarget
     }
 
   private:
-    VkExtent2D extent_{};
-    VkImage image_ = VK_NULL_HANDLE;
-    VkDeviceMemory memory_ = VK_NULL_HANDLE;
-    VkImageView view_ = VK_NULL_HANDLE;
-    VkSampler sampler_ = VK_NULL_HANDLE;
-    VkRenderPass pass_ = VK_NULL_HANDLE;
-    VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
+    VkExtent2D extent_;
+    Image image_;
+    Sampler sampler_;
+    RenderPass pass_;
+    Framebuffer framebuffer_;
 };
 } // namespace vt::boardvk
