@@ -33,11 +33,13 @@ vec3 ballRadiance(vec3 direction, float ratio) {
     float u = dot(direction.xy, direction.xy) > 1e-10 ? atan(direction.y, direction.x) / (2.0 * pi) : 0.0;
     float v = asin(clamp(direction.z, -1.0, 1.0)) / pi + 0.5;
     float height = scene.ballFinish.w;
-    float slice = float(ballLightSlices - 1) * ratio;
-    float lower = min(floor(slice), 2.0);
-    vec2 uv = vec2(u, 0.25 * (lower + (0.5 + v * (height - 1.0)) / height));
+    float sliceCount = float(ballLightSlices);
+    float slice = (sliceCount - 1.0) * ratio;
+    float lower = min(floor(slice), sliceCount - 2.0);
+    float sliceHeight = 1.0 / sliceCount;
+    vec2 uv = vec2(u, sliceHeight * (lower + (0.5 + v * (height - 1.0)) / height));
     vec3 a = textureLod(ballLightMap, uv, 0.0).rgb;
-    vec3 b = textureLod(ballLightMap, uv + vec2(0.0, 0.25), 0.0).rgb;
+    vec3 b = textureLod(ballLightMap, uv + vec2(0.0, sliceHeight), 0.0).rgb;
     return mix(a * a, b * b, slice - lower);
 }
 

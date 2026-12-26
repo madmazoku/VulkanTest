@@ -74,7 +74,7 @@ void DeviceMotionInput::followScreen()
                                          SDL_GetCurrentDisplayOrientation(display));
     if (turns == screenTurns_)
         return;
-    motion_.rotateScreen(turns - screenTurns_);
+    motion_.rotateScreen((turns - screenTurns_) & 3);
     screenTurns_ = turns;
 #endif
 }

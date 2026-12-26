@@ -1899,11 +1899,15 @@ int main(int argc, char** argv)
     expect(board.frame().ball.position.x > board.level().halfSize.x + vt::boardWallThickness &&
                board.frame().losses == 0,
            "The test throw must clear the outer frame");
+    bool offBoardFlash = false;
     for (int i = 0; i < 2000 && !board.frame().respawns; ++i)
+    {
         board.step({}, 0);
+        offBoardFlash |= board.frame().lavaFlash != 0.f;
+    }
     expect(board.frame().losses == 1 && board.frame().respawns == 1 && !board.frame().falling &&
-               glm::distance(board.frame().ball.position, homeBall) < .01f,
-           "A ball that leaves the board is lost once and respawns");
+               !offBoardFlash && glm::distance(board.frame().ball.position, homeBall) < .01f,
+           "A ball that leaves the board is lost once, skips the lava flash and respawns");
 
     for (std::uint32_t seed = 0; seed < 1000; ++seed)
     {

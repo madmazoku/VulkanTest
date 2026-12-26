@@ -258,7 +258,8 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
     if (frame_.falling)
     {
         ++lossTicks_;
-        frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) / flashTicks);
+        if (frame_.lavaFlash > 0.f)
+            frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) / flashTicks);
         if (lossTicks_ >= lossPresentationTicks)
         {
             const auto spawn =
@@ -276,11 +277,20 @@ float BoardSimulation::step(glm::vec2 tiltCommand, float maxAngleDegrees, glm::v
         if (previous.z > contactHeight && ball.position.z <= contactHeight)
         {
             const float fraction = (previous.z - contactHeight) / (previous.z - ball.position.z);
-            // Only a pit or the outside of the frame leads this deep. Both lose the ball.
+            const glm::vec3 contact = glm::mix(previous, ball.position, fraction);
+            const bool inPit =
+                std::any_of(level_.holes.begin(), level_.holes.end(),
+                            [&](const BoardHole& hole)
+                            {
+                                return hole.radius > 0 && glm::distance(hole.center, glm::vec2(contact)) <=
+                                                              hole.radius * throatScale;
+                            });
+            // Only a pit or the outside of the frame leads this deep. Both lose the ball,
+            // but only a pit triggers the lava impact flash.
             frame_.falling = true;
             ++frame_.losses;
-            frame_.fallOrigin = glm::mix(previous, ball.position, fraction);
-            frame_.lavaFlash = 1.f;
+            frame_.fallOrigin = contact;
+            frame_.lavaFlash = inPit ? 1.f : 0.f;
         }
     }
     frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,
