@@ -16,11 +16,13 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <exception>
 #include <future>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 using namespace vt;
 
@@ -88,6 +90,21 @@ constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
 constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounceMaterials);
 constexpr unsigned firstLavaLightFrame = firstPartitionFrame + 2;
 constexpr unsigned rendererCheckFrames = firstLavaLightFrame + 10;
+
+// Sample the long camera and fog scenes. Later scenes change with every frame, apart from the hop.
+bool capturedCheckFrame(unsigned frame)
+{
+    constexpr unsigned sampling = 10;
+    const bool hop = frame >= firstHopFrame && frame < firstMaterialFrame;
+    return frame % sampling == 0 || (frame >= firstLightingFrame && !hop);
+}
+
+std::string checkFramePath(const std::string& directory, unsigned frame)
+{
+    char name[32];
+    std::snprintf(name, sizeof(name), "/frame-%04u.bmp", frame);
+    return directory + name;
+}
 
 // Only the marker preview and the scripted renderer checks use synthetic capture values.
 void previewCheckpointCapture(WorldFrame& visible, bool rendererChecks, unsigned frames)
@@ -228,6 +245,7 @@ int main(int argc, char** argv)
 {
     bool smoke = false, rendererChecks = false, previewMarkers = false, showVisibility = false;
     bool showMeasurements = false, heatHaze = true, previewSky = false, wireframe = false;
+    std::string captureDirectory;
     for (int i = 1; i < argc; ++i)
     {
         if (std::strcmp(argv[i], "--smoke") == 0)
@@ -246,6 +264,8 @@ int main(int argc, char** argv)
             previewSky = true;
         if (std::strcmp(argv[i], "--preview-markers") == 0)
             previewMarkers = true;
+        if (std::strcmp(argv[i], "--capture-frames") == 0 && i + 1 < argc)
+            captureDirectory = argv[++i];
     }
     previewMarkers |= rendererChecks;
     previewSky = previewSky && !rendererChecks;
@@ -274,6 +294,13 @@ int main(int argc, char** argv)
     {
         if (rendererChecks)
             shutdownRenderer();
+        const bool captureFrames = rendererChecks && !captureDirectory.empty();
+        if (captureFrames)
+        {
+            if (!SDL_CreateDirectory(captureDirectory.c_str()))
+                throw std::runtime_error(SDL_GetError());
+            enableFrameCapture();
+        }
         float scale = 0;
         ImGuiStyle baseStyle;
         auto scaleUi = [&]()
@@ -625,8 +652,9 @@ int main(int argc, char** argv)
                     previous = simulation.frame();
                     accumulator = 0;
                 }
-                else if (!shadeCheck && !pendingBoard.valid() && !menu.open() && focused && !toggledMenu &&
-                         !reset)
+                // The checks script every pose. A connected controller must not move the ball.
+                else if (!rendererChecks && !pendingBoard.valid() && !menu.open() && focused &&
+                         !toggledMenu && !reset)
                 {
                     zoom = std::clamp(zoom + frame.zoomDelta, 0.65f, 1.9f);
                     float impactImpulse = 0;
@@ -852,6 +880,8 @@ int main(int argc, char** argv)
                         makeBoardCamera(viewport->Size.x / viewport->Size.y, level, visible, lastView);
                     drawVisibilityOutline(sight, projection, scale);
                 }
+                if (captureFrames && capturedCheckFrame(frames))
+                    captureNextFrame(checkFramePath(captureDirectory, frames));
                 const bool presented = renderFrame(level, drawing, visible, lastView, sight);
                 if (!presented)
                     frameTimings.reset();

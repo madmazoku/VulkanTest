@@ -1,6 +1,7 @@
 #pragma once
 #include "board_renderer.h"
 #include <cstdint>
+#include <string>
 struct SDL_Window;
 namespace vt
 {
@@ -11,6 +12,10 @@ namespace vt
 // True when the swapchain accepted the present request, including VK_SUBOPTIMAL_KHR.
 bool renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
                  BoardView view, const VisibilityFrame& sight);
+// Allow captureNextFrame(). Call before initRenderer: the swapchain must support copying.
+void enableFrameCapture();
+// Save the next rendered frame as a BMP without the interface.
+void captureNextFrame(std::string path);
 // Release the window surface on pause while keeping the device and explored area.
 void suspendRenderer() noexcept;
 void shutdownRenderer() noexcept;

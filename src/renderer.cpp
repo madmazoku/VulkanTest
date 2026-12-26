@@ -1,6 +1,7 @@
 // Vulkan bootstrap adapted from Dear ImGui example_sdl3_vulkan (MIT; third_party/imgui/LICENSE.txt).
 #include "renderer.h"
 #include "board_renderer.h"
+#include "frame_capture.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_vulkan.h"
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <stdio.h> // printf, fprintf
 #include <string>
+#include <utility>
 namespace
 {
 std::atomic<unsigned> g_ValidationErrors{0};
@@ -46,6 +48,9 @@ bool g_SwapChainSuboptimal = false;
 bool g_SurfaceLost = false;
 vt::BoardRenderer g_BoardRenderer;
 vt::ScenePass g_Scene;
+vt::boardvk::FrameCapture g_FrameCapture;
+bool g_CaptureEnabled = false;
+std::string g_CapturePath; // The next frame is saved here unless empty.
 
 struct VulkanError final : std::runtime_error
 {
@@ -316,6 +321,12 @@ void SetupVulkanWindow(ImGui_ImplVulkanH_Window* wd, const vt::SwapchainPlan& pl
     swapchain.imageExtent = extent;
     swapchain.imageArrayLayers = 1;
     swapchain.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (g_CaptureEnabled)
+    {
+        if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
+            throw std::runtime_error("This surface cannot be captured");
+        swapchain.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
     swapchain.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     swapchain.preTransform = plan.transform;
     swapchain.compositeAlpha = alpha;
@@ -464,7 +475,10 @@ void CleanupVulkanWindow(bool destroySurface = true) noexcept
 void CleanupVulkan() noexcept
 {
     if (g_Device)
+    {
         g_BoardRenderer.destroy(g_Device);
+        g_FrameCapture.destroy(g_Device);
+    }
     if (g_Device && g_DescriptorPool)
         vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
     g_DescriptorPool = VK_NULL_HANDLE;
@@ -514,7 +528,7 @@ void LinearizeUiColors(ImDrawData& data)
 
 bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::LevelDefinition& level,
                  const vt::BoardDrawing& drawing, const vt::WorldFrame& world, vt::BoardView view,
-                 const vt::VisibilityFrame& sight)
+                 const vt::VisibilityFrame& sight, bool capture)
 {
     VkSemaphore image_acquired_semaphore = wd->FrameSemaphores[wd->SemaphoreIndex].ImageAcquiredSemaphore;
     VkResult err = vkAcquireNextImageKHR(g_Device, wd->Swapchain, UINT64_MAX, image_acquired_semaphore,
@@ -573,12 +587,18 @@ bool FrameRender(ImGui_ImplVulkanH_Window* wd, ImDrawData* draw_data, const vt::
     vkCmdBeginRenderPass(commands, &output, VK_SUBPASS_CONTENTS_INLINE);
     g_Scene.composite(commands, camera, view, drawing.heatSources, world,
                       g_BoardRenderer.visibilityMask().parameters());
-    if (vt::encodesSrgb(wd->SurfaceFormat.format))
-        LinearizeUiColors(*draw_data);
-    ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
+    if (!capture)
+    {
+        if (vt::encodesSrgb(wd->SurfaceFormat.format))
+            LinearizeUiColors(*draw_data);
+        ImGui_ImplVulkan_RenderDrawData(draw_data, fd->CommandBuffer);
+    }
 
     // Submit command buffer
     vkCmdEndRenderPass(fd->CommandBuffer);
+    if (capture)
+        g_FrameCapture.record(g_PhysicalDevice, g_Device, commands, fd->Backbuffer, extent,
+                              wd->SurfaceFormat.format);
     {
         VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
         VkSubmitInfo info = {};
@@ -627,6 +647,12 @@ bool FramePresent(ImGui_ImplVulkanH_Window* wd)
     wd->SemaphoreIndex =
         (wd->SemaphoreIndex + 1) % wd->SemaphoreCount; // Now we can use the next set of semaphores
     return true;
+}
+
+void SaveCapturedFrame(const ImGui_ImplVulkanH_Window& wd, const std::string& path)
+{
+    check_vk_result(vkWaitForFences(g_Device, 1, &wd.Frames[wd.FrameIndex].Fence, VK_TRUE, UINT64_MAX));
+    g_FrameCapture.save(g_Device, path.c_str());
 }
 
 void InitVulkanBackend()
@@ -787,6 +813,8 @@ bool beginRendererFrame(SDL_Window* window, uint32_t minimumImages)
 bool renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
                  BoardView view, const VisibilityFrame& sight)
 {
+    const std::string capturePath = std::exchange(g_CapturePath, {});
+    const bool capture = !capturePath.empty();
     ImGui::Render();
     auto* drawData = ImGui::GetDrawData();
     if (drawData->DisplaySize.x <= 0 || drawData->DisplaySize.y <= 0)
@@ -795,8 +823,21 @@ bool renderFrame(const LevelDefinition& level, const BoardDrawing& drawing, cons
     drawData->FramebufferScale = {g_MainWindowData.Width / drawData->DisplaySize.x,
                                   g_MainWindowData.Height / drawData->DisplaySize.y};
     g_BoardRenderer.setMesh(g_PhysicalDevice, g_Device, drawing);
-    return FrameRender(&g_MainWindowData, drawData, level, drawing, world, view, sight) &&
-           FramePresent(&g_MainWindowData);
+    if (!FrameRender(&g_MainWindowData, drawData, level, drawing, world, view, sight, capture))
+        return false;
+    if (capture)
+        SaveCapturedFrame(g_MainWindowData, capturePath);
+    return FramePresent(&g_MainWindowData);
+}
+void enableFrameCapture()
+{
+    g_CaptureEnabled = true;
+}
+void captureNextFrame(std::string path)
+{
+    if (!g_CaptureEnabled)
+        throw std::logic_error("Frame capture is not enabled");
+    g_CapturePath = std::move(path);
 }
 void suspendRenderer() noexcept
 {
