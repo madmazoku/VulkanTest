@@ -1,0 +1,164 @@
+#include "ball_contacts.h"
+#include "board_checks.h"
+#include "board_visual_geometry.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
+#include <map>
+#include <memory>
+#include <utility>
+
+namespace vt::checks
+{
+void innerWallChecks()
+{
+    // Exercise a junction and a rounded free end on the actual shared wall mesh.
+    LevelDefinition practice;
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -3}, {0, 3}}, {{0, 0}, {2, 0}}};
+    practice.maze = maze;
+    BoardMesh barrier(practice);
+    expect(!barrier.wallOutline().empty(), "Inner walls expose a closed footprint");
+    BallState kicked;
+    kicked.position = {-1, 1, practice.ball.radius};
+    kicked.velocity = {9, 0, 0};
+    float furthest = kicked.position.x;
+    for (int i = 0; i < 45; ++i)
+    {
+        advanceBall(barrier, practice, kicked, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+        furthest = std::max(furthest, kicked.position.x);
+    }
+    expect(furthest < -.48f, "A fast ball rebounds from the inner wall");
+    for (const auto& tri : barrier.triangles())
+        if (tri.surface == BoardSurface::WallTop)
+            expect(tri.normal.z > .999f, "Wall crowns share a level top");
+}
+
+void wallProfileChecks()
+{
+    LevelDefinition level;
+    level.start = {-.35f, -1.5f};
+    level.startRadius = .96f;
+    level.startHeight = .32f;
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}, {{1, 3}, {3, level.halfSize.y}}};
+    level.maze = maze;
+    const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
+    const auto& mesh = *drawing.mesh;
+    for (const auto surface : {BoardSurface::West, BoardSurface::East, BoardSurface::North,
+                               BoardSurface::South, BoardSurface::InnerWall, BoardSurface::WallTop})
+    {
+        const auto range = drawing.ranges[std::size_t(surface)];
+        bool ground = false, transition = false, bare = true;
+        for (std::size_t i = range.first; i < range.first + range.count; ++i)
+        {
+            const auto& vertex = drawing.vertices[i];
+            ground |= vertex.opacity == 1;
+            transition |= vertex.opacity > 0 && vertex.opacity < 1;
+            if (vertex.position.z >= level.wallHeight - MazeLayout::crownRadius || vertex.normal.z <= 0)
+                bare &= vertex.opacity == 0;
+        }
+        expect(range.count && bare && (surface == BoardSurface::WallTop || (ground && transition)),
+               "Garden coverage fades up every bank and leaves upright walls and crowns bare");
+    }
+    const auto floorNear = [&](glm::vec2 p)
+    {
+        const auto nearby = mesh.candidates({p, -1}, {p, 1}, .001f);
+        return std::any_of(nearby.begin(), nearby.end(),
+                           [&](auto i) { return mesh.triangles()[i].surface == BoardSurface::Floor; });
+    };
+    expect(!floorNear({.03f, -1.52f}) && floorNear({-.40f, -1.52f}),
+           "Buried terrain is removed behind the wall foot while the playable hillside remains");
+    const auto shading = floorShadingNormals(mesh);
+    bool unit = true, inside = true, vertical = true, smoothToe = true, raisedToe = false, hasBevel = false,
+         oriented = true, frameToe = false, frameFace = false, outerFace = false, roundJoin = false;
+    using Edge = std::pair<std::uint32_t, std::uint32_t>;
+    std::map<Edge, unsigned> uses;
+    for (const auto& t : mesh.triangles())
+    {
+        if (t.vertices[0] < mesh.vertices().size() - mesh.wallNormals().size())
+            continue;
+        const auto [a, b, c] = t.vertices;
+        oriented &= glm::dot(t.normal, shading[a] + shading[b] + shading[c]) >= -.001f;
+        for (int k = 0; k < 3; ++k)
+        {
+            const auto i = t.vertices[k];
+            const auto p = mesh.vertices()[i], n = shading[i];
+            inside &= glm::all(
+                glm::lessThanEqual(glm::abs(glm::vec2(p)), level.halfSize + boardWallThickness + .00001f));
+            if (t.surface == BoardSurface::West && std::abs(p.y) < 1)
+            {
+                frameToe |= std::abs(p.x + level.halfSize.x - MazeLayout::fillet) < .0001f &&
+                            std::abs(p.z + .003f) < .0001f && n.z > .999f;
+                frameFace |= std::abs(p.x + level.halfSize.x) < .0001f && n.x > .999f;
+                outerFace |= std::abs(p.x + level.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
+            }
+            if (std::abs(p.x) < .5f && p.y < -level.halfSize.y + .5f)
+                roundJoin |= std::abs(n.x) > .25f && n.y > .25f && std::abs(n.z) < .001f;
+            unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
+            if (t.surface == BoardSurface::InnerWall && std::abs(p.x + MazeLayout::halfWidth) < .003f &&
+                p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < level.wallHeight - .001f)
+                vertical &= std::abs(n.z) < .001f && n.x < -.999f;
+            hasBevel |= p.z > level.wallHeight - MazeLayout::crownRadius && p.z < level.wallHeight &&
+                        n.z > .1f && n.z < .999f;
+            if (p.y > -2.5f && p.y < -.8f && p.x < 0 && std::abs(p.z - mesh.floorHeight(p) + .003f) < .0001f)
+            {
+                smoothToe &= glm::distance(n, mesh.floorNormal(p, shading)) < .001f;
+                raisedToe |= p.z > .05f;
+            }
+            ++uses[std::minmax(i, t.vertices[(k + 1) % 3])];
+        }
+    }
+    bool sealed = true;
+    for (auto [edge, count] : uses)
+    {
+        if (count == 2)
+            continue;
+        const auto a = mesh.vertices()[edge.first], b = mesh.vertices()[edge.second];
+        const bool boundary = a.z == -2 * standardBallRadius && b.z == a.z;
+        const bool toe = std::abs(a.z - mesh.floorHeight(a) + .003f) < .0001f &&
+                         std::abs(b.z - mesh.floorHeight(b) + .003f) < .0001f;
+        sealed &= count == 1 && (boundary || toe);
+    }
+    expect(inside && sealed, "Frame and partitions share edges all the way from the toe to the crown");
+    expect(frameToe && frameFace && outerFace && boardWallThickness > 2 * MazeLayout::halfWidth,
+           "The thicker frame extends outwards and curves into the floor at the original inner face");
+    expect(roundJoin, "The upright frame normal turns continuously into the partition");
+    expect(unit && hasBevel && vertical,
+           "Rounded shoulders use unit lighting normals and leave the vertical face flat");
+    expect(raisedToe && smoothToe,
+           "The wall toe follows a start hill at zero background relief and matches its shading");
+    expect(oriented, "Caps, junctions and rounded profile faces point outwards");
+
+    // Roll against the south face into its T junction. Check both limits of the menu slider.
+    for (const float radius : {.15f, .60f})
+    {
+        level.ball.radius = radius;
+        BallState ball;
+        ball.position = {-3, -level.halfSize.y + radius, radius};
+        ball.velocity = {4, 0, 0};
+        ball.angularVelocity = {0, 4 / radius, 0};
+        float nearest = ball.position.x;
+        bool supported = true, rebounded = false;
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            const auto contacts =
+                advanceBall(mesh, level, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
+            nearest = std::max(nearest, ball.position.x);
+            if (contacts.impactImpulse > 0)
+            {
+                // Spin can lift the ball on rebound. The upright face must turn it back.
+                rebounded = ball.velocity.x < 0 && ball.velocity.z < std::abs(ball.velocity.x);
+                break;
+            }
+            supported &= std::abs(ball.position.z - radius) < .001f &&
+                         ball.position.y >= -level.halfSize.y + radius - .001f;
+        }
+        expect(supported && rebounded && nearest > -MazeLayout::halfWidth - radius - .15f &&
+                   nearest <= -MazeLayout::halfWidth - radius + .001f,
+               "Both ball sizes reach the joint without snagging, hopping or crossing either wall");
+    }
+}
+} // namespace vt::checks

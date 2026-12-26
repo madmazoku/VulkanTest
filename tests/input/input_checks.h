@@ -1,0 +1,44 @@
+#pragma once
+#include "check.h"
+#include "input.h"
+#include <SDL3/SDL.h>
+namespace vt::checks
+{
+// Like expect, but a failure also shows the last SDL error.
+inline void check(bool condition, const char* message)
+{
+    if (!condition)
+        std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
+    expect(condition, message);
+}
+
+// keyboard_mouse_checks.cpp
+void keyboardTiltChecks();
+void keyboardChecks();
+void mouseChecks();
+
+// selection_checks.cpp
+void strategyReplacementChecks();
+void manualSelectionChecks();
+
+// gamepad_checks.cpp
+void gamepadSourceChecks();
+void gamepadStickChecks();
+void gamepadShoveChecks();
+void gamepadSensorChecks();
+void gamepadHandleChecks();
+
+// haptics_checks.cpp
+void rollingRumbleChecks();
+void impactRumbleChecks();
+void wallRumbleChecks();
+
+// motion_checks.cpp
+void liftGestureChecks();
+void batchedStrokeChecks();
+void cameraTiltChecks();
+void screenTurnChecks();
+void sensorTimingChecks();
+void sampleAveragingChecks();
+void shoveEndChecks();
+} // namespace vt::checks
