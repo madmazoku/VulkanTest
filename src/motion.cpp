@@ -49,6 +49,11 @@ void MotionEstimator::reset()
     *this = MotionEstimator{};
 }
 
+void MotionEstimator::loseGravity()
+{
+    ready_ = false;
+}
+
 void MotionEstimator::update(const Vec3& acceleration, const Vec3& gyro, bool hasAccel, bool hasGyro,
                              float deltaSeconds)
 {
@@ -67,7 +72,8 @@ void MotionEstimator::update(const Vec3& acceleration, const Vec3& gyro, bool ha
         if (!normalized(acceleration, gravity_))
             return;
         ready_ = true;
-        calibrate();
+        if (!calibrated_)
+            calibrate();
         return;
     }
 
@@ -92,6 +98,7 @@ void MotionEstimator::calibrate()
     {
         return;
     }
+    calibrated_ = true;
     neutral_ = gravity_;
     // Project device X onto neutral plane: works with a flat phone and a held pad.
     Vec3 axis{1, 0, 0};

@@ -670,6 +670,11 @@ int checkInputStrategies()
     check(sensor.diagnostics().ready, "fresh acceleration initializes orientation");
     sensor.update(0.016f, 1'600'000'000);
     check(!sensor.diagnostics().ready, "stale IMU data is rejected");
+    const float turn = 20 * std::numbers::pi_v<float> / 180;
+    sensor.acceleration({-9.80665f * std::sin(turn), 0, 9.80665f * std::cos(turn)}, 1'610'000'000);
+    sensor.update(0.016f, 1'620'000'000);
+    check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right - turn) < .001f,
+          "a sensor pause keeps the calibrated neutral pose");
     sensor.reset();
     sensor.update(0.016f, 1'000'000'000);
     check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds == -1,

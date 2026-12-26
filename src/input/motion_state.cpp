@@ -102,7 +102,7 @@ void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
     {
         stroke_ = {};
         pendingLift_ = 0;
-        estimator_.reset();
+        estimator_.loseGravity();
     }
     estimator_.update(diagnostics_.acceleration, diagnostics_.angularVelocity, freshAcceleration, freshGyro,
                       deltaSeconds);
