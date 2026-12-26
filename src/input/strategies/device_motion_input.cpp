@@ -3,8 +3,31 @@
 namespace vt
 {
 
+int screenQuarterTurns(SDL_DisplayOrientation natural, SDL_DisplayOrientation current)
+{
+    const auto index = [](SDL_DisplayOrientation orientation)
+    {
+        switch (orientation)
+        {
+        case SDL_ORIENTATION_PORTRAIT:
+            return 0;
+        case SDL_ORIENTATION_LANDSCAPE:
+            return 1;
+        case SDL_ORIENTATION_PORTRAIT_FLIPPED:
+            return 2;
+        case SDL_ORIENTATION_LANDSCAPE_FLIPPED:
+            return 3;
+        default:
+            return -1;
+        }
+    };
+    const int from = index(natural), to = index(current);
+    return from < 0 || to < 0 ? 0 : (to - from) & 3;
+}
+
 DeviceMotionInput::DeviceMotionInput()
 {
+    followScreen();
     motion_.deviceInfo().name = "Device motion sensors";
     scan();
 }
@@ -42,13 +65,28 @@ void DeviceMotionInput::scan()
     motion_.deviceInfo().hasGyro = gyro_ != nullptr;
 }
 
+void DeviceMotionInput::followScreen()
+{
+#ifdef __ANDROID__
+    // Sensor axes are fixed to the device while the system may turn the picture on large screens.
+    const auto display = SDL_GetPrimaryDisplay();
+    const int turns = screenQuarterTurns(SDL_GetNaturalDisplayOrientation(display),
+                                         SDL_GetCurrentDisplayOrientation(display));
+    if (turns == screenTurns_)
+        return;
+    motion_.rotateScreen(turns - screenTurns_);
+    screenTurns_ = turns;
+#endif
+}
+
 void DeviceMotionInput::onEvent(const SDL_Event& event)
 {
     if (event.type != SDL_EVENT_SENSOR_UPDATE)
     {
         return;
     }
-    const Vec3 values{event.sensor.data[0], event.sensor.data[1], event.sensor.data[2]};
+    const Vec3 values =
+        screenAxes({event.sensor.data[0], event.sensor.data[1], event.sensor.data[2]}, screenTurns_);
     if (acceleration_ && event.sensor.which == SDL_GetSensorID(acceleration_))
     {
 #ifdef _WIN32
@@ -67,6 +105,7 @@ void DeviceMotionInput::onEvent(const SDL_Event& event)
 
 InputFrame DeviceMotionInput::getFrame(const InputUpdate& update)
 {
+    followScreen();
     InputFrame frame;
     frame.source = source();
     frame.builtInMotion = true;

@@ -102,7 +102,7 @@ void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
     {
         stroke_ = {};
         pendingLift_ = 0;
-        estimator_.reset();
+        estimator_.loseGravity();
     }
     estimator_.update(diagnostics_.acceleration, diagnostics_.angularVelocity, freshAcceleration, freshGyro,
                       deltaSeconds);
@@ -118,6 +118,15 @@ void MotionState::calibrate()
     gyro_.discard();
     estimator_.calibrate();
     diagnostics_.tilt = {};
+}
+
+void MotionState::rotateScreen(int quarterTurns)
+{
+    for (auto* samples : {&acceleration_, &gyro_})
+        samples->sum = glm::dvec3(screenAxes(Vec3(samples->sum), quarterTurns));
+    diagnostics_.acceleration = screenAxes(diagnostics_.acceleration, quarterTurns);
+    diagnostics_.angularVelocity = screenAxes(diagnostics_.angularVelocity, quarterTurns);
+    estimator_.rotateScreen(quarterTurns);
 }
 
 void MotionState::reset()

@@ -108,7 +108,7 @@ void ContactMap::record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSiz
         const auto range = ranges[static_cast<size_t>(surface)];
         if (!range.count)
             continue;
-        const glm::vec4 push(parameters_, surface == BoardSurface::Floor ? 0.f : 1.f, 0.f);
+        const gpu::ContactData push{parameters_.x, parameters_.y, surface == BoardSurface::Floor ? 0.f : 1.f};
         vkCmdPushConstants(commands, layout_, pushStages, 0, sizeof(push), &push);
         vkCmdDraw(commands, range.count, 1, range.first, 0);
     }

@@ -22,6 +22,8 @@ class IInputStrategy
     {
         return true;
     }
+    // Forgets queued input while play is unavailable.
+    virtual void discardPending() {}
     // Called after destroying the previous owner; reapplies device state shared by SDL gamepad handles.
     virtual void activate() {}
     virtual void calibrate() {}

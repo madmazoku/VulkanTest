@@ -93,6 +93,18 @@ int main()
                   !keyboard.poll(0.016f).pressed(vt::Action::Hop),
               "lost focus discards a hop");
 
+        event.key.scancode = SDL_SCANCODE_Q;
+        keyboard.onEvent(event);
+        keyboard.trigger(vt::Action::Settings);
+        keyboard.addZoom(0.2f);
+        keyboard.discardPending();
+        const auto loaded = keyboard.poll(0.016f);
+        check(!loaded.pressed(vt::Action::Quit) && !loaded.pressed(vt::Action::Settings) &&
+                  loaded.zoomDelta == 0,
+              "input queued during loading is dropped");
+        keyboard.onEvent(event);
+        check(keyboard.poll(0.016f).pressed(vt::Action::Quit), "a press after loading works");
+
         vt::InputSystem mouse([](auto) { return std::make_unique<vt::MouseInput>(); });
         event = {};
         event.type = SDL_EVENT_MOUSE_MOTION;
@@ -106,6 +118,23 @@ int main()
         auto frame = mouse.poll(0.016f);
         check(frame.pressed(vt::Action::Calibrate) && frame.tiltX == 0,
               "calibration resets active mouse tilt");
+        event = {};
+        event.type = SDL_EVENT_MOUSE_MOTION;
+        event.motion.state = SDL_BUTTON_RMASK;
+        event.motion.xrel = 100;
+        mouse.onEvent(event);
+        event = {};
+        event.type = SDL_EVENT_MOUSE_WHEEL;
+        event.wheel.y = 1;
+        mouse.onEvent(event);
+        event = {};
+        event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        event.button.button = SDL_BUTTON_LEFT;
+        mouse.onEvent(event);
+        mouse.discardPending();
+        frame = mouse.poll(0.016f);
+        check(frame.tiltX == 0 && frame.zoomDelta == 0 && !frame.pressed(vt::Action::Hop),
+              "mouse input queued during loading is dropped");
         event = {};
         event.type = SDL_EVENT_KEY_DOWN;
         event.key.scancode = SDL_SCANCODE_M;

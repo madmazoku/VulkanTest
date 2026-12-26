@@ -3,15 +3,16 @@
 layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = 5) uniform sampler2D contactMap;
 
-// Shared by the main and sphere-radiance passes. Matches LavaLightGrid.
+// Shared by the main and sphere-radiance passes. LavaLightGrid fills it.
 layout(std430, set = 0, binding = 8) readonly buffer LavaLights {
-    uvec2 ranges[16 * 16];
+    uvec2 ranges[lavaLightSide * lavaLightSide];
     vec4 disks[];
 } pits;
 
 uvec2 pitRange(vec2 point) {
-    ivec2 tile = clamp(ivec2(16.0 * (point / scene.boardSize.xy + 0.5)), ivec2(0), ivec2(15));
-    return pits.ranges[tile.y * 16 + tile.x];
+    ivec2 tile = clamp(ivec2(float(lavaLightSide) * (point / scene.boardSize.xy + 0.5)),
+                       ivec2(0), ivec2(lavaLightSide - 1));
+    return pits.ranges[tile.y * lavaLightSide + tile.x];
 }
 
 // The shaft restricts the room's solid angle as the receiver descends.

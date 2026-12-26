@@ -1,6 +1,7 @@
 #include "scene_pass.h"
 #include "board_shaders.h"
 #include "board_vulkan.h"
+#include "shader_interface.h"
 #include "swapchain_plan.h"
 #include <algorithm>
 #include <cmath>
@@ -11,6 +12,8 @@ namespace vt
 namespace
 {
 using namespace boardvk;
+using gpu::BloomData;
+using gpu::HeatData;
 
 VkFormat pickFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
                     VkFormatFeatureFlags required, const char* error)
@@ -46,28 +49,6 @@ VkFormat bloomColorFormat(VkPhysicalDevice physical)
     constexpr VkFormat candidates[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT};
     return pickFormat(physical, candidates, required, "No filterable HDR Vulkan bloom format");
 }
-
-struct HeatPush
-{
-    glm::mat4 clipToBoard;
-    glm::vec4 sight;
-    glm::vec4 pit;    // Center of the mouth, radius. Zero radius copies the unmodified scene.
-    glm::vec4 column; // Rise vector, radius increase.
-    float seconds;
-    float pixels;
-    float flash;
-    float lavaZ;
-};
-static_assert(offsetof(HeatPush, seconds) == 112 && sizeof(HeatPush) <= 128);
-
-struct BloomPush
-{
-    glm::vec2 srcTexel;
-    glm::vec2 dstInvSize;
-    float paramA; // Down: threshold. Up: tent radius.
-    float paramB; // Down: knee.      Up: weight.
-};
-static_assert(sizeof(BloomPush) == 24);
 
 VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 {
@@ -290,7 +271,7 @@ void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
         allocSet(level.target.view, level.readSet);
     }
 
-    const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomPush)};
+    const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomData)};
     VkPipelineLayoutCreateInfo layout{};
     layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout.setLayoutCount = 1;
@@ -368,7 +349,7 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
     }
     vkUpdateDescriptorSets(device, count, writes, 0, nullptr);
 
-    const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(HeatPush)};
+    const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(HeatData)};
     VkPipelineLayoutCreateInfo layout{};
     layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout.setLayoutCount = 1;
@@ -420,10 +401,9 @@ void ScenePass::bloom(VkCommandBuffer commands) const
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, bloomLayout_, 0, 1, &srcSet, 0,
                                 nullptr);
-        const BloomPush push{{1.f / float(src.width), 1.f / float(src.height)},
+        const BloomData push{{1.f / float(src.width), 1.f / float(src.height)},
                              {1.f / float(dst.width), 1.f / float(dst.height)},
-                             a,
-                             b};
+                             {a, b}};
         vkCmdPushConstants(commands, bloomLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDraw(commands, 3, 1, 0, 0);
         vkCmdEndRenderPass(commands);
@@ -456,7 +436,7 @@ void ScenePass::composite(VkCommandBuffer commands, const BoardCamera& camera, c
 {
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
-    HeatPush push{};
+    HeatData push{};
     const auto draw = [&](VkRect2D rect)
     {
         vkCmdSetScissor(commands, 0, 1, &rect);

@@ -1,8 +1,21 @@
 # Changelog
 
+## [0.18.0] - Unreleased (AI-18)
+
+- Retry random layout generation with another seed when a floor mesh cannot be built, and log the failing seed. If every attempt fails, keep the current board instead of closing the game.
+- Ignore keys, buttons, mouse and pinch gestures made while a layout is loading. A button held through loading must be pressed again.
+- Poll events ten times per second while minimized or in the background, and ignore input received there. Log why a Vulkan surface cannot be created and retry it less often.
+- Keep the picture upright and match tilt controls to the screen when Android rotates the game on tablets and foldables.
+- When a layout fails to build, retry with a seed that cannot repeat the generator's own attempts.
+- Keep the Back button opening the menu on Android 16 and newer, and survive display size changes without closing the game.
+- Require a fresh press after returning to the window. A held button no longer opens the menu or resets the neutral pose.
+- Keep the calibrated neutral pose when motion sensor data pauses.
+- Respawn a ball that leaves the board over the outer frame.
+- Give altar stone the friction of smooth ground instead of the gravel hidden under it.
+
 ## [0.15.0] - Unreleased (AI-15)
 
-- Switch the offscreen scene buffer to linear HDR (`RGBA16F` with `sRGB8` fallback) and add a 4-level mip-chain bloom pass (`B10G11R11_UFLOAT`, `RGBA16F` fallback) before highlight compression and display encoding.
+- Switch the offscreen scene buffer to linear HDR (`RGBA16F` with `sRGB8` fallback) and add a three-level bloom pass starting at quarter resolution (`B10G11R11_UFLOAT`, `RGBA16F` fallback) before highlight compression and display encoding.
 - Drive rune, jewelled channel, and molten lava crack glow through true HDR emission instead of painted SDF outlines. Keep an ice-white inner spine inside a crisp sapphire halo on Start, turn Start runes off once a checkpoint is active, and breathe the completed goal's green runes and amber gem channel gently upward from steady glow.
 - Warm the basalt pit walls so the lava pool genuinely illuminates the lower shaft walls as well as the ascending fissures.
 - Render checkpoint and goal beacons through the additive glow pipeline with view-dependent radial and height falloff so every beacon reads as a soft volumetric pillar feeding bloom (stronger when active or complete).

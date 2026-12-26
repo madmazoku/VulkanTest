@@ -3,6 +3,7 @@
 #include "board_simulation.h"
 #include "input.h"
 #include "input/motion_state.h"
+#include "input/strategies/device_motion_input.h"
 #include "input/strategies/gamepad_motion_input.h"
 #include "input/strategies/gamepad_stick_input.h"
 #include <SDL3/SDL.h>
@@ -240,11 +241,17 @@ int checkInputStrategies()
             SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTY, -32768);
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
             SDL_UpdateJoysticks();
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+                stick.onEvent(event);
             auto frame = stick.getFrame(update);
             check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1 &&
                       frame.boardAcceleration == Vec3(0),
                   "ordinary pad provides tilt without sensors");
             check(frame.pressed(Action::Calibrate), "ordinary pad supplies command bindings");
+            stick.getFrame({0.016f, 25, {false, false, false}});
+            check(!stick.getFrame(update).pressed(Action::Calibrate),
+                  "a button held while focus returns is not a new press");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
             SDL_UpdateJoysticks();
             check(stick.getFrame(update).zoomDelta > 0, "R1 zooms in");
@@ -254,7 +261,6 @@ int checkInputStrategies()
             check(stick.getFrame(update).zoomDelta < 0, "L1 zooms out");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, true);
             SDL_UpdateJoysticks();
-            SDL_Event event;
             while (SDL_PollEvent(&event))
                 stick.onEvent(event);
             check(stick.getFrame(update).pressed(Action::Hop) && !stick.getFrame(update).pressed(Action::Hop),
@@ -262,7 +268,22 @@ int checkInputStrategies()
             stick.getFrame({0.016f, 25, {false, false, false}});
             check(!stick.getFrame(update).pressed(Action::Hop), "restoring focus with West held cannot hop");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, false);
-            SDL_UpdateJoysticks();
+            const auto setStart = [&](bool down)
+            {
+                SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_START, down);
+                SDL_UpdateJoysticks();
+                while (SDL_PollEvent(&event))
+                    stick.onEvent(event);
+            };
+            setStart(true);
+            stick.discardPending();
+            check(!stick.getFrame(update).pressed(Action::Settings),
+                  "a button held through loading is not a new press");
+            setStart(false);
+            stick.getFrame(update);
+            setStart(true);
+            check(stick.getFrame(update).pressed(Action::Settings), "pressing it again after loading works");
+            setStart(false);
         }
     }
     auto checkShove = [&](SDL_JoystickID id, SDL_SensorType accel)
@@ -625,12 +646,35 @@ int checkInputStrategies()
               narrow.physicalTilt.forward == wide.physicalTilt.forward,
           "camera receives the calibrated angle independently of gameplay sensitivity");
 
+    check(screenQuarterTurns(SDL_ORIENTATION_PORTRAIT, SDL_ORIENTATION_PORTRAIT) == 0 &&
+              screenQuarterTurns(SDL_ORIENTATION_PORTRAIT, SDL_ORIENTATION_LANDSCAPE) == 1 &&
+              screenQuarterTurns(SDL_ORIENTATION_PORTRAIT, SDL_ORIENTATION_LANDSCAPE_FLIPPED) == 3,
+          "a phone counts screen turns from portrait");
+    check(screenQuarterTurns(SDL_ORIENTATION_LANDSCAPE, SDL_ORIENTATION_LANDSCAPE) == 0 &&
+              screenQuarterTurns(SDL_ORIENTATION_LANDSCAPE, SDL_ORIENTATION_PORTRAIT_FLIPPED) == 1 &&
+              screenQuarterTurns(SDL_ORIENTATION_LANDSCAPE, SDL_ORIENTATION_PORTRAIT) == 3,
+          "a landscape tablet counts screen turns from landscape");
+    check(screenQuarterTurns(SDL_ORIENTATION_UNKNOWN, SDL_ORIENTATION_LANDSCAPE) == 0,
+          "an unknown orientation leaves sensor axes unchanged");
+
+    MotionState turning;
+    turning.acceleration({0, 9.80665f, 0}, 1'000'000'000);
+    turning.rotateScreen(1);
+    turning.update(0.016f, 1'010'000'000);
+    check(turning.diagnostics().acceleration.x < -9.8f && turning.diagnostics().acceleration.y == 0,
+          "queued samples move to the turned screen axes");
+
     MotionState sensor;
     sensor.acceleration({0, 0, 9.80665f}, 1'000'000'000);
     sensor.update(0.016f, 1'010'000'000);
     check(sensor.diagnostics().ready, "fresh acceleration initializes orientation");
     sensor.update(0.016f, 1'600'000'000);
     check(!sensor.diagnostics().ready, "stale IMU data is rejected");
+    const float turn = 20 * std::numbers::pi_v<float> / 180;
+    sensor.acceleration({-9.80665f * std::sin(turn), 0, 9.80665f * std::cos(turn)}, 1'610'000'000);
+    sensor.update(0.016f, 1'620'000'000);
+    check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right - turn) < .001f,
+          "a sensor pause keeps the calibrated neutral pose");
     sensor.reset();
     sensor.update(0.016f, 1'000'000'000);
     check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds == -1,

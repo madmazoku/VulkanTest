@@ -59,6 +59,11 @@ void KeyboardInput::onEvent(const SDL_Event& event)
     }
 }
 
+void KeyboardInput::discardPending()
+{
+    pendingPresses_ = {};
+}
+
 InputFrame KeyboardInput::getFrame(const InputUpdate& update)
 {
     const bool enabled = update.context.focused && !update.context.captureKeyboard;

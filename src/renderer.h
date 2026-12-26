@@ -5,6 +5,7 @@ struct SDL_Window;
 namespace vt
 {
 // False means a transient surface loss; retry while continuing to process window events.
+// After initRenderer fails this way, SDL_GetError() holds the reason.
 [[nodiscard]] bool initRenderer(SDL_Window* window);
 [[nodiscard]] bool beginRendererFrame(SDL_Window* window, std::uint32_t minimumImages = 2);
 // True when the swapchain accepted the present request, including VK_SUBOPTIMAL_KHR.

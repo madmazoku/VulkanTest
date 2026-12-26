@@ -147,11 +147,11 @@ struct GardenLight {
 vec3 grassPressure(vec2 point) {
     vec3 press = vec3(0.0);
     int count = int(scene.trailParams.x);
-    for (int first = 0; first < count; first += 8) {
-        vec4 box = scene.trailBounds[first / 8];
+    for (int first = 0; first < count; first += trailBlock) {
+        vec4 box = scene.trailBounds[first / trailBlock];
         if (any(lessThan(point, box.xy)) || any(greaterThan(point, box.zw))) continue;
         vec3 a = scene.trailPoints[max(first - 1, 0)].xyz;
-        for (int i = first; i < min(first + 8, count); ++i) {
+        for (int i = first; i < min(first + trailBlock, count); ++i) {
             vec4 b = scene.trailPoints[i];
             vec2 delta = a.xy - b.xy;
             float t = clamp(dot(point - b.xy, delta) * b.w, 0.0, 1.0);

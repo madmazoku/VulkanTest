@@ -34,7 +34,7 @@ bool clearOfAltar(vec2 center) {
 }
 
 float altarChannelRadius(int kind) {
-    return kind == 0 ? 0.555 : kind == 1 ? 0.800 : 0.560;
+    return kind == 0 ? 0.555 : kind == 1 ? goalChannelRadius : checkpointChannelRadius;
 }
 
 float altarChannelHalf(int kind) {

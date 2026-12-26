@@ -51,6 +51,18 @@ int main()
     }
     check(rebuilds == 1 && installed.extent.width == 600 && installed.extent.height == 800,
           "rotated fixed extent does not cause a rebuild every frame");
+    check(installed.transform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR && !installed.rotatedBySystem(),
+          "a surface without identity support keeps its own transform");
+    caps.supportedTransforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR | VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR;
+    installed = planSwapchain(caps, 600, 800);
+    check(installed.transform == VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR && installed.rotatedBySystem(),
+          "the system rotates an upright picture on a turned screen");
+    check(planSwapchain(caps, 600, 800).sameOutput(installed),
+          "a suboptimal rotated swapchain is kept while its output is unchanged");
+    caps.currentExtent = {800, 600};
+    check(!planSwapchain(caps, 800, 600).sameOutput(installed), "a turned window needs a new swapchain");
+    caps.currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    check(!planSwapchain(caps, 800, 600).rotatedBySystem(), "an upright screen needs no system rotation");
     caps.currentExtent = {0, 0};
     check(!planSwapchain(caps, 800, 600).drawable(), "zero Vulkan extent defers despite nonzero SDL size");
     caps.currentExtent = {dynamic, dynamic};

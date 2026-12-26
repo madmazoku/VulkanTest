@@ -24,6 +24,14 @@ needs manual verification and what comes next. Keep implementation, owner accept
 and merge status distinct. A label such as 1A.2 identifies stage 1, PR A within
 that stage, and its second planned commit.
 
+**Current PR · [1F](#pr-1f)** · Test small rendering changes against `v0.15.0`.
+Start with opaque draw order. Review each change separately and keep only measured
+wins at unchanged image quality. No performance change has been accepted yet.
+
+**Next** · Continue with [2A](#pr-2a) through [6A](#pr-6a). Football detail
+moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
+8A sound are now [8A](#pr-8a) and [9A](#pr-9a). Completed work keeps its labels.
+
 | Stage | Item | Work | Status |
 |---|---|---|---|
 | 1 | [1A.1](#pr-1a) | Hop input and supported launch | Accepted, merged in #11 (`7be69a8`) |
@@ -36,13 +44,15 @@ that stage, and its second planned commit.
 | 1 | [1C.1](#pr-1c) | Thicker perimeter, floor fillets and wall junctions | Accepted, merged in #13 (`6c0a583`) |
 | 1 | [1C.2](#pr-1c) | Fieldstone, granite and relief comparison | Accepted, merged in #13 (`76537bd`) |
 | 1 | [1C.3](#pr-1c) | Shared earth and crushed stone finish at wall bases, deeper masonry relief | Accepted, merged in #13 (`6a462a5`) |
-| 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted (`e880e9f`) |
-| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground, textured goal bowl and wireframe overlay | Accepted (`a2b5f0d`) |
+| 1 | [1D.0](#pr-1d) | Capture timing, inner trigger and luminous outer ring | Accepted, merged in #14 (`e880e9f`) |
+| 1 | [1D.1](#pr-1d) | Three altar designs, protected ground, textured goal bowl and wireframe overlay | Accepted, merged in #14 (`a2b5f0d`) |
 | 1 | [1D.2](#pr-1d) | Distinct carved rune phrases, jewelled joints and resting states | Accepted, merged in #14 (`ff83839`) |
-| 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted, merged in #14 (`ff83839`; bloom moved to 1E) |
+| 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted, merged in #14 (`ff83839`) |
 | 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass`, altar cusp pulse and warm lava walls | Accepted, merged in #15 (`4d8af13`) |
 | 1 | [1E.2](#pr-1e) | Quarter-res bloom optimization and soft-edged beacon cores | Accepted, merged in #15 (`8f2dab0`) |
-| 1 | [1F.1](#pr-1f) | Football panels and seams | Planned |
+| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Current · A/B pending |
+| 1 | [1F.2](#pr-1f) | Skip masonry self-shadow tracing in full shadow | Planned |
+| 1 | [1F.3](#pr-1f) | Reject distant grass trail queries with one bounds test | Conditional on a live-trail comparison |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
 | 2 | [2B](#pr-2b) | Live geometry changes and fog preservation | Planned |
 | 3 | [3A](#pr-3a) | Event scheduling and route safety | Planned |
@@ -51,8 +61,9 @@ that stage, and its second planned commit.
 | 5 | [5A](#pr-5a) | Cooling and traversable basalt | Planned |
 | 5 | [5B](#pr-5b) | Basalt masses and difficulty settings | Planned |
 | 6 | [6A](#pr-6a) | Atmosphere and local effects | Planned |
-| 7 | [7A](#pr-7a) | Performance and graphics profiles | On hold |
-| 8 | [8A](#pr-8a) | Gameplay audio | Unscheduled |
+| 7 | [7A.1](#pr-7a) | Football panels and seams | Deferred until after 6A |
+| 8 | [8A](#pr-8a) | Performance and graphics profiles | On hold |
+| 9 | [9A](#pr-9a) | Gameplay audio | Unscheduled |
 
 **Accepted · 1B.2** · `AI-12-living-garden`, version `0.12.0`.
 Base [PR #11](https://github.com/madmazoku/VulkanTest/pull/11) (`769473e`).
@@ -206,16 +217,21 @@ the physical braking material. Placement reserves the full reach of the arrows.
 On the ground a tighter outline excludes overlapping pebbles and keeps the gaps
 between stones open. A seed may yield a different layout if the previous one
 left too little space for an altar. The optional wireframe under Visualization
-shows the visible mesh over its textures. The rings stay in place until the
-carved phrases and capture wave in 1D.2–3.
-When profiling geometry later, check triangle density at wall fillets and caps.
+shows the visible mesh over its textures. The rune wave replaced the
+temporary rings in 1D.2–3. Check wall fillet and cap density when profiling geometry.
 
-## Eight stages and fifteen proposed PRs
+**Accepted · 1D.2–3 and 1E.** [PR #14](https://github.com/madmazoku/VulkanTest/pull/14)
+added the twelve-glyph phrases, jewelled channels, capture wave and completion
+pulse. [PR #15](https://github.com/madmazoku/VulkanTest/pull/15) added HDR bloom,
+soft beacons and warm shaft walls. The [frame budget](frame-budget.md) records
+the `v0.15.0` reference measurements from PRs #16–17.
 
-Read the [shared rules](#shared-rules) before starting a PR. Stages 1–6 cover the
-dynamic labyrinth in thirteen PRs. Stages 7 and 8 each have their own scope
-and acceptance checks. Either can proceed independently of the other. Their timing
-and final PR breakdown remain open.
+## Nine stages and seventeen PRs
+
+Read the [shared rules](#shared-rules) before starting a PR. The table lists
+delivery order. Dependencies describe the minimum feature prerequisites.
+Stages 1–6 cover the garden and dynamic labyrinth. The last three stages
+separate football detail, graphics profiles and sound.
 
 | Stage | PR | Depends on | Playable or inspectable result | Original scope |
 |---|---|---|---|---|
@@ -224,7 +240,7 @@ and final PR breakdown remain open.
 | 1 · Ancient walls | [1C](#pr-1c) | 1B | Continuous stone walls and natural transitions to the garden | 1 |
 | 1 · Ritual altars | [1D](#pr-1d) | 1C | Read purpose, checkpoint history and capture progress from carved stone and light | 1 |
 | 1 · Post-process glow | [1E](#pr-1e) | 1D | Soft bloom in `ScenePass` for runes, gems, lava and future meteors | New |
-| 1 · Football | [1F](#pr-1f) | 1A | Detailed football with recessed seams, independently deferrable | 1 |
+| 1 · Rendering | [1F](#pr-1f) | 1E and device measurements | Reduce redundant floor and wall shading at native resolution | Early work from former 7A |
 | 2 · Mutable surfaces | [2A](#pr-2a) | 1D | Play a fixed board with irregular, merged pits that respect altar footprints | 2 |
 | 2 · Mutable surfaces | [2B](#pr-2b) | 2A | Change a board during a run using scripted events, preserving fog and play state | 2 |
 | 3 · Meteorites | [3A](#pr-3a) | 2B | Inspect repeatable candidate events and route decisions in test scenarios | 2 |
@@ -233,8 +249,9 @@ and final PR breakdown remain open.
 | 5 · Volcanic terrain | [5A](#pr-5a) | 4A | Watch pools cool, cross rough basalt and reopen it with a new strike | 4 |
 | 5 · Volcanic terrain | [5B](#pr-5b) | 5A | Raise, split and erode basalt masses using the wall rules | 4 |
 | 6 · Atmosphere | [6A](#pr-6a) | 5B | Garden life, ash, sparks and lighting respond to damage and current activity | 5 |
-| 7 · Performance and graphics profiles | [7A](#pr-7a) | AI-10 and device measurements | Switch graphics profiles during a run | Former PR11, on hold |
-| 8 · Sound | [8A](#pr-8a) | Ball contacts and 3B meteor events | Hear surface changes, collisions, nearby warnings and distant impacts | New |
+| 7 · Football | [7A](#pr-7a) | 1A | Detailed football with recessed seams after the dynamic labyrinth | Former 1F |
+| 8 · Performance and graphics profiles | [8A](#pr-8a) | 1F findings and device measurements | Switch graphics profiles during a run | Former PR11, on hold |
+| 9 · Sound | [9A](#pr-9a) | Ball contacts and 3B meteor events | Hear surface changes, collisions, nearby warnings and distant impacts | New |
 
 A campaign with increasingly difficult boards, a minimap and a GPU physics rewrite
 remain outside this roadmap.
@@ -243,7 +260,7 @@ remain outside this roadmap.
 
 | Original assumption | Current decision or correction |
 |---|---|
-| One PR per feature group | Six stages cover the original concept, with separate stages for graphics profiles and sound. Each stage can span several PRs. |
+| One PR per feature group | Stages 1–6 cover the dynamic labyrinth. Football detail, graphics profiles and sound follow separately. Each stage can span several PRs. |
 | A timer and a stone goal cup | Count lost balls with a skull. Give the start, checkpoints and goal distinct protected altars with stone arrows and carved rune phrases. |
 | Fixed trail sampling | Adapt samples to path curvature, speed and age. Flowers and uneven grass provide motion cues without a grid. |
 | Generated games always start empty | Dynamic starts empty. Classic keeps static hazards. Respawning preserves the current board. |
@@ -397,11 +414,8 @@ stage 6 as living greens give way to ash and glowing rock.
    ends, fillets, the perimeter, pit lips and rough floor. Reserve enough space for
    the entire group at maximum projection. Do not displace the collision mesh.
 3. **Visited checkpoints.** Count distinct captured checkpoints in the run HUD as
-   visited/total. A thin inner ring marks the capture radius (79% of the pad radius).
-   Keep the centre of the grounded ball inside it for 0.3 seconds to fill the thick
-   outer ring clockwise with a glowing cyan arc. The first attempt reveals the
-   outer track. Its unfilled part glows faintly violet only on a return visit.
-   Only the active respawn point glows cyan all the way around.
+   visited/total. The original ring display was replaced in [1D](#pr-1d).
+   Hold the grounded ball inside the amethyst channel for 0.3 seconds to capture.
    The history survives deaths and resets on a new run. Capturing a point again can move the
    respawn location without increasing the count. Checkpoints remain optional for victory.
 4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
@@ -494,7 +508,7 @@ and a few large details. Reuse the stone finish established in 1C.
    coloured inlays, rounded tips and a square or radially elongated shaft.
    Mirror the two checkpoint heads. Vary grain and seams slightly. Trace
    parallax for the carving and half-depth arrow stones. Keep the capture
-   ring anchored to the trigger radius across the joints.
+   channel anchored to the trigger radius across the joints.
 
    | Site | Construction | Direction and permanent inlay |
    |---|---|---|
@@ -514,13 +528,12 @@ and a few large details. Reuse the stone finish established in 1C.
    this footprint. Blend into the surrounding garden outside the stones.
    Keep the nearby protected vegetation alive through later burning. Use the
    footprint for future damage checks and retain the existing gameplay radii.
-   Keep capture feedback visible while the rune presentation is developed.
 
-2. **Carving and identity (1D.2, next).** Use the accepted 1D.1 build
+2. **Carving and identity (1D.2, accepted).** Use the accepted 1D.1 build
    (`a2b5f0d`) as the visual baseline. Preserve the four glazed stone arrows,
    including their shape, colour response, gloss and separation from the rim.
    Keep the existing stone finishes, parallax, terrain joins and collision
-   profiles. Only the decorative stonework changes in this step.
+   profiles. The channel and the checkpoint trigger use the same radius.
 
    **Rune slots.** Lay out 12 separate Elder Futhark glyphs at a constant
    30° pitch. Start 15° clockwise from the top arrow, placing three signs
@@ -558,31 +571,15 @@ and a few large details. Reuse the stone finish established in 1C.
 
    | Site | Inner construction | Channel and gameplay meaning |
    |---|---|---|
-   | Start | Keep the round summit cap, the joint at 42.5% and the four sloping shoulder stones. | Set turquoise stones in the existing 66.5% seam around all four shoulders. This seam is decorative. |
-   | Checkpoint | Keep a single flat centre slab. Enlarge its visible face by moving the old 70.5% seam. | Centre a single amethyst channel at 79%, matching `BoardCheckpoint::captureRadiusFactor`. It marks where a grounded ball's centre enters capture range. |
-   | Goal | Keep the two descending annular courses, their seams at 59% and 37%, and the darker bottom. Preserve the fine braking mosaic across the cup. | Align the amber channel with the 80% braking boundary (`cupMaterialRadiusFactor`, previously a decorative seam at 80.5%). Leave the inner joints plain. The ball must still settle inside 28% for capture. Distinguish this central area by tone or mosaic detail. |
+   | Start | Round summit cap with a joint at 36% and four sloping shoulder stones | Turquoise stones at 55.5%. Decorative only. |
+   | Checkpoint | One flat centre slab | Amethyst at 56%, matching `BoardCheckpoint::captureRadiusFactor`. Capture requires floor contact inside this channel. |
+   | Goal | Descending courses at 59% and 37% with a darker centre | Amber at the 80% braking boundary (`cupMaterialRadiusFactor`). Settle within 28% at speed ≤ 0.16 board units/s. |
 
-   **Implementation and review.** Start with `altar_block` and `altars` in
-   `tools/bake_turf.py` and the stone and marker shading in
-   `assets/shaders/altar.glsl` and `assets/shaders/board.frag`. Check every
-   glyph against the usable face of each stone. Compare the same poses with
-   and without the jewelled joint, keeping the glazed arrows unchanged.
-   Check both zoom limits, shadows, grazing angles, and the ball at the
-   centre and rim. Preserve readable capture feedback through 1D.2. Review
-   the static designs with the owner before committing and moving to 1D.3.
-
-   Local reference drawings in this workspace are under the ignored
-   `out/checkpoint-audit/` directory. Open `altar-family.html` for the
-   agreed three layouts, profiles, shared scale, ball and trigger overlays.
-   In `altar-layout.html` the first checkpoint variant is the selected one.
-   These files are optional illustrations. The dimensions above are sufficient
-   for a fresh checkout.
-
-   Final accepted tuning in `1D.2`/`1D.3` shifted the Start channel to `55.5%`,
-   enlarged the Checkpoint rune band by setting the amethyst channel and
-   `BoardCheckpoint::captureRadiusFactor` to `56%`, equalised rune height
-   across all three altars (`0.164` board units, bold glossy V-grooves),
-   and separated Start sapphire blue from active Checkpoint sky-blue.
+   **Implementation.** [Baked stonework](../tools/bake_turf.py) and
+   [altar shading](../assets/shaders/altar.glsl) share the channel dimensions.
+   Every site uses 0.164 board units of glyph height with glossy V-grooves.
+   Preserve the glazed arrows, readable spacing and the different start and
+   active checkpoint colours at both zoom limits.
 
    | Checkpoint state | Carved glyphs | Beacon |
    |---|---|---|
@@ -591,28 +588,23 @@ and a few large details. Reuse the stone finish established in 1C.
    | Active respawn | Bright blue glow | Blue |
 
    The permanent inlay identifies the altar even while its glyphs are dark.
-   Give the start a steady turquoise inscription. Use dark carvings and a gold
-   inlay to identify the waiting goal.
+   The sapphire start inscription goes dark after the first checkpoint capture.
+   The waiting goal has an amber channel and dim carvings.
 
-3. **Capture and light (1D.3).** Replace the temporary progress rings with
-   the rune wave. Keep the jewelled seam visible and stationary throughout.
-   Sweep clockwise once around the inscription using
-   the simulation's `checkpointHold` or `goalHold`. Light the strokes progressively
-   as the front crosses each glyph. Feather the front over neighbouring strokes
-   so motion carries through gaps. Keep the completed portion lit. Use a single
-   progress value for all twelve glyphs, independent of render frame rate.
-   Preserve the 0.3 s checkpoint and 0.4 s settled-goal holds for the first review.
+3. **Capture and light (1D.3, accepted).** The jewelled channel stays in place.
+   Drive one clockwise wave of twelve whole glyphs from `checkpointHold` or
+   `goalHold`. Each glyph flares, dips and settles. The simulation runs at
+   120 Hz. Checkpoint capture takes 36 ticks (0.3 s) and settling at the goal
+   takes 48 ticks (0.4 s). Completion adds a brief pulse.
 
    - A first capture lights dark runes blue. A recapture starts from dim violet
      and follows the same blue wave. Interruption restores the prior state.
      The previous respawn stays active until the new capture succeeds, then
      fades to dim violet. Count each visited checkpoint only once.
    - Fill the goal inscription with gold as the ball settles. On completion,
-     hold all twelve glyphs lit and give a brief, distinct confirmation.
-   - Give lit strokes their own emission and a soft local halo. The halo should
-     follow the glyph contours, leaving dark cuts and spaces between letters
-     readable. Check for contrast in the ball's shadow and for occlusion by
-     the ball itself. Keep the effect local to the altar.
+     the twelve glyphs turn green and pulse gently above the steady glow.
+   - Feed emission from lit strokes and gems into [bloom](#pr-1e). Preserve
+     dark cuts and legibility in shadow. The ball occludes the carved surface.
    - Use the floor visibility mask for carvings and inlays. Beacons may show
      in fog, stay below the glass and remain occluded by intervening geometry.
 
@@ -628,37 +620,66 @@ At close range, each carving should be legible.
 
 ### PR 1E
 
-**Post-process glow / bloom.** The local SDF halo in
-[altar.glsl](../assets/shaders/altar.glsl) is bounded to each glyph cell and
-clipped inside `ScenePass`'s current `R8G8B8A8_SRGB` target, so strong emission
-reads as painted colour inside the carving rather than light spilling across
-nearby stone and the ball.
+**HDR bloom (accepted in #15).** [ScenePass](../src/scene_pass.cpp) renders
+linear HDR colour to `RGBA16F` with an sRGB fallback. Rune strokes, gems, lava
+cracks and soft beacon cores contribute emission. The lower shaft receives warm
+light from the lava pool.
 
-1. **HDR or emissive bloom.** Extend [ScenePass](../src/scene_pass.cpp) with a
-   downscale, bright-extract, separable blur and additive composite before
-   final display encoding. Use a floating-point/HDR scene format
-   (`R16G16B16A16_SFLOAT` or `R11G11B10_UFLOAT`) or a lightweight quarter-res
-   emissive buffer so values above `1.0` survive into the blur pass.
-2. **Shared emitters.** Replace the temporary per-glyph halo in `altar.glsl`
-   with clean core emission driven into bloom. Apply the same pass to
-   jewelled channels, lava glow and future meteor impacts.
-3. **Mobile budget.** Keep the blur pass cheap on the reference phone (quarter
-   resolution or smaller, toggleable if needed). Pair with later optimisation
-   work in [7A](#pr-7a) to move beyond the temporary Android 30 FPS cap.
+1. **Scene and composition.** Extract bright areas, downsample and add the
+   upsampled glow to the scene before highlight compression and display encoding.
+   The HUD stays outside the bloom pass.
+2. **Mobile cost.** Use three bloom levels at 1/4, 1/8 and 1/16 of the frame
+   dimensions. Prefer `B10G11R11_UFLOAT` with `RGBA16F` as fallback. The
+   [reference measurements](frame-budget.md) support keeping this pass enabled.
 
-**Check.** Compare rune idle, wave flare, completion pulse, shadow contrast,
-lava and beacons at both zoom limits and on the phone. Confirm no outline ring
-remains around lit runes, verify bloom spills naturally onto nearby stone and
-the ball, and measure Android frame times. Plan a release tag after this PR.
+**Check.** Compare idle, capture and completion under shadows at both zoom
+limits. Check glow on stone and the ball, beacon occlusion and lava in fog.
 
 ### PR 1F
 
-1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
-   slightly convex panels and fine grain. Start with analytic bump mapping. Preserve
-   the turquoise panel, physical sphere and independent angular motion.
+**Current scope · small rendering optimizations.** Keep the same native image,
+physics, renderer architecture and Android gameplay cap. The detailed
+[`v0.15.0` GPU capture](frame-budget.md) attributes about 78% of the Samsung
+work to floor and inner walls. Treat the following as separate experiments.
+Hardware and scene coverage determine whether each one pays off.
 
-**Check.** Follow seams between white panels during rolling and hopping. Check
-the rotating highlights, contact shadow and reflected colors at both zoom limits.
+1. **Opaque draw order.** In [BoardRenderer::draw](../src/board_renderer.cpp)
+   submit the visible ball, inner walls, frame and wall tops before the floor.
+   Use the existing opaque depth test so covered floor fragments can be rejected
+   early. Keep all surface ranges exactly once, including pit walls and lava.
+   Preserve the sky-only path, sky, additive glow and translucent beacon ordering.
+   Leave shadow casters and reflected lighting alone. Compare both cameras at
+   both zoom limits, wall contacts, a fall, coplanar seams, wireframe and fog.
+   Reject the change if equal-depth ties become visible or GPU cost regresses.
+2. **Fully shadowed masonry.** In [board.frag](../assets/shaders/board.frag)
+   evaluate direct visibility once at the final receiver position, after plant
+   displacement. In [masonry.glsl](../assets/shaders/masonry.glsl) skip only
+   the `reliefLight` trace when that direct contribution is exactly zero.
+   Keep the view-ray hit, surface normals, ambient occlusion, reflected light,
+   lava light and every sample in penumbrae. Check grazing light, mortar,
+   fillets and the shadow moving over a curved wall. Verify that there is no
+   extra shadow-map lookup or loss of the existing lava fast path.
+3. **Grass trail bounds (conditional).** [Grass pressure](../assets/shaders/garden.glsl)
+   already checks four groups of eight segments. Test a single conservative
+   union of the active, width-expanded boxes before iterating those groups.
+   Preserve per-group checks and the segment crossing each boundary. Keep CPU
+   and GLSL `Scene` layouts in sync. A short trail can make the extra test
+   slower. Skip this change if the benefit is within noise or needs a larger
+   redesign. Test no trail, a long roll, a sharp turn, a landing and recovery.
+   Scripted marker views clear the trail in [main.cpp](../src/main.cpp).
+   Use actual moving contacts for the decision.
+
+**Review per change.** Compare before and after with seed 913, the same viewport,
+poses, lighting and warm-up. Compare matched frames and full GPU median/P95,
+plus the affected pass when timestamps are available. Alternate runs to check
+noise. Keep only repeatable wins without visible changes and record missing
+hardware coverage. A capped FPS counter alone cannot establish savings.
+Keep experiments and their timings in the PR. Refresh the canonical frame
+budget only at a tag or by explicit request. Wait for owner review between
+commits. Continue with [2A](#pr-2a) even if an experiment is dropped.
+
+Larger culling changes, different sample counts, lower precision, graphics
+profiles and resolution changes stay in [8A](#pr-8a).
 
 ## Stage 2 · Mutable surfaces
 
@@ -890,13 +911,29 @@ cold fully scarred ruins and renewed activity over the same damage. Check both c
 and zoom limits, bright and dim skies, fog memory, occluded particles and haze on/off.
 Verify readability on a small screen and measure sustained performance.
 
-## Stage 7 · Performance and graphics profiles
+## Stage 7 · Football detail
 
 ### PR 7A
 
-**Formerly PR11, currently on hold.** During gameplay development, aim for
-more than 30 FPS on the reference Samsung. Revisit sustained 60 FPS once the
-core mechanics are playable. Update the [frame budget](frame-budget.md) at
+**Deferred until after [6A](#pr-6a).** This was originally 1F. The current
+ball is sufficient to test new surfaces, impacts and atmospheric effects.
+
+1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
+   slightly convex panels and fine grain. Start with analytic bump mapping. Preserve
+   the turquoise panel, physical sphere and independent angular motion. Keep
+   [football.glsl](../assets/shaders/football.glsl) shared by the visible ball
+   and its reflected light.
+
+**Check.** Follow seams between white panels during rolling and hopping. Check
+the rotating highlights, contact shadow and reflected colors at both zoom limits.
+
+## Stage 8 · Performance and graphics profiles
+
+### PR 8A
+
+**Former graphics PR11 and former 7A, on hold.** Start with the measured
+outcomes of [1F](#pr-1f). Android gameplay currently targets 30 FPS. Revisit
+sustained 60 FPS once the core mechanics are playable. Update the [frame budget](frame-budget.md) at
 release tags and on explicit request. Record per-device CPU and GPU timings,
 amortized event costs and the last measured revision for unavailable devices.
 Test camera culling first, then assess any additional savings from fog culling.
@@ -907,12 +944,36 @@ Use Windows, Steam Deck and Android results to tune a live slider from
 Performance to Quality. Keep Balanced if measurements justify the extra step.
 See the [graphics profile proposal](rendering-plan.md#pr11--производительность-и-профили-графики).
 
+**Findings from `v0.15.0` (`ad8f0f3`, seed 913).**
+On the reference Samsung (Xclipse 920, `1080×2316`), the 3-level quarter-res
+`B10G11R11` bloom is cheap (`0.456 ms` at 60 Hz, `0.604 ms` at 30 Hz,
+`0.017 ms` on RTX 5090). Do not disable bloom first. Roughly **78%** of mobile
+GPU time sits in `floor` (`9.160 ms`, 53%) and `inner_walls` (`4.364 ms`, 25%),
+and moving poses run only ~`1.1–1.7 ms` over the `16.67 ms` 60 FPS target.
+On the CPU side, `VisibilitySystem` takes `3.4–4.6 ms` when moving over
+`1,818` outline segments, so stages 2–4 must keep the outline count bounded.
+
+**Later experiments.** Use the [1F](#pr-1f) results to avoid repeating
+completed tests. Keep these higher-risk changes separate from the current PR.
+
+1. **Masonry.** Benchmark a separate height texture for cache locality. Compare
+   the current 16 view steps and up to five light samples with 6–8 coarse
+   steps, 1–2 refinements and about three shadow samples. Check grazing
+   silhouettes, mortar, near-normal views and distant zoom for discontinuities.
+2. **Floor.** Most lawn pixels skip `carvingHit`. For altar relief compare
+   the 12 + 4 sample path with 6–8 steps, bisection and flat-top early exits.
+   Test 4–5 tap PCF and mobile `mediump` separately. Check moving shadows for
+   banding and precision loss before considering them in any profile.
+3. **Performance profile fallback.** If needed, compare normal/bump mapping
+   with parallax for masonry, altars and layered garden materials. Keep
+   shadows, bloom and lava lighting. Preserve the original Quality profile.
+
 **Check.** Compare the same warmed-up scene and trajectory across profiles. Verify
 that switching preserves the run, camera, fog memory and hazard readability.
 
-## Stage 8 · Sound
+## Stage 9 · Sound
 
-### PR 8A
+### PR 9A
 
 **Gameplay audio.** Use the same gameplay events as haptics for rolling on different
 surfaces, collisions, landings and meteor impacts. Give nearby strikes a distinct

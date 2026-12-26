@@ -19,6 +19,7 @@ class GamepadInput : public IInputStrategy
     GamepadInput(GamepadInput&&) = delete;
     GamepadInput& operator=(GamepadInput&&) = delete;
     void onEvent(const SDL_Event& event) override;
+    void discardPending() override;
     bool connected() const override;
     const MotionDiagnostics* diagnostics() const override;
 

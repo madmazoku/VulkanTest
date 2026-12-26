@@ -24,9 +24,34 @@ bool normalized(const Vec3& candidate, Vec3& result)
 }
 } // namespace
 
+Vec3 screenAxes(const Vec3& device, int quarterTurns)
+{
+    switch (quarterTurns & 3)
+    {
+    case 1:
+        return {-device.y, device.x, device.z};
+    case 2:
+        return {-device.x, -device.y, device.z};
+    case 3:
+        return {device.y, -device.x, device.z};
+    default:
+        return device;
+    }
+}
+
+void MotionEstimator::rotateScreen(int quarterTurns)
+{
+    gravity_ = screenAxes(gravity_, quarterTurns);
+}
+
 void MotionEstimator::reset()
 {
     *this = MotionEstimator{};
+}
+
+void MotionEstimator::loseGravity()
+{
+    ready_ = false;
 }
 
 void MotionEstimator::update(const Vec3& acceleration, const Vec3& gyro, bool hasAccel, bool hasGyro,
@@ -47,7 +72,8 @@ void MotionEstimator::update(const Vec3& acceleration, const Vec3& gyro, bool ha
         if (!normalized(acceleration, gravity_))
             return;
         ready_ = true;
-        calibrate();
+        if (!calibrated_)
+            calibrate();
         return;
     }
 
@@ -72,6 +98,7 @@ void MotionEstimator::calibrate()
     {
         return;
     }
+    calibrated_ = true;
     neutral_ = gravity_;
     // Project device X onto neutral plane: works with a flat phone and a held pad.
     Vec3 axis{1, 0, 0};

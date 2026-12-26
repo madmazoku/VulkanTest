@@ -42,6 +42,23 @@ int main()
     check(std::abs(f.tilt().right - before.right) < 1e-5f, "translation rejection");
     check(vt::stickAxis(0.1f) == 0 && std::abs(vt::stickAxis(-1) + 1) < 1e-6f,
           "stick deadzone and endpoints");
+    // Android ROTATION_90: device +X points up and device +Y points left on the screen.
+    check(vt::screenAxes({1, 0, 5}, 1) == vt::Vec3(0, 1, 5) &&
+              vt::screenAxes({0, 1, 5}, 1) == vt::Vec3(-1, 0, 5),
+          "device axes follow a quarter turn of the screen");
+    for (int turns = 0; turns < 4; ++turns)
+        check(vt::screenAxes(vt::screenAxes({1, 2, 3}, turns), -turns) == vt::Vec3(1, 2, 3),
+              "opposite screen turns cancel");
+    // Hold the screen pitched by 40 degrees in portrait, then in landscape at the same pitch.
+    const vt::Vec3 pitched{0, g * std::sin(40 * rad), g * std::cos(40 * rad)};
+    f.reset();
+    f.update(vt::screenAxes(pitched, 0), {}, true, false, 0.01f);
+    f.rotateScreen(1);
+    const vt::Vec3 turned{pitched.y, 0, pitched.z}; // Device axes after the physical turn.
+    for (int i = 0; i < 300; ++i)
+        f.update(vt::screenAxes(turned, 1), {}, true, false, 0.01f);
+    check(std::abs(f.tilt().right) < .001f && std::abs(f.tilt().forward) < .001f,
+          "turning a tablet keeps the calibrated viewing pitch");
     f.reset();
     f.update({}, {}, false, true, 0.01f);
     check(!f.ready(), "gyro alone cannot initialize tilt");

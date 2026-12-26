@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+#include "../../src/shader_interface.h"
 #include "color_space.glsl"
 
 layout(constant_id = 0) const bool hardwareSrgb = false;
@@ -15,16 +16,7 @@ layout(set = 0, binding = 1) uniform sampler2D sceneDepth;
 layout(set = 0, binding = 2) uniform sampler2D sightMask;
 layout(set = 0, binding = 3) uniform sampler2D bloomTex;
 const float bloomStrength = 0.52;
-layout(push_constant) uniform Heat {
-    mat4 clipToBoard;
-    vec4 sight;
-    vec4 pit;    // Mouth in board coordinates, radius.
-    vec4 column; // Rise against gravity, radial spread.
-    float seconds;
-    float pixels;
-    float flash;
-    float lavaZ;
-} heat;
+layout(push_constant) uniform HeatBlock { HeatData heat; };
 
 float directAt(vec2 p) {
     float field = textureLod(sightMask, p * heat.sight.xy + 0.5, 0.0).r;

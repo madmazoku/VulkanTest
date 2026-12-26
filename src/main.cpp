@@ -13,6 +13,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -31,6 +32,28 @@ struct LoadedBoard
     std::optional<BoardDrawing> drawing;
 };
 
+// A rare generated outline can defeat the floor mesher. Another seed is as good as the first one.
+void resetRandomLevel(BoardSimulation& simulation, const BoardPhysicsSettings& settings, std::uint32_t seed)
+{
+    constexpr int attempts = 4;
+    // Differs from the step of generateMaze, which would replay the same layout.
+    for (int attempt = 1;; ++attempt, seed += 0x6a09e667u)
+    {
+        try
+        {
+            simulation.reset(makeRandomLevel(seed, settings));
+            return;
+        }
+        catch (const std::logic_error& error)
+        {
+            SDL_Log("Layout seed %u failed (attempt %d of %d): %s", static_cast<unsigned>(seed), attempt,
+                    attempts, error.what());
+            if (attempt == attempts)
+                throw;
+        }
+    }
+}
+
 // Workers own their simulation copy. Vulkan, ImGui and the active run stay on the main thread.
 auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::optional<std::uint32_t> seed)
 {
@@ -39,7 +62,7 @@ auto loadBoard(BoardSimulation current, BoardPhysicsSettings settings, std::opti
                       {
                           const auto previousMesh = current.mesh();
                           if (seed)
-                              current.reset(makeRandomLevel(*seed, settings));
+                              resetRandomLevel(current, settings, *seed);
                           else
                               current.restartWithPhysics(settings);
                           LoadedBoard result{std::move(current), std::nullopt};
@@ -295,6 +318,15 @@ int main(int argc, char** argv)
             DisplayLocation display = DisplayLocation::Unknown;
             Uint64 nextDisplayCheck = 0;
             unsigned frames = 0;
+            unsigned surfaceFailures = 0;
+            // Log attempts 1, 2, 4, 8... and slow down while the window has no usable surface.
+            const auto waitForSurface = [&surfaceFailures](const char* reason)
+            {
+                if (std::has_single_bit(++surfaceFailures))
+                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Vulkan surface unavailable (attempt %u): %s",
+                                surfaceFailures, reason);
+                SDL_Delay(std::min(16u * surfaceFailures, 250u));
+            };
             Uint64 last = SDL_GetTicksNS();
 #ifdef __ANDROID__
             constexpr Uint64 frameIntervalNs = SDL_NS_PER_SECOND / 30;
@@ -372,7 +404,8 @@ int main(int argc, char** argv)
                         background = false;
                         last = SDL_GetTicksNS();
                     }
-                    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK && !e.key.repeat)
+                    if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_AC_BACK && !e.key.repeat &&
+                        !pendingBoard.valid())
                     {
                         menu.toggle();
                         pinch.reset();
@@ -385,9 +418,13 @@ int main(int argc, char** argv)
                 last = now;
                 if (background || !rendererActive || rendererSurfaceLost() || pendingBoard.valid())
                     frameTimings.reset();
-                if (background)
+                if (background || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
                 {
-                    SDL_Delay(16);
+                    // Sensor and gamepad events keep arriving, so waiting for an event would not idle.
+                    input.discardPending();
+                    haptics.stop();
+                    frameTimings.reset();
+                    SDL_Delay(100);
                     continue;
                 }
                 if (rendererActive && rendererSurfaceLost())
@@ -399,11 +436,6 @@ int main(int argc, char** argv)
                 }
                 if (!rendererActive)
                 {
-                    if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED)
-                    {
-                        SDL_Delay(16);
-                        continue;
-                    }
 #ifdef __ANDROID__
                     if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS))
                     {
@@ -413,7 +445,7 @@ int main(int argc, char** argv)
 #endif
                     if (!initRenderer(window))
                     {
-                        SDL_Delay(16);
+                        waitForSurface(SDL_GetError());
                         continue;
                     }
                     baseStyle = ImGui::GetStyle();
@@ -428,9 +460,13 @@ int main(int argc, char** argv)
                 {
                     frameTimings.reset();
                     haptics.stop();
-                    SDL_Delay(16);
+                    if (rendererSurfaceLost())
+                        waitForSurface("lost while preparing a frame");
+                    else
+                        SDL_Delay(16);
                     continue;
                 }
+                surfaceFailures = 0;
                 if (previewSky)
                 {
                     lastView.skyOnly = true;
@@ -446,12 +482,14 @@ int main(int argc, char** argv)
                 const bool validViewport = viewport->Size.x > 0 && viewport->Size.y > 0;
                 if (pendingBoard.valid())
                 {
+                    // Presses made on the loading screen must not act on the new board.
+                    input.discardPending();
+                    pinch.reset();
                     if (pendingBoard.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
                     {
                         haptics.stop();
                         accumulator = 0;
                         pendingLift = 0;
-                        pinch.reset();
                         if (loadingFirstBoard)
                             ImGui::GetForegroundDrawList()->AddRectFilled(
                                 viewport->Pos,
@@ -465,17 +503,19 @@ int main(int argc, char** argv)
                             ++loadCheckFrames;
                         continue;
                     }
+                    // If even the first load fails, play continues on the default board.
+                    loadingFirstBoard = false;
                     try
                     {
                         auto next = pendingBoard.get();
-                        loadingFirstBoard = false;
-                        simulation = std::move(next.simulation);
-                        fog.restart();
+                        // Build everything that can fail before replacing the active board.
                         if (next.drawing)
                         {
+                            visibility = VisibilitySystem(*next.simulation.mesh());
                             drawing = std::move(*next.drawing);
-                            visibility = VisibilitySystem(*simulation.mesh());
                         }
+                        simulation = std::move(next.simulation);
+                        fog.restart();
                         previous = simulation.frame();
                         accumulator = 0;
                         pendingLift = 0;
@@ -483,8 +523,9 @@ int main(int argc, char** argv)
                         dt = 0;
                         menu.close();
                     }
-                    catch (const std::invalid_argument& error)
+                    catch (const std::exception& error)
                     {
+                        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Board loading failed: %s", error.what());
                         menu.reportPhysicsError(error.what());
                     }
                 }
@@ -909,9 +950,16 @@ int main(int argc, char** argv)
                     running = false;
             }
         }
+        const bool validated = validationEnabled();
         shutdownRenderer();
         result = validationErrors() ? 2 : 0;
-        if (rendererChecks)
+        if (rendererChecks && !validated)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Renderer checks need a Debug build and the Vulkan validation layer");
+            result = 3;
+        }
+        else if (rendererChecks)
             SDL_Log("Renderer lifecycle checks completed: validation=%u", validationErrors());
     }
     catch (const std::exception& e)

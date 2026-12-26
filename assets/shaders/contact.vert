@@ -1,11 +1,9 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../../src/shader_interface.h"
 
 layout(location = 0) in vec3 position;
-layout(push_constant) uniform Projection {
-    float inverseSpan;
-    float wallHeight;
-    float wall;
-} map;
+layout(push_constant) uniform Projection { ContactData map; };
 layout(location = 0) out vec4 field;
 
 void main() {

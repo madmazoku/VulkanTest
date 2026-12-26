@@ -20,6 +20,8 @@ class InputSystem
     }
 
     void onEvent(const SDL_Event& event);
+    // Call instead of poll() while a level loads. Motion samples and the neutral pose are kept.
+    void discardPending();
     InputFrame poll(float deltaSeconds, InputContext context = {});
     void trigger(Action action);
     void addZoom(float delta);

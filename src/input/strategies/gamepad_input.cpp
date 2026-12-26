@@ -56,6 +56,11 @@ void GamepadInput::onEvent(const SDL_Event& event)
     }
 }
 
+void GamepadInput::discardPending()
+{
+    pendingPresses_ = {};
+}
+
 InputFrame GamepadInput::commandFrame(const InputUpdate& update)
 {
     InputFrame frame;
