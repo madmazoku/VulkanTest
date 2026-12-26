@@ -128,7 +128,7 @@ inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - gpu::fi
 inline constexpr std::size_t elderFutharkCount = 24;
 inline constexpr std::size_t altarRuneSlots = 12;
 using AltarRunePhrase = std::array<std::uint8_t, altarRuneSlots>;
-using AltarRunePhrases = std::array<AltarRunePhrase, 2 + maxBoardCheckpoints>;
+using AltarRunePhrases = std::array<AltarRunePhrase, gpu::altarSiteCount>;
 
 // Choose a distinct 12-rune sequence per altar from the layout seed and stable
 // site identity, independent of mesh generation or physics settings.

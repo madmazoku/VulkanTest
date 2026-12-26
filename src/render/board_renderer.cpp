@@ -395,12 +395,11 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
     const bool skyPreview = view.skyOnly && lightingTargetsReady_;
     if (!skyPreview)
         visibilityMask_.record(commands, frame.sight);
-    const auto pulses = altarPulses_.update(world, view.ambientSeconds);
     const SceneData scene = makeSceneData(extent, frame, camera,
                                           {.sight = visibilityMask_.parameters(),
                                            .contact = contacts_.parameters(),
                                            .linearShadows = shadows_.linear(),
-                                           .altarPulse = {pulses[0], pulses[1], pulses[2], pulses[3]}});
+                                           .altarPulses = altarPulses_.update(world, view.ambientSeconds)});
     board_ = camera.board;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.

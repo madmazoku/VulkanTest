@@ -9,7 +9,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
     bool keepStone = false;
     vec2 center = point, soilSlope = vec2(0);
     if (detail) center = stoneCenter(point, soilSlope);
-    float finish = distance(point, scene.markers[goalSite].xy) < scene.cup.x ? finishCup : finishSmooth;
+    float finish = distance(point, scene.altars[goalSite].center) < scene.cup.x ? finishCup : finishSmooth;
     if (finish == finishSmooth && scene.floorFinish.z > 0.5) {
         edge = gravelEdge(point);
         keepStone = detail && roughField(center) > 0.0;
@@ -37,12 +37,11 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
     float coverage = 0.0, shade = 1.0;
     SurfacePaint slab;
     if (site >= 0) {
-        vec3 pad = scene.markers[site].xyz;
-        vec2 marker = (point - pad.xy) / pad.z;
-        vec2 p = marker;
+        float radius = scene.altars[site].radius;
+        vec2 p = (point - scene.altars[site].center) / radius;
         float d = altarEdge(site, p);
         float relief = altarRelief(site, p);
-        float footprint = max(length(grad[0]), length(grad[1])) / pad.z;
+        float footprint = max(length(grad[0]), length(grad[1])) / radius;
         float aa = clamp(footprint, 0.006, 0.08);
         float jointShade = 1.0;
         if (detail && d > -0.10) {
@@ -54,7 +53,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
             // The mosaic of the goal ends at the inner edge of its channel.
             bool cup = finish == finishCup &&
                        !(site == goalSite && length(p) >= goalChannelRadius - goalChannelHalfWidth);
-            slab = altarStone(site, p, grad / pad.z, relief, footprint, cup, detail, emission);
+            slab = altarStone(site, p, grad / radius, relief, footprint, cup, detail, emission);
             slab.color *= jointShade;
             if (coverage >= 1.0) return slab;
             emission *= coverage;

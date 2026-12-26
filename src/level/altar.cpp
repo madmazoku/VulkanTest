@@ -11,11 +11,6 @@ constexpr float goalSettleSpeed = 0.16f;
 constexpr unsigned goalSettleTicks = 48; // 0.4 seconds at 120 Hz.
 constexpr unsigned checkpointTicks = 36; // 0.3 seconds at 120 Hz.
 
-// The pad radius also sets the scale of the carving. Reserve its complete
-// silhouette, including the tips of the four projecting stones (tools/bake_turf.py).
-constexpr float arrowReach = 1.84f;     // In pad radii.
-constexpr float goalArrowReach = 1.73f; // The goal's arrows face inward and have shorter tails.
-
 // Both altar shapes end inside the level stone rim, so their edges are flat.
 class Hill : public SeatShape
 {
@@ -102,12 +97,12 @@ FloorSeat checkpointSeat(const BoardCheckpoint& pad)
 } // namespace
 
 StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
-    : BoardObject(startSeat(center, radius, hillHeight), arrowReach * radius)
+    : BoardObject(startSeat(center, radius, hillHeight), gpu::startArrowReach * radius)
 {
 }
 
 GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
-    : BoardObject(goalSeat(center, radius, cupDepth), goalArrowReach * radius)
+    : BoardObject(goalSeat(center, radius, cupDepth), gpu::goalArrowReach * radius)
 {
 }
 
@@ -117,7 +112,7 @@ std::optional<HoldRule> GoalAltar::holdRule() const
 }
 
 CheckpointAltar::CheckpointAltar(std::size_t index, const BoardCheckpoint& pad)
-    : BoardObject(checkpointSeat(pad), arrowReach * pad.radius), index_(index), pad_(pad)
+    : BoardObject(checkpointSeat(pad), gpu::checkpointArrowReach * pad.radius), index_(index), pad_(pad)
 {
 }
 

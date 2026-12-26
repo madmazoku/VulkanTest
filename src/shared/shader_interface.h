@@ -13,7 +13,7 @@
 namespace vt::gpu
 {
 using glm::mat4;
-using glm::uvec4;
+using glm::uvec2;
 using glm::vec2;
 using glm::vec3;
 using glm::vec4;
@@ -43,7 +43,7 @@ SHARED_CONST float finishSmooth = 1.0f;
 SHARED_CONST float finishRough = 2.0f;
 SHARED_CONST float finishCup = 3.0f;
 
-// Places of the altars in the arrays below. Checkpoint i takes firstCheckpointSite + i.
+// Places of the altars in SceneData::altars. Checkpoint i takes firstCheckpointSite + i.
 SHARED_CONST int startSite = 0;
 SHARED_CONST int goalSite = 1;
 SHARED_CONST int firstCheckpointSite = 2;
@@ -58,6 +58,19 @@ SHARED_CONST int ballLightSlices = 4;
 
 #include "altar_shape.h"
 
+// Placement and state of one altar. Its carved shape is baked, see altar_shape.h.
+struct AltarData
+{
+    vec2 center;
+    float radius;    // Zero for a missing altar.
+    float progress;  // Capture from 0 to 1.
+    vec3 tint;       // Linear.
+    float highlight; // 1 on the start while it is the respawn point, and on a visited checkpoint.
+    uvec2 runes;     // Six glyphs of 5 bits in each word.
+    float capture;   // 1 while the ball is in the capture zone, 2 on a completed goal.
+    float pulse;     // Brief surge, dip and lock on completion.
+};
+
 // Shared by every draw of the main pass. Material and marker colors are linear.
 struct SceneData
 {
@@ -69,9 +82,8 @@ struct SceneData
     vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, blend half-width.
     vec4 materialRegions[materialRegionCount];  // Floor patches: center XY, radius.
     vec4 regionAppearance[materialRegionCount]; // RGB tint and finish.
-    vec4 markers[altarSiteCount];               // Center XY, radius, capture progress.
-    vec4 markerPaint[altarSiteCount];           // Tint RGB and start/goal highlight or checkpoint visit flag.
-    vec2 cup;                                   // Material radius and rolling resistance.
+    AltarData altars[altarSiteCount];
+    vec2 cup; // Material radius and rolling resistance.
     float wireframe;
     float reserved;
     vec4 lava;      // Impact XY, flash intensity, animation time.
@@ -91,10 +103,7 @@ struct SceneData
     vec4 masonry;     // Half frame width and inner corner radius, in board units.
     vec4 trailParams; // Point count and inverse footprint radius.
     vec4 trailBounds[trailCapacity / trailBlock]; // Board XY bounds for each group of segments.
-    vec4 trailPoints[trailCapacity];      // Contact XY, age in recovery periods, reciprocal squared length.
-    uvec4 altarRunes[altarSiteCount / 2]; // Two 30-bit words per site: 6 glyphs x 5 bits each.
-    vec4 altarCapture;                    // Grounded capture-zone state per site (2.0 = goal complete).
-    vec4 altarPulse;                      // Brief surge-dip-lock completion pulse per site.
+    vec4 trailPoints[trailCapacity]; // Contact XY, age in recovery periods, reciprocal squared length.
 };
 
 struct DrawData
@@ -142,6 +151,8 @@ SHARED_CONST int fogAgeOffset = 32; // The fade pass writes one float after Mask
 static_assert(offsetof(SceneData, lava) % 16 == 0 && offsetof(SceneData, roomUp) % 16 == 0 &&
               offsetof(SceneData, ball) % 16 == 0 && sizeof(SceneData) % 16 == 0);
 static_assert(offsetof(HeatData, seconds) % 16 == 0 && sizeof(HeatData) == 128);
+static_assert(offsetof(SceneData, altars) % 16 == 0 && offsetof(AltarData, tint) == 16 &&
+              offsetof(AltarData, runes) == 32 && sizeof(AltarData) == 48);
 static_assert(sizeof(DrawData) == 96 && sizeof(BloomData) == 24 && sizeof(ContactData) == 12 &&
               sizeof(MaskData) == fogAgeOffset);
 } // namespace vt::gpu

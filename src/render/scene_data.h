@@ -1,6 +1,7 @@
 #pragma once
 
 #include "shared/shader_interface.h"
+#include "view/altar_pulses.h"
 #include "view/frame_scene.h"
 #include <cstddef>
 #include <vulkan/vulkan.h>
@@ -25,7 +26,7 @@ struct ScenePassInputs
     glm::vec4 sight{0};   // VisibilityMask::parameters().
     glm::vec2 contact{0}; // ContactMap::parameters().
     bool linearShadows = false;
-    glm::vec4 altarPulse{0};
+    AltarPulses::Strengths altarPulses{};
 };
 
 // Fills the uniform buffer shared by the board shaders.

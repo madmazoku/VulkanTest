@@ -41,6 +41,54 @@ void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
     }
 }
 
+glm::uvec2 packRunes(const AltarRunePhrase& phrase)
+{
+    constexpr std::size_t glyphsPerWord = 6;
+    glm::uvec2 words{0};
+    for (std::size_t slot = 0; slot < phrase.size(); ++slot)
+        words[static_cast<glm::length_t>(slot / glyphsPerWord)] |= std::uint32_t(phrase[slot])
+                                                                   << (5u * (slot % glyphsPerWord));
+    return words;
+}
+
+void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame& world,
+                const AltarPulses::Strengths& pulses)
+{
+    auto& start = scene.altars[gpu::startSite];
+    start.center = level.start;
+    start.radius = level.startRadius;
+    start.tint = glm::convertSRGBToLinear(startTint);
+    start.highlight = world.activeCheckpoint ? 0.f : 1.f;
+
+    auto& goal = scene.altars[gpu::goalSite];
+    goal.center = level.goal;
+    goal.radius = level.goalRadius;
+    goal.progress = world.goalHold;
+    goal.tint = glm::convertSRGBToLinear(goalTint(world.goal));
+    goal.capture = world.goal == GoalState::Complete ? 2.f : world.goal == GoalState::InGoal ? 1.f : 0.f;
+
+    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
+    {
+        const auto& pad = level.checkpoints[i];
+        const bool inZone =
+            world.chargingCheckpoint == i || ballInZone(HoldZone{pad.center, pad.captureRadius()}, world);
+        auto& checkpoint = scene.altars[gpu::firstCheckpointSite + i];
+        checkpoint.center = pad.center;
+        checkpoint.radius = pad.radius;
+        checkpoint.progress = checkpointProgress(world, i);
+        checkpoint.tint = glm::convertSRGBToLinear(checkpointTint(world.activeCheckpoint == i));
+        checkpoint.highlight = world.visitedCheckpoints[i] ? 1.f : 0.f;
+        checkpoint.capture = inZone ? 1.f : 0.f;
+    }
+
+    const auto phrases = altarRunePhrases(level.floorPatternSeed);
+    for (std::size_t site = 0; site < phrases.size(); ++site)
+    {
+        scene.altars[site].runes = packRunes(phrases[site]);
+        scene.altars[site].pulse = pulses[site];
+    }
+}
+
 } // namespace
 
 glm::vec3 goalTint(GoalState goal)
@@ -121,39 +169,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
     scene.masonry = {.5f * boardWallThickness, boardCornerRadius, 0, 0};
     packTrail(scene, world, level.ball.radius);
-    scene.markers[gpu::startSite] = {level.start, level.startRadius, 0};
-    scene.markers[gpu::goalSite] = {level.goal, level.goalRadius, world.goalHold};
-    scene.markerPaint[gpu::startSite] = {startTint, world.activeCheckpoint ? 0.f : 1.f};
-    scene.markerPaint[gpu::goalSite] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
-    scene.altarCapture[gpu::goalSite] = world.goal == GoalState::Complete ? 2.f
-                                        : world.goal == GoalState::InGoal ? 1.f
-                                                                          : 0.f;
-    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
-    {
-        const bool active = world.activeCheckpoint == i;
-        const auto& pad = level.checkpoints[i];
-        const auto site = gpu::firstCheckpointSite + i;
-        scene.markers[site] = {pad.center, pad.radius, checkpointProgress(world, i)};
-        scene.markerPaint[site] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
-        const bool inZone =
-            world.chargingCheckpoint == i || ballInZone(HoldZone{pad.center, pad.captureRadius()}, world);
-        scene.altarCapture[static_cast<glm::length_t>(site)] = inZone ? 1.f : 0.f;
-    }
-    for (auto& paint : scene.markerPaint)
-        paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.
-    const auto phrases = altarRunePhrases(level.floorPatternSeed);
-    for (std::size_t site = 0; site < phrases.size(); ++site)
-    {
-        std::uint32_t lo = 0, hi = 0;
-        for (std::size_t slot = 0; slot < 6; ++slot)
-        {
-            lo |= std::uint32_t(phrases[site][slot]) << (5u * slot);
-            hi |= std::uint32_t(phrases[site][slot + 6]) << (5u * slot);
-        }
-        scene.altarRunes[site / 2][2 * (site % 2)] = lo;
-        scene.altarRunes[site / 2][2 * (site % 2) + 1] = hi;
-    }
-    scene.altarPulse = passes.altarPulse;
+    packAltars(scene, level, world, passes.altarPulses);
     scene.lava = {glm::vec2(world.fallOrigin), lavaFlash(world), view.ambientSeconds};
     const auto regions = frame.drawing.mesh->materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)

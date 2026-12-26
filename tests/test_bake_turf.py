@@ -202,12 +202,12 @@ class TurfChecks(unittest.TestCase):
         *slabs, masks, profiles = bake_turf.altars(side, grain)
         self.assertEqual(len(slabs), 3)
         self.assertEqual(len(set(map(bytes, slabs))), 3)
-        for kind, reach in enumerate((1.84, 1.73, 1.84)):
-            # The maze and GardenGrid reserve these bounds (src/level/altar.cpp).
+        for kind, reach in enumerate(bake_turf.per_altar("ArrowReach")):
+            # The maze and GardenGrid reserve these bounds (src/shared/altar_shape.h).
             arms = set()
             for i, edge in enumerate(masks[kind::4]):
-                x = ((i % side + .5) / side - .5) * 4.5
-                y = ((i // side + .5) / side - .5) * 4.5
+                x = ((i % side + .5) / side - .5) * bake_turf.ALTAR_SPAN
+                y = ((i // side + .5) / side - .5) * bake_turf.ALTAR_SPAN
                 r = math.hypot(x, y)
                 if r < 1.0:
                     self.assertGreater(edge, 128)
@@ -321,8 +321,8 @@ class TurfChecks(unittest.TestCase):
                                 u, v = (gx + dx) * hh, (gy + dy) * hh
                                 px = rad[0] * (rmid + v) + tan[0] * u
                                 py = rad[1] * (rmid + v) + tan[1] * u
-                                ix = max(0, min(bake_turf.SIDE - 1, int((px / 4.5 + .5) * bake_turf.SIDE)))
-                                iy = max(0, min(bake_turf.SIDE - 1, int((py / 4.5 + .5) * bake_turf.SIDE)))
+                                ix = max(0, min(bake_turf.SIDE - 1, int((px / bake_turf.ALTAR_SPAN + .5) * bake_turf.SIDE)))
+                                iy = max(0, min(bake_turf.SIDE - 1, int((py / bake_turf.ALTAR_SPAN + .5) * bake_turf.SIDE)))
                                 k = 4 * (iy * bake_turf.SIDE + ix)
                                 g_x, g_y, grit, _ = (val - 128 for val in grain[k:k + 4])
                                 warp = (.032 * g_x + .014 * g_y) / 128

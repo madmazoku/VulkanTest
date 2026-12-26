@@ -10,13 +10,13 @@ int altarKind(int site) {
 int altarAt(vec2 point) {
     int best = -1;
     float nearest = 0.25 * altarSpan * altarSpan;
-    for (int i = 0; i < scene.markers.length(); ++i) {
-        vec3 pad = scene.markers[i].xyz;
-        vec2 delta = point - pad.xy;
+    for (int i = 0; i < scene.altars.length(); ++i) {
+        float radius = scene.altars[i].radius;
+        vec2 delta = point - scene.altars[i].center;
         float d2 = dot(delta, delta);
-        if (d2 < nearest * pad.z * pad.z) {
+        if (d2 < nearest * radius * radius) {
             best = i;
-            nearest = d2 / (pad.z * pad.z);
+            nearest = d2 / (radius * radius);
         }
     }
     return best;
@@ -30,9 +30,9 @@ float altarEdge(int site, vec2 p) {
 bool clearOfAltar(vec2 center) {
     int site = altarAt(center);
     if (site < 0) return true;
-    vec3 pad = scene.markers[site].xyz;
+    float radius = scene.altars[site].radius;
     // Include the antialiased silhouette and the pebble's contact shadow.
-    return altarEdge(site, (center - pad.xy) / pad.z) * pad.z < -1.2 * scene.floorFinish.w;
+    return altarEdge(site, (center - scene.altars[site].center) / radius) * radius < -1.2 * scene.floorFinish.w;
 }
 
 float altarChannelRadius(int kind) {
@@ -187,7 +187,7 @@ vec4 sampleRune(int site, vec2 p, float footprint, out vec2 rad, out vec2 tanDir
     float gy = (dot(p, rad) - rMid) / hh;
     if (abs(gx) > 0.94 || abs(gy) > 1.48) return vec4(0.0, 0.0, 0.5, 0.5);
 
-    uint word = scene.altarRunes[site >> 1][(site & 1) * 2 + (slot >= 6 ? 1 : 0)];
+    uint word = scene.altars[site].runes[slot >= 6 ? 1 : 0];
     uint glyph = (word >> (5u * uint(slot % 6))) & 31u;
     vec2 cellOrigin = vec2(float(glyph & 7u), float(glyph >> 3)) * vec2(0.125, 0.25);
     vec2 localUV = vec2(0.5 + gx * (runeAtlasScale / 64.0), 0.5 + gy * (runeAtlasScale / 128.0));
@@ -272,15 +272,15 @@ float altarShade(int site, vec2 p, float edge, float relief) {
 void cupMosaic(inout SurfacePaint stone, vec2 p, mat2 grad) {
     float grain = smoothstep(0.0, 0.15, scene.cup.y);
     float r = length(p);
-    float settle = 1.0 - smoothstep(0.265, 0.292, r);
+    float settle = 1.0 - smoothstep(goalSettleRadius - 0.015, goalSettleRadius + 0.012, r);
     vec4 tile = textureGrad(garden, vec3(p / 0.73, 10), grad[0] / 0.73, grad[1] / 0.73);
-    if (r < 0.305) {
+    if (r < goalSettleRadius + 0.025) {
         vec4 inner = textureGrad(garden, vec3(p / 0.52, 10), grad[0] / 0.52, grad[1] / 0.52);
         tile = mix(tile, inner, settle);
     }
     float face = smoothstep(0.015, 0.15, tile.r);
     stone.color *= (0.52 + 0.48 * face) * (0.78 + 0.44 * tile.a);
-    // Distinguish the 28% capture zone by deeper warm tone and finer tesserae.
+    // Distinguish the capture zone by deeper warm tone and finer tesserae.
     stone.color *= mix(vec3(1.0), vec3(0.84, 0.68, 0.46), settle);
     stone.slope += mix(0.06, 0.36, grain) * (1.0 - face) * (tile.gb * 2.0 - 1.0);
     stone.roughness = mix(0.52, 0.96, grain);
@@ -292,7 +292,7 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
     int kind = altarKind(site);
     vec4 slab = textureGrad(garden, vec3(p / altarSpan + 0.5, 13 + kind),
                             grad[0] / altarSpan, grad[1] / altarSpan);
-    vec4 rock = textureGrad(garden, vec3(p * 0.77 + scene.markers[site].xy, 11),
+    vec4 rock = textureGrad(garden, vec3(p * 0.77 + scene.altars[site].center, 11),
                             grad[0] * 0.77, grad[1] * 0.77) - 0.5;
     vec3 granite = masonryAlbedo(true);
     vec3 sandstone = masonryAlbedo(false);
@@ -307,14 +307,14 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
 
     // Apply the faceted jewelled joint; light it from within and spill soft glow
     // onto the bevelled channel lips while the ball is in capture range.
-    float captureState = scene.altarCapture[site];
+    float captureState = scene.altars[site].capture;
     float zoneLit = clamp(captureState, 0.0, 1.0);
     bool goalComplete = site == goalSite && captureState >= 1.5;
     // Symmetrical exponential cusp (~3.6 s period): long steady glow, brief bright bloom peak, smooth return.
     float breathPhase = fract(scene.lava.w / 3.6);
     float goalBreath = goalComplete ? exp(-11.0 * abs(breathPhase - 0.5)) : 0.0;
-    float pulse = scene.altarPulse[site];
-    vec3 sitePulseTint = site == goalSite ? scene.markerPaint[goalSite].rgb : linearRgb(vec3(0.58, 0.95, 1.00));
+    float pulse = scene.altars[site].pulse;
+    vec3 sitePulseTint = site == goalSite ? scene.altars[goalSite].tint : linearRgb(vec3(0.58, 0.95, 1.00));
     float stonePulse = pulse;
     if (stonePulse != 0.0) {
         // Subtle whole-stone pulse across the entire altar pad and arrows on completion.
@@ -364,7 +364,7 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
             vec2 gSlope = (rune.ba * 255.0 - 128.0) * (relief / 68.0);
             paint.slope += tanDir * gSlope.x + rad * gSlope.y;
         }
-        float progress = scene.markers[site].w;
+        float progress = scene.altars[site].progress;
         const float span = 4.2;
         float u = progress >= 1.0 ? 1.0
                 : progress <= 0.0 ? 0.0
@@ -376,11 +376,11 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
         float glow = 0.0;
         float flare = 0.0;
         float extraCoreWhite = 0.0;
-        vec3 glyphTint = scene.markerPaint[startSite].rgb;
+        vec3 glyphTint = scene.altars[startSite].tint;
         if (site == startSite) {
             // Start glows only while it is still the active respawn point.
-            bool startActive = scene.markerPaint[startSite].w > 0.0;
-            glyphTint = scene.markerPaint[startSite].rgb;
+            bool startActive = scene.altars[startSite].highlight > 0.0;
+            glyphTint = scene.altars[startSite].tint;
             if (startActive) {
                 // Keep a bright ice-white spine inside a crisp sapphire halo so it reads as light without washing the stone.
                 glow = 1.38;
@@ -393,7 +393,7 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
             // Goal: quiet gilded waiting inlay -> dramatic gold wave -> softly breathing emerald runes.
             bool complete = goalComplete;
             vec3 dimGold = linearRgb(vec3(0.95, 0.70, 0.24));
-            vec3 litGold = scene.markerPaint[goalSite].rgb;
+            vec3 litGold = scene.altars[goalSite].tint;
             paint.color = mix(paint.color, dimGold * 0.65, 0.26 * groove);
             float baseGlow = complete ? mix(0.90, 2.25, goalBreath) : mix(0.08, steadyGlow, blendT);
             float waveSurge = complete ? 0.0 : max(env - steadyGlow, 0.0);
@@ -402,7 +402,7 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
             glyphTint = mix(dimGold, litGold, complete ? 1.0 : blendT);
         } else {
             // Checkpoint: unvisited dark or visited readable violet -> lighter icy blue flare-dip-lock wave.
-            bool visited = scene.markerPaint[site].w > 0.0;
+            bool visited = scene.altars[site].highlight > 0.0;
             vec3 dimViolet = linearRgb(vec3(0.72, 0.48, 1.00));
             vec3 activeBlue = linearRgb(vec3(0.58, 0.95, 1.00));
             if (visited)
@@ -432,7 +432,7 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
     }
 
     // Preserve the four glazed stone arrows unchanged from 1D.1.
-    vec3 insert = scene.markerPaint[site].rgb;
+    vec3 insert = scene.altars[site].tint;
     paint.color = mix(paint.color, insert * (1.0 + grain), slab.g);
     paint.roughness = mix(paint.roughness, 0.31, slab.g);
     return paint;
