@@ -1,5 +1,6 @@
-#include "board_checks.h"
+#include "play/simulation.h"
 #include "view/visual_geometry.h"
+#include "view_checks.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>

@@ -1,4 +1,4 @@
-#include "camera_checks.h"
+#include "view_checks.h"
 
 namespace
 {
@@ -15,14 +15,23 @@ constexpr Topic topics[] = {
     {"uphill-wall", uphillWallChecks},
     {"zoom-distance", zoomDistanceChecks},
     {"ball-framing", ballFramingChecks},
+    {"garden", gardenChecks},
+    {"shadows", shadowChecks},
     {"sky", skyChecks},
     {"convection", convectionChecks},
-    {"shadows", shadowChecks},
-    {"pinch", pinchChecks},
+    {"fog-timing", fogTimingChecks},
+    {"invalid-fog-timing", invalidFogTimingChecks},
+    {"westward-ray", westwardRayChecks},
+    {"open-board", openBoardChecks},
+    {"wall-junction", wallJunctionChecks},
+    {"moving-corner", movingCornerChecks},
+    {"narrow-opening", narrowOpeningChecks},
+    {"generated-maze", generatedMazeChecks},
+    {"visual-geometry", boardVisualChecks},
 };
 } // namespace
 
 int main(int argc, char** argv)
 {
-    return runTopics("Camera", topics, argc, argv);
+    return runTopics("View", topics, argc, argv);
 }

@@ -1,11 +1,11 @@
-#include "check.h"
 #include "render/swapchain_plan.h"
+#include "render_checks.h"
 #include <limits>
 
-int main()
+namespace vt::checks
 {
-    using namespace vt::checks;
-    using namespace vt;
+void swapchainChecks()
+{
     constexpr VkSurfaceFormatKHR native{VK_FORMAT_R8G8B8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
     constexpr VkSurfaceFormatKHR raw{VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
     constexpr VkSurfaceFormatKHR both[]{native, raw};
@@ -88,5 +88,5 @@ int main()
            "size race during creation requests retry");
     expect(swapchainResult(VK_ERROR_DEVICE_LOST) == SwapchainResult::Failure,
            "device loss is not mistaken for a transient surface error");
-    return finish("Swapchain");
 }
+} // namespace vt::checks

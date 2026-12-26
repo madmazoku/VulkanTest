@@ -1,13 +1,14 @@
-#include "check.h"
 #include "input/input_system.h"
 #include "input/strategies/mouse_input.h"
 #include "ui/ui_input.h"
+#include "ui_checks.h"
 #include <SDL3/SDL.h>
 #include <cmath>
 
-int main()
+namespace vt::checks
 {
-    using namespace vt::checks;
+void uiInputChecks()
+{
     ImGui::CreateContext();
     auto& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -17,8 +18,8 @@ int main()
     unsigned char* pixels;
     int width, height;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-    vt::InputSystem input([](auto) { return std::make_unique<vt::MouseInput>(); });
-    vt::RightDragOwner dragOwner = vt::RightDragOwner::None;
+    InputSystem input([](auto) { return std::make_unique<MouseInput>(); });
+    RightDragOwner dragOwner = RightDragOwner::None;
     auto frame = [&](float x, float y, bool popup, bool closePopup = false)
     {
         io.AddMousePosEvent(x, y);
@@ -44,13 +45,13 @@ int main()
         wheel.type = SDL_EVENT_MOUSE_WHEEL;
         wheel.wheel.y = 1;
         input.onEvent(wheel);
-        const auto result = input.poll(0.016f, vt::uiInputContext(true, dragOwner, controlsHovered));
+        const auto result = input.poll(0.016f, uiInputContext(true, dragOwner, controlsHovered));
         ImGui::End();
         ImGui::Render();
         return result;
     };
     const auto initial = frame(400, 400, false);
-    expect(initial.source == vt::InputSource::Mouse, "first sampled source is the selected source");
+    expect(initial.source == InputSource::Mouse, "first sampled source is the selected source");
     auto background = frame(400, 400, false);
     expect(io.WantCaptureMouse && std::abs(background.zoomDelta - 0.12f) < 1e-5f,
            "full-screen panel background passes wheel zoom despite WantCaptureMouse");
@@ -65,38 +66,37 @@ int main()
     click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     click.button.button = SDL_BUTTON_LEFT;
     input.onEvent(click);
-    expect(frame(400, 400, false).pressed(vt::Action::Hop) &&
-               !frame(400, 400, false).pressed(vt::Action::Hop),
+    expect(frame(400, 400, false).pressed(Action::Hop) && !frame(400, 400, false).pressed(Action::Hop),
            "one left click on the field issues one hop");
     input.onEvent(click);
-    expect(!frame(20, 20, false).pressed(vt::Action::Hop) && !frame(400, 400, false).pressed(vt::Action::Hop),
+    expect(!frame(20, 20, false).pressed(Action::Hop) && !frame(400, 400, false).pressed(Action::Hop),
            "clicking a HUD control cannot arm a later hop");
     click.button.which = SDL_TOUCH_MOUSEID;
     input.onEvent(click);
-    expect(!frame(400, 400, false).pressed(vt::Action::Hop), "a pinch cannot synthesize a mouse hop");
+    expect(!frame(400, 400, false).pressed(Action::Hop), "a pinch cannot synthesize a mouse hop");
     click.button.which = 0;
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
     input.onEvent(drag);
     const auto started = frame(400, 400, false);
-    expect(dragOwner == vt::RightDragOwner::Input, "right drag starts on the background");
+    expect(dragOwner == RightDragOwner::Input, "right drag starts on the background");
     input.onEvent(drag);
     const auto crossed = frame(20, 20, false);
     expect(crossed.tiltX > started.tiltX && crossed.zoomDelta == 0,
            "input-owned right drag crosses a widget while wheel stays captured");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     frame(400, 400, false);
-    expect(dragOwner == vt::RightDragOwner::None, "release clears right-drag ownership");
+    expect(dragOwner == RightDragOwner::None, "release clears right-drag ownership");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
     const auto uiStarted = frame(20, 20, false);
     input.onEvent(drag);
-    expect(frame(400, 400, false).tiltX == uiStarted.tiltX && dragOwner == vt::RightDragOwner::Ui,
+    expect(frame(400, 400, false).tiltX == uiStarted.tiltX && dragOwner == RightDragOwner::Ui,
            "right drag started over UI stays captured after leaving the widget");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     frame(400, 400, false);
     input.onEvent(click);
     const auto popup = frame(400, 400, true);
-    expect(popup.zoomDelta == 0 && !popup.pressed(vt::Action::Hop), "open popup consumes wheel and hop");
+    expect(popup.zoomDelta == 0 && !popup.pressed(Action::Hop), "open popup consumes wheel and hop");
     expect(frame(400, 400, false, true).zoomDelta == 0, "popup selection/close frame still captures wheel");
     ImGui::DestroyContext();
-    return finish("UI input");
 }
+} // namespace vt::checks

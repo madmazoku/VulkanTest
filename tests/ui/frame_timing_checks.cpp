@@ -1,7 +1,9 @@
-#include "check.h"
 #include "ui/frame_timings.h"
+#include "ui_checks.h"
 #include <cmath>
 
+namespace vt::checks
+{
 namespace
 {
 bool near(double a, double b)
@@ -10,10 +12,9 @@ bool near(double a, double b)
 }
 } // namespace
 
-int main()
+void frameTimingChecks()
 {
-    using namespace vt::checks;
-    vt::FrameTimings timings;
+    FrameTimings timings;
     std::uint64_t t = 0;
     timings.presented(t);
     timings.presented(t);
@@ -55,5 +56,5 @@ int main()
     run(450, 10);
     expect(near(stats.minFps, 100) && near(stats.maxFps, 100) && near(stats.averageFps, 100),
            "Expire the complete first period when its end leaves the window");
-    return finish("Frame timing");
 }
+} // namespace vt::checks

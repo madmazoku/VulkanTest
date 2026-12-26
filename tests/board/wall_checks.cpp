@@ -1,5 +1,6 @@
 #include "board_checks.h"
 #include "play/ball_contacts.h"
+#include "play/simulation.h"
 #include "view/visual_geometry.h"
 #include <algorithm>
 #include <cmath>

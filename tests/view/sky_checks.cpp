@@ -1,4 +1,6 @@
-#include "camera_checks.h"
+#include "camera_projection.h"
+#include "play/simulation.h"
+#include "view_checks.h"
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <limits>

@@ -1,5 +1,5 @@
-#include "camera_checks.h"
 #include "input/pinch_zoom.h"
+#include "input_checks.h"
 
 namespace vt::checks
 {

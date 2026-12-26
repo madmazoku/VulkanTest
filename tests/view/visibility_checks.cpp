@@ -1,17 +1,16 @@
-#include "check.h"
 #include "play/simulation.h"
 #include "view/visibility.h"
+#include "view_checks.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <glm/gtc/constants.hpp>
 #include <limits>
 
+namespace vt::checks
+{
 namespace
 {
-using namespace vt;
-using namespace vt::checks;
-
 // Independent reference: solve ray/segment intersections one at a time, including
 // both endpoints. No angular ordering or assumptions about which wall is closest.
 double hit(glm::dvec2 eye, glm::dvec2 ray, glm::dvec2 a, glm::dvec2 b)
@@ -80,158 +79,6 @@ void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
     compare(mesh.halfSize(), mesh.wallOutline(), frame, rays);
 }
 
-void fogTiming()
-{
-    FogClock fog;
-    const auto initial = fog;
-    fog.advance(3600, 0);
-    expect(fog.stepsSince(initial) == 0, "Zero forgetting preserves the explored map");
-    fog.advance(0, 1);
-    expect(fog.stepsSince(initial) == 0, "Paused time does not age the map");
-    // With the default three-second half-life, progress starts well before the third second.
-    FogClock normal;
-    for (unsigned tick = 1; tick <= 360; ++tick)
-    {
-        normal.advance(BoardSimulation::stepSeconds, 1.f / 3);
-        expect(normal.stepsSince(initial) == tick * FogClock::stepsPerHalfLife / 360,
-               "Forgetting advances throughout the half-life");
-    }
-    for (int fps : {30, 60, 120, 240})
-    {
-        FogClock slow;
-        FogClock last;
-        unsigned total = 0;
-        for (int i = 0; i < fps * 120; ++i)
-        {
-            slow.advance(1. / fps, 1.f / 120);
-            total += slow.stepsSince(last);
-            last = slow;
-        }
-        expect(total == FogClock::stepsPerHalfLife && slow.stepsSince(initial) == total,
-               "Slow rates retain fractions and skipped frames at every FPS");
-    }
-    fog.advance(.25, 2);
-    fog.advance(200, 0);
-    fog.advance(1, .5f);
-    expect(fog.stepsSince(initial) == FogClock::stepsPerHalfLife,
-           "Changing speed only affects future game time");
-    const auto recent = fog;
-    fog.advance(1000, 1);
-    expect(fog.stepsSince(recent) == FogClock::expired, "Old data expires without wrapping");
-    fog.advance(0, std::numeric_limits<float>::infinity());
-    expect(fog.instant() && fog.stepsSince(fog) == FogClock::expired, "Instant needs no elapsed time");
-    fog.advance(0, 0);
-    const auto beforeRestart = fog;
-    fog.restart();
-    expect(fog.stepsSince(beforeRestart) == FogClock::expired && fog.stepsSince(fog) == 0,
-           "Replay clears history even at the same position");
-    const BoardMesh mesh(makePrototypeLevel());
-    VisibilitySystem view(mesh);
-    const auto stationary = view.update({1, 0}, fog);
-    fog.advance(1, 1);
-    const auto after = view.update({1, 0}, fog);
-    expect(after.polygon.data() == stationary.polygon.data() &&
-               after.clock.stepsSince(stationary.clock) == FogClock::stepsPerHalfLife,
-           "A cached polygon must still forward the updated clock");
-}
-
-void invalidFogTiming()
-{
-    constexpr float inf = std::numeric_limits<float>::infinity();
-    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
-    FogClock fog;
-    fog.advance(8, 1);
-    const auto last = fog;
-    fog.advance(-5, 1);
-    fog.advance(nan, 1);
-    fog.advance(inf, 1);
-    fog.advance(1, nan);
-    fog.advance(1, -1);
-    fog.advance(1, -inf);
-    expect(!fog.instant() && fog.stepsSince(last) == 0, "Invalid timing leaves the clock unchanged");
-    fog.advance(1, 1);
-    expect(fog.stepsSince(last) == FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
-    fog.advance(0, inf);
-    fog.advance(-1, 0);
-    expect(fog.instant(), "Invalid input cannot disable instant forgetting");
-    fog.advance(std::numeric_limits<double>::max(), 2);
-    const auto expired = fog;
-    fog.advance(1, 1);
-    expect(expired.stepsSince(last) == FogClock::expired &&
-               fog.stepsSince(expired) == FogClock::stepsPerHalfLife,
-           "An extreme time jump expires the mask without breaking subsequent frames");
-}
-
-void westwardRay()
-{
-    const glm::vec2 halfSize{4, 5};
-    const MazeSegment walls[] = {
-        {{-1, +0.f}, {-1, 1}}, {{-1, 1}, {-2, 1}}, {{-2, 1}, {-2, -0.f}}, {{-2, -0.f}, {-1, +0.f}}};
-    // Use independent instances so signed zeros cannot hit the stationary view cache.
-    VisibilitySystem positive(halfSize, walls), negative(halfSize, walls);
-    const auto a = positive.update({0, +0.f});
-    const auto b = negative.update({0, -0.f});
-    expect(a.polygon.size() == 8 &&
-               std::equal(a.polygon.begin(), a.polygon.end(), b.polygon.begin(), b.polygon.end()),
-           "Signed zeros on a westward wall edge produce a single angular event");
-    compare(halfSize, walls, a, 1024);
-    compare(halfSize, walls, b, 1024);
-}
-
-void openBoard()
-{
-    const BoardMesh mesh(makePrototypeLevel());
-    VisibilitySystem visibility(mesh);
-    const auto frame = visibility.update({0, 0});
-    const auto half = mesh.halfSize();
-    expect(std::abs(range(frame, {1, 0}) - half.x) < .0001 && std::abs(range(frame, {0, 1}) - half.y) < .0001,
-           "Pits, start hill, checkpoints and goal do not block the view");
-    const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
-    expect(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
-           "The rounded inner corner blocks only the end of a diagonal sightline");
-    compare(mesh, frame, 128);
-    const auto* cached = frame.polygon.data();
-    expect(visibility.update({0, 0}).polygon.data() == cached, "Reuse the stationary view");
-    compare(mesh, visibility.update({7.9f, -9.9f}), 256);
-    expect(visibility.update(mesh.halfSize()).polygon.empty(), "Invalid origin discards the old result");
-    expect(visibility.update({NAN, 0}).polygon.empty(), "Non-finite origin cannot enter the sweep");
-    compare(mesh, visibility.update({1, 0}), 128);
-}
-
-void junction()
-{
-    LevelDefinition level;
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -7}, {0, 2}}, {{0, 0}, {2, 0}}};
-    level.maze = maze;
-    const BoardMesh mesh(level);
-    VisibilitySystem visibility(mesh);
-    const auto frame = visibility.update({-2, 1});
-    expect(std::abs(range(frame, {1, 0}) - (2 - MazeLayout::halfWidth)) < .005,
-           "Stop at the near wall face, not at its centerline");
-    expect(range(frame, {1, 1.5}) > 2.5, "View opens beyond the rounded end");
-    compare(mesh, frame, 2048);
-    expect(visibility.update(mesh.wallOutline().front().a).polygon.empty(),
-           "No invalid rays at a wall vertex");
-    for (glm::vec2 p : {glm::vec2(1, 1), glm::vec2(1, -1), glm::vec2(3, 0), glm::vec2(-.4f, -4.6f)})
-        compare(mesh, visibility.update(p), 1024);
-}
-
-void narrowOpening()
-{
-    LevelDefinition level;
-    level.halfSize = {16, 20};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-18, 12}, {-.27f, 12}}, {{.27f, 12}, {18, 12}}};
-    level.maze = maze;
-    const BoardMesh mesh(level);
-    VisibilitySystem visibility(mesh);
-    const auto frame = visibility.update({0, -19});
-    expect(std::abs(range(frame, {0, 1}) - 39) < .001, "No range limit through a distant slit");
-    expect(range(frame, {.01, 1}) < 31, "The wall next to the slit still blocks sight");
-    compare(mesh, frame, 2048);
-}
-
 // Replay the renderer's L-shaped wall in both orientations. The short
 // arm hides part of the long one as the observer passes its rounded tip.
 void movingCorner(float sign)
@@ -296,8 +143,167 @@ void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
     const auto hidden = visibility.update({-9, .45f});
     expect(range(hidden, top - hidden.origin) < 1, "Moving south hides the shaft");
 }
+} // namespace
 
-void generatedMaze()
+void fogTimingChecks()
+{
+    FogClock fog;
+    const auto initial = fog;
+    fog.advance(3600, 0);
+    expect(fog.stepsSince(initial) == 0, "Zero forgetting preserves the explored map");
+    fog.advance(0, 1);
+    expect(fog.stepsSince(initial) == 0, "Paused time does not age the map");
+    // With the default three-second half-life, progress starts well before the third second.
+    FogClock normal;
+    for (unsigned tick = 1; tick <= 360; ++tick)
+    {
+        normal.advance(BoardSimulation::stepSeconds, 1.f / 3);
+        expect(normal.stepsSince(initial) == tick * FogClock::stepsPerHalfLife / 360,
+               "Forgetting advances throughout the half-life");
+    }
+    for (int fps : {30, 60, 120, 240})
+    {
+        FogClock slow;
+        FogClock last;
+        unsigned total = 0;
+        for (int i = 0; i < fps * 120; ++i)
+        {
+            slow.advance(1. / fps, 1.f / 120);
+            total += slow.stepsSince(last);
+            last = slow;
+        }
+        expect(total == FogClock::stepsPerHalfLife && slow.stepsSince(initial) == total,
+               "Slow rates retain fractions and skipped frames at every FPS");
+    }
+    fog.advance(.25, 2);
+    fog.advance(200, 0);
+    fog.advance(1, .5f);
+    expect(fog.stepsSince(initial) == FogClock::stepsPerHalfLife,
+           "Changing speed only affects future game time");
+    const auto recent = fog;
+    fog.advance(1000, 1);
+    expect(fog.stepsSince(recent) == FogClock::expired, "Old data expires without wrapping");
+    fog.advance(0, std::numeric_limits<float>::infinity());
+    expect(fog.instant() && fog.stepsSince(fog) == FogClock::expired, "Instant needs no elapsed time");
+    fog.advance(0, 0);
+    const auto beforeRestart = fog;
+    fog.restart();
+    expect(fog.stepsSince(beforeRestart) == FogClock::expired && fog.stepsSince(fog) == 0,
+           "Replay clears history even at the same position");
+    const BoardMesh mesh(makePrototypeLevel());
+    VisibilitySystem view(mesh);
+    const auto stationary = view.update({1, 0}, fog);
+    fog.advance(1, 1);
+    const auto after = view.update({1, 0}, fog);
+    expect(after.polygon.data() == stationary.polygon.data() &&
+               after.clock.stepsSince(stationary.clock) == FogClock::stepsPerHalfLife,
+           "A cached polygon must still forward the updated clock");
+}
+
+void invalidFogTimingChecks()
+{
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+    FogClock fog;
+    fog.advance(8, 1);
+    const auto last = fog;
+    fog.advance(-5, 1);
+    fog.advance(nan, 1);
+    fog.advance(inf, 1);
+    fog.advance(1, nan);
+    fog.advance(1, -1);
+    fog.advance(1, -inf);
+    expect(!fog.instant() && fog.stepsSince(last) == 0, "Invalid timing leaves the clock unchanged");
+    fog.advance(1, 1);
+    expect(fog.stepsSince(last) == FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
+    fog.advance(0, inf);
+    fog.advance(-1, 0);
+    expect(fog.instant(), "Invalid input cannot disable instant forgetting");
+    fog.advance(std::numeric_limits<double>::max(), 2);
+    const auto expired = fog;
+    fog.advance(1, 1);
+    expect(expired.stepsSince(last) == FogClock::expired &&
+               fog.stepsSince(expired) == FogClock::stepsPerHalfLife,
+           "An extreme time jump expires the mask without breaking subsequent frames");
+}
+
+void westwardRayChecks()
+{
+    const glm::vec2 halfSize{4, 5};
+    const MazeSegment walls[] = {
+        {{-1, +0.f}, {-1, 1}}, {{-1, 1}, {-2, 1}}, {{-2, 1}, {-2, -0.f}}, {{-2, -0.f}, {-1, +0.f}}};
+    // Use independent instances so signed zeros cannot hit the stationary view cache.
+    VisibilitySystem positive(halfSize, walls), negative(halfSize, walls);
+    const auto a = positive.update({0, +0.f});
+    const auto b = negative.update({0, -0.f});
+    expect(a.polygon.size() == 8 &&
+               std::equal(a.polygon.begin(), a.polygon.end(), b.polygon.begin(), b.polygon.end()),
+           "Signed zeros on a westward wall edge produce a single angular event");
+    compare(halfSize, walls, a, 1024);
+    compare(halfSize, walls, b, 1024);
+}
+
+void openBoardChecks()
+{
+    const BoardMesh mesh(makePrototypeLevel());
+    VisibilitySystem visibility(mesh);
+    const auto frame = visibility.update({0, 0});
+    const auto half = mesh.halfSize();
+    expect(std::abs(range(frame, {1, 0}) - half.x) < .0001 && std::abs(range(frame, {0, 1}) - half.y) < .0001,
+           "Pits, start hill, checkpoints and goal do not block the view");
+    const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
+    expect(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
+           "The rounded inner corner blocks only the end of a diagonal sightline");
+    compare(mesh, frame, 128);
+    const auto* cached = frame.polygon.data();
+    expect(visibility.update({0, 0}).polygon.data() == cached, "Reuse the stationary view");
+    compare(mesh, visibility.update({7.9f, -9.9f}), 256);
+    expect(visibility.update(mesh.halfSize()).polygon.empty(), "Invalid origin discards the old result");
+    expect(visibility.update({NAN, 0}).polygon.empty(), "Non-finite origin cannot enter the sweep");
+    compare(mesh, visibility.update({1, 0}), 128);
+}
+
+void wallJunctionChecks()
+{
+    LevelDefinition level;
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -7}, {0, 2}}, {{0, 0}, {2, 0}}};
+    level.maze = maze;
+    const BoardMesh mesh(level);
+    VisibilitySystem visibility(mesh);
+    const auto frame = visibility.update({-2, 1});
+    expect(std::abs(range(frame, {1, 0}) - (2 - MazeLayout::halfWidth)) < .005,
+           "Stop at the near wall face, not at its centerline");
+    expect(range(frame, {1, 1.5}) > 2.5, "View opens beyond the rounded end");
+    compare(mesh, frame, 2048);
+    expect(visibility.update(mesh.wallOutline().front().a).polygon.empty(),
+           "No invalid rays at a wall vertex");
+    for (glm::vec2 p : {glm::vec2(1, 1), glm::vec2(1, -1), glm::vec2(3, 0), glm::vec2(-.4f, -4.6f)})
+        compare(mesh, visibility.update(p), 1024);
+}
+
+void movingCornerChecks()
+{
+    movingCorner(1);
+    movingCorner(-1);
+}
+
+void narrowOpeningChecks()
+{
+    LevelDefinition level;
+    level.halfSize = {16, 20};
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{-18, 12}, {-.27f, 12}}, {{.27f, 12}, {18, 12}}};
+    level.maze = maze;
+    const BoardMesh mesh(level);
+    VisibilitySystem visibility(mesh);
+    const auto frame = visibility.update({0, -19});
+    expect(std::abs(range(frame, {0, 1}) - 39) < .001, "No range limit through a distant slit");
+    expect(range(frame, {.01, 1}) < 31, "The wall next to the slit still blocks sight");
+    compare(mesh, frame, 2048);
+}
+
+void generatedMazeChecks()
 {
     const auto level = makeRandomLevel(913);
     const BoardMesh mesh(level);
@@ -319,18 +325,4 @@ void generatedMaze()
     expect(std::equal(expected.begin(), expected.end(), again.polygon.begin(), again.polygon.end()),
            "Returning to the same position restores the same polygon");
 }
-} // namespace
-
-int main()
-{
-    fogTiming();
-    invalidFogTiming();
-    westwardRay();
-    openBoard();
-    junction();
-    movingCorner(1);
-    movingCorner(-1);
-    narrowOpening();
-    generatedMaze();
-    return finish("Visibility");
-}
+} // namespace vt::checks

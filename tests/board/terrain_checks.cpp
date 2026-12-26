@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "simulation_steps.h"
 #include <algorithm>
 #include <array>
 #include <cmath>

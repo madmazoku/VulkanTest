@@ -1,4 +1,4 @@
-#include "board_checks.h"
+#include "play_checks.h"
 #include <cmath>
 #include <memory>
 #include <stdexcept>

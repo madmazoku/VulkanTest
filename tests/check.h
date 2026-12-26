@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -22,6 +23,11 @@ inline void expect(bool condition, const char* message)
         std::fprintf(stderr, "FAIL: %s\n", message);
         ++failures;
     }
+}
+
+inline bool near(float a, float b)
+{
+    return std::abs(a - b) < 1e-4f;
 }
 
 // Print the result and return the exit code of the program.

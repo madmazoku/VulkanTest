@@ -385,7 +385,7 @@ subsystems. Keep platform input names out of physics and Vulkan objects out of g
    `respawns` increases at respawn, so count the death when it occurs. Make the
    distinction observable during the death animation.
 
-**Check.** Extend `InputContractChecks`, `UiInputChecks` and `BoardChecks`. Verify one
+**Check.** Extend `InputChecks`, `UiChecks` and `PlayChecks`. Verify one
 launch per press, no midair relaunch, no accidental launch over Menu or Neutral, and
 equal timing at different frame rates. Leave and re-enter the start, die before and
 after a checkpoint, pause, finish and restart. Review the HUD at phone size.

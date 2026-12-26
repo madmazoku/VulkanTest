@@ -82,13 +82,13 @@ CI собирает Linux/Steam Deck в закреплённом официал�
 .\tools\format-code.ps1 -Check
 python tools/check_project.py
 python -B -m unittest discover -s tests -p "test_*.py" -v
-.\out\build\windows-debug\InputChecks.exe
-.\out\build\windows-debug\InputContractChecks.exe
-.\out\build\windows-debug\UiInputChecks.exe
-.\out\build\windows-debug\SwapchainChecks.exe
+.\out\build\windows-debug\LevelChecks.exe
 .\out\build\windows-debug\BoardChecks.exe
-.\out\build\windows-debug\CameraChecks.exe
-.\out\build\windows-debug\VisibilityChecks.exe
+.\out\build\windows-debug\PlayChecks.exe
+.\out\build\windows-debug\ViewChecks.exe
+.\out\build\windows-debug\InputChecks.exe
+.\out\build\windows-debug\UiChecks.exe
+.\out\build\windows-debug\RenderChecks.exe
 ```
 
 CTest также доступен через preset соответствующей сборки. C++-проверки не требуют настоящих датчиков:
@@ -97,4 +97,4 @@ CTest также доступен через preset соответствующе
 Получение всех исходников после клонирования: `git submodule update --init --recursive`.
 Нужные DLL/so и лицензии включаются в пакет, исходники third_party не копируются в историю VulkanTest.
 
-Форматтер для локальных проверок и CI — ровно clang-format 22.1.3. UiInputChecks запускается через CTest без окна/GPU и проверяет захват мыши настоящим ImGui.
+Форматтер для локальных проверок и CI — ровно clang-format 22.1.3. UiChecks запускается через CTest без окна/GPU и проверяет захват мыши настоящим ImGui.

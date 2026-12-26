@@ -12,15 +12,6 @@ inline void check(bool condition, const char* message)
     expect(condition, message);
 }
 
-// keyboard_mouse_checks.cpp
-void keyboardTiltChecks();
-void keyboardChecks();
-void mouseChecks();
-
-// selection_checks.cpp
-void strategyReplacementChecks();
-void manualSelectionChecks();
-
 // gamepad_checks.cpp
 void gamepadSourceChecks();
 void gamepadStickChecks();
@@ -33,6 +24,11 @@ void rollingRumbleChecks();
 void impactRumbleChecks();
 void wallRumbleChecks();
 
+// keyboard_mouse_checks.cpp
+void keyboardTiltChecks();
+void keyboardChecks();
+void mouseChecks();
+
 // motion_checks.cpp
 void liftGestureChecks();
 void batchedStrokeChecks();
@@ -41,4 +37,14 @@ void screenTurnChecks();
 void sensorTimingChecks();
 void sampleAveragingChecks();
 void shoveEndChecks();
+
+// motion_estimator_checks.cpp
+void motionEstimatorChecks();
+
+// pinch_checks.cpp
+void pinchChecks();
+
+// selection_checks.cpp
+void strategyReplacementChecks();
+void manualSelectionChecks();
 } // namespace vt::checks
