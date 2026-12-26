@@ -145,6 +145,10 @@ set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(vulkantest_world PUBLIC src)
 target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)
 target_compile_definitions(vulkantest_world PUBLIC GLM_FORCE_CTOR_INIT)
+if(NOT MSVC)
+    # Fused multiply-add would build a different maze from the same seed on ARM.
+    target_compile_options(vulkantest_world PRIVATE -ffp-contract=off)
+endif()
 set(APP_SOURCES src/frame_timings.cpp src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/scene_pass.cpp src/color_target.cpp src/contact_map.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}"
     src/turf_texture.cpp "${_turf_header}")
 if(ANDROID)
