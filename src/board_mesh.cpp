@@ -1132,6 +1132,11 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     if (surface == BoardSurface::Floor && goalDepth_ > 0 &&
         glm::distance(point, goal.center) < goal.radius * cupMaterialRadiusFactor)
         return BoardMaterial::Cup;
+    // The altar slab covers generated gravel. board.frag draws the same priority.
+    if (surface == BoardSurface::Floor)
+        for (const auto& altar : altars_)
+            if (altar.radius > 0 && glm::distance(point, altar.center) < altar.rim * altar.radius)
+                return BoardMaterial::Smooth;
     if (surface == BoardSurface::Floor && floorPatternSeed_ && floorPattern_.roughAt(point))
         return BoardMaterial::Grip;
     return baseMaterial(surface);

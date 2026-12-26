@@ -11,6 +11,7 @@
 - Require a fresh press after returning to the window. A held button no longer opens the menu or resets the neutral pose.
 - Keep the calibrated neutral pose when motion sensor data pauses.
 - Respawn a ball that leaves the board over the outer frame.
+- Give altar stone the friction of smooth ground instead of the gravel hidden under it.
 
 ## [0.15.0] - Unreleased (AI-15)
 
