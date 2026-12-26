@@ -32,6 +32,9 @@ void cupSeamChecks();
 // grass_trail_checks.cpp
 void grassTrailChecks();
 
+// hold_trigger_checks.cpp
+void holdTriggerChecks();
+
 // loss_checks.cpp
 void lavaFallChecks();
 void pitBevelChecks();

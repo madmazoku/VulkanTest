@@ -14,7 +14,7 @@ void lavaFallChecks()
     bool rolledOverLip = false;
     for (int i = 0; i < 300 && !prototype.frame().falling; ++i)
     {
-        prototype.step({1, 0}, 25);
+        prototype.step({{1, 0}, 25});
         const auto& frame = prototype.frame();
         const float inset =
             firstHole.radius - glm::distance(glm::vec2(frame.ball.position), firstHole.center);
@@ -44,7 +44,7 @@ void lavaFallChecks()
     int waiting = 60;
     while (!prototype.frame().respawns && waiting < 145)
     {
-        prototype.step({}, 25);
+        prototype.step({{}, 25});
         ++waiting;
     }
     expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
@@ -79,7 +79,7 @@ void pitBevelChecks()
                             glm::distance(glm::vec2(board.frame().ball.position), lipLevel.holes[0].center) <=
                         .12f;
          ++i)
-        board.step({1, 0}, 20);
+        board.step({{1, 0}, 20});
     expect(!board.frame().falling, "The ball should still be on the bevel when the board levels");
     steps(board, 120);
     expect(board.frame().falling, "A ball on the hole bevel must roll into the hole even on a level board");
@@ -91,14 +91,14 @@ void offBoardChecks()
     BoardSimulation board(LevelDefinition{});
     const auto homeBall = board.frame().ball.position;
     for (int i = 0; i < 90; ++i)
-        board.step({}, 0, {-30, 0, -30}, i == 0 ? board.hopSpeed() : 0.f);
+        board.step({{}, 0, {-30, 0, -30}, i == 0 ? board.hopSpeed() : 0.f});
     expect(board.frame().ball.position.x > board.level().halfSize.x + boardWallThickness &&
                board.frame().losses == 0,
            "The test throw must clear the outer frame");
     bool offBoardFlash = false;
     for (int i = 0; i < 2000 && !board.frame().respawns; ++i)
     {
-        board.step({}, 0);
+        board.step({{}, 0});
         offBoardFlash |= board.frame().lavaFlash != 0.f;
     }
     expect(board.frame().losses == 1 && board.frame().respawns == 1 && !board.frame().falling &&

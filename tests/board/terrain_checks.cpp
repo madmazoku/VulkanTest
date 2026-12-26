@@ -141,14 +141,14 @@ void reliefRouteChecks()
                 const auto& ball = board.frame().ball;
                 const glm::vec2 command =
                     (route.checkpoints[i].center - glm::vec2(ball.position)) - glm::vec2(ball.velocity);
-                board.step(command, 35);
+                board.step({command, 35});
             }
             visited &= board.frame().activeCheckpoint == i;
         }
         for (int tick = 0; tick < 1800 && board.frame().goal != GoalState::Complete; ++tick)
         {
             const auto& ball = board.frame().ball;
-            board.step((route.goal - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35);
+            board.step({(route.goal - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35});
         }
         expect(visited && board.frame().goal == GoalState::Complete && board.frame().respawns == 0,
                "Normal tilt can visit both checkpoints and settle in the authored cup on flat and maximum "
@@ -172,7 +172,7 @@ void reliefEnclosureChecks()
         bool inside = true;
         for (int i = 0; i < 300; ++i)
         {
-            board.step(direction, 60);
+            board.step({direction, 60});
             inside &= glm::all(
                 glm::lessThanEqual(glm::abs(glm::vec2(board.frame().ball.position)) + enclosure.ball.radius,
                                    enclosure.halfSize + glm::vec2(.001f)));

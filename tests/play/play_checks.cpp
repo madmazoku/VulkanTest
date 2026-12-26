@@ -23,6 +23,7 @@ constexpr Topic topics[] = {
     {"cup-entry", cupEntryChecks},
     {"cup-seams", cupSeamChecks},
     {"grass-trail", grassTrailChecks},
+    {"hold-trigger", holdTriggerChecks},
     {"lava-fall", lavaFallChecks},
     {"pit-bevel", pitBevelChecks},
     {"off-board", offBoardChecks},

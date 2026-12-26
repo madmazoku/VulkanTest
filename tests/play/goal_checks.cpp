@@ -18,7 +18,7 @@ void goalSettlingChecks()
     unsigned settled = 0;
     for (int tick = 0; tick < 900 && board.frame().goal != GoalState::Complete; ++tick)
     {
-        board.step({}, 0);
+        board.step({{}, 0});
         const auto& frame = board.frame();
         settled = frame.goalHold > 0 ? settled + 1 : 0;
         expect(std::abs(frame.goalHold - float(settled) / goalDurationTicks) < 1e-6f,
@@ -46,7 +46,7 @@ void goalCrossingChecks()
     bool passedThrough = false;
     for (int i = 0; i < 330; ++i)
     {
-        board.step({1, 0}, 55);
+        board.step({{1, 0}, 55});
         entered |= glm::distance(glm::vec2(board.frame().ball.position), level.goal) < level.goalRadius;
         passedThrough |= entered && board.frame().goal == GoalState::Outside &&
                          board.frame().ball.position.x > level.goal.x + level.goalRadius;
@@ -63,7 +63,7 @@ void completedRunChecks()
         const auto& ball = board.frame().ball;
         const glm::vec2 offset = level.goal - glm::vec2(ball.position);
         const glm::vec2 steer = glm::clamp(0.40f * offset - 0.72f * glm::vec2(ball.velocity), -1.0f, 1.0f);
-        board.step(steer, 25);
+        board.step({steer, 25});
     }
     expect(board.frame().goal == GoalState::Complete,
            "The authored board must be completable from spawn using ordinary tilt input");

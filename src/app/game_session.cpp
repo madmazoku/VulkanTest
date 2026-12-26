@@ -28,16 +28,16 @@ float GameSession::advance(const InputFrame& input, float maxAngleDegrees, float
     {
         previous_ = simulation_.frame();
         const float liftSpeed = std::exchange(pendingLift_, 0.f);
-        impactImpulse = std::max(impactImpulse,
-                                 simulation_.step(tilt, maxAngleDegrees, input.boardAcceleration, liftSpeed));
+        const StepInput command{tilt, maxAngleDegrees, input.boardAcceleration, liftSpeed};
+        impactImpulse = std::max(impactImpulse, simulation_.step(command));
         accumulator_ -= BoardSimulation::stepSeconds;
     }
     return impactImpulse;
 }
 
-void GameSession::step(glm::vec2 tilt, float maxAngleDegrees, float liftSpeed)
+void GameSession::step(const StepInput& input)
 {
-    simulation_.step(tilt, maxAngleDegrees, {}, liftSpeed);
+    simulation_.step(input);
 }
 
 void GameSession::hold()

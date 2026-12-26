@@ -23,7 +23,7 @@ void checkpointTimingChecks()
             const bool jump = !interrupted && held == 3 * captureDurationTicks / 4;
             const glm::vec2 tilt =
                 1.8f * (pad.center - glm::vec2(frame.ball.position)) - .85f * glm::vec2(frame.ball.velocity);
-            board.step(tilt, 25.f, {}, jump ? board.hopSpeed() : 0.f);
+            board.step({tilt, 25.f, {}, jump ? board.hopSpeed() : 0.f});
             const bool inside =
                 glm::distance(pad.center, glm::vec2(frame.ball.position)) < pad.captureRadius();
             if (jump)
@@ -59,7 +59,7 @@ void checkpointPassingChecks()
     bool chargedOnPass = false;
     for (int i = 0; i < 260 && board.frame().ball.position.x < 1.f; ++i)
     {
-        board.step({1, 0}, 25);
+        board.step({{1, 0}, 25});
         chargedOnPass |= board.frame().checkpointHold > 0;
     }
     expect(chargedOnPass && !board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
@@ -67,7 +67,7 @@ void checkpointPassingChecks()
                board.level().checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
     for (int i = 0; i < 480 && !board.frame().chargingCheckpoint; ++i)
-        board.step({-1, 0}, 25);
+        board.step({{-1, 0}, 25});
     expect(board.frame().chargingCheckpoint == 0 && !board.frame().activeCheckpoint &&
                std::abs(board.frame().checkpointHold - 1.f / captureDurationTicks) < 1e-6f,
            "Returning after a fast pass starts with exactly one tick of progress");
@@ -85,7 +85,7 @@ void checkpointSwitchingChecks()
     bool firstActive = false;
     for (int i = 0; i < 640 && !board.frame().falling; ++i)
     {
-        board.step({1, 0}, 16);
+        board.step({{1, 0}, 16});
         const auto& frame = board.frame();
         showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                           frame.checkpointHold < 1 && !frame.activeCheckpoint;
@@ -100,7 +100,7 @@ void checkpointSwitchingChecks()
     expect(board.frame().losses == 1 && board.frame().respawns == 0,
            "A death after a checkpoint counts immediately too");
     for (int i = 0; i < 145 && !board.frame().respawns; ++i)
-        board.step({}, 25);
+        board.step({{}, 25});
     expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
                board.frame().ball.position == glm::vec3(level.checkpoints[1].center, level.ball.radius),
            "After the fall, the ball respawns at the most recently activated checkpoint");
@@ -111,7 +111,7 @@ void checkpointSwitchingChecks()
     bool reactivationProgress = false;
     for (int i = 0; i < 480 && board.frame().activeCheckpoint != 0; ++i)
     {
-        board.step({-1, 0}, 16);
+        board.step({{-1, 0}, 16});
         const auto& frame = board.frame();
         reactivationProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
                                 frame.checkpointHold < 1 && frame.activeCheckpoint == 1 &&

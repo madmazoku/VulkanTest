@@ -21,7 +21,7 @@ void runClockChecks()
     std::optional<std::uint64_t> departure;
     for (int i = 0; i < 84; ++i)
     {
-        board.step({1, 0}, 25);
+        board.step({{1, 0}, 25});
         if (!departure &&
             glm::distance(glm::vec2(board.frame().ball.position), level.start) > level.startRadius)
             departure = board.frame().tick;
@@ -41,7 +41,7 @@ void runClockChecks()
            "After leveling, inertia still moves the ball while resistance slows it");
     for (int i = 0; i < 180 && !departure; ++i)
     {
-        board.step({1, 0}, 25);
+        board.step({{1, 0}, 25});
         if (glm::distance(glm::vec2(board.frame().ball.position), level.start) > level.startRadius)
             departure = board.frame().tick;
         expect(board.frame().runStartTick == departure, "Clock starts exactly at the first exit");
@@ -80,7 +80,7 @@ void frameBounceChecks()
     bool bounced = false;
     for (int i = 0; i < 400; ++i)
     {
-        board.step({1, 0}, 50);
+        board.step({{1, 0}, 50});
         const auto& ball = board.frame().ball;
         const auto limits = level.halfSize - level.ball.radius;
         expect(std::abs(ball.position.x) <= limits.x && std::abs(ball.position.y) <= limits.y,
@@ -97,33 +97,33 @@ void boardAccelerationChecks()
     BoardSimulation board(level);
     const float rest = board.frame().ball.position.z;
     for (int i = 0; i < 6; ++i)
-        board.step({}, 25, {0, 0, 17});
+        board.step({{}, 25, {0, 0, 17}});
     expect(std::abs(board.frame().ball.position.z - rest) < .0002f && board.frame().floorContact,
            "Upward board acceleration loads the floor without bouncing a resting ball");
     for (int i = 0; i < 12; ++i)
-        board.step({}, 25, {0, 0, -17});
+        board.step({{}, 25, {0, 0, -17}});
     expect(board.frame().ball.position.z > rest + .03f && board.frame().ball.velocity.z > .65f &&
                !board.frame().floorContact,
            "When the board accelerates down faster than gravity the ball separates from the floor");
     for (int i = 0; i < 180; ++i)
-        board.step({}, 25);
+        board.step({{}, 25});
     expect(board.frame().floorContact && std::abs(board.frame().ball.position.z - rest) < .0002f,
            "After the shove gravity and contacts settle the ball again");
-    board.step({}, 25, {}, 100.f);
+    board.step({{}, 25, {}, 100.f});
     float assistedPeak = 0;
     for (int i = 0; i < 180; ++i)
     {
-        board.step({}, 25);
+        board.step({{}, 25});
         assistedPeak = std::max(assistedPeak, board.frame().riseAboveSupport);
     }
     expect(assistedPeak > 1.4f * level.ball.radius && assistedPeak <= 1.5f * level.ball.radius,
            "assisted speed alone has a bounded height above takeoff");
-    board.step({}, 25, {}, 2.f);
+    board.step({{}, 25, {}, 2.f});
     const float launchVelocity = board.frame().ball.velocity.z;
-    board.step({}, 25, {}, 4.f);
+    board.step({{}, 25, {}, 4.f});
     expect(!board.frame().floorContact && board.frame().ball.velocity.z < launchVelocity,
            "another flick in flight cannot relaunch the ball");
-    board.step({}, 25, {4, 0, 0});
+    board.step({{}, 25, {4, 0, 0}});
     expect(board.frame().ball.velocity.x < 0 && board.frame().tiltRadians == glm::vec2(0),
            "Translating the board right moves the ball left without tilting the board");
 
@@ -131,11 +131,11 @@ void boardAccelerationChecks()
     {
         level.ball.radius = radius;
         board.reset(level);
-        board.step({}, 25, {}, board.hopSpeed());
+        board.step({{}, 25, {}, board.hopSpeed()});
         float peak = 0;
         for (int i = 0; i < 180; ++i)
         {
-            board.step({}, 25, {}, i == 12 ? board.hopSpeed() : 0.f);
+            board.step({{}, 25, {}, i == 12 ? board.hopSpeed() : 0.f});
             peak = std::max(peak, board.frame().riseAboveSupport);
         }
         expect(peak > 1.4f * radius && peak <= 1.5f * radius && board.frame().floorContact,

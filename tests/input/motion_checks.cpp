@@ -36,8 +36,10 @@ float replayLift(Vec3 neutral, Vec3 direction, float amplitude, int samplesPerFr
         releases += input.liftSpeed > 0;
         for (int s = 0; s < samplesPerFrame; ++s)
         {
-            board.step({input.tiltX, input.tiltY}, 25, input.boardAcceleration,
-                       std::exchange(input.liftSpeed, 0.f));
+            board.step({{input.tiltX, input.tiltY},
+                        25,
+                        input.boardAcceleration,
+                        std::exchange(input.liftSpeed, 0.f)});
             airTicks = board.frame().floorContact ? 0 : airTicks + 1;
             longestFlight = std::max(longestFlight, airTicks);
             peak = std::max(peak, board.frame().riseAboveSupport / board.level().ball.radius);

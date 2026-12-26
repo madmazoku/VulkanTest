@@ -33,7 +33,7 @@ class GameSession
     // Without acceptLift a queued jump is dropped.
     float advance(const InputFrame& input, float maxAngleDegrees, float seconds, bool acceptLift);
     // Scripted scenes step the simulation directly. Call hold() afterwards.
-    void step(glm::vec2 tilt, float maxAngleDegrees, float liftSpeed = 0);
+    void step(const StepInput& input);
     // Shows the current state without interpolation and forgets unused time and jumps.
     void hold();
     void dropPendingInput();

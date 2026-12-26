@@ -21,7 +21,7 @@ RollMeasurement measureRolling(BoardSimulation& board)
     int travelTicks = 0;
     while (board.frame().ball.position.x - start < .75f && travelTicks < 600)
     {
-        board.step({1, 0}, 10);
+        board.step({{1, 0}, 10});
         ++travelTicks;
     }
     expect(travelTicks < 600, "The ball must reach the measuring line at a 10 degree tilt");
@@ -41,9 +41,9 @@ void physicsSettingsChecks()
     lane.startRadius = .001f;
     const auto defaults = lane.physicsSettings();
     BoardSimulation board(lane);
-    board.step({1, 0}, 1.9f);
+    board.step({{1, 0}, 1.9f});
     expect(board.frame().ball.velocity.x == 0, "The default ball must stay put at 1.9 degrees");
-    board.step({1, 0}, 2.1f);
+    board.step({{1, 0}, 2.1f});
     expect(board.frame().ball.velocity.x > 0, "The default ball must roll at 2.1 degrees");
 
     board.reset(lane);

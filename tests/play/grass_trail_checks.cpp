@@ -49,7 +49,7 @@ void grassTrailChecks()
     BoardSimulation ride(level);
     steps(ride, 48, {1, 0});
     const auto takeoff = ride.frame().tick;
-    ride.step({}, 0, {}, ride.hopSpeed());
+    ride.step({{}, 0, {}, ride.hopSpeed()});
     steps(ride, 30);
     expect(!ride.frame().floorContact && !ride.frame().grassTrail.samples().empty() &&
                ride.frame().grassTrail.samples().back().tick == takeoff,
@@ -57,7 +57,7 @@ void grassTrailChecks()
     bool stamped = false;
     for (int i = 0; i < 120 && !ride.frame().floorContact; ++i)
     {
-        ride.step({}, 0);
+        ride.step({{}, 0});
         const auto marks = ride.frame().grassTrail.samples();
         if (!marks.empty() && marks.back().tick == ride.frame().tick && !ride.frame().floorContact)
             stamped |= marks.back().start;

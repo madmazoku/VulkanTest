@@ -16,7 +16,6 @@ bool validTerrain(const TerrainSettings& terrain)
     return terrain.relief >= 0 && terrain.relief <= 2 && terrain.scale >= TerrainSettings::minScale &&
            terrain.scale <= TerrainSettings::maxScale;
 }
-} // namespace
 
 bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
 {
@@ -24,6 +23,32 @@ bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
         level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
         { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
 }
+
+// Every wall must leave room around the pads and holes for its rounded foot.
+void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
+{
+    const auto validPoint = [](glm::vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); };
+    const auto finiteSegment = [&](const MazeSegment& s) { return validPoint(s.a) && validPoint(s.b); };
+    if (!std::all_of(maze.passages.begin(), maze.passages.end(), finiteSegment))
+        throw std::invalid_argument("Invalid maze passage coordinates");
+    for (const auto& axis : maze.axes)
+    {
+        if (!finiteSegment(axis))
+            throw std::invalid_argument("Invalid maze wall coordinates");
+        const auto blocked = [&](glm::vec2 center, float radius)
+        { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
+        if (blocked(level.start, std::max(level.startRadius, level.ball.radius)) ||
+            blocked(level.goal, std::max(level.goalRadius, level.ball.radius)))
+            throw std::invalid_argument("A maze wall overlaps the start or goal");
+        for (const auto& pad : level.checkpoints)
+            if (pad.radius > 0 && blocked(pad.center, std::max(pad.radius, level.ball.radius)))
+                throw std::invalid_argument("A maze wall overlaps a checkpoint");
+        for (const auto& hole : level.holes)
+            if (hole.radius > 0 && blocked(hole.center, hole.radius))
+                throw std::invalid_argument("A maze wall overlaps a hole");
+    }
+}
+} // namespace
 
 void validateLevel(const LevelDefinition& level)
 {
@@ -98,5 +123,15 @@ void validateLevel(const LevelDefinition& level)
                 throw std::invalid_argument("Checkpoints overlap");
         }
     }
+}
+
+void validatePlacement(const LevelDefinition& level)
+{
+    const float startMargin =
+        level.startHeight > 0 ? std::max(level.startRadius, level.ball.radius) : level.ball.radius;
+    if (overlapsHole(level, level.start, startMargin) || overlapsHole(level, level.goal, level.goalRadius))
+        throw std::invalid_argument("Start or goal overlaps a hole");
+    if (level.maze)
+        validateWalls(level, *level.maze);
 }
 } // namespace vt

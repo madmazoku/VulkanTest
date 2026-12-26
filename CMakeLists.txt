@@ -82,6 +82,7 @@ add_module(vulkantest_board SOURCES
 add_module(vulkantest_play SOURCES
     src/play/ball_contacts.cpp
     src/play/grass_trail.cpp
+    src/play/hold_trigger.cpp
     src/play/simulation.cpp
     LIBRARIES vulkantest_board)
 add_module(vulkantest_view SOURCES

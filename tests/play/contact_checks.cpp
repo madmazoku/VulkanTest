@@ -271,7 +271,7 @@ void airborneCheckpointChecks()
     for (int i = 0; i < 600 && !crossed; ++i)
     {
         const auto x = run.frame().ball.position.x;
-        run.step(x < -.65f ? glm::vec2(1, 0) : glm::vec2(0), 25);
+        run.step({x < -.65f ? glm::vec2(1, 0) : glm::vec2(0), 25});
         const auto& frame = run.frame();
         if (glm::distance(glm::vec2(frame.ball.position), route.checkpoints[0].center) <
                 route.checkpoints[0].captureRadius() &&
