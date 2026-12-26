@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0] - Unreleased (AI-19)
+
+- Keep the vertices of the board in video memory. On a desktop graphics card the shadow pass of a large board no longer reads them over the bus.
+- Flash the lava only when the ball lands in a pit, not when it leaves the board over the outer frame.
+- Save the frames of `--renderer-checks` with `--capture-frames DIR` and compare two sets with `tools/compare_frames.py`.
+- Rearrange the sources into modules with checked boundaries. Split the main loop, simulation step, board builder, renderer, board shader and menu into smaller parts. Levels, physics and the picture stay the same.
+
 ## [0.18.0] - Unreleased (AI-18)
 
 - Retry random layout generation with another seed when a floor mesh cannot be built, and log the failing seed. If every attempt fails, keep the current board instead of closing the game.
