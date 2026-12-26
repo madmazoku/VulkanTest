@@ -21,23 +21,15 @@ namespace
 
 constexpr float throatDepth = 3.0f;
 constexpr float terrainSpacing = .5f * standardBallRadius;
-constexpr float summitRadiusFraction = .42f;
 constexpr float apronEndSpan = .08f;
 constexpr float apronMainSpan = 1.f - 2.f * apronEndSpan;
-
-// Quintic Hermite weight. Its slope and curvature vanish at both joins.
-float smootherStep(float t)
-{
-    t = glm::clamp(t, 0.f, 1.f);
-    return t * t * t * (t * (6.f * t - 15.f) + 10.f);
-}
 
 // Sample a world-aligned height grid. Extra vertices used to cut openings interpolate
 // the same field; the size of the arena and the distribution of holes cannot rescale it.
 class LocalRelief
 {
   public:
-    LocalRelief(const LevelDefinition& level, std::span<const AltarSite> sites)
+    LocalRelief(const LevelDefinition& level, std::span<const FloorSeat> seats)
     {
         if (level.terrain.relief == 0)
             return;
@@ -56,8 +48,8 @@ class LocalRelief
                 heights_.push_back(amplitude * n * (1.5f - .5f * n * n));
             }
 
-        for (const auto& site : sites)
-            pads_.push_back(fitPad(site, level.terrain.relief));
+        for (const auto& seat : seats)
+            pads_.push_back(fitPad(seat, level.terrain.relief));
         if (!pads_.empty())
         {
             joinNearbyPads();
@@ -70,15 +62,12 @@ class LocalRelief
 
         // Unraised test and custom levels keep their original hill and cup.
         std::vector<Pad> flat;
-        const auto addPad = [&](glm::vec2 center, float radius)
+        for (const auto& seat : level.altars())
         {
+            const float radius = seat.levelledRadius * seat.radius;
             if (radius > 0)
-                flat.push_back({center, radius, rawHeight(center)});
-        };
-        addPad(level.start, summitRadiusFraction * level.startRadius);
-        addPad(level.goal, level.goalRadius);
-        for (const auto& pad : level.checkpoints)
-            addPad(pad.center, pad.radius);
+                flat.push_back({seat.center, radius, rawHeight(seat.center)});
+        }
         for (const auto& pad : flat)
             blend(pad, 0, 2.f * standardBallRadius);
     }
@@ -110,20 +99,20 @@ class LocalRelief
     static constexpr float collar = glm::root_two<float>() * terrainSpacing;
     static constexpr float fadeWidth = 3.f * standardBallRadius;
 
-    Pad fitPad(const AltarSite& site, float relief) const
+    Pad fitPad(const FloorSeat& seat, float relief) const
     {
         // Sample the untouched cut at equal arc lengths. The grid adds extra
         // vertices to some chords, so averaging mesh vertices would bias the fit.
         constexpr int samples = 128;
-        const float cut = site.socketRadius();
+        const float cut = seat.socketRadius();
         float sum = 0;
         glm::vec2 moment(0);
         for (int i = 0; i < samples / 2; ++i)
         {
             const float angle = glm::two_pi<float>() * i / samples;
             const glm::vec2 direction(std::cos(angle), std::sin(angle));
-            const float a = rawHeight(site.center + cut * direction);
-            const float b = rawHeight(site.center - cut * direction);
+            const float a = rawHeight(seat.center + cut * direction);
+            const float b = rawHeight(seat.center - cut * direction);
             sum += a + b;
             moment += (a - b) * direction;
         }
@@ -136,12 +125,12 @@ class LocalRelief
         // the main span leaves headroom under 20 degrees on the actual faces.
         // Scale the available tilt with relief so doubling relief doubles it.
         constexpr float grade = .32f;
-        const float run = apronMainSpan * AltarSite::apronWidth * site.radius;
-        const float limit = (grade * run - site.rise()) / cut * (.5f * relief);
+        const float run = apronMainSpan * FloorSeat::apronWidth * seat.radius;
+        const float limit = (grade * run - seat.rise()) / cut * (.5f * relief);
         const float steepness = glm::length(slope);
         if (steepness > limit)
             slope *= limit / steepness;
-        return {site.center, cut, sum / samples, slope, site.rim * site.radius};
+        return {seat.center, cut, sum / samples, slope, seat.rim * seat.radius};
     }
 
     void joinNearbyPads()
@@ -226,20 +215,12 @@ class LocalRelief
     std::vector<float> heights_;
 };
 
-float routeHeight(const LevelLayout& level, glm::vec2 p)
-{
-    const float start = glm::distance(p, level.start) / level.startRadius;
-    const float goal = glm::distance(p, level.goal) / level.goalRadius;
-    const float bowl = std::max(0.f, 1.f - goal * goal);
-    return level.startHeight * (1 - glm::smoothstep(summitRadiusFraction, 1.f, start)) -
-           level.goalDepth * bowl * bowl;
-}
-
 // The same final vertex heights feed collision, decals, camera queries and both render passes.
-float shapeFloor(const LevelDefinition& level, std::span<const AltarSite> sites,
+float shapeFloor(const LevelDefinition& level, std::span<const FloorSeat> seats,
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
-    const LocalRelief relief(level, sites);
+    const LocalRelief relief(level, seats);
+    const auto altars = level.altars(); // Levels without raised altars have hills and cups too.
     std::vector<float> featureHeight(vertices.size());
     for (std::size_t i = 0; i < vertices.size(); ++i)
     {
@@ -248,9 +229,11 @@ float shapeFloor(const LevelDefinition& level, std::span<const AltarSite> sites,
         // share absolute elevations across the level. Perimeter walls are built afterwards.
         if (v.z < -holeBevelDepth)
             continue;
-        const float route = routeHeight(level, v);
-        featureHeight[i] = v.z > 0 ? v.z : route;
-        v.z += relief.height(v) + route;
+        float shape = 0;
+        for (const auto& altar : altars)
+            shape += altar.shapeHeight(v);
+        featureHeight[i] = v.z > 0 ? v.z : shape;
+        v.z += relief.height(v) + shape;
     }
     float maxGradient = 0;
     for (auto& tri : triangles)
@@ -494,16 +477,15 @@ std::vector<glm::vec2> circleDirections(int sides)
     return directions;
 }
 
-void insertAltar(MeshBuilder& mesh, const LevelLayout& level, const AltarSite& site,
-                 std::span<const glm::vec2> directions, std::span<const glm::vec2> boundary,
-                 std::span<const std::size_t> chords)
+void insertSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::vec2> directions,
+                std::span<const glm::vec2> boundary, std::span<const std::size_t> chords)
 {
     const auto sides = directions.size();
-    std::vector<glm::vec3> inner(sides, glm::vec3(site.center, site.rise())), outer(sides);
+    std::vector<glm::vec3> inner(sides, glm::vec3(seat.center, seat.rise())), outer(sides);
     const auto course = [&](float r, float lift)
     {
         for (std::size_t i = 0; i < sides; ++i)
-            outer[i] = {site.center + directions[i] * (site.radius * r), lift};
+            outer[i] = {seat.center + directions[i] * (seat.radius * r), lift};
         for (std::size_t i = 0; i < sides; ++i)
         {
             const auto next = (i + 1) % sides;
@@ -514,24 +496,20 @@ void insertAltar(MeshBuilder& mesh, const LevelLayout& level, const AltarSite& s
         }
         inner.swap(outer);
     };
-    // A checkpoint is planar. Sample only the curved parts of the hill and cup.
-    // Keep an extra station near the outer lip where the slope flattens out.
-    if (site.center == level.start && level.startHeight > 0)
-        for (float r : {summitRadiusFraction, .50f, .64f, .80f, .94f, 1.f})
-            course(r, site.rise());
-    if (site.center == level.goal && level.goalDepth > 0)
-        for (float r : {.16f, .35f, .55f, .74f, .90f, .97f, 1.f})
-            course(r, site.rise());
-    course(site.rim, site.rise());
+    // A flat slab needs no vertices inside its rim.
+    if (seat.shape)
+        for (float r : seat.shape->rings())
+            course(r, seat.rise());
+    course(seat.rim, seat.rise());
 
     // Two short end spans preserve the shallow entry/exit of the quintic.
     // The middle spans have roughly the same pitch as the terrain.
     const int spans =
-        std::max(1, int(std::round(apronMainSpan * AltarSite::apronWidth * site.radius / terrainSpacing)));
+        std::max(1, int(std::round(apronMainSpan * FloorSeat::apronWidth * seat.radius / terrainSpacing)));
     for (int i = 0; i <= spans; ++i)
     {
         const float t = glm::mix(apronEndSpan, 1 - apronEndSpan, float(i) / spans);
-        course(site.rim + AltarSite::apronWidth * t, site.rise() * (1.f - smootherStep(t)));
+        course(seat.rim + FloorSeat::apronWidth * t, seat.rise() * (1.f - smootherStep(t)));
     }
     // Zip each final trapezoid to its actual grid intersections.
     for (std::size_t i = 0; i < sides; ++i)
@@ -548,7 +526,7 @@ void insertAltar(MeshBuilder& mesh, const LevelLayout& level, const AltarSite& s
     }
 }
 
-std::vector<float> floorAxis(const LevelDefinition& level, std::span<const AltarSite> sites, int axis)
+std::vector<float> floorAxis(const LevelDefinition& level, std::span<const FloorSeat> seats, int axis)
 {
     const float half = level.halfSize[axis];
     std::vector<float> lines{-half, half};
@@ -561,16 +539,17 @@ std::vector<float> floorAxis(const LevelDefinition& level, std::span<const Altar
     }
     // Raised platforms carry their own profile. Only legacy hills and bowls
     // need extra samples on the flat background grid.
-    const bool hill =
-        level.startHeight > 0 && std::ranges::find(sites, level.start, &AltarSite::center) == sites.end();
-    const bool bowl =
-        level.goalDepth > 0 && std::ranges::find(sites, level.goal, &AltarSite::center) == sites.end();
+    std::vector<FloorSeat> legacy;
+    for (const auto& altar : level.altars())
+        if (altar.shape && std::ranges::find(seats, altar.center, &FloorSeat::center) == seats.end())
+            legacy.push_back(altar);
     for (int i = 1; i * terrainSpacing < 2 * half; ++i)
     {
         const float p = -half + i * terrainSpacing;
+        const auto crosses = [&](const FloorSeat& seat)
+        { return std::abs(p - seat.center[axis]) <= seat.radius + 2 * terrainSpacing; };
         if (((!level.holes.empty() || level.raisedAltars) && i % 5 == 0) ||
-            (hill && std::abs(p - level.start[axis]) <= level.startRadius + 2 * terrainSpacing) ||
-            (bowl && std::abs(p - level.goal[axis]) <= level.goalRadius + 2 * terrainSpacing))
+            std::ranges::any_of(legacy, crosses))
             lines.push_back(p);
     }
     sortUnique(lines);
@@ -809,8 +788,7 @@ struct FloorGrid
         }
     }
 
-    void cut(MeshBuilder& mesh, glm::vec2 center, float radius, int sides, const AltarSite* site,
-             const LevelLayout& level)
+    void cut(MeshBuilder& mesh, glm::vec2 center, float radius, int sides, const FloorSeat* seat)
     {
         const auto directions = circleDirections(sides);
         std::vector<glm::vec2> polygon;
@@ -857,17 +835,17 @@ struct FloorGrid
                     }
                 }
             }
-        if (site)
-            insertAltar(mesh, level, *site, directions, boundary, chords);
+        if (seat)
+            insertSeat(mesh, *seat, directions, boundary, chords);
         else
             for (std::size_t i = 0; i < boundary.size(); ++i)
                 mesh.shaftSegment(boundary[i], boundary[(i + 1) % boundary.size()], center);
     }
 };
 
-void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const AltarSite> sites)
+void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const FloorSeat> seats)
 {
-    auto xs = floorAxis(level, sites, 0), ys = floorAxis(level, sites, 1);
+    auto xs = floorAxis(level, seats, 0), ys = floorAxis(level, seats, 1);
     // A cut needs at least one crossing to avoid a polygon with an interior
     // hole. This is only needed for small custom openings on a coarse flat floor.
     const auto split = [&](glm::vec2 p, float r)
@@ -884,18 +862,18 @@ void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const
     };
     for (auto hole : level.holes)
         split(hole.center, hole.radius);
-    for (auto site : sites)
-        split(site.center, site.socketRadius());
+    for (const auto& seat : seats)
+        split(seat.center, seat.socketRadius());
     FloorGrid grid(xs, ys);
     mesh.indices.reserve(xs.size() * ys.size() + level.holes.size() * 200);
     for (auto hole : level.holes)
         if (hole.radius > 0)
-            grid.cut(mesh, hole.center, hole.radius, 2 * holeCircleHalfSegments, nullptr, level);
-    for (const auto& site : sites)
+            grid.cut(mesh, hole.center, hole.radius, 2 * holeCircleHalfSegments, nullptr);
+    for (const auto& seat : seats)
     {
         const int sides =
-            4 * std::max(6, int(std::ceil(glm::half_pi<float>() * site.socketRadius() / terrainSpacing)));
-        grid.cut(mesh, site.center, site.socketRadius(), sides, &site, level);
+            4 * std::max(6, int(std::ceil(glm::half_pi<float>() * seat.socketRadius() / terrainSpacing)));
+        grid.cut(mesh, seat.center, seat.socketRadius(), sides, &seat);
     }
     for (std::size_t y = 0; y + 1 < ys.size(); ++y)
         for (std::size_t x = 0; x + 1 < xs.size(); ++x)
@@ -931,29 +909,29 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     MeshBuilder mesh{vertices_, triangles_, {}};
     const bool shaped =
         layout_.raisedAltars || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
-    std::vector<AltarSite> sites;
+    std::vector<FloorSeat> seats;
     if (layout_.raisedAltars)
-        for (const auto& site : altars_)
+        for (const auto& seat : altars_)
         {
-            const float radius = site.socketRadius();
+            const float radius = seat.socketRadius();
             if (radius <= 0 ||
-                glm::any(glm::greaterThanEqual(glm::abs(site.center) + radius, layout_.halfSize)))
+                glm::any(glm::greaterThanEqual(glm::abs(seat.center) + radius, layout_.halfSize)))
                 continue;
             if (std::ranges::any_of(layout_.holes,
                                     [&](const auto& hole)
                                     {
                                         return hole.radius > 0 &&
-                                               glm::distance(site.center, hole.center) < radius + hole.radius;
+                                               glm::distance(seat.center, hole.center) < radius + hole.radius;
                                     }) ||
                 std::ranges::any_of(
-                    sites, [&](const auto& other)
-                    { return glm::distance(site.center, other.center) < radius + other.socketRadius(); }))
+                    seats, [&](const auto& other)
+                    { return glm::distance(seat.center, other.center) < radius + other.socketRadius(); }))
                 continue;
-            sites.push_back(site);
+            seats.push_back(seat);
         }
-    buildFloor(mesh, level, sites);
+    buildFloor(mesh, level, seats);
     if (shaped)
-        maxTerrainSlope_ = shapeFloor(level, sites, vertices_, triangles_);
+        maxTerrainSlope_ = shapeFloor(level, seats, vertices_, triangles_);
     const glm::vec2 outer = layout_.halfSize + boardWallThickness;
     gridHalfSize_ = outer;
     gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
@@ -1125,10 +1103,10 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         if (region->surface == surface && region->radius > 0 &&
             glm::distance(region->center, point) <= region->radius)
             return region->material;
-    const auto& goal = altars_[1];
-    if (surface == BoardSurface::Floor && layout_.goalDepth > 0 &&
-        glm::distance(point, goal.center) < goal.radius * cupMaterialRadiusFactor)
-        return BoardMaterial::Cup;
+    if (surface == BoardSurface::Floor)
+        for (const auto& altar : altars_)
+            if (glm::distance(point, altar.center) < altar.radius * altar.centerMaterialRadius)
+                return altar.centerMaterial;
     // The altar slab covers generated gravel. board.frag draws the same priority.
     if (surface == BoardSurface::Floor)
         for (const auto& altar : altars_)

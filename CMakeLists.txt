@@ -71,7 +71,9 @@ function(add_module name)
     endif()
 endfunction()
 add_module(vulkantest_level SOURCES
+    src/level/altar.cpp
     src/level/builtin_levels.cpp
+    src/level/floor_seat.cpp
     src/level/maze_layout.cpp
     src/level/validate_level.cpp)
 add_module(vulkantest_board SOURCES

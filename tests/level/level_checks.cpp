@@ -4,6 +4,7 @@ namespace
 {
 using namespace vt::checks;
 constexpr Topic topics[] = {
+    {"floor-seat", floorSeatChecks},
     {"layouts", layoutChecks},
 };
 } // namespace

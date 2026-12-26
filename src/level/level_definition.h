@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/floor_seat.h"
 #include "level/maze_layout.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
@@ -129,27 +130,13 @@ inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - 2;
 
 // The pad radius also sets the scale of the carving. Reserve its complete
 // silhouette, including the tips of the four projecting stones (tools/bake_turf.py).
-struct AltarSite
+struct AltarSite : FloorSeat
 {
-    glm::vec2 center;
-    float radius;
     float extent = 1.84f;
-    float rim = 1.105f;
-    // In pad radii. The apron starts exactly at the level stone rim.
-    static constexpr float apronWidth = .42f;
-    float socketRadius() const
-    {
-        return (rim + apronWidth) * radius;
-    }
-    float rise() const
-    {
-        return .060f * radius;
-    }
     float outerRadius() const
     {
         return extent * radius;
     }
-    bool operator==(const AltarSite&) const = default;
 };
 
 using AltarSites = std::array<AltarSite, 2 + maxBoardCheckpoints>;
@@ -219,14 +206,7 @@ struct LevelLayout
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 
     // Stable order for the floor, decorations and renderer.
-    AltarSites altars() const
-    {
-        // The goal's arrows face inward and have shorter tails on the wider rim.
-        AltarSites sites{{{start, startRadius, 1.84f, 1.115f}, {goal, goalRadius, 1.73f, 1.205f}}};
-        for (std::size_t i = 0; i < checkpoints.size(); ++i)
-            sites[2 + i] = {checkpoints[i].center, checkpoints[i].radius};
-        return sites;
-    }
+    AltarSites altars() const;
 
     std::size_t checkpointCount() const
     {
