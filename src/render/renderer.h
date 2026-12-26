@@ -19,7 +19,6 @@ void captureNextFrame(std::string path);
 // Release the window surface on pause while keeping the device and explored area.
 void suspendRenderer() noexcept;
 void shutdownRenderer() noexcept;
-const char* gpuName();
 unsigned validationErrors();
 bool validationEnabled();
 bool rendererSurfaceLost();

@@ -3,16 +3,35 @@
 #include "render/vk/handles.h"
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 #include <vulkan/vulkan.h>
 
 namespace vt::boardvk
 {
-inline void check(VkResult result)
+// Keeps the code, so that the caller can tell a lost surface from a failure.
+struct VulkanError final : std::runtime_error
+{
+    VkResult result;
+    explicit VulkanError(VkResult value)
+        : std::runtime_error("Vulkan error " + std::to_string(value)), result(value)
+    {
+    }
+};
+
+inline void logResult(VkResult result)
 {
     if (result != VK_SUCCESS)
-        throw std::runtime_error("Board renderer Vulkan error " + std::to_string(result));
+        std::fprintf(stderr, "[vulkan] Error: VkResult = %d\n", static_cast<int>(result));
+}
+
+// Positive codes are not errors and are only logged.
+inline void check(VkResult result)
+{
+    logResult(result);
+    if (result < 0)
+        throw VulkanError(result);
 }
 
 inline VkFormat sampledDepthFormat(VkPhysicalDevice physicalDevice)
