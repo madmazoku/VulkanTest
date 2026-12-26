@@ -9,5 +9,7 @@ inline constexpr float apronEndSpan = .08f;
 inline constexpr float apronMainSpan = 1.f - 2.f * apronEndSpan;
 
 // Builds the slab of an object and the apron that joins it to the cut in the floor.
-void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut);
+// The cut follows a circle with these directions to its corners.
+void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::vec2> directions,
+               const FloorCut& cut);
 } // namespace vt

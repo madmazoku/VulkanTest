@@ -7,9 +7,8 @@ namespace vt
 // An opening made in the floor.
 struct FloorCut
 {
-    std::vector<glm::vec2> directions; // From the centre to the corners of the polygon, counterclockwise.
-    std::vector<glm::vec2> boundary;   // Corners and every crossing with the grid, in the same order.
-    std::vector<std::size_t> chords;   // Where each side starts in the boundary, then the boundary size.
+    std::vector<glm::vec2> boundary; // Corners of the contour and every crossing with the grid, in order.
+    std::vector<std::size_t> sides;  // Where each side of the contour starts, then the boundary size.
 };
 
 // A terrain triangle is kept intact, lies inside a cut, or
@@ -27,8 +26,9 @@ class FloorGrid
 {
   public:
     FloorGrid(std::vector<float> xs, std::vector<float> ys);
-    // Cuts out a regular polygon. The openings must not overlap.
-    FloorCut cut(glm::vec2 center, float radius, int sides);
+    // Cuts out a contour of any shape. Contours must not overlap, must cross at least one grid line
+    // and must not have a side running along one.
+    FloorCut cut(std::span<const glm::vec2> contour);
     void fill(MeshBuilder& mesh);
 
   private:
@@ -36,6 +36,9 @@ class FloorGrid
     {
         return cells_[y * (xs_.size() - 1) + x];
     }
+    // Moves corners that nearly touch a grid line onto it or clearly to one side.
+    std::vector<glm::vec2> alignToGrid(std::span<const glm::vec2> contour) const;
+    void coverInside(std::span<const glm::vec2> polygon);
     // Subdivides one chord exactly where it crosses the existing terrain grid.
     // Both sides of a seam use these very same floats as vertex keys.
     void segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut);

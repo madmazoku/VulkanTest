@@ -12,6 +12,9 @@ void altarRuneChecks();
 // baseline_checks.cpp
 void baselineChecks();
 
+// floor_cut_checks.cpp
+void floorCutChecks();
+
 // floor_pattern_checks.cpp
 void floorPatternChecks();
 

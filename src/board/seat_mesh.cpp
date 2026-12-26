@@ -7,11 +7,10 @@
 
 namespace vt
 {
-void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut)
+void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::vec2> directions,
+               const FloorCut& cut)
 {
-    const auto& directions = cut.directions;
     const auto& boundary = cut.boundary;
-    const auto& chords = cut.chords;
     const auto sides = directions.size();
     std::vector<glm::vec3> inner(sides, glm::vec3(seat.center, seat.rise())), outer(sides);
     const auto course = [&](float r, float lift)
@@ -48,12 +47,12 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut)
     {
         const auto a = inner[i], b = inner[(i + 1) % sides];
         const auto at = [&](std::size_t j) { return glm::vec3(boundary[j % boundary.size()], 0); };
-        auto mid = chords[i];
-        for (auto j = mid + 1; j <= chords[i + 1]; ++j)
+        auto mid = cut.sides[i];
+        for (auto j = mid + 1; j <= cut.sides[i + 1]; ++j)
             if (glm::distance(at(j), .5f * (a + b)) < glm::distance(at(mid), .5f * (a + b)))
                 mid = j;
         mesh.triangle(BoardSurface::Floor, a, at(mid), b);
-        for (auto j = chords[i]; j < chords[i + 1]; ++j)
+        for (auto j = cut.sides[i]; j < cut.sides[i + 1]; ++j)
             mesh.triangle(BoardSurface::Floor, j < mid ? a : b, at(j), at(j + 1));
     }
 }

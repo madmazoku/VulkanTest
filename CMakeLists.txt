@@ -77,6 +77,7 @@ add_module(vulkantest_level SOURCES
     src/level/maze_layout.cpp
     src/level/validate_level.cpp)
 add_module(vulkantest_board SOURCES
+    src/board/contour.cpp
     src/board/floor_grid.cpp
     src/board/floor_mesh.cpp
     src/board/floor_pattern.cpp

@@ -7,6 +7,7 @@ constexpr Topic topics[] = {
     {"altars", altarChecks},
     {"altar-runes", altarRuneChecks},
     {"baselines", baselineChecks},
+    {"floor-cuts", floorCutChecks},
     {"floor-pattern", floorPatternChecks},
     {"layout-meshes", layoutMeshChecks},
     {"mesh", meshChecks},

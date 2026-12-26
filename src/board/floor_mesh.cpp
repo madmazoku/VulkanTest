@@ -1,4 +1,5 @@
 #include "board/floor_mesh.h"
+#include "board/contour.h"
 #include "board/floor_grid.h"
 #include "board/hole_mesh.h"
 #include "board/seat_mesh.h"
@@ -103,15 +104,16 @@ void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const
         split(seat.center, seat.socketRadius());
     mesh.indices.reserve(xs.size() * ys.size() + level.holes.size() * 200);
     FloorGrid grid(std::move(xs), std::move(ys));
+    const auto rim = circleDirections(2 * holeCircleHalfSegments);
     for (auto hole : level.holes)
         if (hole.radius > 0)
-            buildHole(mesh, hole.center,
-                      grid.cut(hole.center, hole.radius, 2 * holeCircleHalfSegments).boundary);
+            buildHole(mesh, hole.center, grid.cut(circleContour(hole.center, hole.radius, rim)).boundary);
     for (const auto& seat : seats)
     {
-        const int sides =
-            4 * std::max(6, int(std::ceil(glm::half_pi<float>() * seat.socketRadius() / terrainSpacing)));
-        buildSeat(mesh, seat, grid.cut(seat.center, seat.socketRadius(), sides));
+        const float radius = seat.socketRadius();
+        const auto directions = circleDirections(
+            4 * std::max(6, int(std::ceil(glm::half_pi<float>() * radius / terrainSpacing))));
+        buildSeat(mesh, seat, directions, grid.cut(circleContour(seat.center, radius, directions)));
     }
     grid.fill(mesh);
 }

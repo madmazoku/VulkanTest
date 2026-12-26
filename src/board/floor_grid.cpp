@@ -1,9 +1,9 @@
 #include "board/floor_grid.h"
+#include "board/contour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
-#include <glm/gtc/constants.hpp>
 #include <glm/matrix.hpp>
 #include <stdexcept>
 #include <utility>
@@ -12,22 +12,6 @@ namespace vt
 {
 namespace
 {
-std::vector<glm::vec2> circleDirections(int sides)
-{
-    std::vector<glm::vec2> directions;
-    directions.reserve(sides);
-    for (int i = 0; i < sides; ++i)
-    {
-        const float a = glm::two_pi<float>() * float(i) / sides;
-        directions.emplace_back(std::cos(a), std::sin(a));
-    }
-    directions[0] = {1, 0};
-    directions[sides / 4] = {0, 1};
-    directions[sides / 2] = {-1, 0};
-    directions[3 * sides / 4] = {0, -1};
-    return directions;
-}
-
 float snapToLine(float value, const std::vector<float>& axis, float tolerance)
 {
     const auto near = std::lower_bound(axis.begin(), axis.end(), value - tolerance);
@@ -244,54 +228,64 @@ void FloorGrid::segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut)
     }
 }
 
-FloorCut FloorGrid::cut(glm::vec2 center, float radius, int sides)
+FloorCut FloorGrid::cut(std::span<const glm::vec2> contour)
 {
-    const auto directions = circleDirections(sides);
-    std::vector<glm::vec2> polygon;
-    for (const auto d : directions)
+    const auto polygon = alignToGrid(contour);
+    FloorCut result;
+    for (std::size_t i = 0; i < polygon.size(); ++i)
     {
-        auto p = center + radius * d;
+        result.sides.push_back(result.boundary.size());
+        segment(polygon[i], polygon[(i + 1) % polygon.size()], result.boundary);
+    }
+    result.sides.push_back(result.boundary.size());
+    coverInside(polygon);
+    return result;
+}
+
+std::vector<glm::vec2> FloorGrid::alignToGrid(std::span<const glm::vec2> contour) const
+{
+    std::vector<glm::vec2> polygon;
+    polygon.reserve(contour.size());
+    for (std::size_t i = 0; i < contour.size(); ++i)
+    {
+        auto p = contour[i];
+        const auto before = contour[(i + contour.size() - 1) % contour.size()] - p,
+                   after = contour[(i + 1) % contour.size()] - p;
         for (int axis = 0; axis < 2; ++axis)
         {
             const auto& lines = axis ? ys_ : xs_;
-            const auto q = snapToLine(p[axis], lines, 1.e-5f);
-            // A tangent point must not split just one side of a grid edge.
-            if (std::abs(d[axis]) == 1.f && q == lines[index(lines, q)])
-                p[axis] = q - d[axis] * 1.e-5f;
-            else
-                p[axis] = q;
+            p[axis] = snapToLine(p[axis], lines, 1.e-5f);
+            // A corner that only touches a grid line must not split just one side of a grid edge.
+            if (before[axis] * after[axis] > 0 && p[axis] == lines[index(lines, p[axis])])
+                p[axis] += before[axis] > 0 ? 1.e-5f : -1.e-5f;
         }
         polygon.push_back(p);
     }
-    std::vector<glm::vec2> boundary;
-    std::vector<std::size_t> chords;
-    for (int i = 0; i < sides; ++i)
+    return polygon;
+}
+
+void FloorGrid::coverInside(std::span<const glm::vec2> polygon)
+{
+    glm::vec2 low = polygon.front(), high = low;
+    for (const auto p : polygon)
     {
-        chords.push_back(boundary.size());
-        segment(polygon[i], polygon[(i + 1) % sides], boundary);
+        low = glm::min(low, p);
+        high = glm::max(high, p);
     }
-    chords.push_back(boundary.size());
-    for (auto y = index(ys_, center.y - radius); y <= index(ys_, center.y + radius); ++y)
-        for (auto x = index(xs_, center.x - radius); x <= index(xs_, center.x + radius); ++x)
+    for (auto y = index(ys_, low.y); y <= index(ys_, high.y); ++y)
+        for (auto x = index(xs_, low.x); x <= index(xs_, high.x); ++x)
         {
             const glm::vec2 lo{xs_[x], ys_[y]}, hi{xs_[x + 1], ys_[y + 1]};
             for (int q = 0; q < 2; ++q)
             {
                 auto& cell = at(x, y)[q];
+                // A cell crossed by the boundary is cut by its edges instead.
                 if (!cell.edges.empty())
                     continue;
                 const auto third = q ? glm::vec2(lo.x, hi.y) : glm::vec2(hi.x, lo.y);
-                const glm::vec2 mid = (lo + hi + third) / 3.f;
-                if (glm::distance(mid, center) < radius)
-                {
-                    bool inside = true;
-                    for (int i = 0; i < sides && inside; ++i)
-                        inside = turn(polygon[i], polygon[(i + 1) % sides], mid) > 0;
-                    cell.covered |= inside;
-                }
+                cell.covered |= contourContains(polygon, (lo + hi + third) / 3.f);
             }
         }
-    return {directions, boundary, chords};
 }
 
 void FloorGrid::fill(MeshBuilder& mesh)
