@@ -13,7 +13,7 @@
 - [План визуализации после тумана войны](rendering-plan.md)
 - [Динамический лабиринт — уточнения к исходному плану и этапы разработки (EN)](dynamic-labyrinth-errata.md)
 - [Таблица прогресса и текущая проверка](dynamic-labyrinth-errata.md#progress)
-- [1F — Текущий PR. Оптимизация отрисовки пола и стен](dynamic-labyrinth-errata.md#pr-1f)
+- [1F — Оптимизация отрисовки пола и стен, после рефакторинга](dynamic-labyrinth-errata.md#pr-1f)
 - [Этапы 2–6 — От изменяемых ям до атмосферных эффектов](dynamic-labyrinth-errata.md#pr-2a)
 - [Этап 7 — Панели и швы мяча, после 6A](dynamic-labyrinth-errata.md#pr-7a)
 - [Этап 8 — Производительность и профили графики, отложено](dynamic-labyrinth-errata.md#pr-8a)

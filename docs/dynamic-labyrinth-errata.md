@@ -24,11 +24,13 @@ needs manual verification and what comes next. Keep implementation, owner accept
 and merge status distinct. A label such as 1A.2 identifies stage 1, PR A within
 that stage, and its second planned commit.
 
-**Current PR · [1F](#pr-1f)** · Test small rendering changes against `v0.15.0`.
+**Current work** · [Refactoring](refactoring-plan.md) without behavior changes.
+
+**Next · [1F](#pr-1f)** · Test small rendering changes against `v0.15.0`.
 Start with opaque draw order. Review each change separately and keep only measured
 wins at unchanged image quality. No performance change has been accepted yet.
 
-**Next** · Continue with [2A](#pr-2a) through [6A](#pr-6a). Football detail
+**Then** · Continue with [2A](#pr-2a) through [6A](#pr-6a). Football detail
 moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
 8A sound are now [8A](#pr-8a) and [9A](#pr-9a). Completed work keeps its labels.
 
@@ -50,7 +52,7 @@ moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted, merged in #14 (`ff83839`) |
 | 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass`, altar cusp pulse and warm lava walls | Accepted, merged in #15 (`4d8af13`) |
 | 1 | [1E.2](#pr-1e) | Quarter-res bloom optimization and soft-edged beacon cores | Accepted, merged in #15 (`8f2dab0`) |
-| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Current · A/B pending |
+| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Planned, after the refactoring |
 | 1 | [1F.2](#pr-1f) | Skip masonry self-shadow tracing in full shadow | Planned |
 | 1 | [1F.3](#pr-1f) | Reject distant grass trail queries with one bounds test | Conditional on a live-trail comparison |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
@@ -637,7 +639,7 @@ limits. Check glow on stone and the ball, beacon occlusion and lava in fog.
 
 ### PR 1F
 
-**Current scope · small rendering optimizations.** Keep the same native image,
+**Scope · small rendering optimizations.** Keep the same native image,
 physics, renderer architecture and Android gameplay cap. The detailed
 [`v0.15.0` GPU capture](frame-budget.md) attributes about 78% of the Samsung
 work to floor and inner walls. Treat the following as separate experiments.
@@ -954,7 +956,7 @@ On the CPU side, `VisibilitySystem` takes `3.4–4.6 ms` when moving over
 `1,818` outline segments, so stages 2–4 must keep the outline count bounded.
 
 **Later experiments.** Use the [1F](#pr-1f) results to avoid repeating
-completed tests. Keep these higher-risk changes separate from the current PR.
+completed tests. Keep these higher-risk changes separate from 1F.
 
 1. **Masonry.** Benchmark a separate height texture for cache locality. Compare
    the current 16 view steps and up to five light samples with 6–8 coarse
