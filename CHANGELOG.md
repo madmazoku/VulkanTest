@@ -7,6 +7,7 @@
 - Poll events ten times per second while minimized or in the background, and ignore input received there. Log why a Vulkan surface cannot be created and retry it less often.
 - Keep the picture upright and match tilt controls to the screen when Android rotates the game on tablets and foldables.
 - When a layout fails to build, retry with a seed that cannot repeat the generator's own attempts.
+- Keep the Back button opening the menu on Android 16 and newer, and survive display size changes without closing the game.
 
 ## [0.15.0] - Unreleased (AI-15)
 
