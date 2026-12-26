@@ -18,11 +18,11 @@
 namespace vt
 {
 // The main loop. Connects window events, input, the menu, the current session and the renderer.
-// The caller shuts the renderer down after the application is destroyed.
+// The renderer must outlive the application. The caller shuts it down.
 class Application
 {
   public:
-    Application(SDL_Window* window, const LaunchOptions& options);
+    Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer);
     void run();
 
   private:
@@ -71,7 +71,8 @@ class Application
     GameMenu menu_;
     FrameTimings frameTimings_;
     FrameLimiter limiter_;
-    RendererHost renderer_;
+    Renderer& renderer_;
+    RendererHost rendererHost_;
 
     GameSession session_;
     const PhysicsSettings defaultPhysics_;

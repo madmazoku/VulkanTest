@@ -28,12 +28,13 @@ void setSdlHints()
 
 ExitCode play(SDL_Window* window, const LaunchOptions& options)
 {
+    Renderer renderer;
     {
-        Application application(window, options);
+        Application application(window, options, renderer);
         application.run();
     }
-    const bool validated = validationEnabled();
-    shutdownRenderer();
+    const bool validated = renderer.validated();
+    renderer.shutdown();
     if (options.rendererChecks && !validated)
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
@@ -41,8 +42,8 @@ ExitCode play(SDL_Window* window, const LaunchOptions& options)
         return ValidationUnavailable;
     }
     if (options.rendererChecks)
-        SDL_Log("Renderer lifecycle checks completed: validation=%u", validationErrors());
-    return validationErrors() ? ValidationErrors : Success;
+        SDL_Log("Renderer lifecycle checks completed: validation=%u", renderer.validationErrors());
+    return renderer.validationErrors() ? ValidationErrors : Success;
 }
 } // namespace
 
@@ -71,7 +72,6 @@ int main(int argc, char** argv)
     }
     catch (const std::exception& e)
     {
-        shutdownRenderer();
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", e.what());
         if (!options.smoke)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "VulkanTest", e.what(), window);

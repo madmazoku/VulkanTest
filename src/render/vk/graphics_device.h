@@ -53,6 +53,28 @@ class Instance
     std::optional<DebugMessenger> messenger_;
 };
 
+// Takes ownership of a window surface. The instance must outlive it.
+class Surface
+{
+  public:
+    Surface(VkInstance instance, VkSurfaceKHR surface) : instance_(instance), surface_(surface) {}
+    ~Surface()
+    {
+        vkDestroySurfaceKHR(instance_, surface_, nullptr);
+    }
+    Surface(const Surface&) = delete;
+    Surface& operator=(const Surface&) = delete;
+
+    VkSurfaceKHR get() const
+    {
+        return surface_;
+    }
+
+  private:
+    VkInstance instance_;
+    VkSurfaceKHR surface_;
+};
+
 // The preferred GPU that can draw to the surface, with one queue for graphics and presentation.
 class GraphicsDevice
 {

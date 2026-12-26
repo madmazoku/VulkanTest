@@ -24,17 +24,17 @@ constexpr unsigned frameRateLimit = 0;
 constexpr unsigned smokeFrames = 240;
 constexpr unsigned skySmokeFrames = 480;
 
-std::optional<RendererChecks> prepareChecks(const LaunchOptions& options)
+std::optional<RendererChecks> prepareChecks(const LaunchOptions& options, Renderer& renderer)
 {
     if (!options.rendererChecks)
         return {};
     // A shutdown before the first start must be harmless.
-    shutdownRenderer();
+    renderer.shutdown();
     if (!options.captureDirectory.empty())
     {
         if (!SDL_CreateDirectory(options.captureDirectory.c_str()))
             throw std::runtime_error(SDL_GetError());
-        enableFrameCapture();
+        renderer.enableFrameCapture();
     }
     return RendererChecks(options.captureDirectory);
 }
@@ -74,10 +74,11 @@ glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
 }
 } // namespace
 
-Application::Application(SDL_Window* window, const LaunchOptions& options)
-    : window_(window), options_(options), checks_(prepareChecks(options)), touchPresent_(hasDirectTouch()),
+Application::Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer)
+    : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
+      touchPresent_(hasDirectTouch()),
       menu_(options.showVisibility, options.showMeasurements, options.heatHaze, options.wireframe),
-      limiter_(frameRateLimit), renderer_(window),
+      limiter_(frameRateLimit), renderer_(renderer), rendererHost_(window, renderer),
       session_(options.previewMarkers ? makePrototypeLevel() : LevelDefinition{}),
       defaultPhysics_(session_.level().physicsSettings())
 {
@@ -100,7 +101,7 @@ void Application::run()
 
 void Application::handleEvents()
 {
-    suppressLift_ = background_ || loader_.loading() || !renderer_.active();
+    suppressLift_ = background_ || loader_.loading() || !rendererHost_.active();
     SDL_Event event;
     while (SDL_PollEvent(&event))
         handleEvent(event);
@@ -187,7 +188,7 @@ void Application::forwardEvent(const SDL_Event& event)
     // never arm an ImGui button, even if multiple finger samples arrive in one frame.
     const bool mouseDown = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
     const bool fieldPress = mouseDown && menu_.touchOnField({event.button.x, event.button.y});
-    if (renderer_.active() && !(fieldPress && event.button.which == SDL_TOUCH_MOUSEID))
+    if (rendererHost_.active() && !(fieldPress && event.button.which == SDL_TOUCH_MOUSEID))
         ImGui_ImplSDL3_ProcessEvent(&event);
     // A click starting on the HUD stays there even if the pointer moves before poll().
     if (!mouseDown || fieldPress)
@@ -196,7 +197,7 @@ void Application::forwardEvent(const SDL_Event& event)
 
 void Application::handleTouch(const SDL_TouchFingerEvent& touch)
 {
-    if (!renderer_.active() || background_ || !focused())
+    if (!rendererHost_.active() || background_ || !focused())
         return;
     if (touch.type == SDL_EVENT_FINGER_DOWN &&
         SDL_GetTouchDeviceType(touch.touchID) == SDL_TOUCH_DEVICE_DIRECT)
@@ -224,9 +225,9 @@ void Application::enterBackground()
     session_.dropPendingInput();
     rightDrag_ = RightDragOwner::None;
 #ifdef __ANDROID__
-    if (renderer_.active())
+    if (rendererHost_.active())
     {
-        renderer_.suspend();
+        rendererHost_.suspend();
         SDL_Log("Vulkan suspended");
     }
 #endif
@@ -243,7 +244,7 @@ void Application::runFrame()
         idle();
         return;
     }
-    if (!renderer_.active() || renderer_.lost() || loader_.loading())
+    if (!rendererHost_.active() || rendererHost_.lost() || loader_.loading())
         frameTimings_.reset();
     if (!prepareRenderer())
         return;
@@ -279,17 +280,17 @@ void Application::idle()
 
 bool Application::prepareRenderer()
 {
-    if (renderer_.lost())
+    if (rendererHost_.lost())
     {
         pinch_.reset();
         haptics_.stop();
-        renderer_.suspend();
+        rendererHost_.suspend();
     }
-    if (renderer_.beginFrame(checks_ ? checks_->minimumImages() : 2))
+    if (rendererHost_.beginFrame(checks_ ? checks_->minimumImages() : 2))
         return true;
     frameTimings_.reset();
     haptics_.stop();
-    renderer_.waitBeforeRetry();
+    rendererHost_.waitBeforeRetry();
     return false;
 }
 
@@ -298,7 +299,7 @@ void Application::drawSkyFrame(Uint64 now)
     view_.skyOnly = true;
     view_.heatHaze = false;
     view_.ambientSeconds = options_.smoke ? float(frames_) / 60.f : toSeconds(now);
-    renderFrame(session_.level(), session_.drawing(), session_.simulation().frame(), view_, {});
+    renderer_.drawFrame(session_.level(), session_.drawing(), session_.simulation().frame(), view_, {});
     if (options_.smoke && ++frames_ >= skySmokeFrames)
         running_ = false;
 }
@@ -312,11 +313,11 @@ void Application::drawLoadingFrame(Uint64 now)
         ImGui::GetForegroundDrawList()->AddRectFilled(
             viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y},
             IM_COL32(10, 16, 26, 255));
-    drawLoadingIndicator(viewport->GetCenter(), renderer_.interfaceScale());
+    drawLoadingIndicator(viewport->GetCenter(), rendererHost_.interfaceScale());
     view_.ambientSeconds = toSeconds(now);
     const auto& world = session_.simulation().frame();
-    renderFrame(session_.level(), session_.drawing(), world, view_,
-                session_.look(glm::vec2(world.ball.position)));
+    renderer_.drawFrame(session_.level(), session_.drawing(), world, view_,
+                        session_.look(glm::vec2(world.ball.position)));
     if (checks_)
         checks_->countLoadingFrame();
 }
@@ -428,7 +429,7 @@ MenuCommands Application::beginControls()
         ImGui::SetScrollY(0);
     const auto& simulation = session_.simulation();
     const auto& level = session_.level();
-    return menu_.controls(renderer_.interfaceScale(), input_.requestedSource(), input_.maxAngleDegrees,
+    return menu_.controls(rendererHost_.interfaceScale(), input_.requestedSource(), input_.maxAngleDegrees,
                           simulation.frame().goal, level.physicsSettings(), defaultPhysics_,
                           simulation.mesh()->maxTerrainSlope(), level.floorPatternSeed, touchPresent_);
 }
@@ -514,11 +515,11 @@ bool Application::drawBoard(const WorldFrame& visible)
     {
         const ImVec2 size = ImGui::GetMainViewport()->Size;
         drawVisibilityOutline(sight, makeBoardCamera(size.x / size.y, level, visible, view_),
-                              renderer_.interfaceScale());
+                              rendererHost_.interfaceScale());
     }
     if (const auto path = checks_ ? checks_->capturePath() : std::string(); !path.empty())
-        captureNextFrame(path);
-    return renderFrame(level, session_.drawing(), visible, view_, sight);
+        renderer_.captureNextFrame(path);
+    return renderer_.drawFrame(level, session_.drawing(), visible, view_, sight);
 }
 
 void Application::finishFrame()
@@ -535,13 +536,13 @@ void Application::finishFrame()
     case RendererChecks::Lifecycle::Keep:
         break;
     case RendererChecks::Lifecycle::Suspend:
-        renderer_.suspend();
+        rendererHost_.suspend();
         break;
     case RendererChecks::Lifecycle::Shutdown:
         // A second shutdown must be harmless.
-        renderer_.shutdown();
+        rendererHost_.shutdown();
         haptics_.stop();
-        renderer_.shutdown();
+        rendererHost_.shutdown();
         break;
     }
     if (checks_->finished())

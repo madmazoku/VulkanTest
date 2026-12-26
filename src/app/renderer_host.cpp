@@ -1,5 +1,4 @@
 #include "app/renderer_host.h"
-#include "render/renderer.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <bit>
@@ -8,7 +7,7 @@ namespace vt
 {
 bool RendererHost::lost() const
 {
-    return active_ && rendererSurfaceLost();
+    return active_ && renderer_.surfaceLost();
 }
 
 bool RendererHost::beginFrame(std::uint32_t minimumImages)
@@ -17,9 +16,9 @@ bool RendererHost::beginFrame(std::uint32_t minimumImages)
     if (!active_ && !start())
         return false;
     scaleInterface();
-    if (!beginRendererFrame(window_, minimumImages))
+    if (!renderer_.beginFrame(window_, minimumImages))
     {
-        if (rendererSurfaceLost())
+        if (renderer_.surfaceLost())
             surfaceError_ = "lost while preparing a frame";
         return false;
     }
@@ -33,7 +32,7 @@ bool RendererHost::start()
     if (!(SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS))
         return false;
 #endif
-    if (!initRenderer(window_))
+    if (!renderer_.start(window_))
     {
         surfaceError_ = SDL_GetError();
         if (surfaceError_.empty())
@@ -62,13 +61,13 @@ void RendererHost::waitBeforeRetry()
 
 void RendererHost::suspend()
 {
-    suspendRenderer();
+    renderer_.suspend();
     active_ = false;
 }
 
 void RendererHost::shutdown()
 {
-    shutdownRenderer();
+    renderer_.shutdown();
     active_ = false;
 }
 

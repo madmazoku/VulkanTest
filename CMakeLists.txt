@@ -192,8 +192,10 @@ set(APP_SOURCES
     src/render/board_renderer.cpp
     src/render/contact_map.cpp
     src/render/frame_capture.cpp
+    src/render/interface_renderer.cpp
     src/render/renderer.cpp
     src/render/scene_pass.cpp
+    src/render/swapchain.cpp
     src/render/turf_texture.cpp
     src/render/visibility_mask.cpp
     src/render/vk/color_target.cpp

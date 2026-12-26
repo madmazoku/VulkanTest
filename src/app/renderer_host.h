@@ -1,6 +1,7 @@
 #pragma once
 
 #include "imgui.h"
+#include "render/renderer.h"
 #include <cstdint>
 #include <string>
 
@@ -13,7 +14,7 @@ namespace vt
 class RendererHost
 {
   public:
-    explicit RendererHost(SDL_Window* window) : window_(window) {}
+    RendererHost(SDL_Window* window, Renderer& renderer) : window_(window), renderer_(renderer) {}
 
     bool active() const
     {
@@ -39,6 +40,7 @@ class RendererHost
     void scaleInterface();
 
     SDL_Window* window_;
+    Renderer& renderer_;
     bool active_ = false;
     unsigned surfaceFailures_ = 0;
     std::string surfaceError_; // Empty when the last failure was only a skipped frame.

@@ -63,6 +63,10 @@ template <typename Handle, auto Destroy> class DeviceHandle
     Handle handle_{};
 };
 
+using SwapchainHandle = DeviceHandle<VkSwapchainKHR, vkDestroySwapchainKHR>;
+using CommandPool = DeviceHandle<VkCommandPool, vkDestroyCommandPool>;
+using Fence = DeviceHandle<VkFence, vkDestroyFence>;
+using Semaphore = DeviceHandle<VkSemaphore, vkDestroySemaphore>;
 using DeviceMemory = DeviceHandle<VkDeviceMemory, vkFreeMemory>;
 using BufferHandle = DeviceHandle<VkBuffer, vkDestroyBuffer>;
 using ImageHandle = DeviceHandle<VkImage, vkDestroyImage>;
