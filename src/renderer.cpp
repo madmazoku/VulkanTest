@@ -468,7 +468,10 @@ void CleanupVulkan() noexcept
     if (g_Device && g_DescriptorPool)
         vkDestroyDescriptorPool(g_Device, g_DescriptorPool, g_Allocator);
     g_DescriptorPool = VK_NULL_HANDLE;
+    if (g_Device)
+        vkDestroyDevice(g_Device, g_Allocator);
 #ifdef APP_USE_VULKAN_DEBUG_UTILS
+    // Outlive the device so that objects leaked by the renderer are still reported.
     if (g_Instance && g_DebugMessenger)
     {
         auto destroyMessenger = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
@@ -478,8 +481,6 @@ void CleanupVulkan() noexcept
     }
     g_DebugMessenger = VK_NULL_HANDLE;
 #endif
-    if (g_Device)
-        vkDestroyDevice(g_Device, g_Allocator);
     if (g_Instance)
         vkDestroyInstance(g_Instance, g_Allocator);
     g_Device = VK_NULL_HANDLE;

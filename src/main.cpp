@@ -950,9 +950,16 @@ int main(int argc, char** argv)
                     running = false;
             }
         }
+        const bool validated = validationEnabled();
         shutdownRenderer();
         result = validationErrors() ? 2 : 0;
-        if (rendererChecks)
+        if (rendererChecks && !validated)
+        {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
+                         "Renderer checks need a Debug build and the Vulkan validation layer");
+            result = 3;
+        }
+        else if (rendererChecks)
             SDL_Log("Renderer lifecycle checks completed: validation=%u", validationErrors());
     }
     catch (const std::exception& e)
