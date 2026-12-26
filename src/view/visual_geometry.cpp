@@ -88,7 +88,7 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
             const auto normal = surface == BoardSurface::Lava ? tri.normal : normals[index];
             // Opaque walls reuse the overlay opacity channel for the floor tangent weight.
             const float weight = index >= firstWall ? profiles[index - firstWall].w : 1.f;
-            vertices[next++] = {point, normal, weight, surfaceCoordinates(surface, point)};
+            vertices[next++] = {point, normal, weight, glm::vec2(point)};
         }
     }
     glow.first = total;

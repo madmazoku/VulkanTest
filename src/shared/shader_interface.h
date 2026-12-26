@@ -21,17 +21,14 @@ using glm::vec4;
 #define SHARED_CONST const
 #endif
 
-// Board surfaces. The values index BoardSurface and select the material chart.
+// Board surfaces in drawing order. The values index BoardSurface.
 SHARED_CONST int surfaceFloor = 0;
-SHARED_CONST int surfaceWest = 1;
-SHARED_CONST int surfaceEast = 2;
-SHARED_CONST int surfaceSouth = 3;
-SHARED_CONST int surfaceNorth = 4;
-SHARED_CONST int surfaceHole = 5;
-SHARED_CONST int surfaceLava = 6;
-SHARED_CONST int surfaceInnerWall = 7;
-SHARED_CONST int surfaceWallTop = 8;
-SHARED_CONST int surfaceCount = 9;
+SHARED_CONST int surfaceFrame = 1;
+SHARED_CONST int surfaceHole = 2;
+SHARED_CONST int surfaceLava = 3;
+SHARED_CONST int surfaceInnerWall = 4;
+SHARED_CONST int surfaceWallTop = 5;
+SHARED_CONST int surfaceCount = 6;
 
 // Shading modes in DrawData::options.x.
 SHARED_CONST int drawBeacon = 0;
@@ -68,7 +65,7 @@ struct SceneData
     vec4 eye;
     vec4 boardSize;   // Board extent XY, standard ball radius, lava elevation.
     vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, blend half-width.
-    vec4 materialRegions[materialRegionCount];  // Center XY, radius, surface chart.
+    vec4 materialRegions[materialRegionCount];  // Floor patches: center XY, radius.
     vec4 regionAppearance[materialRegionCount]; // RGB tint and finish.
     vec4 markers[altarSiteCount];               // Center XY, radius, capture progress.
     vec4 markerPaint[altarSiteCount];           // Tint RGB and start/goal highlight or checkpoint visit flag.
@@ -102,7 +99,7 @@ struct DrawData
 {
     mat4 model;
     vec4 color;
-    vec4 options; // Shading mode and surface chart.
+    vec4 options; // Shading mode and surface.
 };
 
 struct HeatData

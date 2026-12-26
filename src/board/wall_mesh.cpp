@@ -108,11 +108,8 @@ class WallBuilder
     BoardSurface surfaceAt(glm::vec2 crown) const
     {
         const auto offset = glm::abs(crown) - halfSize_;
-        if (std::max(offset.x, offset.y) < -MazeLayout::crownRadius)
-            return BoardSurface::InnerWall;
-        if (offset.x > offset.y)
-            return crown.x < 0 ? BoardSurface::West : BoardSurface::East;
-        return crown.y < 0 ? BoardSurface::South : BoardSurface::North;
+        return std::max(offset.x, offset.y) < -MazeLayout::crownRadius ? BoardSurface::InnerWall
+                                                                       : BoardSurface::Frame;
     }
 
     // One profile per station of the contour.

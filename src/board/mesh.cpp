@@ -10,15 +10,6 @@
 
 namespace vt
 {
-glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position)
-{
-    if (surface == BoardSurface::West || surface == BoardSurface::East)
-        return {position.y, position.z};
-    if (surface == BoardSurface::North || surface == BoardSurface::South)
-        return {position.x, position.z};
-    return glm::vec2(position);
-}
-
 BoardMaterial baseMaterial(BoardSurface surface)
 {
     if (surface == BoardSurface::Floor)
@@ -100,22 +91,21 @@ glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals
 
 BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) const
 {
-    const glm::vec2 point = surfaceCoordinates(surface, position);
+    if (surface != BoardSurface::Floor)
+        return baseMaterial(surface);
+    const glm::vec2 point(position);
     for (auto region = layout_.materialRegions.rbegin(); region != layout_.materialRegions.rend(); ++region)
-        if (region->surface == surface && region->radius > 0 &&
-            glm::distance(region->center, point) <= region->radius)
+        if (region->radius > 0 && glm::distance(region->center, point) <= region->radius)
             return region->material;
-    if (surface == BoardSurface::Floor)
-        for (const auto& object : objects_)
-            if (const auto& seat = object->seat();
-                glm::distance(point, seat.center) < seat.radius * seat.centerMaterialRadius)
-                return seat.centerMaterial;
+    for (const auto& object : objects_)
+        if (const auto& seat = object->seat();
+            glm::distance(point, seat.center) < seat.radius * seat.centerMaterialRadius)
+            return seat.centerMaterial;
     // The altar slab covers generated gravel. board.frag draws the same priority.
-    if (surface == BoardSurface::Floor)
-        for (const auto& object : objects_)
-            if (const auto& seat = object->seat(); glm::distance(point, seat.center) < seat.rim * seat.radius)
-                return BoardMaterial::Smooth;
-    if (surface == BoardSurface::Floor && layout_.floorPatternSeed && floorPattern_.roughAt(point))
+    for (const auto& object : objects_)
+        if (const auto& seat = object->seat(); glm::distance(point, seat.center) < seat.rim * seat.radius)
+            return BoardMaterial::Smooth;
+    if (layout_.floorPatternSeed && floorPattern_.roughAt(point))
         return BoardMaterial::Grip;
     return baseMaterial(surface);
 }
@@ -132,8 +122,7 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
         if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)
             return false;
     for (const auto& region : layout_.materialRegions)
-        if (region.surface == BoardSurface::Floor && region.radius > 0 &&
-            region.material != BoardMaterial::Smooth &&
+        if (region.radius > 0 && region.material != BoardMaterial::Smooth &&
             glm::distance(center, region.center) <=
                 region.radius + radius + (region.material == BoardMaterial::Grip ? gravelMargin : 0.f))
             return false;

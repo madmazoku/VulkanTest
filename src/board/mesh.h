@@ -8,7 +8,6 @@
 namespace vt
 {
 
-glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position);
 BoardMaterial baseMaterial(BoardSurface surface);
 
 class BoardMesh
@@ -68,7 +67,7 @@ class BoardMesh
     // Conservative clearance for an entire group of plants, including altar arrows.
     bool clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin = 0) const;
 
-    // Later regions override earlier regions on the same surface.
+    // Walls and holes have one material all over. On the floor later regions override earlier ones.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
     // Broad phase only. Returns triangle indices whose bounds touch the swept sphere's AABB.
     std::vector<std::uint32_t> candidates(glm::vec3 start, glm::vec3 end, float radius) const

@@ -102,8 +102,7 @@ void ContactMap::record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSiz
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices, &offset);
     // Paint the floor first. The upper parts of walls overwrite any floor buried below them.
     for (const auto surface :
-         {BoardSurface::Floor, BoardSurface::West, BoardSurface::East, BoardSurface::South,
-          BoardSurface::North, BoardSurface::InnerWall, BoardSurface::WallTop})
+         {BoardSurface::Floor, BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
     {
         const auto range = ranges[static_cast<size_t>(surface)];
         if (!range.count)

@@ -205,7 +205,7 @@ SceneData makeScene(VkExtent2D extent, const LevelDefinition& level, const World
     for (std::size_t i = 0; i < regions.size(); ++i)
     {
         const auto& region = regions[i];
-        scene.materialRegions[i] = {region.center, region.radius, float(region.surface)};
+        scene.materialRegions[i] = {region.center, region.radius, 0};
         scene.regionAppearance[i] = glm::convertSRGBToLinear(appearance(region.material));
     }
     return scene;
@@ -909,11 +909,11 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
                             nullptr);
     const VkDeviceSize offset = 0;
     auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, int mode,
-                    glm::quat orientation = glm::quat(1, 0, 0, 0), float chart = -1)
+                    glm::quat orientation = glm::quat(1, 0, 0, 0), float surface = -1)
     {
         const gpu::DrawData push{modelMatrix(board_, position, scale, orientation),
                                  glm::convertSRGBToLinear(color),
-                                 {float(mode), chart, 0, 0}};
+                                 {float(mode), surface, 0, 0}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);

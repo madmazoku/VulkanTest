@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
 
@@ -82,9 +83,11 @@ void reliefChecks()
             }
             if (triangle.surface == BoardSurface::WallTop)
                 uniformWalls &= v.z == level.wallHeight;
-            if (triangle.surface >= BoardSurface::West && triangle.surface <= BoardSurface::North)
+            if (triangle.surface == BoardSurface::Frame)
             {
-                auto& top = tops[std::size_t(triangle.surface) - std::size_t(BoardSurface::West)];
+                const auto offset = glm::abs(glm::vec2(v)) - level.halfSize;
+                const std::size_t side = offset.x > offset.y ? (v.x < 0 ? 0 : 1) : (v.y < 0 ? 2 : 3);
+                auto& top = tops[side];
                 top = std::max(top, v.z);
             }
         }

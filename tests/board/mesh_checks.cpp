@@ -121,9 +121,8 @@ void meshChecks()
                "A query under the board can reach the open throat walls without hitting the floor");
     }
 
-    level.materialRegions[0] = {BoardSurface::Floor, {0, 0}, .9f, BoardMaterial::Grip};
-    level.materialRegions[1] = {BoardSurface::West, {2, .25f}, .18f, BoardMaterial::Grip};
-    level.materialRegions[2] = {BoardSurface::Floor, {.6f, 0}, .10f, BoardMaterial::Border};
+    level.materialRegions[0] = {{0, 0}, .9f, BoardMaterial::Grip};
+    level.materialRegions[1] = {{.6f, 0}, .10f, BoardMaterial::Border};
     BoardSimulation board(level);
     const auto surface = board.mesh();
     expect(surface->materialAt(BoardSurface::Floor, {0, -.25f, 0}) == BoardMaterial::Grip &&
@@ -131,10 +130,10 @@ void meshChecks()
                surface->materialAt(BoardSurface::Floor, {0, 1, 0}) == BoardMaterial::Smooth &&
                surface->materialAt(BoardSurface::Floor, {.6f, 0, 0}) == BoardMaterial::Border,
            "Circle coverage crosses floor triangle edges and later regions override earlier ones");
-    expect(surface->materialAt(BoardSurface::West, {-8, 2, .25f}) == BoardMaterial::Grip &&
-               surface->materialAt(BoardSurface::West, {-8, 2, .6f}) == BoardMaterial::Border &&
-               surface->materialAt(BoardSurface::East, {8, 2, .25f}) == BoardMaterial::Border,
-           "A wall region uses its own tangential and vertical coordinates");
+    expect(surface->materialAt(BoardSurface::Frame, {0, -.25f, 1}) == BoardMaterial::Border &&
+               surface->materialAt(BoardSurface::InnerWall, {0, -.25f, 1}) == BoardMaterial::Border &&
+               surface->materialAt(BoardSurface::Hole, {0, -.25f, -1}) == BoardMaterial::Hole,
+           "Floor patches do not change the material of walls and shafts");
     board.restartWithPhysics(level.physicsSettings());
     expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");
     level.holes[0].radius += .1f;

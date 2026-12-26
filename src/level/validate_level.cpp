@@ -100,7 +100,7 @@ void validateLevel(const LevelDefinition& level)
     }
     for (const auto& region : level.materialRegions)
         if (!finite(region.center) || !std::isfinite(region.radius) || region.radius < 0 ||
-            region.surface >= BoardSurface::Count || region.material > BoardMaterial::Cup)
+            region.material > BoardMaterial::Cup)
             throw std::invalid_argument("Invalid board material region");
 
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)

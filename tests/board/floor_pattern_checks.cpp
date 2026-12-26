@@ -73,7 +73,7 @@ void floorPatternChecks()
         lowest = std::min(lowest, fraction);
         highest = std::max(highest, fraction);
         expect(fraction >= .15f && fraction <= .20f &&
-                   mesh->materialAt(BoardSurface::West, {}) == BoardMaterial::Border,
+                   mesh->materialAt(BoardSurface::Frame, {}) == BoardMaterial::Border,
                "Generated roughness occupies the target fraction of playable floor only");
         auto tuned = layout.physicsSettings();
         tuned.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance = .14f;
@@ -87,7 +87,7 @@ void floorPatternChecks()
                original.floorPattern().samples() != another.floorPattern().samples(),
            "Equal seeds reconstruct the field and different seeds change the surface pattern");
     auto overridden = layout;
-    overridden.materialRegions[0] = {BoardSurface::Floor, {0, 0}, 40, BoardMaterial::Smooth};
+    overridden.materialRegions[0] = {{0, 0}, 40, BoardMaterial::Smooth};
     const BoardMesh overrideMesh(overridden);
     bool found = false;
     for (auto vertex : original.vertices())

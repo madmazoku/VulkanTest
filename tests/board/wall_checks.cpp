@@ -48,8 +48,7 @@ void wallProfileChecks()
     level.maze = maze;
     const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
     const auto& mesh = *drawing.mesh;
-    for (const auto surface : {BoardSurface::West, BoardSurface::East, BoardSurface::North,
-                               BoardSurface::South, BoardSurface::InnerWall, BoardSurface::WallTop})
+    for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
     {
         const auto range = drawing.ranges[std::size_t(surface)];
         bool ground = false, transition = false, bare = true;
@@ -89,7 +88,7 @@ void wallProfileChecks()
             const auto p = mesh.vertices()[i], n = shading[i];
             inside &= glm::all(
                 glm::lessThanEqual(glm::abs(glm::vec2(p)), level.halfSize + boardWallThickness + .00001f));
-            if (t.surface == BoardSurface::West && std::abs(p.y) < 1)
+            if (t.surface == BoardSurface::Frame && p.x < 0 && std::abs(p.y) < 1)
             {
                 frameToe |= std::abs(p.x + level.halfSize.x - MazeLayout::fillet) < .0001f &&
                             std::abs(p.z + .003f) < .0001f && n.z > .999f;

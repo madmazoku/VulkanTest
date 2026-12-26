@@ -43,10 +43,7 @@ struct BallSpec
 enum class BoardSurface : std::uint8_t
 {
     Floor = gpu::surfaceFloor,
-    West = gpu::surfaceWest,
-    East = gpu::surfaceEast,
-    South = gpu::surfaceSouth,
-    North = gpu::surfaceNorth,
+    Frame = gpu::surfaceFrame, // Sides of the outer wall.
     Hole = gpu::surfaceHole,
     Lava = gpu::surfaceLava,
     InnerWall = gpu::surfaceInnerWall,
@@ -94,9 +91,9 @@ struct PhysicsSettings
     TerrainSettings terrain;
 };
 
+// A round patch of the floor. A wall has one material all over.
 struct BoardMaterialRegion
 {
-    BoardSurface surface = BoardSurface::Floor;
     glm::vec2 center{0};
     float radius = 0;
     BoardMaterial material = BoardMaterial::Grip;

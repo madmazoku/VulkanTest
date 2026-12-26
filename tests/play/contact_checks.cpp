@@ -18,7 +18,7 @@ LevelDefinition contactLevel()
 {
     LevelDefinition level;
     level.halfSize = {12, 6};
-    level.materialRegions[0] = {BoardSurface::Floor, {0, 2}, 3, BoardMaterial::Grip};
+    level.materialRegions[0] = {{0, 2}, 3, BoardMaterial::Grip};
     return level;
 }
 

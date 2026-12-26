@@ -110,11 +110,8 @@ vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
         vec3 normal = normalize(vec3(-slope, 2.0 * dx.x));
         open *= smoothstep(0.0, 0.2, dot(normal, -direction));
         if (open <= 0.0) continue;
-        float coating = 0.0;
-        bool chartOverride;
         vec3 markerEmission;
-        vec3 color = surfacePaint(xy, 0.0, vec3(0.0), true, coating, mat2(dx, dy), false,
-                                  chartOverride, markerEmission).color;
+        vec3 color = floorPaint(xy, true, mat2(dx, dy), false, markerEmission).color;
         color = reliefColor(color, q.z);
         float blocked = textureLod(contactMap, boardUV(xy), 0.0).r;
         sum += open * vec4(diffuseSource(q, normal, color, blocked) + markerEmission, 1.0);
@@ -143,20 +140,8 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
             vec3 ray = q - p;
             float facing = clamp(dot(n, ray) * inversesqrt(max(dot(ray, ray), 1e-8)), 0.0, 1.0);
             vec2 halfSize = 0.5 * scene.boardSize.xy;
-            float chart = float(surfaceInnerWall);
-            vec2 point = xy;
-            if (abs(xy.x) > halfSize.x - 0.12) {
-                chart = float(xy.x < 0.0 ? surfaceWest : surfaceEast);
-                point = q.yz;
-            } else if (abs(xy.y) > halfSize.y - 0.12) {
-                chart = float(xy.y < 0.0 ? surfaceSouth : surfaceNorth);
-                point = q.xz;
-            }
-            float coating = 0.0;
-            bool chartOverride;
-            vec3 unusedEmission;
-            vec3 color = surfacePaint(point, chart, masonryAlbedo(chart != float(surfaceInnerWall)), false,
-                                      coating, mat2(0), false, chartOverride, unusedEmission).color;
+            bool frame = any(greaterThan(abs(xy), halfSize - 0.12));
+            vec3 color = masonryAlbedo(frame);
             return facing * patchVisibility(p, q, ball) * diffuseSource(q, vec3(-toward, 0.0), color, 0.0);
         }
         previous = coverage;

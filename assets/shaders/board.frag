@@ -171,47 +171,25 @@ vec3 seenColor(vec3 color, vec2 sight) {
     return color * sight.x + faded * sight.y;
 }
 
-// Apply the same priorities as BoardMesh::materialAt. Only a grass/gravel
-// boundary is soft. The cup and non-floor overrides retain their own finish.
-SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
-                          inout float coating, mat2 grad, bool detail, out bool chartOverride, out vec3 emission) {
+// Finish of the floor, also carried over the lip of a pit and up the bank at the foot of a wall.
+// Apply the same priorities as BoardMesh::materialAt. Only a grass/gravel boundary is soft.
+// Altars are drawn on the open floor only.
+SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out vec3 emission) {
     emission = vec3(0.0);
-    // Check overrides in the surface's own chart before carrying the garden
-    // over a shaft lip or up the bank at the foot of a wall.
-    float finish = finishPlain;
-    chartOverride = false;
-    if (chart != float(surfaceFloor)) {
-        for (int i = scene.materialRegions.length() - 1; i >= 0; --i) {
-            vec4 region = scene.materialRegions[i];
-            if (region.w != chart || region.z <= 0.0 || distance(point, region.xy) > region.z) continue;
-            vec4 paint = scene.regionAppearance[i];
-            chartOverride = true;
-            coating = 0.0;
-            floorBase = false;
-            finish = paint.w;
-            color = paint.rgb;
-            break;
-        }
-        if (!floorBase && finish == finishPlain) return SurfacePaint(color, vec2(0), 0.65, 0.0, 0.0);
-    }
-    if (!floorBase)
-        return gardenPaint(point, finish == finishRough ? 1.0 : -1.0, finish == finishCup, grad, detail,
-                           finish == finishRough, vec2(0));
-
+    vec3 color = vec3(0.0); // Set by patches with a plain finish.
     // Blend soil at the fragment. Choose each whole stone at its fixed centre.
-    if (chart != float(surfaceFloor)) point = localPosition.xy;
     float edge = -1.0;
     bool keepStone = false;
     vec2 center = point, soilSlope = vec2(0);
     if (detail) center = stoneCenter(point, soilSlope);
-    finish = distance(point, scene.markers[1].xy) < scene.cup.x ? finishCup : finishSmooth;
+    float finish = distance(point, scene.markers[1].xy) < scene.cup.x ? finishCup : finishSmooth;
     if (finish == finishSmooth && scene.floorFinish.z > 0.5) {
         edge = gravelEdge(point);
         keepStone = detail && roughField(center) > 0.0;
     }
     for (int i = 0; i < scene.materialRegions.length(); ++i) {
         vec4 region = scene.materialRegions[i];
-        if (region.w != float(surfaceFloor) || region.z <= 0.0) continue;
+        if (region.z <= 0.0) continue;
         vec4 paint = scene.regionAppearance[i];
         if (finish == finishSmooth && (paint.w == finishSmooth || paint.w == finishRough)) {
             // Union a gravel disk or subtract a smooth disk. Last override wins.
@@ -228,7 +206,7 @@ SurfacePaint surfacePaint(vec2 point, float chart, vec3 color, bool floorBase,
     }
     // Build the altar on the terrain itself. A single outline governs all floor
     // finishes and the reflected-light pass, even across authored gravel disks.
-    int site = chart == float(surfaceFloor) ? altarAt(point) : -1;
+    int site = openFloor ? altarAt(point) : -1;
     float coverage = 0.0, shade = 1.0;
     SurfacePaint slab;
     if (site >= 0) {
@@ -301,10 +279,7 @@ void main() {
     if (mode == drawSky) { pixel = vec4(nightSky(), 0.0); return; }
     bool shaft = surface == surfaceHole;
     bool lava = surface == surfaceLava;
-    bool innerWall = surface == surfaceInnerWall || surface == surfaceWallTop;
-    bool sideX = surface == surfaceWest || surface == surfaceEast;
-    bool sideY = surface == surfaceSouth || surface == surfaceNorth;
-    bool wall = sideX || sideY || innerWall;
+    bool wall = surface == surfaceFrame || surface == surfaceInnerWall || surface == surfaceWallTop;
     vec2 sight = vec2(1.0, 0.0);
     // The ball and beacons use only ordinary depth occlusion.
     if (mode != drawBeacon && mode != drawFootball) {
@@ -324,7 +299,6 @@ void main() {
     // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
     bool wire = scene.wireframe > 0.0 && mode != drawBeacon;
     vec2 lines = wire ? wireCoverage() : vec2(0);
-    vec2 dx = dFdx(materialPoint), dy = dFdy(materialPoint);
     mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
     float footprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
     float cracks = 0.0;
@@ -353,23 +327,19 @@ void main() {
         float lawn = 0.0;
         vec3 markerEmission = vec3(0.0);
         vec2 wallShading = vec2(1.0);
-        bool chartOverride = false;
         if (mode == drawLit || mode == drawFloor) {
             // The gradients were taken before any fragment could exit in the fog.
             bool floorBase = mode == drawFloor || coating > 0.0;
-            SurfacePaint paint = surfacePaint(materialPoint, draw.options.y, color, floorBase,
-                                              coating, floorBase ? groundGrad : mat2(dx, dy), true,
-                                              chartOverride, markerEmission);
+            bool openFloor = surface == surfaceFloor;
+            SurfacePaint paint = SurfacePaint(color, vec2(0), 0.65, 0.0, 0.0);
+            if (floorBase)
+                paint = floorPaint(openFloor ? materialPoint : localPosition.xy, openFloor, groundGrad, true,
+                                   markerEmission);
             if (wall && coating > 0.0) bankPaint(paint, footprint);
             color = paint.color;
             lawn = paint.lawn;
-            bool coated = shaft || (wall && coating > 0.0);
             roughness = shaft ? mix(roughness, paint.roughness, coating) : paint.roughness;
-            vec2 slope = paint.slope;
-            vec3 perturbation = vec3(slope, 0);
-            if (!coated && sideX) perturbation = vec3(0, slope);
-            if (!coated && sideY) perturbation = vec3(slope.x, 0, slope.y);
-            normal = normalize(normal - mat3(draw.model) * perturbation * (shaft ? coating : 1.0));
+            normal = normalize(normal - mat3(draw.model) * vec3(paint.slope, 0) * (shaft ? coating : 1.0));
         }
         if ((mode == drawFloor && surface == surfaceFloor) || coating > 0.0) {
             if (lawn > 0.0) {
@@ -395,7 +365,7 @@ void main() {
             color = reliefColor(color, localPosition.z);
             if (shaft) color = mix(draw.color.rgb, color, coating);
         }
-        if (wall && !chartOverride && coating < 1.0) {
+        if (wall && coating < 1.0) {
             vec3 rockColor, rockNormal = smoothNormal;
             float rockRoughness;
             mat3 toBoard = mat3(scene.worldToBoard);
