@@ -215,11 +215,14 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     const VkDeviceSize gridBytes = sizeof(grid.ranges) + diskBytes;
     const VkDeviceSize vertexOffset = gridOffset + gridBytes;
     const VkDeviceSize vertexBytes = vertices.size() * sizeof(BoardVertex);
+    // Every frame reads the vertices several times, so they must not stay in host memory.
     Buffer buffer(physicalDevice, device, vertexOffset + vertexBytes,
-                  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-                  VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+                  VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                      VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                  VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    StagedUpload upload(physicalDevice, device, buffer.size());
     {
-        const auto mapped = buffer.map();
+        const auto mapped = upload.map();
         auto* base = mapped.data();
         std::memcpy(base, samples.data(), sizeof(samples));
         auto* layout = base + sizeof(samples);
@@ -253,6 +256,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
     surfaceVertexOffset_ = vertexOffset;
     surfaceVertices_ = std::move(buffer);
+    levelUpload_ = std::move(upload);
     surfaceRanges_ = drawing.ranges;
     contacts_.setMesh(*mesh);
     glow_ = drawing.glow;
@@ -353,9 +357,25 @@ void BoardRenderer::destroyPipelines() noexcept
 {
     // A retired swapchain cannot recycle the frame that submitted the upload.
     turf_.releaseCompletedUpload();
+    levelUpload_.releaseCompleted();
     opaquePipeline_ = {};
     overlayPipeline_ = {};
     glowPipeline_ = {};
+}
+
+void BoardRenderer::uploadLevel(VkCommandBuffer commands)
+{
+    if (!levelUpload_.startCopy(commands))
+        return;
+    const VkBufferCopy copy{0, 0, surfaceVertices_.size()};
+    vkCmdCopyBuffer(commands, levelUpload_.source(), surfaceVertices_, 1, &copy);
+    VkMemoryBarrier uploaded{};
+    uploaded.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    uploaded.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    uploaded.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1,
+                         &uploaded, 0, nullptr, 0, nullptr);
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame,
@@ -367,6 +387,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
     const auto& world = frame.world;
     const auto& view = frame.view;
     turf_.prepare(commands);
+    uploadLevel(commands);
     sky_.record(commands);
     contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
     // The main shader statically samples these descriptors even in its sky-only

@@ -6,6 +6,7 @@
 #include "render/turf_texture.h"
 #include "render/visibility_mask.h"
 #include "render/vk/color_target.h"
+#include "render/vk/staged_upload.h"
 #include "view/altar_pulses.h"
 #include "view/frame_scene.h"
 #include <memory>
@@ -43,6 +44,7 @@ class BoardRenderer
     void createGeometry(VkPhysicalDevice physicalDevice, VkDevice device);
     void createDescriptors(VkDevice device);
     void createBallLightPipeline(VkDevice device);
+    void uploadLevel(VkCommandBuffer commands);
 
     boardvk::TurfTexture turf_;
     SkyTexture sky_;
@@ -64,6 +66,7 @@ class BoardRenderer
     boardvk::Buffer scene_;
     boardvk::Buffer vertices_;
     boardvk::Buffer surfaceVertices_;
+    boardvk::StagedUpload levelUpload_; // Fills surfaceVertices_.
     VkDeviceSize surfaceVertexOffset_ = 0;
     std::shared_ptr<const BoardMesh> mesh_;
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
