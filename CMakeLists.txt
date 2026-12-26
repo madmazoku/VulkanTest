@@ -172,7 +172,10 @@ add_custom_command(OUTPUT "${_shader_header}"
         assets/shaders/color_space.glsl assets/shaders/optical_material.glsl assets/shaders/football.glsl
         assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl
         assets/shaders/garden.glsl assets/shaders/lava_light.glsl assets/shaders/masonry.glsl
-        assets/shaders/altar.glsl tools/embed_shaders.py
+        assets/shaders/altar.glsl assets/shaders/floor_pattern.glsl assets/shaders/shadow_filter.glsl
+        assets/shaders/lava_glow.glsl assets/shaders/fog.glsl assets/shaders/floor_paint.glsl
+        assets/shaders/wireframe.glsl assets/shaders/board_surface.glsl assets/shaders/pit_surface.glsl
+        assets/shaders/surface_light.glsl assets/shaders/beacon.glsl tools/embed_shaders.py
     VERBATIM)
 set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
 add_custom_command(OUTPUT "${_turf_header}"

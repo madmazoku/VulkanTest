@@ -651,7 +651,7 @@ Hardware and scene coverage determine whether each one pays off.
    Leave shadow casters and reflected lighting alone. Compare both cameras at
    both zoom limits, wall contacts, a fall, coplanar seams, wireframe and fog.
    Reject the change if equal-depth ties become visible or GPU cost regresses.
-2. **Fully shadowed masonry.** In [board.frag](../assets/shaders/board.frag)
+2. **Fully shadowed masonry.** In [lightFinish](../assets/shaders/surface_light.glsl)
    evaluate direct visibility once at the final receiver position, after plant
    displacement. In [masonry.glsl](../assets/shaders/masonry.glsl) skip only
    the `reliefLight` trace when that direct contribution is exactly zero.

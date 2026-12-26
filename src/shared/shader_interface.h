@@ -32,11 +32,10 @@ SHARED_CONST int surfaceCount = 6;
 
 // Shading modes in DrawData::options.x.
 SHARED_CONST int drawBeacon = 0;
-SHARED_CONST int drawLit = 1;
+SHARED_CONST int drawSurface = 1; // DrawData::options.y selects the board surface.
 SHARED_CONST int drawFootball = 2;
-SHARED_CONST int drawFloor = 3;
-SHARED_CONST int drawLavaGlow = 4;
-SHARED_CONST int drawSky = 5;
+SHARED_CONST int drawLavaGlow = 3;
+SHARED_CONST int drawSky = 4;
 
 // Finishes in the alpha channel of SceneData::regionAppearance.
 SHARED_CONST float finishPlain = 0.0f;

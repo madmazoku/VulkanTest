@@ -101,7 +101,7 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         if (const auto& seat = object->seat();
             glm::distance(point, seat.center) < seat.radius * seat.centerMaterialRadius)
             return seat.centerMaterial;
-    // The altar slab covers generated gravel. board.frag draws the same priority.
+    // The altar slab covers generated gravel. floor_paint.glsl draws the same priority.
     for (const auto& object : objects_)
         if (const auto& seat = object->seat(); glm::distance(point, seat.center) < seat.rim * seat.radius)
             return BoardMaterial::Smooth;

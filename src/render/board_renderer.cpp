@@ -481,9 +481,8 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         if (!surfaceRanges_[i].count)
             continue;
         const auto material = baseMaterial(static_cast<BoardSurface>(i));
-        const auto shading = material == BoardMaterial::Smooth ? gpu::drawFloor : gpu::drawLit;
-        draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1}, shading,
-             glm::quat(1, 0, 0, 0), float(i));
+        draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1},
+             gpu::drawSurface, glm::quat(1, 0, 0, 0), float(i));
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
     if (ballAboveLava(level, world))
