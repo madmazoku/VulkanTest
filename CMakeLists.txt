@@ -189,12 +189,15 @@ set(APP_SOURCES
     src/app/renderer_checks.cpp
     src/app/renderer_host.cpp
     src/app/touch_routing.cpp
+    src/render/bloom.cpp
     src/render/board_renderer.cpp
     src/render/contact_map.cpp
     src/render/frame_capture.cpp
     src/render/interface_renderer.cpp
     src/render/renderer.cpp
     src/render/scene_pass.cpp
+    src/render/shadow_map.cpp
+    src/render/sky_texture.cpp
     src/render/swapchain.cpp
     src/render/turf_texture.cpp
     src/render/visibility_mask.cpp

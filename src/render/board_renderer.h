@@ -1,6 +1,8 @@
 #pragma once
 
 #include "render/contact_map.h"
+#include "render/shadow_map.h"
+#include "render/sky_texture.h"
 #include "render/turf_texture.h"
 #include "render/visibility_mask.h"
 #include "render/vk/color_target.h"
@@ -41,21 +43,15 @@ class BoardRenderer
   private:
     using Mesh = BoardDrawRange;
 
-    void createSkyPipeline(VkDevice device);
     void createGeometry(VkPhysicalDevice physicalDevice, VkDevice device);
-    void createShadowMap(VkPhysicalDevice physicalDevice, VkDevice device);
     void createDescriptors(VkDevice device);
     void createBallLightPipeline(VkDevice device);
-    void createShadowPipeline(VkDevice device);
-    void bakeSky(VkCommandBuffer commands);
 
     boardvk::TurfTexture turf_;
-    boardvk::ColorTarget sky_;
-    boardvk::PipelineLayout skyLayout_;
-    boardvk::Pipeline skyPipeline_;
-    bool skyReady_ = false;
+    SkyTexture sky_;
     bool lightingTargetsReady_ = false;
     ContactMap contacts_;
+    ShadowMap shadows_;
     boardvk::ColorTarget ballLight_;
     boardvk::Pipeline ballLightPipeline_;
     VisibilityMask visibilityMask_;
@@ -65,13 +61,6 @@ class BoardRenderer
     boardvk::Pipeline opaquePipeline_;
     boardvk::Pipeline overlayPipeline_;
     boardvk::Pipeline glowPipeline_;
-    boardvk::PipelineLayout shadowLayout_;
-    boardvk::Pipeline shadowPipeline_;
-    boardvk::RenderPass shadowPass_;
-    boardvk::Framebuffer shadowFramebuffer_;
-    boardvk::Image shadowImage_;
-    boardvk::Sampler shadowSampler_;
-    bool linearShadows_ = false;
     boardvk::DescriptorSetLayout descriptorLayout_;
     boardvk::DescriptorPool descriptorPool_;
     VkDescriptorSet descriptors_ = VK_NULL_HANDLE;
@@ -82,7 +71,6 @@ class BoardRenderer
     std::shared_ptr<const BoardMesh> mesh_;
     std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
     Mesh ball_, beacon_, glow_;
-    glm::mat4 lightViewProjection_{1};
     AltarPulses altarPulses_;
 };
 } // namespace vt

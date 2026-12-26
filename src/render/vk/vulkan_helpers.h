@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vulkan/vulkan.h>
@@ -32,6 +33,20 @@ inline void check(VkResult result)
     logResult(result);
     if (result < 0)
         throw VulkanError(result);
+}
+
+// The first candidate that supports all the features with optimal tiling.
+inline VkFormat pickFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
+                           VkFormatFeatureFlags required, const char* error)
+{
+    for (auto format : candidates)
+    {
+        VkFormatProperties caps{};
+        vkGetPhysicalDeviceFormatProperties(physical, format, &caps);
+        if ((caps.optimalTilingFeatures & required) == required)
+            return format;
+    }
+    throw std::runtime_error(error);
 }
 
 inline VkFormat sampledDepthFormat(VkPhysicalDevice physicalDevice)

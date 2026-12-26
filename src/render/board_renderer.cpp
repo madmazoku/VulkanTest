@@ -30,7 +30,6 @@ using gpu::trailBlock;
 static_assert(sizeof(FloorPattern::Samples) % 16 == 0 && sizeof(LavaLightGrid::ranges) % 16 == 0 &&
               sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
-constexpr VkExtent2D skyExtent{1024, 1024};
 // Distance slices of 32 longitudes by 16 latitudes. See ball_light.frag.
 constexpr VkExtent2D ballLightExtent{32, gpu::ballLightSlices * 16};
 constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
@@ -236,11 +235,8 @@ SceneData makeScene(VkExtent2D extent, const LevelDefinition& level, const World
 } // namespace
 
 BoardRenderer::BoardRenderer(VkPhysicalDevice physicalDevice, VkDevice device)
-    : turf_(physicalDevice, device),
-      // One texture for the whole device lifetime. RGB is the galaxy, A is tileable cloud noise.
-      sky_(physicalDevice, device, skyExtent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-           VK_SAMPLER_ADDRESS_MODE_REPEAT),
-      contacts_(physicalDevice, device),
+    : turf_(physicalDevice, device), sky_(physicalDevice, device), contacts_(physicalDevice, device),
+      shadows_(physicalDevice, device),
       ballLight_(physicalDevice, device, ballLightExtent, VK_FORMAT_R8G8B8A8_UNORM,
                  VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_SAMPLER_ADDRESS_MODE_REPEAT),
       visibilityMask_(physicalDevice, device),
@@ -248,40 +244,9 @@ BoardRenderer::BoardRenderer(VkPhysicalDevice physicalDevice, VkDevice device)
              VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
 {
-    createSkyPipeline(device);
     createGeometry(physicalDevice, device);
-    createShadowMap(physicalDevice, device);
     createDescriptors(device);
     createBallLightPipeline(device);
-    createShadowPipeline(device);
-}
-
-void BoardRenderer::createSkyPipeline(VkDevice device)
-{
-    const VkPushConstantRange scale{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float)};
-    skyLayout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&scale, 1});
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineColorBlendAttachmentState blend{};
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                           VK_COLOR_COMPONENT_A_BIT;
-    skyPipeline_ = createTrianglePipeline(device, sky_.pass(), skyLayout_, skyExtent, input, blend,
-                                          shaders::fullscreenVertex, shaders::skyFragment);
-}
-
-void BoardRenderer::bakeSky(VkCommandBuffer commands)
-{
-    if (skyReady_)
-        return;
-
-    sky_.begin(commands);
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, skyPipeline_);
-    constexpr float inverseSide = 1.f / skyExtent.width;
-    vkCmdPushConstants(commands, skyLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(inverseSide),
-                       &inverseSide);
-    vkCmdDraw(commands, 3, 1, 0, 0);
-    vkCmdEndRenderPass(commands);
-    skyReady_ = true;
 }
 
 void BoardRenderer::createGeometry(VkPhysicalDevice physicalDevice, VkDevice device)
@@ -299,69 +264,6 @@ void BoardRenderer::createGeometry(VkPhysicalDevice physicalDevice, VkDevice dev
     vertices_ = Buffer(physicalDevice, device, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     std::memcpy(vertices_.map().data(), geometry.data(), bytes);
-}
-
-// A depth image, sampled by the main pass with hardware depth comparison.
-void BoardRenderer::createShadowMap(VkPhysicalDevice physicalDevice, VkDevice device)
-{
-    const VkFormat format = sampledDepthFormat(physicalDevice);
-    constexpr VkExtent2D extent{shadowSize, shadowSize};
-    shadowImage_ = Image(
-        physicalDevice, device,
-        imageInfo(extent, format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-        VK_IMAGE_ASPECT_DEPTH_BIT);
-
-    VkFormatProperties properties{};
-    vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &properties);
-    linearShadows_ =
-        (properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
-    auto sampler = samplerInfo(linearShadows_ ? VK_FILTER_LINEAR : VK_FILTER_NEAREST,
-                               VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
-    sampler.compareEnable = VK_TRUE;
-    sampler.compareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    shadowSampler_ = makeSampler(device, sampler);
-
-    VkAttachmentDescription depthAttachment{};
-    depthAttachment.format = format;
-    depthAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
-    depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    depthAttachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    depthAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    depthAttachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    depthAttachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-    const VkAttachmentReference depthReference{0, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.pDepthStencilAttachment = &depthReference;
-    constexpr auto depthStages =
-        VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    VkSubpassDependency dependencies[2]{};
-    // Wait for the previous frame's sampling before overwriting the map.
-    dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    dependencies[0].dstSubpass = 0;
-    dependencies[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    dependencies[0].dstStageMask = depthStages;
-    dependencies[0].dstAccessMask =
-        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    // Make the map visible to the fragment shaders of the main pass.
-    dependencies[1].srcSubpass = 0;
-    dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    dependencies[1].srcStageMask = VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
-    dependencies[1].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-    dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    VkRenderPassCreateInfo pass{};
-    pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    pass.attachmentCount = 1;
-    pass.pAttachments = &depthAttachment;
-    pass.subpassCount = 1;
-    pass.pSubpasses = &subpass;
-    pass.dependencyCount = 2;
-    pass.pDependencies = dependencies;
-    check(vkCreateRenderPass(device, &pass, nullptr, shadowPass_.receive(device)));
-    const VkImageView views[] = {shadowImage_.view()};
-    shadowFramebuffer_ = makeFramebuffer(device, shadowPass_, views, extent);
 }
 
 void BoardRenderer::createDescriptors(VkDevice device)
@@ -406,14 +308,10 @@ void BoardRenderer::createDescriptors(VkDevice device)
         uint32_t binding;
         VkDescriptorImageInfo image;
     };
-    const ImageBinding images[] = {
-        {1, {shadowSampler_, shadowImage_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL}},
-        {3, visibilityMask_.descriptor()},
-        {4, sky_.descriptor()},
-        {5, contacts_.descriptor()},
-        {6, contacts_.geometry()},
-        {7, ballLight_.descriptor()},
-        {9, turf_.descriptor()}};
+    const ImageBinding images[] = {{1, shadows_.descriptor()}, {3, visibilityMask_.descriptor()},
+                                   {4, sky_.descriptor()},     {5, contacts_.descriptor()},
+                                   {6, contacts_.geometry()},  {7, ballLight_.descriptor()},
+                                   {9, turf_.descriptor()}};
     std::array<VkWriteDescriptorSet, 1 + std::size(images)> writes{};
     for (auto& write : writes)
     {
@@ -446,66 +344,6 @@ void BoardRenderer::createBallLightPipeline(VkDevice device)
     ballLightPipeline_ =
         createTrianglePipeline(device, ballLight_.pass(), layout_, ballLightExtent, fullscreen, rgb,
                                shaders::fullscreenVertex, shaders::ballLightFragment);
-}
-
-// Depth-only pipeline for casters; position is the only attribute it reads.
-void BoardRenderer::createShadowPipeline(VkDevice device)
-{
-    const VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4)};
-    shadowLayout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&range, 1});
-    const auto shadowShader = shader(device, shaders::shadowVertex, sizeof(shaders::shadowVertex));
-    VkPipelineShaderStageCreateInfo stage{};
-    stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stage.stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stage.module = shadowShader;
-    stage.pName = "main";
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &vertexBinding;
-    input.vertexAttributeDescriptionCount = 1;
-    input.pVertexAttributeDescriptions = vertexAttributes;
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = viewport.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_NONE;
-    raster.depthBiasEnable = VK_TRUE;
-    raster.depthBiasConstantFactor = 0.6f;
-    raster.depthBiasSlopeFactor = 1.45f; // Bound the bilinear taps around each corrected sample.
-    raster.lineWidth = 1;
-    VkPipelineMultisampleStateCreateInfo samples{};
-    samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineDepthStencilStateCreateInfo depth{};
-    depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS;
-    const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 2;
-    dynamic.pDynamicStates = states;
-    VkGraphicsPipelineCreateInfo config{};
-    config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    config.stageCount = 1;
-    config.pStages = &stage;
-    config.pVertexInputState = &input;
-    config.pInputAssemblyState = &assembly;
-    config.pViewportState = &viewport;
-    config.pRasterizationState = &raster;
-    config.pMultisampleState = &samples;
-    config.pDepthStencilState = &depth;
-    config.pDynamicState = &dynamic;
-    config.layout = shadowLayout_;
-    config.renderPass = shadowPass_;
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr,
-                                    shadowPipeline_.receive(device)));
 }
 
 void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing)
@@ -676,7 +514,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     if (!extent.width || !extent.height)
         return;
     turf_.prepare(commands);
-    bakeSky(commands);
+    sky_.record(commands);
     contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
     // The main shader statically samples these descriptors even in its sky-only
     // branch. Initialize their layouts on the first frame, then reuse them.
@@ -686,9 +524,8 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     const auto pulses = altarPulses_.update(world, view.ambientSeconds);
     const SceneData scene =
         makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
-                  contacts_.parameters(), linearShadows_, {pulses[0], pulses[1], pulses[2], pulses[3]});
+                  contacts_.parameters(), shadows_.linear(), {pulses[0], pulses[1], pulses[2], pulses[3]});
     board_ = camera.board;
-    lightViewProjection_ = scene.lightViewProjection;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.
     VkMemoryBarrier barrier{};
@@ -707,35 +544,17 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     if (skyPreview)
         return;
 
-    VkClearValue clear{};
-    clear.depthStencil = {1.0f, 0};
-    VkRenderPassBeginInfo begin{};
-    begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    begin.renderPass = shadowPass_;
-    begin.framebuffer = shadowFramebuffer_;
-    begin.renderArea.extent = {shadowSize, shadowSize};
-    begin.clearValueCount = 1;
-    begin.pClearValues = &clear;
-    vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
-    const VkViewport viewport{0, 0, float(shadowSize), float(shadowSize), 0, 1};
-    const VkRect2D scissor{{0, 0}, {shadowSize, shadowSize}};
-    vkCmdSetViewport(commands, 0, 1, &viewport);
-    vkCmdSetScissor(commands, 0, 1, &scissor);
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, shadowPipeline_);
+    shadows_.begin(commands);
     const VkDeviceSize offset = 0;
-    auto cast = [&](Mesh range, const glm::mat4& model)
-    {
-        const glm::mat4 mvp = lightViewProjection_ * model;
-        vkCmdPushConstants(commands, shadowLayout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(mvp), &mvp);
-        vkCmdDraw(commands, range.count, 1, range.first, 0);
-    };
     vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_.get(), &surfaceVertexOffset_);
     for (const Mesh range : surfaceRanges_)
         if (range.count)
-            cast(range, board_);
+            shadows_.cast(commands, range, scene.lightViewProjection * board_);
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
     if (ballAboveLava(level, world))
-        cast(ball_, modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
+        shadows_.cast(commands, ball_,
+                      scene.lightViewProjection *
+                          modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
     vkCmdEndRenderPass(commands);
 
     // Only the main pass samples this target. The producer uses the current shadow map.

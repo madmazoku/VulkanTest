@@ -12,21 +12,7 @@ namespace vt
 namespace
 {
 using namespace boardvk;
-using gpu::BloomData;
 using gpu::HeatData;
-
-VkFormat pickFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
-                    VkFormatFeatureFlags required, const char* error)
-{
-    for (auto format : candidates)
-    {
-        VkFormatProperties caps{};
-        vkGetPhysicalDeviceFormatProperties(physical, format, &caps);
-        if ((caps.optimalTilingFeatures & required) == required)
-            return format;
-    }
-    throw std::runtime_error(error);
-}
 
 // Prefer linear HDR floating-point so emissive runes, gems and lava survive into bloom.
 // Alpha carries direct visibility and is never gamma corrected.
@@ -38,16 +24,6 @@ VkFormat sceneColorFormat(VkPhysicalDevice physical)
     constexpr VkFormat candidates[] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
                                        VK_FORMAT_B8G8R8A8_SRGB};
     return pickFormat(physical, candidates, required, "No blendable HDR or sRGB Vulkan scene format");
-}
-
-// Bloom needs no alpha; B10G11R11 halves memory bandwidth on mobile GPUs when supported.
-VkFormat bloomColorFormat(VkPhysicalDevice physical)
-{
-    constexpr auto required =
-        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
-        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-    constexpr VkFormat candidates[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT};
-    return pickFormat(physical, candidates, required, "No filterable HDR Vulkan bloom format");
 }
 
 VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
@@ -62,19 +38,22 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 
 ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
                      VkFormat outputFormat, VkDescriptorImageInfo sight)
-    : extent_(extent)
+    : extent_(extent), color_(physical, device,
+                              imageInfo(extent, sceneColorFormat(physical),
+                                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+                              VK_IMAGE_ASPECT_COLOR_BIT),
+      depth_(physical, device,
+             imageInfo(extent, sampledDepthFormat(physical),
+                       VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+             VK_IMAGE_ASPECT_DEPTH_BIT),
+      bloom_(physical, device, extent, color_.view())
 {
-    const auto colorFormat = sceneColorFormat(physical);
-    const auto depth = sampledDepthFormat(physical);
-    color_ = Image(
-        physical, device,
-        imageInfo(extent_, colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-        VK_IMAGE_ASPECT_COLOR_BIT);
-    depth_ = Image(
-        physical, device,
-        imageInfo(extent_, depth, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-        VK_IMAGE_ASPECT_DEPTH_BIT);
+    createPass(physical, device);
+    createPipeline(device, output, outputFormat, sight);
+}
 
+void ScenePass::createPass(VkPhysicalDevice physical, VkDevice device)
+{
     VkAttachmentDescription attachments[2]{};
     for (auto& attachment : attachments)
     {
@@ -84,10 +63,10 @@ ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device, VkExtent2D exte
         attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     }
-    attachments[0].format = colorFormat;
+    attachments[0].format = sceneColorFormat(physical);
     attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    attachments[1].format = depth;
+    attachments[1].format = sampledDepthFormat(physical);
     attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 
@@ -123,133 +102,6 @@ ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device, VkExtent2D exte
     check(vkCreateRenderPass(device, &pass, nullptr, pass_.receive(device)));
     const VkImageView views[] = {color_.view(), depth_.view()};
     framebuffer_ = makeFramebuffer(device, pass_, views, extent_);
-
-    createBloom(physical, device);
-    createPipeline(device, output, outputFormat, sight);
-}
-
-void ScenePass::createBloom(VkPhysicalDevice physical, VkDevice device)
-{
-    const auto format = bloomColorFormat(physical);
-    bloomSampler_ = makeSampler(device, samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
-
-    // Downsample overwrites each mip; upsample loads it and adds the blurred coarser mip.
-    const auto makePass = [&](VkAttachmentLoadOp load, VkImageLayout initial)
-    {
-        VkAttachmentDescription color{};
-        color.format = format;
-        color.samples = VK_SAMPLE_COUNT_1_BIT;
-        color.loadOp = load;
-        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        color.initialLayout = initial;
-        color.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        const VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-        VkSubpassDescription subpass{};
-        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &ref;
-        const VkSubpassDependency dependencies[] = {
-            {VK_SUBPASS_EXTERNAL, 0,
-             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-             VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-             VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0},
-            {0, VK_SUBPASS_EXTERNAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-             VK_ACCESS_SHADER_READ_BIT, 0}};
-        VkRenderPassCreateInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        info.attachmentCount = 1;
-        info.pAttachments = &color;
-        info.subpassCount = 1;
-        info.pSubpasses = &subpass;
-        info.dependencyCount = std::size(dependencies);
-        info.pDependencies = dependencies;
-        RenderPass result;
-        check(vkCreateRenderPass(device, &info, nullptr, result.receive(device)));
-        return result;
-    };
-    bloomDownPass_ = makePass(VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED);
-    bloomUpPass_ = makePass(VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-
-    constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorSetLayoutBinding binding{0, type, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-    VkDescriptorSetLayoutCreateInfo setLayout{};
-    setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    setLayout.bindingCount = 1;
-    setLayout.pBindings = &binding;
-    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, bloomSetLayout_.receive(device)));
-
-    constexpr uint32_t setCount = 1 + static_cast<uint32_t>(bloomLevels);
-    const VkDescriptorPoolSize poolSize{type, setCount};
-    VkDescriptorPoolCreateInfo pool{};
-    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool.maxSets = setCount;
-    pool.poolSizeCount = 1;
-    pool.pPoolSizes = &poolSize;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, bloomPool_.receive(device)));
-
-    const auto allocSet = [&](VkImageView view, VkDescriptorSet& dst)
-    {
-        VkDescriptorSetAllocateInfo alloc{};
-        alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        alloc.descriptorPool = bloomPool_;
-        alloc.descriptorSetCount = 1;
-        alloc.pSetLayouts = &bloomSetLayout_.get();
-        check(vkAllocateDescriptorSets(device, &alloc, &dst));
-        const VkDescriptorImageInfo image{bloomSampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        VkWriteDescriptorSet write{};
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = dst;
-        write.dstBinding = 0;
-        write.descriptorCount = 1;
-        write.descriptorType = type;
-        write.pImageInfo = &image;
-        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
-    };
-    allocSet(color_.view(), bloomSceneSet_);
-
-    // Start at quarter resolution (1/4, 1/8, 1/16): 4x fewer pixels and 2 fewer TBDR passes on mobile.
-    VkExtent2D mipExtent = {std::max(1u, extent_.width / 2), std::max(1u, extent_.height / 2)};
-    for (auto& level : bloom_)
-    {
-        mipExtent = {std::max(1u, mipExtent.width / 2), std::max(1u, mipExtent.height / 2)};
-        level.extent = mipExtent;
-        level.image = Image(
-            physical, device,
-            imageInfo(mipExtent, format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-            VK_IMAGE_ASPECT_COLOR_BIT);
-        const VkImageView views[] = {level.image.view()};
-        level.downFramebuffer = makeFramebuffer(device, bloomDownPass_, views, mipExtent);
-        level.upFramebuffer = makeFramebuffer(device, bloomUpPass_, views, mipExtent);
-        allocSet(level.image.view(), level.readSet);
-    }
-
-    const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomData)};
-    bloomLayout_ = makePipelineLayout(device, bloomSetLayout_, {&range, 1});
-
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineColorBlendAttachmentState replace{};
-    replace.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                             VK_COLOR_COMPONENT_A_BIT;
-    bloomDownPipeline_ =
-        createTrianglePipeline(device, bloomDownPass_, bloomLayout_, extent_, input, replace,
-                               shaders::fullscreenVertex, shaders::bloomDownFragment, true, nullptr, true);
-
-    VkPipelineColorBlendAttachmentState additive = replace;
-    additive.blendEnable = VK_TRUE;
-    additive.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.colorBlendOp = VK_BLEND_OP_ADD;
-    additive.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.alphaBlendOp = VK_BLEND_OP_ADD;
-    bloomUpPipeline_ =
-        createTrianglePipeline(device, bloomUpPass_, bloomLayout_, extent_, input, additive,
-                               shaders::fullscreenVertex, shaders::bloomUpFragment, true, nullptr, true);
 }
 
 void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat outputFormat,
@@ -260,7 +112,7 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
         {sampler_, color_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
         {sampler_, depth_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
         sight,
-        {bloomSampler_, bloom_[0].image.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL}};
+        bloom_.descriptor()};
     constexpr uint32_t count = std::size(images);
     constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     VkDescriptorSetLayoutBinding bindings[count]{};
@@ -322,54 +174,6 @@ void ScenePass::begin(VkCommandBuffer commands) const
     begin.clearValueCount = std::size(clear);
     begin.pClearValues = clear;
     vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
-}
-
-void ScenePass::bloom(VkCommandBuffer commands) const
-{
-    const auto drawMip = [&](VkRenderPass pass, VkFramebuffer fb, VkExtent2D dst, VkExtent2D src,
-                             VkPipeline pipeline, VkDescriptorSet srcSet, float a, float b)
-    {
-        VkRenderPassBeginInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        info.renderPass = pass;
-        info.framebuffer = fb;
-        info.renderArea.extent = dst;
-        vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
-        const VkViewport viewport{0, 0, float(dst.width), float(dst.height), 0, 1};
-        const VkRect2D scissor{{0, 0}, dst};
-        vkCmdSetViewport(commands, 0, 1, &viewport);
-        vkCmdSetScissor(commands, 0, 1, &scissor);
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, bloomLayout_, 0, 1, &srcSet, 0,
-                                nullptr);
-        const BloomData push{{1.f / float(src.width), 1.f / float(src.height)},
-                             {1.f / float(dst.width), 1.f / float(dst.height)},
-                             {a, b}};
-        vkCmdPushConstants(commands, bloomLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
-        vkCmdDraw(commands, 3, 1, 0, 0);
-        vkCmdEndRenderPass(commands);
-    };
-
-    // Downsample from HDR scene into the 4-level pyramid (soft threshold only on mip 0).
-    VkExtent2D srcExtent = extent_;
-    VkDescriptorSet srcSet = bloomSceneSet_;
-    for (std::size_t i = 0; i < bloomLevels; ++i)
-    {
-        const float threshold = i == 0 ? 0.90f : 0.f;
-        const float knee = i == 0 ? 0.30f : 0.f;
-        drawMip(bloomDownPass_, bloom_[i].downFramebuffer, bloom_[i].extent, srcExtent, bloomDownPipeline_,
-                srcSet, threshold, knee);
-        srcExtent = bloom_[i].extent;
-        srcSet = bloom_[i].readSet;
-    }
-    // Upsample additively back to mip 0 for a smooth, wide optical falloff.
-    for (std::size_t i = bloomLevels - 1; i > 0; --i)
-    {
-        const auto& src = bloom_[i];
-        const auto& dst = bloom_[i - 1];
-        drawMip(bloomUpPass_, dst.upFramebuffer, dst.extent, src.extent, bloomUpPipeline_, src.readSet, 1.0f,
-                1.0f);
-    }
 }
 
 void ScenePass::composite(VkCommandBuffer commands, const BoardCamera& camera, const BoardView& view,
