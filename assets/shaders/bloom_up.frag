@@ -1,17 +1,14 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../../src/shader_interface.h"
 
 layout(location = 0) out vec4 pixel;
 layout(set = 0, binding = 0) uniform sampler2D source;
-layout(push_constant) uniform Params {
-    vec2 srcTexel;
-    vec2 dstInvSize;
-    float radius;
-    float weight;
-} params;
+layout(push_constant) uniform ParamsBlock { BloomData params; };
 
 void main() {
     vec2 uv = gl_FragCoord.xy * params.dstInvSize;
-    vec2 o = params.srcTexel * params.radius;
+    vec2 o = params.srcTexel * params.tuning.x;
     // 9-tap tent filter (1-2-1 / 2-4-2 / 1-2-1), blended additively onto the next larger mip.
     vec3 sum = texture(source, uv + vec2(-o.x, -o.y)).rgb;
     sum += 2.0 * texture(source, uv + vec2( 0.0, -o.y)).rgb;
@@ -22,5 +19,5 @@ void main() {
     sum += texture(source, uv + vec2(-o.x,  o.y)).rgb;
     sum += 2.0 * texture(source, uv + vec2( 0.0,  o.y)).rgb;
     sum += texture(source, uv + vec2( o.x,  o.y)).rgb;
-    pixel = vec4(sum * (params.weight / 16.0), 1.0);
+    pixel = vec4(sum * (params.tuning.y / 16.0), 1.0);
 }

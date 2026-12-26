@@ -11,12 +11,8 @@ namespace
 using namespace boardvk;
 constexpr uint32_t side = 1024;
 constexpr VkImageSubresourceRange colorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-struct MaskPush
-{
-    glm::vec4 parameters;
-    glm::vec2 origin;
-};
-static_assert(sizeof(MaskPush) == 24 && sizeof(glm::vec2) == 8);
+using gpu::MaskData;
+static_assert(sizeof(glm::vec2) == 8);
 
 VkFormat maskFormat(VkPhysicalDevice physical)
 {
@@ -45,8 +41,8 @@ void VisibilityMask::init(VkPhysicalDevice physical, VkDevice device)
 
 void VisibilityMask::createPipeline(VkDevice device)
 {
-    const VkPushConstantRange ranges[] = {{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(MaskPush)},
-                                          {VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(MaskPush), sizeof(float)}};
+    const VkPushConstantRange ranges[] = {{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(MaskData)},
+                                          {VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset, sizeof(float)}};
     VkPipelineLayoutCreateInfo layout{};
     layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
     layout.pushConstantRangeCount = std::size(ranges);
@@ -165,13 +161,13 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     {
         const float increment = float(elapsed) / FogClock::expired;
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, agePipeline_);
-        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, sizeof(MaskPush),
+        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset,
                            sizeof(increment), &increment);
         vkCmdDraw(commands, 3, 1, 0, 0);
     }
     if (!polygon.empty())
     {
-        const MaskPush push{parameters_, sight.origin};
+        const MaskData push{parameters_, {sight.origin, 0, 0}};
         const VkBuffer buffers[] = {vertices_, vertices_};
         const VkDeviceSize offsets[] = {0, sizeof(glm::vec2)};
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);

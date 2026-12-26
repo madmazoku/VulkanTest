@@ -1,6 +1,7 @@
 #pragma once
 
 #include "maze_layout.h"
+#include "shader_interface.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -26,7 +27,7 @@ struct ContactMaterial
 inline constexpr float standardBallRadius = .40f;
 inline constexpr unsigned boardTicksPerSecond = 120;
 inline constexpr float lavaHeight = -4.5f * standardBallRadius;
-inline constexpr float cupMaterialRadiusFactor = .80f;
+inline constexpr float cupMaterialRadiusFactor = gpu::goalChannelRadius;
 inline constexpr float throatScale = .84f;
 inline constexpr float holeBevelDepth = .28f;
 inline constexpr int holeCircleHalfSegments = 32;
@@ -41,16 +42,16 @@ struct BallSpec
 
 enum class BoardSurface : std::uint8_t
 {
-    Floor,
-    West,
-    East,
-    South,
-    North,
-    Hole,
-    Lava,
-    InnerWall,
-    WallTop,
-    Count
+    Floor = gpu::surfaceFloor,
+    West = gpu::surfaceWest,
+    East = gpu::surfaceEast,
+    South = gpu::surfaceSouth,
+    North = gpu::surfaceNorth,
+    Hole = gpu::surfaceHole,
+    Lava = gpu::surfaceLava,
+    InnerWall = gpu::surfaceInnerWall,
+    WallTop = gpu::surfaceWallTop,
+    Count = gpu::surfaceCount
 };
 
 enum class BoardMaterial : std::uint8_t
@@ -101,7 +102,7 @@ struct BoardMaterialRegion
     bool operator==(const BoardMaterialRegion&) const = default;
 };
 
-inline constexpr std::size_t maxBoardMaterialRegions = 4;
+inline constexpr std::size_t maxBoardMaterialRegions = gpu::materialRegionCount;
 inline constexpr float boardWallThickness = .48f;
 inline constexpr float boardCornerRadius = .24f;
 
@@ -114,7 +115,7 @@ struct BoardHole
 
 struct BoardCheckpoint
 {
-    static constexpr float captureRadiusFactor = .560f; // Centerline of the amethyst gem channel.
+    static constexpr float captureRadiusFactor = gpu::checkpointChannelRadius;
     glm::vec2 center{0};
     float radius = 0; // Full pad radius. A zero radius disables this slot.
     float captureRadius() const
@@ -124,7 +125,7 @@ struct BoardCheckpoint
     bool operator==(const BoardCheckpoint&) const = default;
 };
 
-inline constexpr std::size_t maxBoardCheckpoints = 2;
+inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - 2;
 
 // The pad radius also sets the scale of the carving. Reserve its complete
 // silhouette, including the tips of the four projecting stones (tools/bake_turf.py).
@@ -271,7 +272,7 @@ class GrassTrail
 {
   public:
     static constexpr unsigned lifetimeTicks = 3 * boardTicksPerSecond;
-    static constexpr std::size_t capacity = 32;
+    static constexpr std::size_t capacity = gpu::trailCapacity;
     struct Sample
     {
         glm::vec2 point;

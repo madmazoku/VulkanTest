@@ -13,11 +13,11 @@ void main() {
     pixel = vec4(0.0);
     if (scene.ball.w <= 0.0 || scene.ballFinish.y >= 1.0) return;
 
-    // Each texel looks at the sphere from one board-space direction. The four
+    // Each texel looks at the sphere from one board-space direction. The
     // slices sample R/d from 0 (distant disk) to 1 (contact point).
     vec2 size = scene.ballFinish.zw;
     float slice = floor(gl_FragCoord.y / size.y);
-    float ratio = slice / 3.0;
+    float ratio = slice / float(ballLightSlices - 1);
     float lon = 2.0 * pi * gl_FragCoord.x / size.x;
     float lat = pi * ((gl_FragCoord.y - slice * size.y - 0.5) / (size.y - 1.0) - 0.5);
     vec3 axis = vec3(cos(lon) * cos(lat), sin(lon) * cos(lat), sin(lat));

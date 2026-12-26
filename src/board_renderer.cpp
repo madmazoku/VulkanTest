@@ -21,80 +21,16 @@ namespace
 {
 using namespace boardvk;
 
-constexpr std::size_t trailBlock = 8;
-
-// Shared by every draw of the main pass. Matches board_scene.glsl.
-struct Scene
-{
-    glm::mat4 viewProjection;
-    glm::mat4 lightViewProjection;
-    glm::vec4 lightDirection; // World-space direction towards the light.
-    glm::vec4 eye;
-    glm::vec4 boardSize;
-    glm::vec4 floorFinish; // Smooth and rough rolling resistance, pattern flag, blend half-width.
-    std::array<glm::vec4, maxBoardMaterialRegions> materialRegions;
-    std::array<glm::vec4, maxBoardMaterialRegions> regionAppearance;
-    std::array<glm::vec4, 4> markers;     // center, radius, capture progress; start/goal/checkpoints.
-    std::array<glm::vec4, 4> markerPaint; // Tint RGB and start/goal highlight or checkpoint visit flag.
-    glm::vec2 cup;                        // Material radius and rolling resistance.
-    float checkpointRadiusFactor;
-    float wireframe;
-    glm::vec4 lava;      // impact xy, flash intensity, animation time.
-    glm::vec4 skyOffset; // Sky displacement and framebuffer extent.
-    SkyMotion sky;
-    glm::vec4 sight;  // Inverse field extent, wall half-width and maximum distance.
-    glm::vec4 shadow; // World units per texel, receiver slope scale, linear filtering, reserved.
-    glm::vec3 roomUp;
-    float skyBrightness;
-    glm::vec4 ball;    // Board-space center and radius. A zero radius disables the caster.
-    glm::vec4 contact; // Inverse map span, wall height, throat scale, light reach in pit radii.
-    glm::mat4 worldToBoard;
-    glm::vec4 ballPaint;  // Linear RGB and panel flag.
-    glm::vec4 ballFinish; // Roughness, metallic, directional map width and slice height.
-    glm::mat4 boardToBall;
-    glm::vec4 masonry; // Half frame width and inner corner radius, in board units.
-    glm::vec4 trailParams{};
-    std::array<glm::vec4, GrassTrail::capacity / trailBlock> trailBounds{};
-    std::array<glm::vec4, GrassTrail::capacity> trailPoints{};
-    std::array<glm::uvec4, 2> altarRunes{};
-    glm::vec4 altarCapture{}; // Capture-zone occupancy for sites 0..3 (2.0 = goal complete).
-    glm::vec4 altarPulse{};   // Brief surge-dip-lock completion pulse for sites 0..3.
-};
-static_assert(maxBoardMaterialRegions == 4 && offsetof(Scene, roomUp) == 560 &&
-              offsetof(Scene, skyBrightness) == 572 && offsetof(Scene, ball) == 576 &&
-              offsetof(Scene, ballPaint) == 672 && offsetof(Scene, boardToBall) == 704 &&
-              offsetof(Scene, trailParams) == 784 && offsetof(Scene, altarRunes) == 1376 &&
-              offsetof(Scene, altarCapture) == 1408 && offsetof(Scene, altarPulse) == 1424 &&
-              GrassTrail::capacity == 32 && trailBlock == 8 && sizeof(Scene) == 1440 &&
-              sizeof(SkyMotion) == 32 && offsetof(SkyMotion, meteorHead) == 16);
+using gpu::SceneData;
+using gpu::trailBlock;
 
 // Level buffer order: floor lattice and garden, std430 light grid, vertices.
-static_assert(FloorPattern::side == 32 && sizeof(FloorPattern::Samples) == 4096);
-static_assert(sizeof(glm::ivec4) == 16);
-static_assert(LavaLightGrid::side == 16 && sizeof(LavaLightGrid::ranges) == 256 * 8 &&
-              sizeof(glm::vec4) == 16);
-
-struct Push
-{
-    glm::mat4 model;
-    glm::vec4 color;
-    glm::vec4 options; // x: shading mode, y: surface chart.
-};
-static_assert(sizeof(Push) == 96 && offsetof(Push, color) == 64);
-
-enum Surface : int
-{
-    Flat = 0,
-    Lit = 1,
-    Football = 2,
-    Floor = 3,
-    LavaGlow = 4,
-    Sky = 5
-};
+static_assert(sizeof(FloorPattern::Samples) % 16 == 0 && sizeof(LavaLightGrid::ranges) % 16 == 0 &&
+              sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
 constexpr VkExtent2D skyExtent{1024, 1024};
-// Four distance slices of 32 longitudes by 16 latitudes. See ball_light.frag.
-constexpr VkExtent2D ballLightExtent{32, 4 * 16};
+// Distance slices of 32 longitudes by 16 latitudes. See ball_light.frag.
+constexpr VkExtent2D ballLightExtent{32, gpu::ballLightSlices * 16};
 constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
 constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)},
@@ -160,20 +96,20 @@ glm::vec4 appearance(BoardMaterial material)
     switch (material)
     {
     case BoardMaterial::Smooth:
-        return {1, 1, 1, 1}; // Alpha selects turf shading in the material overrides.
+        return {1, 1, 1, gpu::finishSmooth};
     case BoardMaterial::Hole:
-        return {.26f, .22f, .20f, 0};
+        return {.26f, .22f, .20f, gpu::finishPlain};
     case BoardMaterial::Grip:
-        return {1, 1, 1, 2}; // Both floor finishes share one physical scale.
+        return {1, 1, 1, gpu::finishRough}; // Both floor finishes share one physical scale.
     case BoardMaterial::Cup:
-        return {.40f, .34f, .19f, 3};
+        return {.40f, .34f, .19f, gpu::finishCup};
     case BoardMaterial::Border:
-        return {.23f, .38f, .45f, 0};
+        return {.23f, .38f, .45f, gpu::finishPlain};
     }
     return glm::vec4(1);
 }
 
-void packTrail(Scene& scene, const WorldFrame& world, float ballRadius)
+void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
 {
     const auto path = world.grassTrail.samples();
     const float width = .82f * ballRadius;
@@ -212,43 +148,41 @@ float completionPulse(float age)
     return glm::mix(glm::mix(0.95f * up1, -0.28f, dip), 0.f, up2);
 }
 
-Scene makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
-                const BoardCamera& camera, const BoardView& view, const BoardMesh& mesh, glm::vec4 sight,
-                glm::vec2 contact, bool linearShadows, glm::vec4 altarPulse)
+SceneData makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
+                    const BoardCamera& camera, const BoardView& view, const BoardMesh& mesh, glm::vec4 sight,
+                    glm::vec2 contact, bool linearShadows, glm::vec4 altarPulse)
 {
     const auto shadow = makeShadowProjection(camera, level, world);
     const auto& ball = view.ballAppearance;
-    Scene scene{
-        camera.viewProjection,
-        shadow.viewProjection,
-        glm::vec4(camera.lightDirection, 0),
-        glm::vec4(camera.eye, 1),
-        glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight),
-        {level.surfaces[static_cast<std::size_t>(BoardMaterial::Smooth)].rollingResistance,
-         level.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance,
-         level.floorPatternSeed ? 1.f : 0.f, GardenGrid::gravelRadius},
-        {},
-        {},
-        {},
-        {},
-        {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
-         level.surfaces[static_cast<std::size_t>(BoardMaterial::Cup)].rollingResistance},
-        BoardCheckpoint::captureRadiusFactor,
-        view.wireframe ? 1.f : 0.f,
-        {},
-        glm::vec4(camera.skyOffset, float(extent.width), float(extent.height)),
-        makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height),
-        sight,
-        {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f},
-        camera.roomUp,
-        view.skyBrightness,
-        glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f),
-        glm::vec4(contact, throatScale, LavaLightGrid::reach),
-        glm::transpose(camera.board), // Pure rotation in both cameras.
-        {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f},
-        {ball.roughness, ball.metallic, float(ballLightExtent.width), float(ballLightExtent.height / 4)},
-        glm::transpose(glm::mat4_cast(world.ball.orientation)),
-        {.5f * boardWallThickness, boardCornerRadius, 0, 0}};
+    const auto sky = makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height);
+    const auto rolling = [&level](BoardMaterial material)
+    { return level.surfaces[static_cast<std::size_t>(material)].rollingResistance; };
+    SceneData scene{};
+    scene.viewProjection = camera.viewProjection;
+    scene.lightViewProjection = shadow.viewProjection;
+    scene.lightDirection = glm::vec4(camera.lightDirection, 0);
+    scene.eye = glm::vec4(camera.eye, 1);
+    scene.boardSize = glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight);
+    scene.floorFinish = {rolling(BoardMaterial::Smooth), rolling(BoardMaterial::Grip),
+                         level.floorPatternSeed ? 1.f : 0.f, GardenGrid::gravelRadius};
+    scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
+                 rolling(BoardMaterial::Cup)};
+    scene.wireframe = view.wireframe ? 1.f : 0.f;
+    scene.skyOffset = glm::vec4(camera.skyOffset, float(extent.width), float(extent.height));
+    scene.skyMotion = {sky.spin, sky.drift, sky.meteorLight};
+    scene.meteor = {sky.meteorHead, sky.meteorDirection};
+    scene.sight = sight;
+    scene.shadow = {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f};
+    scene.roomUp = camera.roomUp;
+    scene.skyBrightness = view.skyBrightness;
+    scene.ball = glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f);
+    scene.contact = glm::vec4(contact, throatScale, LavaLightGrid::reach);
+    scene.worldToBoard = glm::transpose(camera.board); // Pure rotation in both cameras.
+    scene.ballPaint = {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f};
+    scene.ballFinish = {ball.roughness, ball.metallic, float(ballLightExtent.width),
+                        float(ballLightExtent.height / gpu::ballLightSlices)};
+    scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
+    scene.masonry = {.5f * boardWallThickness, boardCornerRadius, 0, 0};
     packTrail(scene, world, level.ball.radius);
     const auto altars = level.altars();
     for (std::size_t i = 0; i < altars.size(); ++i)
@@ -376,7 +310,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         check(vkMapMemory(device, verticesMemory_, 0, bytes, 0, &mapped));
         std::memcpy(mapped, geometry.data(), static_cast<std::size_t>(bytes));
         vkUnmapMemory(device, verticesMemory_);
-        createBuffer(physicalDevice, device, sizeof(Scene),
+        createBuffer(physicalDevice, device, sizeof(SceneData),
                      VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, scene_, sceneMemory_);
 
@@ -508,7 +442,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         setInfo.descriptorSetCount = 1;
         setInfo.pSetLayouts = &descriptorLayout_;
         check(vkAllocateDescriptorSets(device, &setInfo, &descriptors_));
-        const VkDescriptorBufferInfo sceneInfo{scene_, 0, sizeof(Scene)};
+        const VkDescriptorBufferInfo sceneInfo{scene_, 0, sizeof(SceneData)};
         const VkDescriptorImageInfo shadowInfo{shadowSampler_, shadowView_,
                                                VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL};
         const auto sightInfo = visibilityMask_.descriptor();
@@ -548,7 +482,7 @@ void BoardRenderer::init(VkPhysicalDevice physicalDevice, VkDevice device)
         vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
 
         const VkPushConstantRange drawRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
-                                            sizeof(Push)};
+                                            sizeof(gpu::DrawData)};
         VkPipelineLayoutCreateInfo layout{};
         layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
         layout.setLayoutCount = 1;
@@ -933,8 +867,9 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
             pulseStart_[i] = -10.f;
         altarPulse[static_cast<glm::length_t>(i)] = completionPulse(view.ambientSeconds - pulseStart_[i]);
     }
-    const Scene scene = makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
-                                  contacts_.parameters(), linearShadows_, altarPulse);
+    const SceneData scene =
+        makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
+                  contacts_.parameters(), linearShadows_, altarPulse);
     board_ = camera.board;
     lightViewProjection_ = scene.lightViewProjection;
 
@@ -945,7 +880,7 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     vkCmdPipelineBarrier(commands,
                          VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                          VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &barrier, 0, nullptr, 0, nullptr);
-    vkCmdUpdateBuffer(commands, scene_, 0, sizeof(Scene), &scene);
+    vkCmdUpdateBuffer(commands, scene_, 0, sizeof(SceneData), &scene);
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_UNIFORM_READ_BIT;
     vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
@@ -1008,12 +943,12 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
                             nullptr);
     const VkDeviceSize offset = 0;
-    auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, Surface surface,
+    auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, int mode,
                     glm::quat orientation = glm::quat(1, 0, 0, 0), float chart = -1)
     {
-        const Push push{modelMatrix(board_, position, scale, orientation),
-                        glm::convertSRGBToLinear(color),
-                        {float(surface), chart, 0, 0}};
+        const gpu::DrawData push{modelMatrix(board_, position, scale, orientation),
+                                 glm::convertSRGBToLinear(color),
+                                 {float(mode), chart, 0, 0}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
@@ -1024,7 +959,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
     if (skyOnly)
     {
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
-        draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky);
+        draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), gpu::drawSky);
         return;
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset_);
@@ -1033,20 +968,20 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         if (!surfaceRanges_[i].count)
             continue;
         const auto material = baseMaterial(static_cast<BoardSurface>(i));
-        const auto shading = material == BoardMaterial::Smooth ? Floor : Lit;
+        const auto shading = material == BoardMaterial::Smooth ? gpu::drawFloor : gpu::drawLit;
         draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1}, shading,
              glm::quat(1, 0, 0, 0), float(i));
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     if (ballAboveLava(level, world))
-        draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, Football,
+        draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, gpu::drawFootball,
              world.ball.orientation);
-    draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), Sky);
+    draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), gpu::drawSky);
     if (glow_.count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);
         vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_, &surfaceVertexOffset_);
-        draw(glow_, glm::vec3(0), glm::vec3(1), glm::vec4(1), LavaGlow);
+        draw(glow_, glm::vec3(0), glm::vec3(1), glm::vec4(1), gpu::drawLavaGlow);
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_, &offset);
     }
     // Alpha-blend beacons with soft cone edges so both inactive and active beams
@@ -1060,7 +995,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
         if (height <= 0.f)
             return;
         draw(beacon_, {p, base}, {radius * .27f, radius * .27f, height},
-             {tint, glm::mix(.36f, .60f, progress)}, Flat);
+             {tint, glm::mix(.36f, .60f, progress)}, gpu::drawBeacon);
     };
     beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)

@@ -9,7 +9,7 @@ namespace vt
 class FloorPattern
 {
   public:
-    static constexpr int side = 32;
+    static constexpr int side = gpu::floorPatternSide;
     using Samples = std::array<float, side * side>;
     explicit FloorPattern(const LevelDefinition& level);
     bool roughAt(glm::vec2 position) const;

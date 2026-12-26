@@ -1,12 +1,11 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../../src/shader_interface.h"
 
 layout(location = 0) in vec2 a;
 layout(location = 1) in vec2 b;
 
-layout(push_constant) uniform Mask {
-    vec4 parameters; // Inverse XY extent, wall half-width, distance limit.
-    vec2 origin;
-} mask;
+layout(push_constant) uniform MaskBlock { MaskData mask; };
 
 // Edge-local coordinates in units of the distance limit. The fan is zero everywhere.
 layout(location = 0) out vec2 edgePoint;
@@ -17,7 +16,7 @@ void main() {
     reveal = mask.parameters.z / mask.parameters.w;
     vec2 p;
     if (gl_VertexIndex < 3) {
-        p = gl_VertexIndex == 0 ? mask.origin : gl_VertexIndex == 1 ? a : b;
+        p = gl_VertexIndex == 0 ? mask.origin.xy : gl_VertexIndex == 1 ? a : b;
         edgePoint = vec2(0);
         edgeLength = 0.0;
     } else {

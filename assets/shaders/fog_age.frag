@@ -1,6 +1,8 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../../src/shader_interface.h"
 
-layout(push_constant) uniform Fade { layout(offset = 24) float increment; } fade;
+layout(push_constant) uniform Fade { layout(offset = fogAgeOffset) float increment; } fade;
 layout(location = 0) out vec2 delta;
 
 void main() {

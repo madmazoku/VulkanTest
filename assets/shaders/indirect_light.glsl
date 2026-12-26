@@ -33,7 +33,7 @@ vec3 ballRadiance(vec3 direction, float ratio) {
     float u = dot(direction.xy, direction.xy) > 1e-10 ? atan(direction.y, direction.x) / (2.0 * pi) : 0.0;
     float v = asin(clamp(direction.z, -1.0, 1.0)) / pi + 0.5;
     float height = scene.ballFinish.w;
-    float slice = 3.0 * ratio;
+    float slice = float(ballLightSlices - 1) * ratio;
     float lower = min(floor(slice), 2.0);
     vec2 uv = vec2(u, 0.25 * (lower + (0.5 + v * (height - 1.0)) / height));
     vec3 a = textureLod(ballLightMap, uv, 0.0).rgb;
@@ -141,19 +141,19 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
             vec3 ray = q - p;
             float facing = clamp(dot(n, ray) * inversesqrt(max(dot(ray, ray), 1e-8)), 0.0, 1.0);
             vec2 halfSize = 0.5 * scene.boardSize.xy;
-            float chart = 7.0;
+            float chart = float(surfaceInnerWall);
             vec2 point = xy;
             if (abs(xy.x) > halfSize.x - 0.12) {
-                chart = xy.x < 0.0 ? 1.0 : 2.0;
+                chart = float(xy.x < 0.0 ? surfaceWest : surfaceEast);
                 point = q.yz;
             } else if (abs(xy.y) > halfSize.y - 0.12) {
-                chart = xy.y < 0.0 ? 3.0 : 4.0;
+                chart = float(xy.y < 0.0 ? surfaceSouth : surfaceNorth);
                 point = q.xz;
             }
             float coating = 0.0;
             bool chartOverride;
             vec3 unusedEmission;
-            vec3 color = surfacePaint(point, chart, masonryAlbedo(chart != 7.0), false,
+            vec3 color = surfacePaint(point, chart, masonryAlbedo(chart != float(surfaceInnerWall)), false,
                                       coating, mat2(0), false, chartOverride, unusedEmission).color;
             return facing * patchVisibility(p, q, ball) * diffuseSource(q, vec3(-toward, 0.0), color, 0.0);
         }

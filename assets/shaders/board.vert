@@ -20,7 +20,8 @@ void main() {
     // three corners leaves the distance to the nearest edge unchanged.
     int corner = gl_VertexIndex % 3;
     triangleCoord = vec2(corner == 0, corner == 1);
-    if (draw.options.x == 5.0) {
+    int mode = int(draw.options.x);
+    if (mode == drawSky) {
         // Clockwise in framebuffer coordinates after the projection's Vulkan Y flip.
         vec2 corners[3] = vec2[3](vec2(-1,-1), vec2(-1,3), vec2(3,-1));
         vec2 p = corners[gl_VertexIndex];
@@ -36,7 +37,7 @@ void main() {
     gl_Position = scene.viewProjection * world;
     // The ball samples the same board-space contact field as the static geometry.
     // Its pattern still rotates with the mesh through localDirection.
-    localPosition = draw.options.x == 2.0 ? (scene.worldToBoard * world).xyz : position;
+    localPosition = mode == drawFootball ? (scene.worldToBoard * world).xyz : position;
     localDirection = normal;
     worldPosition = world.xyz;
     worldNormal = normalize(transpose(inverse(mat3(draw.model))) * normal);
