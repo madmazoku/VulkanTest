@@ -17,6 +17,7 @@ constexpr Topic topics[] = {
     {"zoom-distance", zoomDistanceChecks},
     {"ball-framing", ballFramingChecks},
     {"garden", gardenChecks},
+    {"lava-flash", lavaFlashChecks},
     {"shadows", shadowChecks},
     {"sky", skyChecks},
     {"convection", convectionChecks},

@@ -17,9 +17,6 @@ namespace vt
 namespace
 {
 constexpr float gravity = 9.81f;
-constexpr unsigned lossPresentationTicks = 72; // 0.6 seconds after reaching lava at 120 Hz.
-constexpr unsigned flashTicks = 60;            // Leave 0.1 seconds of calm before respawn.
-static_assert(flashTicks < lossPresentationTicks);
 constexpr float fallPlaybackRate = .55f;
 constexpr float fallSlowdownSeconds = .14f;
 
@@ -83,7 +80,7 @@ void BoardSimulation::spawnBall(glm::vec2 spawn)
 {
     frame_.ball = {};
     frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + level_.ball.radius);
-    frame_.lavaFlash = 0;
+    frame_.lavaContactTick.reset();
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = frame_.ball.position.z;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
@@ -165,19 +162,18 @@ void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
     const float fraction = (previous.z - contactHeight) / (previous.z - current.z);
     const glm::vec3 contact = glm::mix(previous, current, fraction);
     // Only a pit or the outside of the frame leads this deep. Both lose the ball,
-    // but only a pit triggers the lava impact flash.
+    // but only a pit has lava to hit.
     frame_.falling = true;
     ++frame_.losses;
     frame_.fallOrigin = contact;
-    frame_.lavaFlash = overPit(mesh_->holes(), glm::vec2(contact)) ? 1.f : 0.f;
+    if (overPit(mesh_->holes(), glm::vec2(contact)))
+        frame_.lavaContactTick = frame_.tick;
     events.add(BallLost());
 }
 
 bool BoardSimulation::advanceFall(StepEvents& events)
 {
     ++lossTicks_;
-    if (frame_.lavaFlash > 0.f)
-        frame_.lavaFlash = std::max(0.f, 1.f - float(lossTicks_) / flashTicks);
     if (lossTicks_ < lossPresentationTicks)
         return false;
     spawnBall(frame_.activeCheckpoint ? level_.checkpoints[*frame_.activeCheckpoint].center : level_.start);

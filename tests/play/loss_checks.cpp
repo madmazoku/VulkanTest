@@ -28,19 +28,17 @@ void lavaFallChecks()
     expect(rolledOverLip && prototype.frame().falling && entry.position.z < -largeLevel.ball.radius &&
                entry.velocity.z < 0,
            "Loss is confirmed only below the mouth after a continuous descent over the rim");
-    expect(prototype.frame().lavaFlash > .9f && entry.position.z - largeLevel.ball.radius <= lavaHeight &&
+    expect(prototype.frame().lavaContactTick == prototype.frame().tick &&
+               entry.position.z - largeLevel.ball.radius <= lavaHeight &&
                glm::distance(glm::vec2(prototype.frame().fallOrigin), firstHole.center) < firstHole.radius &&
                std::abs(prototype.frame().fallOrigin.z - largeLevel.ball.radius - lavaHeight) < .0001f,
-           "Only a hit on the lava surface triggers the localized loss flash");
+           "The loss records when and where the ball hit the lava surface");
     steps(prototype, 8);
     expect(prototype.frame().falling && prototype.frame().ball.position.z < entry.position.z,
            "A confirmed loss continues along the simulated trajectory");
-    steps(prototype, 22);
-    expect(std::abs(prototype.frame().lavaFlash - .5f) < .0001f,
-           "The impact is still active after 0.25 seconds");
-    steps(prototype, 30);
-    expect(prototype.frame().lavaFlash == 0.f && prototype.frame().falling,
-           "The flash and heat pulse end before the camera leaves the pit");
+    steps(prototype, 52);
+    expect(prototype.frame().lavaContactTick == prototype.frame().tick - 60 && prototype.frame().falling,
+           "The moment of contact stays known while the ball sinks");
     int waiting = 60;
     while (!prototype.frame().respawns && waiting < 145)
     {
@@ -51,7 +49,7 @@ void lavaFallChecks()
     const auto marks = prototype.frame().grassTrail.samples();
     expect(marks.size() > 1 && marks.back().start && marks.back().point == largeLevel.start,
            "Surviving prints must not connect the pit to the respawn point");
-    expect(!prototype.frame().falling && prototype.frame().lavaFlash == 0.f &&
+    expect(!prototype.frame().falling && !prototype.frame().lavaContactTick &&
                prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
                    glm::vec3(largeLevel.start,
@@ -95,14 +93,14 @@ void offBoardChecks()
     expect(board.frame().ball.position.x > board.level().halfSize.x + boardWallThickness &&
                board.frame().losses == 0,
            "The test throw must clear the outer frame");
-    bool offBoardFlash = false;
+    bool touchedLava = false;
     for (int i = 0; i < 2000 && !board.frame().respawns; ++i)
     {
         board.step({{}, 0});
-        offBoardFlash |= board.frame().lavaFlash != 0.f;
+        touchedLava |= board.frame().lavaContactTick.has_value();
     }
     expect(board.frame().losses == 1 && board.frame().respawns == 1 && !board.frame().falling &&
-               !offBoardFlash && glm::distance(board.frame().ball.position, homeBall) < .01f,
-           "A ball that leaves the board is lost once, skips the lava flash and respawns");
+               !touchedLava && glm::distance(board.frame().ball.position, homeBall) < .01f,
+           "A ball that leaves the board is lost once, touches no lava and respawns");
 }
 } // namespace vt::checks

@@ -31,8 +31,7 @@ class Renderer
     // Opens an interface frame. False means that nothing can be drawn now.
     [[nodiscard]] bool beginFrame(SDL_Window* window, std::uint32_t minimumImages = 2);
     // True when the swapchain accepted the present request, including VK_SUBOPTIMAL_KHR.
-    bool drawFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
-                   const BoardView& view, const VisibilityFrame& sight);
+    bool drawFrame(const FrameScene& frame);
 
     // Allow captureNextFrame(). Call before start(): the swapchain must support copying.
     void enableFrameCapture();
@@ -65,8 +64,7 @@ class Renderer
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
     bool surfaceUsable(VkResult result);
-    void record(VkCommandBuffer commands, const LevelDefinition& level, const BoardDrawing& drawing,
-                const WorldFrame& world, const BoardView& view, const VisibilityFrame& sight, bool capture);
+    void record(VkCommandBuffer commands, const FrameScene& frame, bool capture);
 
     std::atomic<unsigned> validationErrors_{0};
     std::optional<boardvk::Instance> instance_;

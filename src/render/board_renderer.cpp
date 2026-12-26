@@ -1,19 +1,17 @@
 #include "render/board_renderer.h"
 #include "board_shaders.h"
-#include "play/hold_trigger.h"
+#include "render/scene_data.h"
 #include "render/vk/vulkan_helpers.h"
-#include "view/visual_geometry.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <glm/ext/matrix_clip_space.hpp>
+#include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/gtc/color_space.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -24,46 +22,17 @@ namespace
 using namespace boardvk;
 
 using gpu::SceneData;
-using gpu::trailBlock;
 
 // Level buffer order: floor lattice and garden, std430 light grid, vertices.
 static_assert(sizeof(FloorPattern::Samples) % 16 == 0 && sizeof(LavaLightGrid::ranges) % 16 == 0 &&
               sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
-// Distance slices of 32 longitudes by 16 latitudes. See ball_light.frag.
-constexpr VkExtent2D ballLightExtent{32, gpu::ballLightSlices * 16};
 constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
 constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)},
     {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, normal)},
     {2, 0, VK_FORMAT_R32_SFLOAT, offsetof(BoardVertex, opacity)},
     {3, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(BoardVertex, materialPoint)}};
-
-constexpr glm::vec3 startTint{.18f, .58f, 1.00f};
-constexpr glm::vec3 respawnTint{.58f, .95f, 1.00f};
-constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
-
-glm::vec3 goalTint(GoalState goal)
-{
-    return goal == GoalState::Complete ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
-}
-
-glm::vec3 checkpointTint(bool active)
-{
-    return active ? respawnTint : inactiveCheckpointTint;
-}
-
-float checkpointProgress(const WorldFrame& world, std::size_t index)
-{
-    if (world.activeCheckpoint == index)
-        return 1.f;
-    return world.chargingCheckpoint == index ? world.checkpointHold : 0.f;
-}
-
-bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world)
-{
-    return world.ball.position.z + level.ball.radius > lavaHeight;
-}
 
 void sphere(std::vector<BoardVertex>& v)
 {
@@ -114,124 +83,6 @@ glm::mat4 modelMatrix(const glm::mat4& board, glm::vec3 position, glm::vec3 scal
     return glm::scale(board * glm::translate(glm::mat4(1), position) * glm::mat4_cast(orientation), scale);
 }
 
-glm::vec4 appearance(BoardMaterial material)
-{
-    switch (material)
-    {
-    case BoardMaterial::Smooth:
-        return {1, 1, 1, gpu::finishSmooth};
-    case BoardMaterial::Hole:
-        return {.26f, .22f, .20f, gpu::finishPlain};
-    case BoardMaterial::Grip:
-        return {1, 1, 1, gpu::finishRough}; // Both floor finishes share one physical scale.
-    case BoardMaterial::Cup:
-        return {.40f, .34f, .19f, gpu::finishCup};
-    case BoardMaterial::Border:
-        return {.23f, .38f, .45f, gpu::finishPlain};
-    }
-    return glm::vec4(1);
-}
-
-void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
-{
-    const auto path = world.grassTrail.samples();
-    const float width = .82f * ballRadius;
-    scene.trailParams = {float(path.size()), 1.f / width, 0, 0};
-    for (std::size_t i = 0; i < path.size(); ++i)
-    {
-        const auto& sample = path[i];
-        const auto end = sample.point;
-        const auto begin = sample.start ? end : path[i - 1].point;
-        const float length2 = glm::dot(end - begin, end - begin);
-        const float age = float(world.tick - sample.tick) / GrassTrail::lifetimeTicks;
-        scene.trailPoints[i] = {end, age, length2 > 1.e-12f ? 1.f / length2 : 0.f};
-        // Include the segment crossing each block boundary, even on a fast straight run.
-        auto& bounds = scene.trailBounds[i / trailBlock];
-        if (i % trailBlock == 0)
-            bounds = {begin - width, begin + width};
-        bounds = {glm::min(glm::vec2(bounds), end - width),
-                  glm::max(glm::vec2(bounds.z, bounds.w), end + width)};
-    }
-}
-
-SceneData makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
-                    const BoardCamera& camera, const BoardView& view, const BoardMesh& mesh, glm::vec4 sight,
-                    glm::vec2 contact, bool linearShadows, glm::vec4 altarPulse)
-{
-    const auto shadow = makeShadowProjection(camera, level, world);
-    const auto& ball = view.ballAppearance;
-    const auto sky = makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height);
-    const auto rolling = [&level](BoardMaterial material)
-    { return level.surfaces[static_cast<std::size_t>(material)].rollingResistance; };
-    SceneData scene{};
-    scene.viewProjection = camera.viewProjection;
-    scene.lightViewProjection = shadow.viewProjection;
-    scene.lightDirection = glm::vec4(camera.lightDirection, 0);
-    scene.eye = glm::vec4(camera.eye, 1);
-    scene.boardSize = glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight);
-    scene.floorFinish = {rolling(BoardMaterial::Smooth), rolling(BoardMaterial::Grip),
-                         level.floorPatternSeed ? 1.f : 0.f, GardenGrid::gravelRadius};
-    scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
-                 rolling(BoardMaterial::Cup)};
-    scene.wireframe = view.wireframe ? 1.f : 0.f;
-    scene.skyOffset = glm::vec4(camera.skyOffset, float(extent.width), float(extent.height));
-    scene.skyMotion = {sky.spin, sky.drift, sky.meteorLight};
-    scene.meteor = {sky.meteorHead, sky.meteorDirection};
-    scene.sight = sight;
-    scene.shadow = {shadow.texelSize, shadow.slopeScale, linearShadows ? 1.f : 0.f, 0.f};
-    scene.roomUp = camera.roomUp;
-    scene.skyBrightness = view.skyBrightness;
-    scene.ball = glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f);
-    scene.contact = glm::vec4(contact, throatScale, LavaLightGrid::reach);
-    scene.worldToBoard = glm::transpose(camera.board); // Pure rotation in both cameras.
-    scene.ballPaint = {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f};
-    scene.ballFinish = {ball.roughness, ball.metallic, float(ballLightExtent.width),
-                        float(ballLightExtent.height / gpu::ballLightSlices)};
-    scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
-    scene.masonry = {.5f * boardWallThickness, boardCornerRadius, 0, 0};
-    packTrail(scene, world, level.ball.radius);
-    scene.markers[0] = {level.start, level.startRadius, 0};
-    scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
-    scene.markerPaint[0] = {startTint, world.activeCheckpoint ? 0.f : 1.f};
-    scene.markerPaint[1] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
-    scene.altarCapture = {
-        0.f, world.goal == GoalState::Complete ? 2.f : (world.goal == GoalState::InGoal ? 1.f : 0.f), 0.f,
-        0.f};
-    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
-    {
-        const bool active = world.activeCheckpoint == i;
-        const auto& pad = level.checkpoints[i];
-        scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
-        scene.markerPaint[2 + i] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
-        const bool inZone =
-            world.chargingCheckpoint == i || ballInZone(HoldZone{pad.center, pad.captureRadius()}, world);
-        scene.altarCapture[static_cast<glm::length_t>(2 + i)] = inZone ? 1.f : 0.f;
-    }
-    for (auto& paint : scene.markerPaint)
-        paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.
-    const auto phrases = altarRunePhrases(level.floorPatternSeed);
-    for (std::size_t site = 0; site < phrases.size(); ++site)
-    {
-        std::uint32_t lo = 0, hi = 0;
-        for (std::size_t slot = 0; slot < 6; ++slot)
-        {
-            lo |= std::uint32_t(phrases[site][slot]) << (5u * slot);
-            hi |= std::uint32_t(phrases[site][slot + 6]) << (5u * slot);
-        }
-        scene.altarRunes[site / 2][2 * (site % 2)] = lo;
-        scene.altarRunes[site / 2][2 * (site % 2) + 1] = hi;
-    }
-    scene.altarPulse = altarPulse;
-    scene.lava = {glm::vec2(world.fallOrigin), world.lavaFlash, view.ambientSeconds};
-    const auto regions = mesh.materialRegions();
-    for (std::size_t i = 0; i < regions.size(); ++i)
-    {
-        const auto& region = regions[i];
-        scene.materialRegions[i] = {region.center, region.radius, 0};
-        scene.regionAppearance[i] = glm::convertSRGBToLinear(appearance(region.material));
-    }
-    return scene;
-}
 } // namespace
 
 BoardRenderer::BoardRenderer(VkPhysicalDevice physicalDevice, VkDevice device)
@@ -507,12 +358,14 @@ void BoardRenderer::destroyPipelines() noexcept
     glowPipeline_ = {};
 }
 
-void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                            const WorldFrame& world, const BoardCamera& camera, const BoardView& view,
-                            const VisibilityFrame& sight)
+void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame,
+                            const BoardCamera& camera)
 {
     if (!extent.width || !extent.height)
         return;
+    const auto& level = frame.level;
+    const auto& world = frame.world;
+    const auto& view = frame.view;
     turf_.prepare(commands);
     sky_.record(commands);
     contacts_.record(commands, surfaceVertices_, surfaceVertexOffset_, surfaceRanges_);
@@ -520,11 +373,13 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     // branch. Initialize their layouts on the first frame, then reuse them.
     const bool skyPreview = view.skyOnly && lightingTargetsReady_;
     if (!skyPreview)
-        visibilityMask_.record(commands, sight);
+        visibilityMask_.record(commands, frame.sight);
     const auto pulses = altarPulses_.update(world, view.ambientSeconds);
-    const SceneData scene =
-        makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
-                  contacts_.parameters(), shadows_.linear(), {pulses[0], pulses[1], pulses[2], pulses[3]});
+    const SceneData scene = makeSceneData(extent, frame, camera,
+                                          {.sight = visibilityMask_.parameters(),
+                                           .contact = contacts_.parameters(),
+                                           .linearShadows = shadows_.linear(),
+                                           .altarPulse = {pulses[0], pulses[1], pulses[2], pulses[3]}});
     board_ = camera.board;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.
@@ -567,11 +422,12 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     lightingTargetsReady_ = true;
 }
 
-void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                         const WorldFrame& world, bool skyOnly) const
+void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame) const
 {
     if (!extent.width || !extent.height)
         return;
+    const auto& level = frame.level;
+    const auto& world = frame.world;
     const VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, 1};
     const VkRect2D scissor{{0, 0}, extent};
     vkCmdSetViewport(commands, 0, 1, &viewport);
@@ -592,7 +448,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Leve
 
     // Opaque pass: floor, walls and ball write depth.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, opaquePipeline_);
-    if (skyOnly)
+    if (frame.view.skyOnly)
     {
         vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
         draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), gpu::drawSky);

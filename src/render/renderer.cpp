@@ -176,8 +176,7 @@ bool Renderer::surfaceUsable(VkResult result)
     return true;
 }
 
-bool Renderer::drawFrame(const LevelDefinition& level, const BoardDrawing& drawing, const WorldFrame& world,
-                         const BoardView& view, const VisibilityFrame& sight)
+bool Renderer::drawFrame(const FrameScene& frame)
 {
     const std::string capturePath = std::exchange(capturePath_, {});
     const bool capture = !capturePath.empty();
@@ -189,10 +188,10 @@ bool Renderer::drawFrame(const LevelDefinition& level, const BoardDrawing& drawi
     const auto extent = swapchain_->extent();
     interfaceData.FramebufferScale = {float(extent.width) / interfaceData.DisplaySize.x,
                                       float(extent.height) / interfaceData.DisplaySize.y};
-    board_->setMesh(gpu_->physical(), gpu_->device(), drawing);
+    board_->setMesh(gpu_->physical(), gpu_->device(), frame.drawing);
     if (!surfaceUsable(swapchain_->acquire()))
         return false;
-    record(swapchain_->beginCommands(), level, drawing, world, view, sight, capture);
+    record(swapchain_->beginCommands(), frame, capture);
     swapchain_->submit();
     if (capture)
     {
@@ -202,21 +201,19 @@ bool Renderer::drawFrame(const LevelDefinition& level, const BoardDrawing& drawi
     return surfaceUsable(swapchain_->present());
 }
 
-void Renderer::record(VkCommandBuffer commands, const LevelDefinition& level, const BoardDrawing& drawing,
-                      const WorldFrame& world, const BoardView& view, const VisibilityFrame& sight,
-                      bool capture)
+void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool capture)
 {
     const auto extent = swapchain_->extent();
-    const auto camera = makeBoardCamera(float(extent.width) / extent.height, level, world, view);
-    board_->prepare(commands, extent, level, world, camera, view, sight);
+    const auto camera =
+        makeBoardCamera(float(extent.width) / extent.height, frame.level, frame.world, frame.view);
+    board_->prepare(commands, extent, frame, camera);
     scene_->begin(commands);
-    board_->draw(commands, extent, level, world, view.skyOnly);
+    board_->draw(commands, extent, frame);
     vkCmdEndRenderPass(commands);
     scene_->bloom(commands);
 
     swapchain_->beginOutput(commands);
-    scene_->composite(commands, camera, view, drawing.heatSources, world,
-                      board_->visibilityMask().parameters());
+    scene_->composite(commands, frame, camera, board_->visibilityMask().parameters());
     if (!capture)
         interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
     vkCmdEndRenderPass(commands);

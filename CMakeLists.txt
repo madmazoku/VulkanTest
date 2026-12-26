@@ -99,6 +99,7 @@ add_module(vulkantest_play SOURCES
 add_module(vulkantest_view SOURCES
     src/view/altar_pulses.cpp
     src/view/camera.cpp
+    src/view/lava_flash.cpp
     src/view/visibility.cpp
     src/view/visual_geometry.cpp
     LIBRARIES vulkantest_play)
@@ -195,6 +196,7 @@ set(APP_SOURCES
     src/render/frame_capture.cpp
     src/render/interface_renderer.cpp
     src/render/renderer.cpp
+    src/render/scene_data.cpp
     src/render/scene_pass.cpp
     src/render/shadow_map.cpp
     src/render/sky_texture.cpp

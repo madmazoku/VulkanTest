@@ -25,6 +25,7 @@ class BoardSimulation
   public:
     static constexpr unsigned ticksPerSecond = boardTicksPerSecond;
     static constexpr float stepSeconds = 1.0f / ticksPerSecond;
+    static constexpr unsigned lossPresentationTicks = 72; // From reaching the lava to the respawn.
 
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);

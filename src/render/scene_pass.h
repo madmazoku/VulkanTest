@@ -2,9 +2,7 @@
 
 #include "render/bloom.h"
 #include "render/vk/resources.h"
-#include "view/camera.h"
-#include "view/visual_geometry.h"
-#include <span>
+#include "view/frame_scene.h"
 #include <vulkan/vulkan.h>
 
 namespace vt
@@ -25,8 +23,8 @@ class ScenePass
     {
         bloom_.record(commands);
     }
-    void composite(VkCommandBuffer commands, const BoardCamera& camera, const BoardView& view,
-                   std::span<const HeatSource> sources, const WorldFrame& world, glm::vec4 sight) const;
+    void composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,
+                   glm::vec4 sight) const;
 
   private:
     void createPass(VkPhysicalDevice physical, VkDevice device);

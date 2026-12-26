@@ -21,6 +21,9 @@ void ballFramingChecks();
 // garden_checks.cpp
 void gardenChecks();
 
+// lava_flash_checks.cpp
+void lavaFlashChecks();
+
 // shadow_checks.cpp
 void shadowChecks();
 

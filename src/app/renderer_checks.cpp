@@ -1,4 +1,5 @@
 #include "app/renderer_checks.h"
+#include "view/lava_flash.h"
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
@@ -9,6 +10,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <utility>
 
 namespace vt
@@ -240,7 +242,7 @@ void poseLavaLight(unsigned index, const LevelDefinition& level, WorldFrame& vis
     const float r = level.ball.radius;
     visible.falling = true;
     visible.fallOrigin = {0, 0, lavaHeight + r};
-    visible.lavaFlash = index % 2 ? 1.f : 0.f;
+    visible.lavaContactTick = index % 2 ? std::optional(visible.tick) : std::nullopt;
     const glm::vec3 positions[] = {
         {2.5f, 0, r}, {1.f, 0, r}, {0, 0, lavaHeight + r}, {0, 0, lavaHeight - 2 * r}, {0, 0, 2.5f * r}};
     visible.ball.position = positions[index / 2];
@@ -322,7 +324,7 @@ void RendererChecks::simulate(GameSession& session)
         events.append(session.step(push));
         const auto& world = session.simulation().frame();
         if (events.has<BallLost>() || events.has<BallRespawned>())
-            SDL_Log("Lava check frame=%u flash=%.2f respawns=%u", frame_, world.lavaFlash, world.respawns);
+            SDL_Log("Lava check frame=%u flash=%.2f respawns=%u", frame_, lavaFlash(world), world.respawns);
     }
     session.hold();
 }

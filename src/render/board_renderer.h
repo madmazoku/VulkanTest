@@ -7,8 +7,7 @@
 #include "render/visibility_mask.h"
 #include "render/vk/color_target.h"
 #include "view/altar_pulses.h"
-#include "view/camera.h"
-#include "view/visual_geometry.h"
+#include "view/frame_scene.h"
 #include <memory>
 #include <vulkan/vulkan.h>
 
@@ -33,12 +32,10 @@ class BoardRenderer
         return visibilityMask_;
     }
     // Records the visibility mask, scene upload and shadow pass; call outside any render pass.
-    void prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-                 const WorldFrame& world, const BoardCamera& camera, const BoardView& view,
-                 const VisibilityFrame& sight);
+    void prepare(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame,
+                 const BoardCamera& camera);
     // Records the lit scene; call inside the main render pass after prepare().
-    void draw(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
-              const WorldFrame& world, bool skyOnly) const;
+    void draw(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame) const;
 
   private:
     using Mesh = BoardDrawRange;

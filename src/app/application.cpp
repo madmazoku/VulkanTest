@@ -299,7 +299,7 @@ void Application::drawSkyFrame(Uint64 now)
     view_.skyOnly = true;
     view_.heatHaze = false;
     view_.ambientSeconds = options_.smoke ? float(frames_) / 60.f : toSeconds(now);
-    renderer_.drawFrame(session_.level(), session_.drawing(), session_.simulation().frame(), view_, {});
+    renderer_.drawFrame({session_.level(), session_.drawing(), session_.simulation().frame(), view_, {}});
     if (options_.smoke && ++frames_ >= skySmokeFrames)
         running_ = false;
 }
@@ -316,8 +316,8 @@ void Application::drawLoadingFrame(Uint64 now)
     drawLoadingIndicator(viewport->GetCenter(), rendererHost_.interfaceScale());
     view_.ambientSeconds = toSeconds(now);
     const auto& world = session_.simulation().frame();
-    renderer_.drawFrame(session_.level(), session_.drawing(), world, view_,
-                        session_.look(glm::vec2(world.ball.position)));
+    renderer_.drawFrame(
+        {session_.level(), session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position))});
     if (checks_)
         checks_->countLoadingFrame();
 }
@@ -519,7 +519,7 @@ bool Application::drawBoard(const WorldFrame& visible)
     }
     if (const auto path = checks_ ? checks_->capturePath() : std::string(); !path.empty())
         renderer_.captureNextFrame(path);
-    return renderer_.drawFrame(level, session_.drawing(), visible, view_, sight);
+    return renderer_.drawFrame({level, session_.drawing(), visible, view_, sight});
 }
 
 void Application::finishFrame()

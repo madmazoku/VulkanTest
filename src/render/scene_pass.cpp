@@ -3,6 +3,7 @@
 #include "render/swapchain_plan.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
+#include "view/lava_flash.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -176,9 +177,12 @@ void ScenePass::begin(VkCommandBuffer commands) const
     vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
 }
 
-void ScenePass::composite(VkCommandBuffer commands, const BoardCamera& camera, const BoardView& view,
-                          std::span<const HeatSource> sources, const WorldFrame& world, glm::vec4 sight) const
+void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,
+                          glm::vec4 sight) const
 {
+    const auto& world = frame.world;
+    const auto& view = frame.view;
+    const auto& sources = frame.drawing.heatSources;
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     HeatData push{};
@@ -209,7 +213,7 @@ void ScenePass::composite(VkCommandBuffer commands, const BoardCamera& camera, c
             continue;
         push.pit = {source.mouth, source.radius};
         push.flash = glm::distance(glm::vec2(world.fallOrigin), glm::vec2(source.mouth)) <= source.radius
-                         ? world.lavaFlash
+                         ? lavaFlash(world)
                          : 0.f;
         draw(rect);
     }
