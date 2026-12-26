@@ -3,6 +3,7 @@
 #include "board/mesh.h"
 #include "level/builtin_levels.h"
 #include "play/hold_trigger.h"
+#include "play/run_events.h"
 #include "play/world_frame.h"
 #include <memory>
 
@@ -28,8 +29,9 @@ class BoardSimulation
     void reset(LevelDefinition level);
     void restartWithPhysics(const BoardPhysicsSettings& settings);
     float hopSpeed() const;
-    // Returns the strongest collision impulse (N·s) for this step.
-    float step(const StepInput& input);
+    // Returns how the world reacted: moments that frame() alone does not show.
+    // Player input is a cause, not an event, and arrives in StepInput.
+    StepEvents step(const StepInput& input);
     const WorldFrame& frame() const
     {
         return frame_;
@@ -48,13 +50,13 @@ class BoardSimulation
     void spawnBall(glm::vec2 spawn);
     void updateRunStart();
     void updateSupport();
-    void detectLavaContact(glm::vec3 previous);
+    void detectLavaContact(glm::vec3 previous, StepEvents& events);
     // True when the lost ball has returned to the board.
-    bool advanceFall();
+    bool advanceFall(StepEvents& events);
     // An active checkpoint is not charged again.
     std::optional<std::size_t> checkpointUnderBall() const;
-    void updateCheckpoint();
-    void updateGoal();
+    void updateCheckpoint(StepEvents& events);
+    void updateGoal(StepEvents& events);
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;

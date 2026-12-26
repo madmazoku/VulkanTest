@@ -29,11 +29,11 @@ class GameSession
         return fog_;
     }
 
-    // Runs the simulation steps that fit into the elapsed time and returns the strongest impact.
+    // Runs the simulation steps that fit into the elapsed time and returns what happened.
     // Without acceptLift a queued jump is dropped.
-    float advance(const InputFrame& input, float maxAngleDegrees, float seconds, bool acceptLift);
+    StepEvents advance(const InputFrame& input, float maxAngleDegrees, float seconds, bool acceptLift);
     // Scripted scenes step the simulation directly. Call hold() afterwards.
-    void step(const StepInput& input);
+    StepEvents step(const StepInput& input);
     // Shows the current state without interpolation and forgets unused time and jumps.
     void hold();
     void dropPendingInput();

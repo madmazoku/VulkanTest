@@ -108,12 +108,12 @@ float BoardSimulation::hopSpeed() const
     return std::sqrt(3.f * gravity * level_.ball.radius);
 }
 
-float BoardSimulation::step(const StepInput& input)
+StepEvents BoardSimulation::step(const StepInput& input)
 {
     // The board keeps following the controller after the goal is complete; only the ball stays settled.
     frame_.tiltRadians = finiteTilt(input.tilt, input.maxAngleDegrees);
     if (frame_.goal == GoalState::Complete)
-        return 0;
+        return {};
     ++frame_.tick;
     if (input.liftSpeed > 0 && frame_.floorContact && !frame_.falling)
     {
@@ -128,15 +128,20 @@ float BoardSimulation::step(const StepInput& input)
     frame_.floorContact = contacts.floor;
     updateRunStart();
     updateSupport();
+    StepEvents events;
     if (!frame_.falling)
-        detectLavaContact(previous);
-    else if (advanceFall())
-        return 0;
+        detectLavaContact(previous, events);
+    else if (advanceFall(events))
+        return events;
+    if (!frame_.falling && contacts.impactImpulse > 0)
+        events.add(BallImpact(contacts.impactImpulse));
+    if (!frame_.falling && contacts.landing)
+        events.add(BallLanded());
     frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,
                              frame_.falling ? std::nullopt : contacts.landing);
-    updateCheckpoint();
-    updateGoal();
-    return frame_.falling ? 0.f : contacts.impactImpulse;
+    updateCheckpoint(events);
+    updateGoal(events);
+    return events;
 }
 
 void BoardSimulation::updateRunStart()
@@ -153,7 +158,7 @@ void BoardSimulation::updateSupport()
     frame_.riseAboveSupport = std::max(0.f, frame_.ball.position.z - lastSupportZ_);
 }
 
-void BoardSimulation::detectLavaContact(glm::vec3 previous)
+void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
 {
     const glm::vec3 current = frame_.ball.position;
     const float contactHeight = lavaHeight + level_.ball.radius;
@@ -167,9 +172,10 @@ void BoardSimulation::detectLavaContact(glm::vec3 previous)
     ++frame_.losses;
     frame_.fallOrigin = contact;
     frame_.lavaFlash = overPit(level_, glm::vec2(contact)) ? 1.f : 0.f;
+    events.add(BallLost());
 }
 
-bool BoardSimulation::advanceFall()
+bool BoardSimulation::advanceFall(StepEvents& events)
 {
     ++lossTicks_;
     if (frame_.lavaFlash > 0.f)
@@ -180,6 +186,7 @@ bool BoardSimulation::advanceFall()
     frame_.falling = false;
     ++frame_.respawns;
     lossTicks_ = 0;
+    events.add(BallRespawned());
     return true;
 }
 
@@ -195,7 +202,7 @@ std::optional<std::size_t> BoardSimulation::checkpointUnderBall() const
     return {};
 }
 
-void BoardSimulation::updateCheckpoint()
+void BoardSimulation::updateCheckpoint(StepEvents& events)
 {
     const auto charging = checkpointUnderBall();
     if (charging != frame_.chargingCheckpoint)
@@ -207,11 +214,12 @@ void BoardSimulation::updateCheckpoint()
         frame_.visitedCheckpoints[*charging] = true;
         frame_.chargingCheckpoint.reset();
         checkpointTrigger_.reset();
+        events.add(CheckpointCaptured(*charging));
     }
     frame_.checkpointHold = checkpointTrigger_.progress();
 }
 
-void BoardSimulation::updateGoal()
+void BoardSimulation::updateGoal(StepEvents& events)
 {
     const HoldZone cup{level_.goal, level_.goalRadius};
     const HoldZone center{level_.goal, level_.goalRadius * goalCenterFactor, goalSettleSpeed};
@@ -224,6 +232,7 @@ void BoardSimulation::updateGoal()
         frame_.ball.velocity = {};
         frame_.ball.angularVelocity = glm::vec3(0);
         frame_.floorContact->tangentialSpeed = 0;
+        events.add(RunFinished());
     }
 }
 

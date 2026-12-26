@@ -49,6 +49,9 @@ void boardAccelerationChecks();
 // settings_checks.cpp
 void physicsSettingsChecks();
 
+// step_event_checks.cpp
+void stepEventChecks();
+
 // validation_checks.cpp
 void wallPlacementChecks();
 void throatChecks();

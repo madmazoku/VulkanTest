@@ -12,7 +12,8 @@ GameSession::GameSession(LevelDefinition level)
 {
 }
 
-float GameSession::advance(const InputFrame& input, float maxAngleDegrees, float seconds, bool acceptLift)
+StepEvents GameSession::advance(const InputFrame& input, float maxAngleDegrees, float seconds,
+                                bool acceptLift)
 {
     if (!acceptLift || !input.available || input.pressed(Action::Calibrate))
         pendingLift_ = 0;
@@ -22,22 +23,22 @@ float GameSession::advance(const InputFrame& input, float maxAngleDegrees, float
         pendingLift_ = std::max(pendingLift_, input.liftSpeed);
 
     const glm::vec2 tilt = input.available ? glm::vec2(input.tiltX, input.tiltY) : glm::vec2(0);
-    float impactImpulse = 0;
+    StepEvents events;
     accumulator_ += seconds;
     while (accumulator_ >= BoardSimulation::stepSeconds)
     {
         previous_ = simulation_.frame();
         const float liftSpeed = std::exchange(pendingLift_, 0.f);
         const StepInput command{tilt, maxAngleDegrees, input.boardAcceleration, liftSpeed};
-        impactImpulse = std::max(impactImpulse, simulation_.step(command));
+        events.append(simulation_.step(command));
         accumulator_ -= BoardSimulation::stepSeconds;
     }
-    return impactImpulse;
+    return events;
 }
 
-void GameSession::step(const StepInput& input)
+StepEvents GameSession::step(const StepInput& input)
 {
-    simulation_.step(input);
+    return simulation_.step(input);
 }
 
 void GameSession::hold()

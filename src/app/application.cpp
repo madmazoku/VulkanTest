@@ -477,9 +477,9 @@ void Application::applyBoardCommands(const MenuCommands& commands)
 void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds)
 {
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
-    const float impactImpulse = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
+    const StepEvents events = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
     if (menu_.vibrationEnabled() && running_ && !options_.smoke && !options_.previewMarkers)
-        haptics_.update(input, session_.simulation().frame(), session_.level(), impactImpulse,
+        haptics_.update(input, session_.simulation().frame(), session_.level(), strongestImpact(events),
                         SDL_NS_TO_MS(now));
     else
         haptics_.stop();

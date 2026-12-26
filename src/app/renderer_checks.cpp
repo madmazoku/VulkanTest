@@ -317,11 +317,11 @@ void RendererChecks::simulate(GameSession& session)
     else if (fallScene(frame_))
     {
         // Two 120 Hz ticks per captured frame, independent of controller input and focus.
+        const StepInput push{{1, 0}, 14.f};
+        StepEvents events = session.step(push);
+        events.append(session.step(push));
         const auto& world = session.simulation().frame();
-        const bool wasFalling = world.falling;
-        session.step({{1, 0}, 14.f});
-        session.step({{1, 0}, 14.f});
-        if (wasFalling != world.falling)
+        if (events.has<BallLost>() || events.has<BallRespawned>())
             SDL_Log("Lava check frame=%u flash=%.2f respawns=%u", frame_, world.lavaFlash, world.respawns);
     }
     session.hold();

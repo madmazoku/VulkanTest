@@ -32,6 +32,7 @@ constexpr Topic topics[] = {
     {"frame-bounce", frameBounceChecks},
     {"board-acceleration", boardAccelerationChecks},
     {"physics-settings", physicsSettingsChecks},
+    {"step-events", stepEventChecks},
     {"wall-placement", wallPlacementChecks},
     {"throats", throatChecks},
     {"level-values", levelValueChecks},
