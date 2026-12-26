@@ -1,83 +1,27 @@
 #pragma once
 
-#include "input/input_frame.h"
-#include "view/camera.h"
-#include <optional>
-#include <string>
+#include "ui/menu_data.h"
+#include "ui/physics_panel.h"
+#include "ui/settings_panel.h"
 #include <vector>
 
 namespace vt
 {
-
-struct VisibilityFrame;
-struct FrameStats;
-
-void drawVisibilityOutline(const VisibilityFrame& frame, const BoardCamera& camera, float scale);
-
-struct MenuCommands
-{
-    std::optional<std::optional<InputSelection>> chooseSource;
-    std::optional<float> maxAngleDegrees;
-    std::optional<PhysicsSettings> restartWithPhysics;
-    bool calibrate = false;
-    bool hop = false;
-    bool toggle = false;
-    bool restart = false;
-    bool newLayout = false;
-    bool controlsHovered = false;
-};
-
+// The controls window: gameplay buttons and the HUD, or the open menu with its panels.
 class GameMenu
 {
   public:
-    explicit GameMenu(bool showVisibility = false, bool showMeasurements = false, bool heatHaze = true,
-                      bool wireframe = false);
-    bool showMeasurements() const
+    explicit GameMenu(const MenuSettings& settings) : settings_(settings) {}
+    const MenuSettings& settings() const
     {
-        return showMeasurements_;
+        return settings_;
     }
-    bool showVisibility() const
-    {
-        return showVisibility_;
-    }
-    MenuCommands controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
-                          GoalState goal, const PhysicsSettings& physics, const PhysicsSettings& defaults,
-                          float appliedMaxSlope, std::optional<std::uint32_t> seed, bool hasTouch);
-    CameraChoice cameraChoice() const
-    {
-        return camera_;
-    }
-    bool vibrationEnabled() const
-    {
-        return vibrationEnabled_;
-    }
-    bool heatHaze() const
-    {
-        return heatHaze_;
-    }
-    bool wireframe() const
-    {
-        return wireframe_;
-    }
-    float skyBrightness() const
-    {
-        return skyPercent_ / 100.f;
-    }
-    bool adjustingSky() const
-    {
-        return adjustingSky_;
-    }
-    float forgetRate() const;
-    bool touchOnField(glm::vec2 point) const;
+
+    // Draw the interactive part before polling input and the status after it, in one window.
+    MenuCommands controls(const ControlsView& view);
+    void status(const StatusView& view) const;
     void scrollByTouch();
-    void devicesChanged()
-    {
-        refreshSources_ = true;
-        selectionFailed_ = false;
-    }
-    void status(const InputFrame& frame, const MotionDiagnostics& diagnostics, const WorldFrame& world,
-                const LevelDefinition& level, CameraMode camera, DisplayLocation display, bool hasTouch,
-                const FrameStats& stats, bool markerPreview) const;
+
     bool open() const
     {
         return open_;
@@ -89,45 +33,39 @@ class GameMenu
         else
             open_ = true;
     }
-    void close()
+    void close();
+    // The sky slider is being dragged, so the backdrop should show through the menu.
+    bool adjustingSky() const
     {
-        open_ = false;
-        selectionFailed_ = false;
-        touchScroll_ = false;
-        adjustingSky_ = false;
-        physicsDraft_.reset();
-        physicsError_.clear();
+        return adjustingSky_;
+    }
+    bool touchOnField(glm::vec2 point) const;
+
+    void devicesChanged()
+    {
+        controlsPanel_.devicesChanged();
     }
     void reportSelection(bool succeeded)
     {
-        selectionFailed_ = !succeeded;
+        controlsPanel_.reportSelection(succeeded);
     }
-
     void reportPhysicsError(const char* message)
     {
-        physicsError_ = message;
+        physicsPanel_.reportError(message);
     }
 
   private:
+    bool hudButton(MenuWidgets& widgets, const char* label);
+    void drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
+    void drawLevelButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
+
+    MenuSettings settings_;
+    ControlsPanel controlsPanel_;
+    PhysicsPanel physicsPanel_;
     bool open_ = false;
-    bool selectionFailed_ = false;
     bool touchScroll_ = false;
-    CameraChoice camera_ = CameraChoice::Auto;
-    std::vector<InputOption> sources_;
-    bool refreshSources_ = false;
-    int physicsMaterial_ = 0;
-    bool vibrationEnabled_ = true;
-    bool showMeasurements_;
-    bool showVisibility_;
-    bool heatHaze_;
-    bool wireframe_;
-    int forgetSpeed_;
-    int skyPercent_ = 100;
     bool adjustingSky_ = false;
-    std::optional<PhysicsSettings> physicsDraft_;
-    std::string physicsError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.
     std::vector<glm::vec4> hudButtons_;
 };
-
 } // namespace vt

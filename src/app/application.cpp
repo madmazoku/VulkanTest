@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "render/renderer.h"
+#include "ui/diagnostics.h"
 #include "ui/display_location.h"
 #include "ui/loading_indicator.h"
 #include <algorithm>
@@ -68,17 +69,25 @@ void placeControlsWindow(SDL_Window* window)
 // A manually selected glass view can be previewed with a stick, mouse or keyboard.
 glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
 {
-    const bool sensor =
-        input.source == InputSource::DeviceMotion || input.source == InputSource::GamepadMotion;
-    return sensor ? glm::vec2(input.physicalTilt.right, input.physicalTilt.forward) : visible.tiltRadians;
+    return usesMotion(input.source) ? glm::vec2(input.physicalTilt.right, input.physicalTilt.forward)
+                                    : visible.tiltRadians;
+}
+
+MenuSettings startSettings(const LaunchOptions& options)
+{
+    MenuSettings settings;
+    settings.showVisibility = options.showVisibility;
+    settings.showMeasurements = options.showMeasurements;
+    settings.heatHaze = options.heatHaze;
+    settings.wireframe = options.wireframe;
+    return settings;
 }
 } // namespace
 
 Application::Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer)
     : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
-      touchPresent_(hasDirectTouch()),
-      menu_(options.showVisibility, options.showMeasurements, options.heatHaze, options.wireframe),
-      limiter_(frameRateLimit), renderer_(renderer), rendererHost_(window, renderer),
+      touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
+      renderer_(renderer), rendererHost_(window, renderer),
       session_(options.previewMarkers ? makePrototypeLevel() : LevelDefinition{}),
       defaultPhysics_(session_.level().physicsSettings())
 {
@@ -374,9 +383,9 @@ void Application::playFrame(Uint64 now, float seconds)
     }
 
     updateDisplay(input, now);
-    const CameraMode camera = resolveCamera(menu_.cameraChoice(), input.builtInMotion, display_);
+    const CameraMode camera = resolveCamera(menu_.settings().camera, input.builtInMotion, display_);
     // Automated smoke windows may never acquire input focus.
-    const bool measuring = menu_.showMeasurements() && playing && (hasFocus || options_.smoke);
+    const bool measuring = menu_.settings().showMeasurements && playing && (hasFocus || options_.smoke);
     if (!measuring)
         frameTimings_.reset();
 
@@ -388,8 +397,9 @@ void Application::playFrame(Uint64 now, float seconds)
         poseMarkerPreview(visible, session_);
     endControls(input, visible, camera);
 
-    view_ = {camera, zoom_, tilt, toSeconds(now), menu_.heatHaze(), menu_.skyBrightness()};
-    view_.wireframe = menu_.wireframe();
+    const auto& settings = menu_.settings();
+    view_ = {camera, zoom_, tilt, toSeconds(now), settings.heatHaze, settings.skyBrightness()};
+    view_.wireframe = settings.wireframe;
     if (checks_)
     {
         checks_->poseScene(visible, view_, session_.level());
@@ -399,7 +409,7 @@ void Application::playFrame(Uint64 now, float seconds)
     {
         // The simulation tick stops in menus, in the background and after a win.
         const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
-        session_.fog().advance(played, menu_.forgetRate());
+        session_.fog().advance(played, settings.forgetRate);
     }
 
     const bool presented = drawBoard(visible);
@@ -429,9 +439,15 @@ MenuCommands Application::beginControls()
         ImGui::SetScrollY(0);
     const auto& simulation = session_.simulation();
     const auto& level = session_.level();
-    return menu_.controls(rendererHost_.interfaceScale(), input_.requestedSource(), input_.maxAngleDegrees,
-                          simulation.frame().goal, level.physicsSettings(), defaultPhysics_,
-                          simulation.mesh()->maxTerrainSlope(), level.floorPatternSeed, touchPresent_);
+    return menu_.controls({.scale = rendererHost_.interfaceScale(),
+                           .requestedSource = input_.requestedSource(),
+                           .maxAngleDegrees = input_.maxAngleDegrees,
+                           .goal = simulation.frame().goal,
+                           .physics = level.physicsSettings(),
+                           .defaultPhysics = defaultPhysics_,
+                           .appliedMaxSlope = simulation.mesh()->maxTerrainSlope(),
+                           .seed = level.floorPatternSeed,
+                           .hasTouch = touchPresent_});
 }
 
 void Application::applyInputCommands(const MenuCommands& commands)
@@ -479,7 +495,7 @@ void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 n
 {
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
-    if (menu_.vibrationEnabled() && running_ && !options_.smoke && !options_.previewMarkers)
+    if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
         haptics_.update(input, session_.simulation().frame(), session_.level().surfaces,
                         strongestImpact(events), SDL_NS_TO_MS(now));
     else
@@ -498,9 +514,15 @@ void Application::updateDisplay(const InputFrame& input, Uint64 now)
 
 void Application::endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera)
 {
-    menu_.status(input, input_.diagnostics(),
-                 options_.previewMarkers ? visible : session_.simulation().frame(), session_.level(), camera,
-                 display_, touchPresent_, frameTimings_.stats(), options_.previewMarkers);
+    menu_.status({.input = input,
+                  .diagnostics = input_.diagnostics(),
+                  .world = options_.previewMarkers ? visible : session_.simulation().frame(),
+                  .stats = frameTimings_.stats(),
+                  .checkpointCount = session_.level().checkpointCount(),
+                  .camera = camera,
+                  .display = display_,
+                  .hasTouch = touchPresent_,
+                  .markerPreview = options_.previewMarkers});
     menu_.scrollByTouch();
     ImGui::End();
 }
@@ -511,7 +533,7 @@ bool Application::drawBoard(const WorldFrame& visible)
     auto sight = session_.look(glm::vec2(visible.ball.position));
     if (checks_ && checks_->dropsSight())
         sight.polygon = {};
-    if (menu_.showVisibility() && viewportReady())
+    if (menu_.settings().showVisibility && viewportReady())
     {
         const ImVec2 size = ImGui::GetMainViewport()->Size;
         drawVisibilityOutline(sight, makeBoardCamera(size.x / size.y, level, visible, view_),

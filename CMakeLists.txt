@@ -209,10 +209,15 @@ set(APP_SOURCES
     src/render/vk/color_target.cpp
     src/render/vk/graphics_device.cpp
     src/render/vk/resources.cpp
+    src/ui/diagnostics.cpp
     src/ui/display_location.cpp
     src/ui/frame_timings.cpp
     src/ui/game_menu.cpp
     src/ui/loading_indicator.cpp
+    src/ui/menu_widgets.cpp
+    src/ui/physics_panel.cpp
+    src/ui/run_hud.cpp
+    src/ui/settings_panel.cpp
     "${_shader_header}" "${_turf_header}")
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})

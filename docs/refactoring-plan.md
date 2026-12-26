@@ -50,7 +50,7 @@ level, input ─────► только GLM и стандартная би�
 | `src/render/` | Vulkan: устройство, swapchain, проходы | `renderer`, `board_renderer`, `scene_pass`, `contact_map`, `visibility_mask`, `turf_texture`, `swapchain_plan` |
 | `src/render/vk/` | Владение объектами Vulkan, сборка пайплайнов | `board_vulkan.h`, `color_target` |
 | `src/input/` | Источники управления | Добавляются `input`, `motion`, `pinch_zoom` |
-| `src/ui/` | Меню, HUD, диагностика | `game_menu`, `ui_input`, `frame_timings`, `display_location` |
+| `src/ui/` | Меню, HUD, диагностика | `game_menu`, `menu_data`, `settings_panel`, `physics_panel`, `run_hud`, `diagnostics`, `ui_input`, `frame_timings`, `display_location` |
 | `src/app/` | Запуск, цикл, сеанс, фоновая загрузка, вибрация, сценарии проверок | `main`, `ball_haptics` |
 | `src/shared/` | Константы и структуры, общие для C++ и GLSL | `shader_interface.h`, `altar_shape.h` |
 

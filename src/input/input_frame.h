@@ -109,5 +109,10 @@ struct MotionDiagnostics
 };
 
 const char* sourceName(InputSource source);
+// The board follows the attitude of a held device.
+constexpr bool usesMotion(InputSource source)
+{
+    return source == InputSource::DeviceMotion || source == InputSource::GamepadMotion;
+}
 
 } // namespace vt
