@@ -40,11 +40,9 @@ void gardenChecks()
     pads.checkpoints[1].center = {-2, 1};
     const BoardMesh paved(pads);
     expect(paved.clearSmoothFloor({-2, 1}, .1f), "Disabled checkpoints reserve no garden space");
-    for (const auto& site : pads.altars())
+    for (const auto& object : pads.objects())
     {
-        if (site.radius == 0)
-            continue;
-        const auto tip = site.center + glm::vec2(site.outerRadius(), 0);
+        const auto tip = object->seat().center + glm::vec2(object->outerRadius(), 0);
         expect(!paved.clearSmoothFloor(tip + glm::vec2(.09f, 0), .1f) &&
                    paved.clearSmoothFloor(tip + glm::vec2(.12f, 0), .1f),
                "A whole flower cluster must clear the arrow tip, even on a flat pad");
@@ -61,8 +59,8 @@ void gardenChecks()
             continue;
         const glm::vec2 center(group);
         const float reach = .48f * group.z;
-        for (const auto& site : layout.altars())
-            valid &= glm::distance(center, site.center) > site.outerRadius() + reach;
+        for (const auto& object : layout.objects())
+            valid &= glm::distance(center, object->seat().center) > object->outerRadius() + reach;
         if (std::uint32_t(group.w) & 8u)
             ++flowers;
         for (const auto& edge : generated.wallOutline())

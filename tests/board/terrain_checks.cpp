@@ -13,9 +13,10 @@ void levelTerrainChecks()
     auto level = makeRandomLevel(41);
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto sites = level.altars();
-    expect(std::abs(flat->floorHeight(level.start) - sites[0].rise() - level.startHeight) < .001f &&
-               std::abs(flat->floorHeight(level.goal) - sites[1].rise() + level.goalDepth) < .001f &&
+    const auto objects = level.objects();
+    expect(std::abs(flat->floorHeight(level.start) - objects[0]->seat().rise() - level.startHeight) < .001f &&
+               std::abs(flat->floorHeight(level.goal) - objects[1]->seat().rise() + level.goalDepth) <
+                   .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
     expect(flat->materialAt(BoardSurface::Floor, {level.goal, 0}) == BoardMaterial::Cup,
@@ -35,7 +36,7 @@ void reliefChecks()
     const auto level = makeRandomLevel(41);
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto sites = level.altars();
+    const auto objects = level.objects();
 
     auto settings = level.physicsSettings();
     settings.terrain = {1, 8};
@@ -64,13 +65,14 @@ void reliefChecks()
             {
                 // Only the terrain scales. The fixed plinth and its approach keep their thickness.
                 float rise = 0;
-                for (const auto& site : sites)
+                for (const auto& object : objects)
                 {
+                    const auto& site = object->seat();
                     float distance = glm::distance(glm::vec2(v), site.center);
                     if (distance >= site.socketRadius())
                         continue;
                     float t =
-                        glm::clamp((distance / site.radius - site.rim) / AltarSite::apronWidth, 0.f, 1.f);
+                        glm::clamp((distance / site.radius - site.rim) / FloorSeat::apronWidth, 0.f, 1.f);
                     rise = site.rise() * (1.f - t * t * t * (10.f + t * (6.f * t - 15.f)));
                 }
                 low = std::min(low, v.z - rise);

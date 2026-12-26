@@ -73,13 +73,14 @@ void floorSeatChecks()
     expect(settles, "The apron of a saddle meets the ground just as smoothly");
 
     LevelLayout layout;
-    for (const auto& altar : layout.altars())
-        expect(!altar.shape && altar.shapeHeight(altar.center) == 0,
+    for (const auto& object : layout.objects())
+        expect(!object->seat().shape && object->seat().shapeHeight(object->seat().center) == 0,
                "Altars are flat until a shape is given");
     layout.startHeight = .2f;
     layout.goalDepth = .3f;
-    const auto altars = layout.altars();
-    expect(near(altars[0].shapeHeight(layout.start), .2f) && near(altars[1].shapeHeight(layout.goal), -.3f),
+    const auto altars = layout.objects();
+    expect(near(altars[0]->seat().shapeHeight(layout.start), .2f) &&
+               near(altars[1]->seat().shapeHeight(layout.goal), -.3f),
            "The start and the goal bring their own hill and cup");
 }
 } // namespace vt::checks

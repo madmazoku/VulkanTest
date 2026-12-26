@@ -1,6 +1,6 @@
 #pragma once
 
-#include "level/floor_seat.h"
+#include "level/board_object.h"
 #include "level/maze_layout.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
@@ -128,19 +128,6 @@ struct BoardCheckpoint
 
 inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - 2;
 
-// The pad radius also sets the scale of the carving. Reserve its complete
-// silhouette, including the tips of the four projecting stones (tools/bake_turf.py).
-struct AltarSite : FloorSeat
-{
-    float extent = 1.84f;
-    float outerRadius() const
-    {
-        return extent * radius;
-    }
-};
-
-using AltarSites = std::array<AltarSite, 2 + maxBoardCheckpoints>;
-
 inline constexpr std::size_t elderFutharkCount = 24;
 inline constexpr std::size_t altarRuneSlots = 12;
 using AltarRunePhrase = std::array<std::uint8_t, altarRuneSlots>;
@@ -205,8 +192,8 @@ struct LevelLayout
     std::array<BoardCheckpoint, maxBoardCheckpoints> checkpoints{};
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 
-    // Stable order for the floor, decorations and renderer.
-    AltarSites altars() const;
+    // Everything fixed to the board, in a stable order: the start, the goal, the enabled checkpoints.
+    BoardObjects objects() const;
 
     std::size_t checkpointCount() const
     {

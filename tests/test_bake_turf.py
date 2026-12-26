@@ -203,7 +203,7 @@ class TurfChecks(unittest.TestCase):
         self.assertEqual(len(slabs), 3)
         self.assertEqual(len(set(map(bytes, slabs))), 3)
         for kind, reach in enumerate((1.84, 1.73, 1.84)):
-            # The maze and GardenGrid reserve these bounds (AltarSite).
+            # The maze and GardenGrid reserve these bounds (src/level/altar.cpp).
             arms = set()
             for i, edge in enumerate(masks[kind::4]):
                 x = ((i % side + .5) / side - .5) * 4.5

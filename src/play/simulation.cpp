@@ -1,4 +1,5 @@
 #include "play/simulation.h"
+#include "level/altar.h"
 #include "level/validate_level.h"
 #include "play/ball_contacts.h"
 #include <algorithm>
@@ -16,10 +17,6 @@ namespace vt
 namespace
 {
 constexpr float gravity = 9.81f;
-constexpr float goalCenterFactor = 0.28f; // The part of the goal radius where the ball must settle.
-constexpr float goalSettleSpeed = 0.16f;
-constexpr unsigned goalSettleTicks = 48;       // 0.4 seconds at 120 Hz.
-constexpr unsigned checkpointTicks = 36;       // 0.3 seconds at 120 Hz.
 constexpr unsigned lossPresentationTicks = 72; // 0.6 seconds after reaching lava at 120 Hz.
 constexpr unsigned flashTicks = 60;            // Leave 0.1 seconds of calm before respawn.
 static_assert(flashTicks < lossPresentationTicks);
@@ -60,7 +57,6 @@ bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
 } // namespace
 
 BoardSimulation::BoardSimulation(LevelDefinition level)
-    : goalTrigger_(goalSettleTicks), checkpointTrigger_(checkpointTicks)
 {
     reset(level);
 }
@@ -76,8 +72,10 @@ void BoardSimulation::reset(LevelDefinition level)
     level_ = level;
     frame_ = {};
     spawnBall(level_.start);
-    goalTrigger_.reset();
-    checkpointTrigger_.reset();
+    heldObjects_.clear();
+    for (const auto& object : level_.objects())
+        if (const auto rule = object->holdRule())
+            heldObjects_.push_back({object, rule->zone, HoldTrigger(rule->ticks)});
     lossTicks_ = 0;
 }
 
@@ -140,8 +138,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
         events.add(BallLanded());
     frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,
                              frame_.falling ? std::nullopt : contacts.landing);
-    updateCheckpoint(events);
-    updateGoal(events);
+    updateObjects(events);
     return events;
 }
 
@@ -191,49 +188,60 @@ bool BoardSimulation::advanceFall(StepEvents& events)
     return true;
 }
 
-std::optional<std::size_t> BoardSimulation::checkpointUnderBall() const
+void BoardSimulation::updateObjects(StepEvents& events)
 {
-    for (std::size_t i = 0; i < level_.checkpoints.size(); ++i)
-    {
-        const auto& checkpoint = level_.checkpoints[i];
-        const HoldZone zone{checkpoint.center, checkpoint.captureRadius()};
-        if (frame_.activeCheckpoint != i && zone.holds(frame_))
-            return i;
-    }
-    return {};
+    const HoldZone goal{level_.goal, level_.goalRadius};
+    frame_.goal = ballInZone(goal, frame_) ? GoalState::InGoal : GoalState::Outside;
+    for (auto& [object, zone, trigger] : heldObjects_)
+        if (trigger.advance(canActivate(*object) && ballInZone(zone, frame_)))
+            activate(*object, events);
+    showHolds();
 }
 
-void BoardSimulation::updateCheckpoint(StepEvents& events)
+bool BoardSimulation::canActivate(const BoardObject& object) const
 {
-    const auto charging = checkpointUnderBall();
-    if (charging != frame_.chargingCheckpoint)
-        checkpointTrigger_.reset();
-    frame_.chargingCheckpoint = charging;
-    if (checkpointTrigger_.advance(charging.has_value()))
-    {
-        frame_.activeCheckpoint = charging;
-        frame_.visitedCheckpoints[*charging] = true;
-        frame_.chargingCheckpoint.reset();
-        checkpointTrigger_.reset();
-        events.add(CheckpointCaptured(*charging));
-    }
-    frame_.checkpointHold = checkpointTrigger_.progress();
+    const auto* checkpoint = dynamic_cast<const CheckpointAltar*>(&object);
+    return !checkpoint || frame_.activeCheckpoint != checkpoint->index();
 }
 
-void BoardSimulation::updateGoal(StepEvents& events)
+void BoardSimulation::activate(const BoardObject& object, StepEvents& events)
 {
-    const HoldZone cup{level_.goal, level_.goalRadius};
-    const HoldZone center{level_.goal, level_.goalRadius * goalCenterFactor, goalSettleSpeed};
-    frame_.goal = cup.holds(frame_) ? GoalState::InGoal : GoalState::Outside;
-    const bool completed = goalTrigger_.advance(center.holds(frame_));
-    frame_.goalHold = goalTrigger_.progress();
-    if (completed)
+    if (const auto* checkpoint = dynamic_cast<const CheckpointAltar*>(&object))
+        captureCheckpoint(checkpoint->index(), events);
+    else if (dynamic_cast<const GoalAltar*>(&object))
+        finishRun(events);
+}
+
+void BoardSimulation::captureCheckpoint(std::size_t index, StepEvents& events)
+{
+    frame_.activeCheckpoint = index;
+    frame_.visitedCheckpoints[index] = true;
+    events.add(CheckpointCaptured(index));
+}
+
+void BoardSimulation::finishRun(StepEvents& events)
+{
+    frame_.goal = GoalState::Complete;
+    frame_.ball.velocity = {};
+    frame_.ball.angularVelocity = glm::vec3(0);
+    frame_.floorContact->tangentialSpeed = 0;
+    events.add(RunFinished());
+}
+
+void BoardSimulation::showHolds()
+{
+    frame_.chargingCheckpoint.reset();
+    frame_.checkpointHold = 0;
+    for (const auto& [object, zone, trigger] : heldObjects_)
     {
-        frame_.goal = GoalState::Complete;
-        frame_.ball.velocity = {};
-        frame_.ball.angularVelocity = glm::vec3(0);
-        frame_.floorContact->tangentialSpeed = 0;
-        events.add(RunFinished());
+        const auto* checkpoint = dynamic_cast<const CheckpointAltar*>(object.get());
+        if (checkpoint && canActivate(*object) && trigger.progress() > 0)
+        {
+            frame_.chargingCheckpoint = checkpoint->index();
+            frame_.checkpointHold = trigger.progress();
+        }
+        else if (dynamic_cast<const GoalAltar*>(object.get()))
+            frame_.goalHold = trigger.progress();
     }
 }
 

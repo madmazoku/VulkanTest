@@ -20,16 +20,17 @@ void layoutChecks()
                 expect(distanceTo(hole.center, passage) > hole.radius + .60f,
                        "A maximum-radius ball can cross each selected portal without jumping a pit");
         const auto edge = layout.halfSize - layout.goalRadius;
-        for (const auto& site : layout.altars())
+        for (const auto& object : layout.objects())
         {
-            const float clearance = site.outerRadius() + MazeLayout::fillet;
+            const auto& site = object->seat();
+            const float clearance = object->outerRadius() + MazeLayout::fillet;
             expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.halfSize)),
                    "All four altar arrows must fit inside the frame");
             for (const auto& axis : layout.maze->axes)
                 expect(distanceTo(site.center, axis) >= clearance + MazeLayout::halfWidth,
                        "An altar arrow must clear wall bases");
             for (const auto& hole : layout.holes)
-                expect(glm::distance(site.center, hole.center) >= site.outerRadius() + hole.radius,
+                expect(glm::distance(site.center, hole.center) >= object->outerRadius() + hole.radius,
                        "Altar arrows must stay clear of pit rims");
         }
         expect(glm::distance(layout.start, layout.goal) >= 3.5f && glm::abs(layout.start.x) < edge.x &&

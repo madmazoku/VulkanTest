@@ -12,8 +12,8 @@ namespace vt
 class AltarPulses
 {
   public:
-    // One strength per altar in LevelLayout::altars() order. Negative values dim the altar.
-    using Strengths = std::array<float, std::tuple_size_v<AltarSites>>;
+    // One strength per altar slot: the start, the goal, the checkpoints. Negative values dim the altar.
+    using Strengths = std::array<float, gpu::altarSiteCount>;
 
     // Seconds follow BoardView::ambientSeconds. Moving back in time ends the running pulses.
     Strengths update(const WorldFrame& world, float seconds);

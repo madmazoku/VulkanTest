@@ -6,6 +6,7 @@
 #include "play/run_events.h"
 #include "play/world_frame.h"
 #include <memory>
+#include <vector>
 
 namespace vt
 {
@@ -47,23 +48,34 @@ class BoardSimulation
     }
 
   private:
+    // An object that the ball activates by staying in its zone.
+    struct HeldObject
+    {
+        std::shared_ptr<const BoardObject> object;
+        HoldZone zone;
+        HoldTrigger trigger;
+    };
+
     void spawnBall(glm::vec2 spawn);
     void updateRunStart();
     void updateSupport();
     void detectLavaContact(glm::vec3 previous, StepEvents& events);
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);
+    void updateObjects(StepEvents& events);
     // An active checkpoint is not charged again.
-    std::optional<std::size_t> checkpointUnderBall() const;
-    void updateCheckpoint(StepEvents& events);
-    void updateGoal(StepEvents& events);
+    bool canActivate(const BoardObject& object) const;
+    void activate(const BoardObject& object, StepEvents& events);
+    void captureCheckpoint(std::size_t index, StepEvents& events);
+    void finishRun(StepEvents& events);
+    // Copies the progress of the triggers to the frame.
+    void showHolds();
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
     float lastSupportZ_ = 0;
-    HoldTrigger goalTrigger_;
-    HoldTrigger checkpointTrigger_;
+    std::vector<HeldObject> heldObjects_;
     unsigned lossTicks_ = 0;
 };
 

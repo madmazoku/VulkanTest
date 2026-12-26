@@ -97,7 +97,7 @@ class BoardMesh
     void removeBuriedFloor(std::span<const MazeSegment> closedOutline);
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
-    AltarSites altars_; // layout_.altars()
+    BoardObjects objects_; // layout_.objects()
     std::vector<MazeSegment> wallOutline_;
     float maxTerrainSlope_ = 0;
     FloorPattern floorPattern_;

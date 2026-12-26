@@ -252,14 +252,15 @@ bool build(LevelLayout& level, std::mt19937& rng)
     level.goal = sites[route.back()];
     level.checkpoints = {
         {{sites[route[route.size() / 3]], .77f}, {sites[route[2 * route.size() / 3]], .77f}}};
-    const auto altars = level.altars();
-    for (const auto& altar : altars)
+    const auto objects = level.objects();
+    for (const auto& object : objects)
     {
-        const float reach = altar.outerRadius() + MazeLayout::fillet;
-        if (glm::any(glm::greaterThan(glm::abs(altar.center) + reach, level.halfSize)))
+        const glm::vec2 center = object->seat().center;
+        const float reach = object->outerRadius() + MazeLayout::fillet;
+        if (glm::any(glm::greaterThan(glm::abs(center) + reach, level.halfSize)))
             return false;
         for (const auto& axis : maze->axes)
-            if (distanceTo(altar.center, axis) < reach + MazeLayout::halfWidth)
+            if (distanceTo(center, axis) < reach + MazeLayout::halfWidth)
                 return false;
     }
     level.holes = {};
@@ -276,8 +277,9 @@ bool build(LevelLayout& level, std::mt19937& rng)
                 { return distanceTo(p, e) < radius + MazeLayout::halfWidth + MazeLayout::fillet + .24f; }) ||
             std::any_of(maze->passages.begin(), maze->passages.end(),
                         [&](auto e) { return distanceTo(p, e) < radius + laneRadius + .18f; }) ||
-            std::any_of(altars.begin(), altars.end(), [&](auto altar)
-                        { return glm::distance(p, altar.center) < radius + altar.outerRadius(); }) ||
+            std::any_of(
+                objects.begin(), objects.end(), [&](const auto& object)
+                { return glm::distance(p, object->seat().center) < radius + object->outerRadius(); }) ||
             std::any_of(level.holes.begin(), level.holes.end(), [&](auto hole)
                         { return glm::distance(p, hole.center) < radius + hole.radius + 1.f; }))
             continue;

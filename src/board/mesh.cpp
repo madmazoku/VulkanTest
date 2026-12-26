@@ -62,8 +62,9 @@ class LocalRelief
 
         // Unraised test and custom levels keep their original hill and cup.
         std::vector<Pad> flat;
-        for (const auto& seat : level.altars())
+        for (const auto& object : level.objects())
         {
+            const auto& seat = object->seat();
             const float radius = seat.levelledRadius * seat.radius;
             if (radius > 0)
                 flat.push_back({seat.center, radius, rawHeight(seat.center)});
@@ -220,7 +221,7 @@ float shapeFloor(const LevelDefinition& level, std::span<const FloorSeat> seats,
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
     const LocalRelief relief(level, seats);
-    const auto altars = level.altars(); // Levels without raised altars have hills and cups too.
+    const auto objects = level.objects(); // Levels without raised altars have hills and cups too.
     std::vector<float> featureHeight(vertices.size());
     for (std::size_t i = 0; i < vertices.size(); ++i)
     {
@@ -230,8 +231,8 @@ float shapeFloor(const LevelDefinition& level, std::span<const FloorSeat> seats,
         if (v.z < -holeBevelDepth)
             continue;
         float shape = 0;
-        for (const auto& altar : altars)
-            shape += altar.shapeHeight(v);
+        for (const auto& object : objects)
+            shape += object->seat().shapeHeight(v);
         featureHeight[i] = v.z > 0 ? v.z : shape;
         v.z += relief.height(v) + shape;
     }
@@ -540,9 +541,10 @@ std::vector<float> floorAxis(const LevelDefinition& level, std::span<const Floor
     // Raised platforms carry their own profile. Only legacy hills and bowls
     // need extra samples on the flat background grid.
     std::vector<FloorSeat> legacy;
-    for (const auto& altar : level.altars())
-        if (altar.shape && std::ranges::find(seats, altar.center, &FloorSeat::center) == seats.end())
-            legacy.push_back(altar);
+    for (const auto& object : level.objects())
+        if (const auto& seat = object->seat();
+            seat.shape && std::ranges::find(seats, seat.center, &FloorSeat::center) == seats.end())
+            legacy.push_back(seat);
     for (int i = 1; i * terrainSpacing < 2 * half; ++i)
     {
         const float p = -half + i * terrainSpacing;
@@ -904,15 +906,16 @@ BoardMaterial baseMaterial(BoardSurface surface)
 }
 
 BoardMesh::BoardMesh(const LevelDefinition& level)
-    : layout_(level), terrain_(level.terrain), altars_(level.altars()), floorPattern_(level)
+    : layout_(level), terrain_(level.terrain), objects_(level.objects()), floorPattern_(level)
 {
     MeshBuilder mesh{vertices_, triangles_, {}};
     const bool shaped =
         layout_.raisedAltars || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
     std::vector<FloorSeat> seats;
     if (layout_.raisedAltars)
-        for (const auto& seat : altars_)
+        for (const auto& object : objects_)
         {
+            const auto& seat = object->seat();
             const float radius = seat.socketRadius();
             if (radius <= 0 ||
                 glm::any(glm::greaterThanEqual(glm::abs(seat.center) + radius, layout_.halfSize)))
@@ -1104,13 +1107,14 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
             glm::distance(region->center, point) <= region->radius)
             return region->material;
     if (surface == BoardSurface::Floor)
-        for (const auto& altar : altars_)
-            if (glm::distance(point, altar.center) < altar.radius * altar.centerMaterialRadius)
-                return altar.centerMaterial;
+        for (const auto& object : objects_)
+            if (const auto& seat = object->seat();
+                glm::distance(point, seat.center) < seat.radius * seat.centerMaterialRadius)
+                return seat.centerMaterial;
     // The altar slab covers generated gravel. board.frag draws the same priority.
     if (surface == BoardSurface::Floor)
-        for (const auto& altar : altars_)
-            if (altar.radius > 0 && glm::distance(point, altar.center) < altar.rim * altar.radius)
+        for (const auto& object : objects_)
+            if (const auto& seat = object->seat(); glm::distance(point, seat.center) < seat.rim * seat.radius)
                 return BoardMaterial::Smooth;
     if (surface == BoardSurface::Floor && layout_.floorPatternSeed && floorPattern_.roughAt(point))
         return BoardMaterial::Grip;
@@ -1125,8 +1129,8 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
     for (const auto& hole : layout_.holes)
         if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
             return false;
-    for (const auto& altar : altars_)
-        if (altar.radius > 0 && glm::distance(center, altar.center) <= altar.outerRadius() + radius)
+    for (const auto& object : objects_)
+        if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)
             return false;
     for (const auto& region : layout_.materialRegions)
         if (region.surface == BoardSurface::Floor && region.radius > 0 &&

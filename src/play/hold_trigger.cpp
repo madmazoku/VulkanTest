@@ -3,10 +3,10 @@
 
 namespace vt
 {
-bool HoldZone::holds(const WorldFrame& world) const
+bool ballInZone(const HoldZone& zone, const WorldFrame& world)
 {
     return world.floorContact && !world.falling &&
-           glm::distance(center, glm::vec2(world.ball.position)) < radius &&
-           glm::length(world.ball.velocity) <= maxSpeed;
+           glm::distance(zone.center, glm::vec2(world.ball.position)) < zone.radius &&
+           glm::length(world.ball.velocity) <= zone.maxSpeed;
 }
 } // namespace vt

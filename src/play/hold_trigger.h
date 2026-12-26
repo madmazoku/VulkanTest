@@ -1,20 +1,12 @@
 #pragma once
 
+#include "level/board_object.h"
 #include "play/world_frame.h"
-#include <limits>
 
 namespace vt
 {
-// A circle on the floor and the pace at which the ball counts as staying in it.
-struct HoldZone
-{
-    glm::vec2 center{0};
-    float radius = 0; // An empty zone never holds the ball.
-    float maxSpeed = std::numeric_limits<float>::infinity();
-
-    // The ball must touch the floor: flying or falling over the zone does not count.
-    bool holds(const WorldFrame& world) const;
-};
+// The ball must touch the floor: flying or falling over the zone does not count.
+bool ballInZone(const HoldZone& zone, const WorldFrame& world);
 
 // Fires once a condition has lasted long enough without a break. What happens next is up to the caller.
 class HoldTrigger

@@ -36,8 +36,8 @@ void altarChecks()
         original.start = {-1, 0};
         original.goal = {1, 0};
         const BoardMesh uncut(original);
-        const auto sites = level.altars();
-        const auto pad = sites[2];
+        const auto objects = level.objects();
+        const auto& pad = objects[2]->seat();
         int padFaces = 0;
         bool local = true;
         for (const auto& t : mesh.triangles())
@@ -49,10 +49,13 @@ void altarChecks()
             {
                 const glm::vec2 p = mesh.vertices()[index];
                 onPad &= glm::distance(p, pad.center) <= pad.socketRadius() + .0001f;
-                if (relief > 0 &&
-                    std::ranges::none_of(
-                        sites, [&](const auto& site)
-                        { return glm::distance(p, site.center) <= site.socketRadius() + .0001f; }))
+                if (relief > 0 && std::ranges::none_of(objects,
+                                                       [&](const auto& object)
+                                                       {
+                                                           const auto& site = object->seat();
+                                                           return glm::distance(p, site.center) <=
+                                                                  site.socketRadius() + .0001f;
+                                                       }))
                 {
                     constexpr float step = .5f * standardBallRadius;
                     local &= glm::distance(p, glm::round(p / step) * step) < .0001f;
@@ -70,8 +73,9 @@ void altarChecks()
                 for (int j = 0; j < 3; ++j)
                     edges[std::minmax(tri.vertices[j], tri.vertices[(j + 1) % 3])].push_back(tri.normal);
 
-        for (const auto& site : level.altars())
+        for (const auto& object : objects)
         {
+            const auto& site = object->seat();
             const float rim = site.radius * site.rim, cut = site.socketRadius();
             float low = 1e3f, high = -1e3f, cutLow = 1e3f, cutHigh = -1e3f;
             float rimDot = 1.f, cutDot = 1.f, minUp = 1.f;

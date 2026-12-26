@@ -18,14 +18,14 @@ void holdTriggerChecks()
     world.ball.position = {1, 0, .4f};
     world.ball.velocity = {.5f, 0, 0};
     world.floorContact = FloorContact{};
-    expect(HoldZone{{0, 0}, 1.5f}.holds(world), "A zone holds a ball rolling inside it");
-    expect(!HoldZone{{0, 0}, 1}.holds(world), "The border of a zone is outside");
-    expect(!HoldZone{{1, 0}, 0}.holds(world), "An empty zone never holds the ball");
-    expect(!HoldZone{{0, 0}, 1.5f, .4f}.holds(world), "A zone can require a slow ball");
+    expect(ballInZone(HoldZone{{0, 0}, 1.5f}, world), "A zone holds a ball rolling inside it");
+    expect(!ballInZone(HoldZone{{0, 0}, 1}, world), "The border of a zone is outside");
+    expect(!ballInZone(HoldZone{{1, 0}, 0}, world), "An empty zone never holds the ball");
+    expect(!ballInZone(HoldZone{{0, 0}, 1.5f, .4f}, world), "A zone can require a slow ball");
     world.falling = true;
-    expect(!HoldZone{{0, 0}, 1.5f}.holds(world), "A zone ignores a lost ball");
+    expect(!ballInZone(HoldZone{{0, 0}, 1.5f}, world), "A zone ignores a lost ball");
     world.falling = false;
     world.floorContact.reset();
-    expect(!HoldZone{{0, 0}, 1.5f}.holds(world), "A zone ignores a ball in the air");
+    expect(!ballInZone(HoldZone{{0, 0}, 1.5f}, world), "A zone ignores a ball in the air");
 }
 } // namespace vt::checks

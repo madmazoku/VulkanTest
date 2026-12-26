@@ -23,9 +23,10 @@ void floorPatternChecks()
     {
         const auto layout = makeRandomLevel(seed);
         const BoardMesh generated(layout);
-        for (const auto& altar : layout.altars())
+        for (const auto& object : layout.objects())
             for (int i = 0; i < 64; ++i)
             {
+                const auto& altar = object->seat();
                 const float angle = .4f * float(i);
                 const float distance = altar.radius * altar.rim * (float(i) + .5f) / 65;
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
