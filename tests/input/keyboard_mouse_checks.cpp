@@ -34,16 +34,16 @@ void keyboardChecks()
     InputSystem keyboard([](auto) { return std::make_unique<KeyboardInput>(); });
     SDL_Event event{};
     event.type = SDL_EVENT_KEY_DOWN;
-    event.key.scancode = SDL_SCANCODE_M;
+    event.key.scancode = SDL_SCANCODE_Q;
     keyboard.onEvent(event);
-    expect(keyboard.poll(0.016f).pressed(Action::Map), "short key tap reaches action");
-    expect(!keyboard.poll(0.016f).pressed(Action::Map), "action is consumed once");
+    expect(keyboard.poll(0.016f).pressed(Action::Quit), "short key tap reaches action");
+    expect(!keyboard.poll(0.016f).pressed(Action::Quit), "action is consumed once");
     event.key.repeat = true;
     keyboard.onEvent(event);
-    expect(!keyboard.poll(0.016f).pressed(Action::Map), "autorepeat is not a new press");
+    expect(!keyboard.poll(0.016f).pressed(Action::Quit), "autorepeat is not a new press");
     event.key.repeat = false;
     keyboard.onEvent(event);
-    expect(!keyboard.poll(0.016f, {true, false, true}).pressed(Action::Map),
+    expect(!keyboard.poll(0.016f, {true, false, true}).pressed(Action::Quit),
            "UI capture suppresses keyboard commands");
     keyboard.trigger(Action::Settings);
     expect(keyboard.poll(0.016f, {true, false, true}).pressed(Action::Settings),
@@ -125,8 +125,8 @@ void mouseChecks()
            "mouse input queued during loading is dropped");
     event = {};
     event.type = SDL_EVENT_KEY_DOWN;
-    event.key.scancode = SDL_SCANCODE_M;
+    event.key.scancode = SDL_SCANCODE_Q;
     mouse.onEvent(event);
-    expect(!mouse.poll(0.016f).pressed(Action::Map), "inactive keyboard strategy is not used");
+    expect(!mouse.poll(0.016f).pressed(Action::Quit), "inactive keyboard strategy is not used");
 }
 } // namespace vt::checks

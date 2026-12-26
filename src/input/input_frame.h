@@ -37,7 +37,6 @@ enum class Action
     Settings,
     Calibrate,
     Hop,
-    Map,
     Quit,
     Count
 };

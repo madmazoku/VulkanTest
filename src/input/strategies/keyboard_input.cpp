@@ -16,7 +16,6 @@ struct Binding
 constexpr Binding bindings[] = {{SDL_SCANCODE_C, Action::Calibrate},
                                 {SDL_SCANCODE_SPACE, Action::Hop},
                                 {SDL_SCANCODE_ESCAPE, Action::Settings},
-                                {SDL_SCANCODE_M, Action::Map},
                                 {SDL_SCANCODE_Q, Action::Quit}};
 
 } // namespace

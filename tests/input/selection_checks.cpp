@@ -117,12 +117,12 @@ void manualSelectionChecks()
                 return nullptr;
             return std::make_unique<ProbeInput>(state);
         });
-    input.trigger(Action::Map);
+    input.trigger(Action::Settings);
     input.trigger(Action::Hop);
     input.addZoom(1);
     check(input.selectSource(InputSource::Keyboard), "manual selection succeeds");
     auto frame = input.poll(0.016f);
-    check(input.requestedSource() == InputSource::Keyboard && !frame.pressed(Action::Map) &&
+    check(input.requestedSource() == InputSource::Keyboard && !frame.pressed(Action::Settings) &&
               !frame.pressed(Action::Hop) && frame.zoomDelta == 0,
           "selection clears pending UI commands");
     check(!input.selectSource(InputSource::DeviceMotion) && input.requestedSource() == InputSource::Keyboard,
