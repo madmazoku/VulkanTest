@@ -666,7 +666,7 @@ Hardware and scene coverage determine whether each one pays off.
    and GLSL `Scene` layouts in sync. A short trail can make the extra test
    slower. Skip this change if the benefit is within noise or needs a larger
    redesign. Test no trail, a long roll, a sharp turn, a landing and recovery.
-   Scripted marker views clear the trail in [main.cpp](../src/app/main.cpp).
+   Scripted marker views clear the trail in [renderer_checks.cpp](../src/app/renderer_checks.cpp).
    Use actual moving contacts for the decision.
 
 **Review per change.** Compare before and after with seed 913, the same viewport,
