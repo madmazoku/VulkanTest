@@ -77,9 +77,17 @@ add_module(vulkantest_level SOURCES
     src/level/maze_layout.cpp
     src/level/validate_level.cpp)
 add_module(vulkantest_board SOURCES
+    src/board/floor_grid.cpp
+    src/board/floor_mesh.cpp
     src/board/floor_pattern.cpp
+    src/board/hole_mesh.cpp
     src/board/mesh.cpp
+    src/board/mesh_builder.cpp
+    src/board/seat_mesh.cpp
+    src/board/terrain_relief.cpp
+    src/board/triangle_grid.cpp
     src/board/wall_footprint.cpp
+    src/board/wall_mesh.cpp
     LIBRARIES vulkantest_level)
 add_module(vulkantest_play SOURCES
     src/play/ball_contacts.cpp

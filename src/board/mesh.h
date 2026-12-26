@@ -1,20 +1,12 @@
 #pragma once
 
 #include "board/floor_pattern.h"
-#include <array>
+#include "board/triangle_grid.h"
 #include <span>
 #include <vector>
 
 namespace vt
 {
-
-struct BoardMeshTriangle
-{
-    std::array<std::uint32_t, 3> vertices;
-    glm::vec3 normal;
-    BoardSurface surface;
-    std::array<bool, 3> exposedEdges{}; // Open boundaries and convex creases for sphere sweeps.
-};
 
 glm::vec2 surfaceCoordinates(BoardSurface surface, glm::vec3 position);
 BoardMaterial baseMaterial(BoardSurface surface);
@@ -79,34 +71,24 @@ class BoardMesh
     // Later regions override earlier regions on the same surface.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
     // Broad phase only. Returns triangle indices whose bounds touch the swept sphere's AABB.
-    std::vector<std::uint32_t> candidates(glm::vec3 start, glm::vec3 end, float radius) const;
+    std::vector<std::uint32_t> candidates(glm::vec3 start, glm::vec3 end, float radius) const
+    {
+        return grid_.candidates(start, end, radius);
+    }
 
   private:
-    struct Bounds
-    {
-        glm::vec3 minimum;
-        glm::vec3 maximum;
-    };
-
-    glm::ivec2 cell(glm::vec2 point) const;
-    std::size_t cellIndex(glm::ivec2 coordinates) const;
-
     const BoardMeshTriangle* floorTriangle(glm::vec2 p) const;
-    std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
-    void indexNewTriangles();
-    void removeBuriedFloor(std::span<const MazeSegment> closedOutline);
+
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     BoardObjects objects_; // layout_.objects()
-    std::vector<MazeSegment> wallOutline_;
-    float maxTerrainSlope_ = 0;
     FloorPattern floorPattern_;
+    float maxTerrainSlope_ = 0;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
-    std::vector<Bounds> bounds_;
-    glm::ivec2 gridSize_{1};
-    glm::vec2 gridHalfSize_{0};
-    std::vector<std::vector<std::uint32_t>> grid_;
+    std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
+    std::vector<MazeSegment> wallOutline_;
+    TriangleGrid grid_;
 };
 
 } // namespace vt
