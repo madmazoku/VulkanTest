@@ -1,7 +1,7 @@
 #pragma once
 
-#include "gamepad_input.h"
 #include "input/motion_state.h"
+#include "input/strategies/gamepad_input.h"
 
 namespace vt
 {

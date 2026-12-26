@@ -1,6 +1,6 @@
 #pragma once
 
-#include "input_frame.h"
+#include "input/input_frame.h"
 
 namespace vt
 {

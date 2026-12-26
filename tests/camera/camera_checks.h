@@ -1,7 +1,7 @@
 #pragma once
-#include "board_camera.h"
-#include "board_simulation.h"
 #include "check.h"
+#include "play/simulation.h"
+#include "view/camera.h"
 #include <cmath>
 namespace vt::checks
 {

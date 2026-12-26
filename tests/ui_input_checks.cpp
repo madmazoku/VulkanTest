@@ -1,7 +1,7 @@
 #include "check.h"
-#include "input.h"
+#include "input/input_system.h"
 #include "input/strategies/mouse_input.h"
-#include "ui_input.h"
+#include "ui/ui_input.h"
 #include <SDL3/SDL.h>
 #include <cmath>
 

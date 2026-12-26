@@ -28,7 +28,8 @@
 | test_android_package.py | Упаковка APK отклоняет неверные versionName/versionCode, принимает явный override и пишет checksum |
 | test_versions.py | Числовая база тега, v/суффиксы, Android versionCode и абсолютный Python, включая virtualenv |
 | test_git_policy.py | Во временном Git: актуальный master принят, устаревший PR отклонён, merge master восстанавливает прохождение |
-| check_project.py | Нежелательные файлы/распространённые секреты, обязательные документы, Markdown-ссылки, VERSION в CHANGELOG |
+| check_project.py | Нежелательные файлы/распространённые секреты, обязательные документы, Markdown-ссылки, VERSION в CHANGELOG, направление `#include` между [модулями src](structure.md#модули-src) |
+| test_check_project.py | Разрешённые и запрещённые подключения между модулями |
 | clang-format, actionlint, Gitleaks | Формат собственного кода, корректность workflows, поиск секретов — статические проверки |
 
 ```powershell

@@ -1,4 +1,4 @@
-#include "gamepad_stick_input.h"
+#include "input/strategies/gamepad_stick_input.h"
 
 namespace vt
 {

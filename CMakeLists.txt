@@ -57,24 +57,50 @@ add_library(imgui STATIC
 set_target_properties(imgui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3 Vulkan::Vulkan)
-# One input library is used by the app and the contract checks.
-set(INPUT_SOURCES
-    src/input.cpp
-    src/motion.cpp
+# Modules without Vulkan or ImGui. tools/check_project.py checks which folder may include which.
+function(add_module name)
+    cmake_parse_arguments(PARSE_ARGV 1 _module "" "" "SOURCES;LIBRARIES")
+    add_library(${name} STATIC ${_module_SOURCES})
+    set_target_properties(${name} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(${name} PUBLIC src)
+    target_link_libraries(${name} PUBLIC glm::glm-header-only ${_module_LIBRARIES})
+    target_compile_definitions(${name} PUBLIC GLM_FORCE_CTOR_INIT)
+    if(NOT MSVC)
+        # Fused multiply-add would build a different maze from the same seed on ARM.
+        target_compile_options(${name} PRIVATE -ffp-contract=off)
+    endif()
+endfunction()
+add_module(vulkantest_level SOURCES
+    src/level/builtin_levels.cpp
+    src/level/maze_layout.cpp
+    src/level/validate_level.cpp)
+add_module(vulkantest_board SOURCES
+    src/board/floor_pattern.cpp
+    src/board/mesh.cpp
+    src/board/wall_footprint.cpp
+    LIBRARIES vulkantest_level)
+add_module(vulkantest_play SOURCES
+    src/play/ball_contacts.cpp
+    src/play/grass_trail.cpp
+    src/play/simulation.cpp
+    LIBRARIES vulkantest_board)
+add_module(vulkantest_view SOURCES
+    src/view/camera.cpp
+    src/view/visibility.cpp
+    src/view/visual_geometry.cpp
+    LIBRARIES vulkantest_play)
+add_module(vulkantest_input SOURCES
+    src/input/input_system.cpp
+    src/input/motion.cpp
     src/input/motion_state.cpp
     src/input/select_input.cpp
+    src/input/strategies/device_motion_input.cpp
     src/input/strategies/gamepad_input.cpp
     src/input/strategies/gamepad_motion_input.cpp
     src/input/strategies/gamepad_stick_input.cpp
     src/input/strategies/keyboard_input.cpp
-    src/input/strategies/mouse_input.cpp
-    src/input/strategies/device_motion_input.cpp
-)
-add_library(vulkantest_input STATIC ${INPUT_SOURCES})
-set_target_properties(vulkantest_input PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(vulkantest_input PUBLIC src)
-target_link_libraries(vulkantest_input PUBLIC glm::glm-header-only PRIVATE SDL3::SDL3)
-target_compile_definitions(vulkantest_input PUBLIC GLM_FORCE_CTOR_INIT)
+    src/input/strategies/mouse_input.cpp)
+target_link_libraries(vulkantest_input PRIVATE SDL3::SDL3)
 # Use a host compiler even when targeting Android. Embed the generated SPIR-V in the executable/library.
 file(GLOB _ndk_shader_bins LIST_DIRECTORIES true "${CMAKE_ANDROID_NDK}/shader-tools/*")
 find_program(VULKANTEST_GLSLC glslc
@@ -128,7 +154,7 @@ add_custom_command(OUTPUT "${_shader_header}"
     ${_shader_commands}
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_shaders.py"
         "${_shader_header}" ${_shader_embeds}
-    DEPENDS ${_shader_inputs} src/shader_interface.h assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
+    DEPENDS ${_shader_inputs} src/shared/shader_interface.h assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
         assets/shaders/color_space.glsl assets/shaders/optical_material.glsl assets/shaders/football.glsl
         assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl
         assets/shaders/garden.glsl assets/shaders/lava_light.glsl assets/shaders/masonry.glsl
@@ -140,17 +166,21 @@ add_custom_command(OUTPUT "${_turf_header}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
     DEPENDS tools/bake_turf.py
     VERBATIM)
-add_library(vulkantest_world STATIC src/wall_footprint.cpp src/maze_layout.cpp src/visibility.cpp src/board_simulation.cpp src/board_mesh.cpp src/ball_contacts.cpp src/floor_pattern.cpp src/grass_trail.cpp)
-set_target_properties(vulkantest_world PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_include_directories(vulkantest_world PUBLIC src)
-target_link_libraries(vulkantest_world PUBLIC glm::glm-header-only)
-target_compile_definitions(vulkantest_world PUBLIC GLM_FORCE_CTOR_INIT)
-if(NOT MSVC)
-    # Fused multiply-add would build a different maze from the same seed on ARM.
-    target_compile_options(vulkantest_world PRIVATE -ffp-contract=off)
-endif()
-set(APP_SOURCES src/frame_timings.cpp src/ball_haptics.cpp src/main.cpp src/renderer.cpp src/frame_capture.cpp src/scene_pass.cpp src/color_target.cpp src/contact_map.cpp src/board_renderer.cpp src/visibility_mask.cpp src/board_visual_geometry.cpp src/board_camera.cpp src/display_location.cpp src/game_menu.cpp "${_shader_header}"
-    src/turf_texture.cpp "${_turf_header}")
+set(APP_SOURCES
+    src/app/ball_haptics.cpp
+    src/app/main.cpp
+    src/render/board_renderer.cpp
+    src/render/contact_map.cpp
+    src/render/frame_capture.cpp
+    src/render/renderer.cpp
+    src/render/scene_pass.cpp
+    src/render/turf_texture.cpp
+    src/render/visibility_mask.cpp
+    src/render/vk/color_target.cpp
+    src/ui/display_location.cpp
+    src/ui/frame_timings.cpp
+    src/ui/game_menu.cpp
+    "${_shader_header}" "${_turf_header}")
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})
     set_target_properties(VulkanTest PROPERTIES OUTPUT_NAME main)
@@ -159,7 +189,7 @@ else()
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT VulkanTest)
     add_custom_command(TARGET VulkanTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:VulkanTest>)
 endif()
-target_link_libraries(VulkanTest PRIVATE imgui vulkantest_input vulkantest_world)
+target_link_libraries(VulkanTest PRIVATE imgui vulkantest_input vulkantest_view)
 target_include_directories(VulkanTest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(VULKANTEST_VALIDATION AND NOT ANDROID)
     target_compile_definitions(VulkanTest PRIVATE $<$<CONFIG:Debug>:VULKANTEST_VALIDATION>)
@@ -177,18 +207,20 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     file(GLOB BOARD_CHECK_SOURCES CONFIGURE_DEPENDS tests/board/*.cpp)
     file(GLOB CAMERA_CHECK_SOURCES CONFIGURE_DEPENDS tests/camera/*.cpp)
     file(GLOB INPUT_CHECK_SOURCES CONFIGURE_DEPENDS tests/input/*.cpp)
-    add_checks(InputChecks SOURCES tests/input_checks.cpp src/motion.cpp LIBRARIES glm::glm-header-only)
-    target_compile_definitions(InputChecks PRIVATE GLM_FORCE_CTOR_INIT)
-    add_checks(InputContractChecks SOURCES ${INPUT_CHECK_SOURCES} src/ball_haptics.cpp
-        LIBRARIES vulkantest_input vulkantest_world SDL3::SDL3)
+    add_checks(InputChecks SOURCES tests/input_checks.cpp LIBRARIES vulkantest_input)
+    add_checks(InputContractChecks SOURCES ${INPUT_CHECK_SOURCES} src/app/ball_haptics.cpp
+        LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
     add_checks(UiInputChecks SOURCES tests/ui_input_checks.cpp LIBRARIES imgui vulkantest_input)
-    add_checks(FrameTimingChecks SOURCES tests/frame_timing_checks.cpp src/frame_timings.cpp)
+    add_checks(FrameTimingChecks SOURCES tests/frame_timing_checks.cpp src/ui/frame_timings.cpp)
     add_checks(SwapchainChecks SOURCES tests/swapchain_checks.cpp LIBRARIES Vulkan::Vulkan)
-    add_checks(CameraChecks SOURCES ${CAMERA_CHECK_SOURCES} src/board_camera.cpp LIBRARIES vulkantest_world)
-    add_checks(VisibilityChecks SOURCES tests/visibility_checks.cpp LIBRARIES vulkantest_world)
-    add_checks(BoardChecks SOURCES ${BOARD_CHECK_SOURCES} src/board_visual_geometry.cpp LIBRARIES vulkantest_world)
+    add_checks(CameraChecks SOURCES ${CAMERA_CHECK_SOURCES} LIBRARIES vulkantest_view)
+    add_checks(VisibilityChecks SOURCES tests/visibility_checks.cpp LIBRARIES vulkantest_view)
+    add_checks(BoardChecks SOURCES ${BOARD_CHECK_SOURCES} LIBRARIES vulkantest_view)
 endif()
-foreach(_target VulkanTest vulkantest_input vulkantest_world InputChecks InputContractChecks UiInputChecks FrameTimingChecks SwapchainChecks BoardChecks CameraChecks VisibilityChecks)
+foreach(_target
+    VulkanTest vulkantest_level vulkantest_board vulkantest_play vulkantest_view vulkantest_input
+    InputChecks InputContractChecks UiInputChecks FrameTimingChecks SwapchainChecks BoardChecks CameraChecks
+    VisibilityChecks)
     if(TARGET ${_target})
         if(MSVC)
             target_compile_options(${_target} PRIVATE /W4 /utf-8)

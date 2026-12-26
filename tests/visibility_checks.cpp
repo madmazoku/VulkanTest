@@ -1,6 +1,6 @@
-#include "board_simulation.h"
 #include "check.h"
-#include "visibility.h"
+#include "play/simulation.h"
+#include "view/visibility.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

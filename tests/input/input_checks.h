@@ -1,6 +1,6 @@
 #pragma once
 #include "check.h"
-#include "input.h"
+#include "input/input_system.h"
 #include <SDL3/SDL.h>
 namespace vt::checks
 {

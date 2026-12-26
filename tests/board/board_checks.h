@@ -1,6 +1,6 @@
 #pragma once
-#include "board_simulation.h"
 #include "check.h"
+#include "play/simulation.h"
 namespace vt::checks
 {
 constexpr unsigned captureDurationTicks = 3 * BoardSimulation::ticksPerSecond / 10; // 0.3 seconds.

@@ -1,5 +1,5 @@
 #include "board_checks.h"
-#include "board_visual_geometry.h"
+#include "view/visual_geometry.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>

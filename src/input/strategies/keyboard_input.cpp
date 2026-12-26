@@ -1,4 +1,4 @@
-#include "keyboard_input.h"
+#include "input/strategies/keyboard_input.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>

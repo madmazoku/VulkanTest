@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-#include "../../src/shader_interface.h"
+#include "../../src/shared/shader_interface.h"
 #include "color_space.glsl"
 
 layout(constant_id = 0) const bool hardwareSrgb = false;

@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-#include "../../src/shader_interface.h"
+#include "../../src/shared/shader_interface.h"
 
 layout(location = 0) out vec4 pixel;
 layout(set = 0, binding = 0) uniform sampler2D source;

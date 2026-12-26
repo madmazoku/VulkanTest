@@ -374,7 +374,7 @@ subsystems. Keep platform input names out of physics and Vulkan objects out of g
 **Hop, run clock and loss HUD.** Keep existing static levels and the physics of IMU flicks.
 
 1. **Input and launch.** Route a one-shot `Action::Hop` through the existing supported
-   release in [BoardSimulation](../src/board_simulation.cpp). Space hops, C remains
+   release in [BoardSimulation](../src/play/simulation.cpp). Space hops, C remains
    Neutral. Use left click on the field and West on both gamepad strategies (Square
    or X). Keep right drag, zoom, neutral, menu navigation and motion flicks. The touch
    HUD includes a Hop button. Handle UI capture, held buttons,
@@ -420,7 +420,7 @@ stage 6 as living greens give way to ash and glowing rock.
    respawn location without increasing the count. Checkpoints remain optional for victory.
 4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
-   Use [FloorPattern](../src/floor_pattern.cpp) and explicit overrides for the
+   Use [FloorPattern](../src/board/floor_pattern.cpp) and explicit overrides for the
    physical boundary, with a narrow visual transition. Keep the whole-group clearance
    check from 1B.2. Allow for the width of the transition when placing flowers.
    Keep placement independent of camera tilt and the blended colour of an edge pixel.
@@ -620,7 +620,7 @@ At close range, each carving should be legible.
 
 ### PR 1E
 
-**HDR bloom (accepted in #15).** [ScenePass](../src/scene_pass.cpp) renders
+**HDR bloom (accepted in #15).** [ScenePass](../src/render/scene_pass.cpp) renders
 linear HDR colour to `RGBA16F` with an sRGB fallback. Rune strokes, gems, lava
 cracks and soft beacon cores contribute emission. The lower shaft receives warm
 light from the lava pool.
@@ -643,7 +643,7 @@ physics, renderer architecture and Android gameplay cap. The detailed
 work to floor and inner walls. Treat the following as separate experiments.
 Hardware and scene coverage determine whether each one pays off.
 
-1. **Opaque draw order.** In [BoardRenderer::draw](../src/board_renderer.cpp)
+1. **Opaque draw order.** In [BoardRenderer::draw](../src/render/board_renderer.cpp)
    submit the visible ball, inner walls, frame and wall tops before the floor.
    Use the existing opaque depth test so covered floor fragments can be rejected
    early. Keep all surface ranges exactly once, including pit walls and lava.
@@ -666,7 +666,7 @@ Hardware and scene coverage determine whether each one pays off.
    and GLSL `Scene` layouts in sync. A short trail can make the extra test
    slower. Skip this change if the benefit is within noise or needs a larger
    redesign. Test no trail, a long roll, a sharp turn, a landing and recovery.
-   Scripted marker views clear the trail in [main.cpp](../src/main.cpp).
+   Scripted marker views clear the trail in [main.cpp](../src/app/main.cpp).
    Use actual moving contacts for the decision.
 
 **Review per change.** Compare before and after with seed 913, the same viewport,
@@ -691,14 +691,14 @@ introducing real-time swaps. Retain explicit circular fixtures and Classic cover
 1. **Shape and simulation.** A proposed 2D signed distance field (SDF) combines a few
    seeded lobes into one footprint. Extract a shared opening, rounded lip, throat,
    shaft and lava surface. Keep sphere contacts on the real triangle mesh. Replace
-   circular assumptions in [BoardMesh](../src/board_mesh.cpp), validation and the
+   circular assumptions in [BoardMesh](../src/board/mesh.cpp), validation and the
    lava-contact test. A fast ball may still cross an existing pit. Only direct meteor
    hits use the instant death rule.
 2. **Geometry checks.** Validate shared edges, normals, winding, clearance at the
    narrowest throat and safe transitions through concave joins. Recheck each inset
    contour when a neck splits or disappears. Remove unusable floor islands and thin
    bridges without cutting protected ground. An SDF alone gives no mesh guarantee.
-3. **Light and heat.** Update [cracks and heat sources](../src/board_visual_geometry.cpp),
+3. **Light and heat.** Update [cracks and heat sources](../src/view/visual_geometry.cpp),
    [lava light](../assets/shaders/lava_light.glsl), shaft occlusion and
    [refraction](../assets/shaders/heat_haze.frag). Clip to the union. Approximate
    lighting with weighted sources if useful. Prevent bright double illumination,
@@ -722,13 +722,13 @@ Keep random strikes out of normal play until warnings and safety checks are read
    and wall data where valid. Publish on a simulation tick. Discard obsolete work
    after restart or a newer revision. Preserve motion, spin, capture state, timer,
    checkpoint, trail on surviving grass and fog on the same board.
-2. **GPU lifetime.** The existing [mesh upload](../src/board_renderer.cpp) waits for
+2. **GPU lifetime.** The existing [mesh upload](../src/render/board_renderer.cpp) waits for
    device idle. Avoid that wait on each impact. Account for vertex data, descriptor
    bindings and in-flight readers. Retire replaced resources after completion. Update
    contact shading, lava sources and shadows with the same revision. Check that
    a visual collapse never shows support that collision has already removed.
-3. **Visibility.** [VisibilitySystem](../src/visibility.cpp) caches the polygon by
-   origin. [VisibilityMask](../src/visibility_mask.cpp) currently clears both channels
+3. **Visibility.** [VisibilitySystem](../src/view/visibility.cpp) caches the polygon by
+   origin. [VisibilityMask](../src/render/visibility_mask.cpp) currently clears both channels
    after `setMesh`. Refresh the polygon and GPU vertices when the occluding contour
    changes even if the ball stays still. Recompute direct sight in R, retain age in G
    and continue normal decay. Render current geometry with remembered brightness.
@@ -752,7 +752,7 @@ random events in normal play. Review candidate acceptance before adding the spec
    event. Allow multiple warnings, impacts and animations to coexist. The original
    single `lastImpact` cannot represent a wave. Honor pause, grace and restart.
 2. **Route validation.** Apply the [route rules](#a-route-through-a-changing-board).
-   Start from [maze generation](../src/maze_layout.cpp). Preserve initial reachability
+   Start from [maze generation](../src/level/maze_layout.cpp). Preserve initial reachability
    and the existing 1,000-seed sweep. Move the 12–16 static hazard assertion to Classic
    when modes ship. Test the actual ball radius, wall feet and clearance along edges,
    including a ball resting against a wall. Validate a checkpoint before making it
@@ -815,7 +815,7 @@ and sight checks. The minimum area for masonry shards applies only to masonry.
    the result with the remnant to prevent growth. Smooth exposed ends and wall feet.
    Check fragments again and avoid ball-wedging slits. Permit a partial notch in a
    thick obstacle. A genuine passage needs rolling clearance including both fillets.
-3. **Rebuild the outline.** Derive collision, visible stone, [wall footprints](../src/wall_footprint.cpp)
+3. **Rebuild the outline.** Derive collision, visible stone, [wall footprints](../src/board/wall_footprint.cpp)
    and the clipped XY occlusion segments from the same surviving solid. Remove buried
    edges where obstacles meet. The sight algorithm expects segments without crossings.
    Update shadow casters, contact shading and sight, including on stationary frames.
@@ -902,7 +902,7 @@ event backlog or excessive shortcutting even when the surviving wall area is lar
    color in scorched vegetation while keeping the football, ritual colors, warnings,
    molten reds and safe basalt distinct. Preserve the established fog curve. Apply
    any final color transform once across ordinary and refracted pixels. The existing
-   [HeatPush](../src/scene_pass.cpp) uses the full 128-byte budget. Review data layout
+   [HeatPush](../src/render/scene_pass.cpp) uses the full 128-byte budget. Review data layout
    before extending it. [presentColor](../assets/shaders/heat_haze.frag) sees RGB
    only. Perform material-specific treatment while material identity is available.
 

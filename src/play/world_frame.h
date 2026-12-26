@@ -1,0 +1,58 @@
+#pragma once
+
+#include "play/grass_trail.h"
+#include <algorithm>
+#include <glm/gtc/quaternion.hpp>
+#include <glm/vec3.hpp>
+
+namespace vt
+{
+
+struct BallState
+{
+    glm::vec3 position{0};
+    glm::quat orientation{1, 0, 0, 0};
+    glm::vec3 velocity{0};
+    glm::vec3 angularVelocity{0};
+};
+
+enum class GoalState
+{
+    Outside,
+    InGoal,
+    Complete
+};
+
+struct WorldFrame
+{
+    BallState ball;
+    std::optional<FloorContact> floorContact;
+    GrassTrail grassTrail;
+    float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in board units.
+    glm::vec2 tiltRadians{0};
+    GoalState goal = GoalState::Outside;
+    float goalHold = 0; // Fraction of required time settled at the center.
+    std::uint64_t tick = 0;
+    std::optional<std::uint64_t> runStartTick; // First exit from the start circle.
+    std::uint32_t losses = 0;                  // Counted at death, before respawn.
+    std::uint32_t respawns = 0;
+    bool falling = false;
+    float lavaFlash = 0;     // Remaining fraction of the impact effect, from 1 at contact to 0.
+    glm::vec3 fallOrigin{0}; // Ball center at first contact with lava, in board space.
+    std::optional<std::size_t> activeCheckpoint;
+    std::array<bool, maxBoardCheckpoints> visitedCheckpoints{};
+    std::optional<std::size_t> chargingCheckpoint;
+    float checkpointHold = 0;
+
+    std::size_t visitedCheckpointCount() const
+    {
+        return std::ranges::count(visitedCheckpoints, true);
+    }
+
+    std::uint64_t runTicks() const
+    {
+        return runStartTick ? tick - *runStartTick : 0;
+    }
+};
+
+} // namespace vt

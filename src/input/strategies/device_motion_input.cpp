@@ -1,4 +1,4 @@
-#include "device_motion_input.h"
+#include "input/strategies/device_motion_input.h"
 
 namespace vt
 {

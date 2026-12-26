@@ -1,4 +1,4 @@
-#include "gamepad_motion_input.h"
+#include "input/strategies/gamepad_motion_input.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <filesystem>
 #include <fstream>

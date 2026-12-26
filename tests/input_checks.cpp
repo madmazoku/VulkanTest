@@ -1,5 +1,5 @@
 #include "check.h"
-#include "motion.h"
+#include "input/motion.h"
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <limits>

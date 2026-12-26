@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-#include "../../src/shader_interface.h"
+#include "../../src/shared/shader_interface.h"
 
 layout(location = 0) in vec2 a;
 layout(location = 1) in vec2 b;

@@ -1,4 +1,4 @@
-#include "gamepad_input.h"
+#include "input/strategies/gamepad_input.h"
 #include <stdexcept>
 
 namespace vt

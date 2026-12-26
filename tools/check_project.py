@@ -15,6 +15,30 @@ TOKEN_RULES = [
     re.compile(r"\bAIza[A-Za-z0-9_-]{30,}\b"),
 ]
 
+# Folders of src/ that each folder may include. See docs/structure.md.
+WORLD = {"level", "board", "play", "view"}
+MODULES = {
+    "level": set(),
+    "board": {"level"},
+    "play": {"level", "board"},
+    "view": {"level", "board", "play"},
+    "input": set(),
+    "render": WORLD,
+    "ui": WORLD | {"input"},
+    "app": WORLD | {"input", "render", "ui"},
+}
+
+
+def forbidden_includes(relative, text):
+    """Return the quoted includes that cross a module boundary in the wrong direction."""
+    parts = relative.split("/")
+    if len(parts) < 3 or parts[0] != "src" or parts[1] not in MODULES:
+        return []
+    allowed = MODULES[parts[1]] | {parts[1], "shared"}
+    includes = re.findall(r'^\s*#\s*include\s+"([^"]+)"', text, re.MULTILINE)
+    return [name for name in includes
+            if "/" in name and name.split("/")[0] in MODULES and name.split("/")[0] not in allowed]
+
 
 def run():
     errors = []
@@ -36,6 +60,8 @@ def run():
         for rule in TOKEN_RULES:
             if rule.search(text):
                 errors.append(f"Possible credential in {relative}; value redacted")
+        for name in forbidden_includes(relative, text):
+            errors.append(f"{relative} must not include {name}")
         if path.suffix == ".md":
             for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
                 target = unquote(link.split("#", 1)[0]).strip("<>")

@@ -1,9 +1,9 @@
-#include "input_strategy.h"
-#include "strategies/device_motion_input.h"
-#include "strategies/gamepad_motion_input.h"
-#include "strategies/gamepad_stick_input.h"
-#include "strategies/keyboard_input.h"
-#include "strategies/mouse_input.h"
+#include "input/input_strategy.h"
+#include "input/strategies/device_motion_input.h"
+#include "input/strategies/gamepad_motion_input.h"
+#include "input/strategies/gamepad_stick_input.h"
+#include "input/strategies/keyboard_input.h"
+#include "input/strategies/mouse_input.h"
 #include <SDL3/SDL.h>
 
 namespace vt

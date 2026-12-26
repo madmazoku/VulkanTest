@@ -1,7 +1,7 @@
-#include "board_simulation.h"
 #include "input/motion_state.h"
 #include "input/strategies/device_motion_input.h"
 #include "input_checks.h"
+#include "play/simulation.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>

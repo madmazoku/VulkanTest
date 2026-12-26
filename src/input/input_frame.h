@@ -1,6 +1,6 @@
 #pragma once
 
-#include "motion.h"
+#include "input/motion.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>

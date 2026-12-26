@@ -1,5 +1,5 @@
-#include "ball_contacts.h"
 #include "board_checks.h"
+#include "play/ball_contacts.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

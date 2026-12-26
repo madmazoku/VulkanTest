@@ -1,5 +1,5 @@
 #include "check.h"
-#include "frame_timings.h"
+#include "ui/frame_timings.h"
 #include <cmath>
 
 namespace

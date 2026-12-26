@@ -1,4 +1,4 @@
-#include "mouse_input.h"
+#include "input/strategies/mouse_input.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 

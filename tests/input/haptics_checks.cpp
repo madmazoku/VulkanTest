@@ -1,6 +1,6 @@
-#include "ball_contacts.h"
-#include "ball_haptics.h"
-#include "board_simulation.h"
+#include "app/ball_haptics.h"
+#include "play/ball_contacts.h"
+#include "play/simulation.h"
 #include "virtual_pad.h"
 #include <SDL3/SDL.h>
 #include <cmath>
