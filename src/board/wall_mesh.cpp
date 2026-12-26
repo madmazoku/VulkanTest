@@ -7,83 +7,119 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
 #include <unordered_map>
+#include <utility>
 
 namespace vt
 {
 namespace
 {
+constexpr glm::vec4 up{0, 0, 1, 0};
+// A circular fillet as tall as the smallest ball acts as a launch ramp.
+// Keep the full width but bring the upright face below the ball's centre.
+constexpr float footRise = .10f;
+constexpr float footSink = .003f; // Hides the seam between the fillet and the floor.
+
 struct ProfileVertex
 {
     glm::vec3 p;
     glm::vec4 normal; // Ideal profile normal, plus the weight of the floor tangent.
 };
 
-struct WallBuilder
-{
-    MeshBuilder mesh;
-    glm::vec2 halfSize;
-    std::size_t firstVertex;
-    std::vector<glm::vec4>& normals;
+// A vertical section of a wall: the fillet from the floor to the upright face, then the rounded crown.
+constexpr int footSteps = 5, crownSteps = 4;
+constexpr int crownStart = footSteps + 1;
+constexpr int profileEnd = crownStart + crownSteps;
+using Profile = std::array<ProfileVertex, profileEnd + 1>;
 
+// Sine and cosine of a step of a quarter turn. The last step is exact.
+glm::vec2 quarterTurn(int step, int steps)
+{
+    const float angle = glm::half_pi<float>() * step / steps;
+    return step == steps ? glm::vec2(1, 0) : glm::vec2(std::sin(angle), std::cos(angle));
+}
+
+// Converging normals inside a tight junction must stop before their offset curves cross.
+float reachLimit(WallPoint a, WallPoint b)
+{
+    const auto cross = [](glm::vec2 u, glm::vec2 v) { return u.x * v.y - u.y * v.x; };
+    const float turn = cross(a.normal, b.normal);
+    if (std::abs(turn) < 1.e-6f)
+        return 1.f;
+    const auto edge = b.position - a.position;
+    const float alongA = cross(edge, b.normal) / turn, alongB = cross(edge, a.normal) / turn;
+    return alongA > 0 && alongB > 0 ? .82f * alongA : 1.f;
+}
+
+class WallBuilder
+{
+  public:
+    WallBuilder(const LevelDefinition& level, MeshBuilder mesh, const FloorHeight& floorHeight)
+        : mesh_(std::move(mesh)), firstVertex_(mesh_.vertices.size()), halfSize_(level.halfSize),
+          height_(level.wallHeight), floorHeight_(floorHeight)
+    {
+    }
+
+    void addTop(const WallFootprint& footprint)
+    {
+        for (const auto& t : footprint.top)
+            triangle(BoardSurface::WallTop, {{t[0], height_}, up}, {{t[1], height_}, up},
+                     {{t[2], height_}, up});
+    }
+
+    void addSides(const WallContour& contour)
+    {
+        const auto profiles = makeProfiles(contour);
+        for (std::size_t i = 0; i < profiles.size(); ++i)
+        {
+            const auto& a = profiles[i];
+            const auto& b = profiles[(i + 1) % profiles.size()];
+            traceOutlines(a, b, contour.exterior);
+            const auto surface = surfaceAt(.5f * glm::vec2(a[profileEnd].p + b[profileEnd].p));
+            for (int j = contour.exterior ? footSteps : 0; j < profileEnd - 1; ++j)
+            {
+                triangle(surface, a[j], b[j], b[j + 1]);
+                triangle(surface, a[j], b[j + 1], a[j + 1]);
+            }
+            stitchCrown(contour, i, surface, a[profileEnd - 1], b[profileEnd - 1]);
+        }
+    }
+
+    WallMesh finish()
+    {
+        return std::move(result_);
+    }
+
+  private:
     void triangle(BoardSurface surface, const ProfileVertex& a, const ProfileVertex& b,
                   const ProfileVertex& c)
     {
-        const auto old = mesh.triangles.size();
-        mesh.triangle(surface, a.p, b.p, c.p);
-        if (old == mesh.triangles.size())
+        const auto old = mesh_.triangles.size();
+        mesh_.triangle(surface, a.p, b.p, c.p);
+        if (old == mesh_.triangles.size())
             return;
-        normals.resize(mesh.vertices.size() - firstVertex);
-        const auto ids = mesh.triangles.back().vertices;
-        normals[ids[0] - firstVertex] = a.normal;
-        normals[ids[1] - firstVertex] = b.normal;
-        normals[ids[2] - firstVertex] = c.normal;
+        auto& normals = result_.normals;
+        normals.resize(mesh_.vertices.size() - firstVertex_);
+        const auto ids = mesh_.triangles.back().vertices;
+        normals[ids[0] - firstVertex_] = a.normal;
+        normals[ids[1] - firstVertex_] = b.normal;
+        normals[ids[2] - firstVertex_] = c.normal;
     }
 
     BoardSurface surfaceAt(glm::vec2 crown) const
     {
-        const auto offset = glm::abs(crown) - halfSize;
+        const auto offset = glm::abs(crown) - halfSize_;
         if (std::max(offset.x, offset.y) < -MazeLayout::crownRadius)
             return BoardSurface::InnerWall;
         if (offset.x > offset.y)
             return crown.x < 0 ? BoardSurface::West : BoardSurface::East;
         return crown.y < 0 ? BoardSurface::South : BoardSurface::North;
     }
-};
 
-} // namespace
-
-WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertices,
-                    std::vector<BoardMeshTriangle>& triangles, const FloorHeight& floorHeight)
-{
-    WallMesh result;
-    auto& [normals, outline, buriedOutline] = result;
-    const float height = level.wallHeight;
-    const auto footprint = buildWallFootprint(level);
-    WallBuilder builder{{vertices, triangles, {}}, level.halfSize, vertices.size(), normals};
-    builder.mesh.indices.reserve(footprint.top.size() * 2);
-    constexpr glm::vec4 up{0, 0, 1, 0};
-    for (const auto& t : footprint.top)
-        builder.triangle(BoardSurface::WallTop, {{t[0], height}, up}, {{t[1], height}, up},
-                         {{t[2], height}, up});
-
-    constexpr int footSteps = 5, crownSteps = 4;
-    constexpr int last = footSteps + 1 + crownSteps;
-    using Profile = std::array<ProfileVertex, last + 1>;
-    for (const auto& contour : footprint.contours)
+    // One profile per station of the contour.
+    std::vector<Profile> makeProfiles(const WallContour& contour) const
     {
         const auto& stations = contour.stations;
         std::vector<Profile> profiles(stations.size());
-        // Converging normals inside a tight junction must stop before their offset curves cross.
-        const auto reachLimit = [](WallPoint a, WallPoint b)
-        {
-            const auto cross = [](glm::vec2 u, glm::vec2 v) { return u.x * v.y - u.y * v.x; };
-            const float turn = cross(a.normal, b.normal);
-            if (std::abs(turn) < 1.e-6f)
-                return 1.f;
-            const auto edge = b.position - a.position;
-            const float alongA = cross(edge, b.normal) / turn, alongB = cross(edge, a.normal) / turn;
-            return alongA > 0 && alongB > 0 ? .82f * alongA : 1.f;
-        };
         for (std::size_t i = 0; i < stations.size(); ++i)
         {
             const auto& p = contour.points[stations[i]];
@@ -92,82 +128,101 @@ WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertic
             constexpr float fullReach = MazeLayout::fillet + MazeLayout::crownRadius;
             const float scale =
                 std::min({1.f, reachLimit(p, before) / fullReach, reachLimit(p, after) / fullReach});
-            auto& profile = profiles[i];
             if (contour.exterior)
-            {
-                const auto xy = p.position + MazeLayout::crownRadius * p.normal;
-                profile[footSteps] = {{xy, -2 * standardBallRadius}, {p.normal, 0, 0}};
-            }
+                profiles[i][footSteps] = {
+                    {p.position + MazeLayout::crownRadius * p.normal, -2 * standardBallRadius},
+                    {p.normal, 0, 0}};
             else
-            {
-                // A circular fillet as tall as the smallest ball acts as a launch ramp.
-                // Keep the full width but bring the upright face below the ball's centre.
-                constexpr float rise = .10f;
-                for (int j = 0; j <= footSteps; ++j)
-                {
-                    const float angle = glm::half_pi<float>() * j / footSteps;
-                    const float s = j == footSteps ? 1.f : std::sin(angle),
-                                c = j == footSteps ? 0.f : std::cos(angle);
-                    auto xy = p.position +
-                              scale * (MazeLayout::crownRadius + (1 - s) * MazeLayout::fillet) * p.normal;
-                    // Keep straight runs exactly on the analytic visibility boundary.
-                    for (int axis = 0; axis < 2; ++axis)
-                        if (std::abs(std::abs(xy[axis]) - builder.halfSize[axis]) < .00001f)
-                            xy[axis] = std::copysign(builder.halfSize[axis], xy[axis]);
-                    const float z =
-                        floorHeight ? floorHeight(glm::clamp(xy, -builder.halfSize, builder.halfSize)) : 0.f;
-                    const auto n = glm::normalize(glm::vec2(rise * s, MazeLayout::fillet * c));
-                    profile[j] = {{xy, z + (1 - c) * rise - (j == 0 ? .003f : 0.f)},
-                                  {n.x * p.normal, n.y, n.y}};
-                }
-            }
-            for (int j = 0; j <= crownSteps; ++j)
-            {
-                const float angle = glm::half_pi<float>() * j / crownSteps;
-                const float s = j == crownSteps ? 1.f : std::sin(angle),
-                            c = j == crownSteps ? 0.f : std::cos(angle);
-                auto xy = p.position + scale * MazeLayout::crownRadius * c * p.normal;
-                profile[footSteps + 1 + j] = {{xy, height - MazeLayout::crownRadius * (1 - s)},
-                                              {c * p.normal, s, 0}};
-            }
+                shapeFoot(profiles[i], p, scale);
+            shapeCrown(profiles[i], p, scale);
         }
-        for (std::size_t i = 0; i < stations.size(); ++i)
+        return profiles;
+    }
+
+    void shapeFoot(Profile& profile, const WallPoint& p, float scale) const
+    {
+        for (int j = 0; j <= footSteps; ++j)
         {
-            const std::size_t k = (i + 1) % stations.size();
-            const auto& a = profiles[i];
-            const auto& b = profiles[k];
-            // Closed loops give the floor cull the right parity even at a frame junction.
-            const int skirt = contour.exterior ? footSteps : 1;
-            buriedOutline.push_back({a[skirt].p, b[skirt].p});
-            if (!contour.exterior)
-            {
-                // In an acute join a shortened profile can run into the solid frame.
-                // Keep only the part inside the four straight visibility boundaries.
-                if (const auto edge = clipSegment({a[footSteps].p, b[footSteps].p}, builder.halfSize))
-                {
-                    const auto& [u, v] = *edge;
-                    if (u != v && !(u.x == v.x && std::abs(u.x) == builder.halfSize.x) &&
-                        !(u.y == v.y && std::abs(u.y) == builder.halfSize.y))
-                        outline.push_back(*edge);
-                }
-            }
-            const auto surface = builder.surfaceAt(.5f * glm::vec2(a[last].p + b[last].p));
-            for (int j = contour.exterior ? footSteps : 0; j < last - 1; ++j)
-            {
-                builder.triangle(surface, a[j], b[j], b[j + 1]);
-                builder.triangle(surface, a[j], b[j + 1], a[j + 1]);
-            }
-            // Stitch the last narrow band to every original crown edge. No T-junctions reach physics.
-            const auto first = stations[i], endIndex = k ? stations[k] : contour.points.size(),
-                       mid = (first + endIndex) / 2;
-            const auto top = [&](std::size_t n) -> ProfileVertex
-            { return {{contour.points[n % contour.points.size()].position, height}, up}; };
-            builder.triangle(surface, a[last - 1], b[last - 1], top(mid));
-            for (auto n = first; n < endIndex; ++n)
-                builder.triangle(surface, n < mid ? a[last - 1] : b[last - 1], top(n + 1), top(n));
+            const auto turn = quarterTurn(j, footSteps);
+            const float s = turn.x, c = turn.y;
+            auto xy =
+                p.position + scale * (MazeLayout::crownRadius + (1 - s) * MazeLayout::fillet) * p.normal;
+            // Keep straight runs exactly on the analytic visibility boundary.
+            for (int axis = 0; axis < 2; ++axis)
+                if (std::abs(std::abs(xy[axis]) - halfSize_[axis]) < .00001f)
+                    xy[axis] = std::copysign(halfSize_[axis], xy[axis]);
+            const float z = floorHeight_ ? floorHeight_(glm::clamp(xy, -halfSize_, halfSize_)) : 0.f;
+            const auto n = glm::normalize(glm::vec2(footRise * s, MazeLayout::fillet * c));
+            profile[j] = {{xy, z + (1 - c) * footRise - (j == 0 ? footSink : 0.f)},
+                          {n.x * p.normal, n.y, n.y}};
         }
     }
-    return result;
+
+    void shapeCrown(Profile& profile, const WallPoint& p, float scale) const
+    {
+        for (int j = 0; j <= crownSteps; ++j)
+        {
+            const auto turn = quarterTurn(j, crownSteps);
+            const float s = turn.x, c = turn.y;
+            const auto xy = p.position + scale * MazeLayout::crownRadius * c * p.normal;
+            profile[crownStart + j] = {{xy, height_ - MazeLayout::crownRadius * (1 - s)},
+                                       {c * p.normal, s, 0}};
+        }
+    }
+
+    void traceOutlines(const Profile& a, const Profile& b, bool exterior)
+    {
+        // Closed loops give the floor cull the right parity even at a frame junction.
+        const int skirt = exterior ? footSteps : 1;
+        result_.buriedOutline.push_back({a[skirt].p, b[skirt].p});
+        if (exterior)
+            return;
+        // In an acute join a shortened profile can run into the solid frame.
+        // Keep only the part inside the four straight visibility boundaries.
+        if (const auto edge = clipSegment({a[footSteps].p, b[footSteps].p}, halfSize_))
+        {
+            const auto& [u, v] = *edge;
+            if (u != v && !(u.x == v.x && std::abs(u.x) == halfSize_.x) &&
+                !(u.y == v.y && std::abs(u.y) == halfSize_.y))
+                result_.outline.push_back(*edge);
+        }
+    }
+
+    // Stitches the last narrow band to every original crown edge. No T-junctions reach physics.
+    void stitchCrown(const WallContour& contour, std::size_t station, BoardSurface surface,
+                     const ProfileVertex& a, const ProfileVertex& b)
+    {
+        const auto& stations = contour.stations;
+        const auto first = stations[station];
+        const auto end = station + 1 < stations.size() ? stations[station + 1] : contour.points.size();
+        const auto mid = (first + end) / 2;
+        const auto top = [&](std::size_t n) -> ProfileVertex
+        { return {{contour.points[n % contour.points.size()].position, height_}, up}; };
+        triangle(surface, a, b, top(mid));
+        for (auto n = first; n < end; ++n)
+            triangle(surface, n < mid ? a : b, top(n + 1), top(n));
+    }
+
+    MeshBuilder mesh_;
+    std::size_t firstVertex_;
+    glm::vec2 halfSize_;
+    float height_;
+    const FloorHeight& floorHeight_;
+    WallMesh result_;
+};
+} // namespace
+
+WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertices,
+                    std::vector<BoardMeshTriangle>& triangles, const FloorHeight& floorHeight)
+{
+    const auto footprint = buildWallFootprint(level);
+    MeshBuilder mesh{vertices, triangles, {}};
+    mesh.indices.reserve(footprint.top.size() * 2);
+    WallBuilder builder(level, std::move(mesh), floorHeight);
+    builder.addTop(footprint);
+    for (const auto& contour : footprint.contours)
+        builder.addSides(contour);
+    return builder.finish();
 }
 
 bool removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
