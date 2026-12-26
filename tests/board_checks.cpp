@@ -1951,15 +1951,21 @@ int main(int argc, char** argv)
     for (std::uint32_t i = 0; i < 128; ++i)
     {
         const std::uint32_t seed = i * 1812433253u;
-        try
+        for (const float relief : {0.f, 2.f})
         {
-            const vt::BoardMesh mesh(vt::makeRandomLevel(seed));
-            expect(!mesh.triangles().empty(), "A generated layout must produce a mesh");
-        }
-        catch (const std::exception& error)
-        {
-            std::fprintf(stderr, "Layout seed %u: %s\n", static_cast<unsigned>(seed), error.what());
-            expect(false, "Every sampled seed must produce a mesh");
+            vt::BoardPhysicsSettings settings;
+            settings.terrain = {relief, vt::TerrainSettings::minScale};
+            try
+            {
+                const vt::BoardMesh mesh(vt::makeRandomLevel(seed, settings));
+                expect(!mesh.triangles().empty(), "A generated layout must produce a mesh");
+            }
+            catch (const std::exception& error)
+            {
+                std::fprintf(stderr, "Layout seed %u, relief %.0f: %s\n", static_cast<unsigned>(seed), relief,
+                             error.what());
+                expect(false, "Every sampled seed must produce a mesh");
+            }
         }
     }
 
