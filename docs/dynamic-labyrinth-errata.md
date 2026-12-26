@@ -289,7 +289,7 @@ target determines what happens to the board.
 | Existing molten pool | Floor strike | Extend or reheat the pool, counting overlap once |
 | Interior stone wall or junction | Obstacle strike | Subtract the footprint, leave traversable scorched rubble |
 | Raised basalt mass | Obstacle strike | Apply the same subtraction, leave solid basalt crust or debris |
-| Outer frame, start, goal, any checkpoint | Protected | Reject damaging candidates, including their edge effects |
+| Outer frame, start, goal, any checkpoint, any other object embedded in the floor | Protected | Reject damaging candidates, including their edge effects. A scripted command may still raise or lower a whole embedded button |
 
 A strike never both breaches an obstacle and opens a pit. A later floor strike may hit
 the exposed rubble. A wide obstacle can retain part of its thickness. Avoid enlarging
