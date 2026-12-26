@@ -19,7 +19,7 @@ LevelDefinition makePrototypeLevel()
     return level;
 }
 
-LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& settings)
+LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& settings)
 {
     auto level = makePrototypeLevel();
     level.setPhysicsSettings(settings);

@@ -74,7 +74,7 @@ class Application
     RendererHost renderer_;
 
     GameSession session_;
-    const BoardPhysicsSettings defaultPhysics_;
+    const PhysicsSettings defaultPhysics_;
     BoardLoader loader_;
     bool loadingFirstBoard_ = false;
 

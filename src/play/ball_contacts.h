@@ -16,7 +16,7 @@ struct BallContacts
 };
 
 // Integrate one sphere against the static mesh.
-BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, BallState& ball,
+BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, BallState& ball,
                          glm::vec3 acceleration, float seconds);
 
 } // namespace vt

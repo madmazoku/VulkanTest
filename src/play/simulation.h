@@ -27,7 +27,7 @@ class BoardSimulation
 
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
-    void restartWithPhysics(const BoardPhysicsSettings& settings);
+    void restartWithPhysics(const PhysicsSettings& settings);
     float hopSpeed() const;
     // Returns how the world reacted: moments that frame() alone does not show.
     // Player input is a cause, not an event, and arrives in StepInput.

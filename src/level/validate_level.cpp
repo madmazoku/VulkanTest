@@ -17,7 +17,7 @@ bool validTerrain(const TerrainSettings& terrain)
            terrain.scale <= TerrainSettings::maxScale;
 }
 
-bool overlapsHole(const LevelDefinition& level, glm::vec2 center, float margin)
+bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
 {
     return std::any_of(
         level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)

@@ -11,7 +11,7 @@ class FloorPattern
   public:
     static constexpr int side = gpu::floorPatternSide;
     using Samples = std::array<float, side * side>;
-    explicit FloorPattern(const LevelDefinition& level);
+    explicit FloorPattern(const LevelLayout& level);
     bool roughAt(glm::vec2 position) const;
     bool roughInBox(glm::vec2 low, glm::vec2 high) const;
     const Samples& samples() const

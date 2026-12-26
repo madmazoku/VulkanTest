@@ -31,7 +31,7 @@ float cutoff(std::vector<float>& values, std::size_t allowed)
 }
 } // namespace
 
-FloorPattern::FloorPattern(const LevelDefinition& level) : halfSize_(level.halfSize)
+FloorPattern::FloorPattern(const LevelLayout& level) : halfSize_(level.halfSize)
 {
     if (!level.floorPatternSeed)
         return;

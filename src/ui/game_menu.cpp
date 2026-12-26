@@ -153,8 +153,8 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 }
 
 MenuCommands GameMenu::controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
-                                GoalState goal, const BoardPhysicsSettings& physics,
-                                const BoardPhysicsSettings& defaults, float appliedMaxSlope,
+                                GoalState goal, const PhysicsSettings& physics,
+                                const PhysicsSettings& defaults, float appliedMaxSlope,
                                 std::optional<std::uint32_t> seed, bool hasTouch)
 {
     MenuCommands commands;

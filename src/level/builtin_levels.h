@@ -5,5 +5,5 @@
 namespace vt
 {
 LevelDefinition makePrototypeLevel();
-LevelDefinition makeRandomLevel(std::uint32_t seed, const BoardPhysicsSettings& settings = {});
+LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& settings = {});
 } // namespace vt

@@ -12,7 +12,7 @@ namespace vt
 class AltarPulses
 {
   public:
-    // One strength per altar in LevelDefinition::altars() order. Negative values dim the altar.
+    // One strength per altar in LevelLayout::altars() order. Negative values dim the altar.
     using Strengths = std::array<float, std::tuple_size_v<AltarSites>>;
 
     // Seconds follow BoardView::ambientSeconds. Moving back in time ends the running pulses.

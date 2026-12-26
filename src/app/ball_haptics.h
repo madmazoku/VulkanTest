@@ -16,7 +16,7 @@ class BallHaptics
     BallHaptics(const BallHaptics&) = delete;
     BallHaptics& operator=(const BallHaptics&) = delete;
 
-    void update(const InputFrame& input, const WorldFrame& world, const LevelDefinition& level,
+    void update(const InputFrame& input, const WorldFrame& world, const SurfaceMaterials& surfaces,
                 float impactImpulse, Uint64 nowMs);
     void stop();
 

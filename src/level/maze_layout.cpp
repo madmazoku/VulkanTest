@@ -155,7 +155,7 @@ float separation(const MazeSegment& a, const MazeSegment& b)
     return std::min({distanceTo(a.a, b), distanceTo(a.b, b), distanceTo(b.a, a), distanceTo(b.b, a)});
 }
 
-bool build(LevelDefinition& level, std::mt19937& rng)
+bool build(LevelLayout& level, std::mt19937& rng)
 {
     auto maze = std::make_shared<MazeLayout>();
     std::array<glm::vec2, rooms> sites;
@@ -290,7 +290,7 @@ bool build(LevelDefinition& level, std::mt19937& rng)
 }
 } // namespace
 
-void generateMaze(LevelDefinition& level, unsigned seed)
+void generateMaze(LevelLayout& level, unsigned seed)
 {
     level.halfSize = {16, 20};
     // The second bounded sequence reproduces seed 42, which is covered by the seed sweep.

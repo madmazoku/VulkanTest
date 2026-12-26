@@ -7,6 +7,7 @@
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
 #include <glm/vector_relational.hpp>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -50,10 +51,10 @@ float fallPlayback(unsigned lossTicks)
     return glm::mix(1.0f, fallPlaybackRate, glm::smoothstep(0.f, fallSlowdownSeconds, seconds));
 }
 
-bool overPit(const LevelDefinition& level, glm::vec2 point)
+bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
 {
     return std::any_of(
-        level.holes.begin(), level.holes.end(), [&](const BoardHole& hole)
+        holes.begin(), holes.end(), [&](const BoardHole& hole)
         { return hole.radius > 0 && glm::distance(hole.center, point) <= hole.radius * throatScale; });
 }
 } // namespace
@@ -91,7 +92,7 @@ void BoardSimulation::spawnBall(glm::vec2 spawn)
     frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.floorContact);
 }
 
-void BoardSimulation::restartWithPhysics(const BoardPhysicsSettings& settings)
+void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
 {
     auto candidate = level_;
     candidate.setPhysicsSettings(settings);
@@ -171,7 +172,7 @@ void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
     frame_.falling = true;
     ++frame_.losses;
     frame_.fallOrigin = contact;
-    frame_.lavaFlash = overPit(level_, glm::vec2(contact)) ? 1.f : 0.f;
+    frame_.lavaFlash = overPit(mesh_->holes(), glm::vec2(contact)) ? 1.f : 0.f;
     events.add(BallLost());
 }
 

@@ -24,7 +24,7 @@ const std::vector<BoardSummary> boardBaselines{
 
 BoardSummary summarizeBoard(std::uint32_t seed)
 {
-    BoardPhysicsSettings settings;
+    PhysicsSettings settings;
     settings.terrain.relief = 1;
     const auto level = makeRandomLevel(seed, settings);
     const BoardMesh mesh(level);

@@ -35,11 +35,11 @@ class BoardMesh
     }
     glm::vec2 halfSize() const
     {
-        return halfSize_;
+        return layout_.halfSize;
     }
     float wallHeight() const
     {
-        return wallHeight_;
+        return layout_.wallHeight;
     }
     float maxTerrainSlope() const
     {
@@ -57,12 +57,12 @@ class BoardMesh
     }
     std::span<const BoardMaterialRegion> materialRegions() const
     {
-        return regions_;
+        return layout_.materialRegions;
     }
 
     std::span<const BoardHole> holes() const
     {
-        return holes_;
+        return layout_.holes;
     }
 
     const FloorPattern& floorPattern() const
@@ -71,7 +71,7 @@ class BoardMesh
     }
     std::optional<std::uint32_t> floorPatternSeed() const
     {
-        return floorPatternSeed_;
+        return layout_.floorPatternSeed;
     }
     // Conservative clearance for an entire group of plants, including altar arrows.
     bool clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin = 0) const;
@@ -95,18 +95,11 @@ class BoardMesh
     std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
     void indexNewTriangles();
     void removeBuriedFloor(std::span<const MazeSegment> closedOutline);
-    std::shared_ptr<const MazeLayout> maze_;
-    std::vector<MazeSegment> wallOutline_;
-    glm::vec2 halfSize_;
-    float wallHeight_;
+    LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
-    AltarSites altars_;
-    bool raisedAltars_;
-    float startHeight_, goalDepth_;
+    AltarSites altars_; // layout_.altars()
+    std::vector<MazeSegment> wallOutline_;
     float maxTerrainSlope_ = 0;
-    std::vector<BoardHole> holes_;
-    std::array<BoardMaterialRegion, maxBoardMaterialRegions> regions_;
-    std::optional<std::uint32_t> floorPatternSeed_;
     FloorPattern floorPattern_;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;

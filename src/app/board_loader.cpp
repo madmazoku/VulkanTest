@@ -9,7 +9,7 @@ namespace vt
 namespace
 {
 // A rare generated outline can defeat the floor mesher. Another seed is as good as the first one.
-void resetRandomLevel(BoardSimulation& simulation, const BoardPhysicsSettings& settings, std::uint32_t seed)
+void resetRandomLevel(BoardSimulation& simulation, const PhysicsSettings& settings, std::uint32_t seed)
 {
     constexpr int attempts = 4;
     // Differs from the step of generateMaze, which would replay the same layout.
@@ -30,7 +30,7 @@ void resetRandomLevel(BoardSimulation& simulation, const BoardPhysicsSettings& s
     }
 }
 
-LoadedBoard buildBoard(BoardSimulation simulation, const BoardPhysicsSettings& settings,
+LoadedBoard buildBoard(BoardSimulation simulation, const PhysicsSettings& settings,
                        std::optional<std::uint32_t> seed)
 {
     const auto previousMesh = simulation.mesh();
@@ -45,7 +45,7 @@ LoadedBoard buildBoard(BoardSimulation simulation, const BoardPhysicsSettings& s
 }
 } // namespace
 
-void BoardLoader::start(BoardSimulation current, const BoardPhysicsSettings& settings,
+void BoardLoader::start(BoardSimulation current, const PhysicsSettings& settings,
                         std::optional<std::uint32_t> seed)
 {
     pending_ = std::async(std::launch::async, [current = std::move(current), settings, seed]() mutable

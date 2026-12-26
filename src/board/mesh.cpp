@@ -226,7 +226,7 @@ class LocalRelief
     std::vector<float> heights_;
 };
 
-float routeHeight(const LevelDefinition& level, glm::vec2 p)
+float routeHeight(const LevelLayout& level, glm::vec2 p)
 {
     const float start = glm::distance(p, level.start) / level.startRadius;
     const float goal = glm::distance(p, level.goal) / level.goalRadius;
@@ -494,7 +494,7 @@ std::vector<glm::vec2> circleDirections(int sides)
     return directions;
 }
 
-void insertAltar(MeshBuilder& mesh, const LevelDefinition& level, const AltarSite& site,
+void insertAltar(MeshBuilder& mesh, const LevelLayout& level, const AltarSite& site,
                  std::span<const glm::vec2> directions, std::span<const glm::vec2> boundary,
                  std::span<const std::size_t> chords)
 {
@@ -810,7 +810,7 @@ struct FloorGrid
     }
 
     void cut(MeshBuilder& mesh, glm::vec2 center, float radius, int sides, const AltarSite* site,
-             const LevelDefinition& level)
+             const LevelLayout& level)
     {
         const auto directions = circleDirections(sides);
         std::vector<glm::vec2> polygon;
@@ -926,21 +926,20 @@ BoardMaterial baseMaterial(BoardSurface surface)
 }
 
 BoardMesh::BoardMesh(const LevelDefinition& level)
-    : maze_(level.maze), halfSize_(level.halfSize), wallHeight_(level.wallHeight), terrain_(level.terrain),
-      altars_(level.altars()), raisedAltars_(level.raisedAltars), startHeight_(level.startHeight),
-      goalDepth_(level.goalDepth), holes_(level.holes), regions_(level.materialRegions),
-      floorPatternSeed_(level.floorPatternSeed), floorPattern_(level)
+    : layout_(level), terrain_(level.terrain), altars_(level.altars()), floorPattern_(level)
 {
     MeshBuilder mesh{vertices_, triangles_, {}};
-    const bool shaped = raisedAltars_ || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
+    const bool shaped =
+        layout_.raisedAltars || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0;
     std::vector<AltarSite> sites;
-    if (raisedAltars_)
+    if (layout_.raisedAltars)
         for (const auto& site : altars_)
         {
             const float radius = site.socketRadius();
-            if (radius <= 0 || glm::any(glm::greaterThanEqual(glm::abs(site.center) + radius, halfSize_)))
+            if (radius <= 0 ||
+                glm::any(glm::greaterThanEqual(glm::abs(site.center) + radius, layout_.halfSize)))
                 continue;
-            if (std::ranges::any_of(holes_,
+            if (std::ranges::any_of(layout_.holes,
                                     [&](const auto& hole)
                                     {
                                         return hole.radius > 0 &&
@@ -955,7 +954,7 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     buildFloor(mesh, level, sites);
     if (shaped)
         maxTerrainSlope_ = shapeFloor(level, sites, vertices_, triangles_);
-    const glm::vec2 outer = halfSize_ + boardWallThickness;
+    const glm::vec2 outer = layout_.halfSize + boardWallThickness;
     gridHalfSize_ = outer;
     gridSize_ = glm::ivec2(glm::clamp(glm::ceil(2.0f * outer), glm::vec2(1), glm::vec2(128)));
     grid_.resize(std::size_t(gridSize_.x) * gridSize_.y);
@@ -964,10 +963,10 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
         if (shaped)
             indexNewTriangles();
         const auto footprint = buildWallFootprint(level);
-        WallBuilder walls{{vertices_, triangles_, {}}, halfSize_, vertices_.size(), wallNormals_};
+        WallBuilder walls{{vertices_, triangles_, {}}, layout_.halfSize, vertices_.size(), wallNormals_};
         walls.mesh.indices.reserve(footprint.top.size() * 2);
         std::vector<MazeSegment> buriedOutline;
-        buildWalls(walls, footprint, *this, shaped, wallHeight_, wallOutline_, buriedOutline);
+        buildWalls(walls, footprint, *this, shaped, layout_.wallHeight, wallOutline_, buriedOutline);
         removeBuriedFloor(buriedOutline);
     }
     // A sphere can touch a face or wrap around an exposed edge. Interior seams and
@@ -1076,11 +1075,8 @@ void BoardMesh::indexNewTriangles()
 
 bool BoardMesh::matches(const LevelDefinition& level) const
 {
-    return maze_ == level.maze && terrain_ == level.terrain && altars_ == level.altars() &&
-           raisedAltars_ == level.raisedAltars && startHeight_ == level.startHeight &&
-           goalDepth_ == level.goalDepth && halfSize_ == level.halfSize && wallHeight_ == level.wallHeight &&
-           holes_ == level.holes && regions_ == level.materialRegions &&
-           floorPatternSeed_ == level.floorPatternSeed;
+    const LevelLayout& layout = level;
+    return layout_ == layout && terrain_ == level.terrain;
 }
 
 const BoardMeshTriangle* BoardMesh::floorTriangle(glm::vec2 p) const
@@ -1125,12 +1121,12 @@ glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals
 BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) const
 {
     const glm::vec2 point = surfaceCoordinates(surface, position);
-    for (auto region = regions_.rbegin(); region != regions_.rend(); ++region)
+    for (auto region = layout_.materialRegions.rbegin(); region != layout_.materialRegions.rend(); ++region)
         if (region->surface == surface && region->radius > 0 &&
             glm::distance(region->center, point) <= region->radius)
             return region->material;
     const auto& goal = altars_[1];
-    if (surface == BoardSurface::Floor && goalDepth_ > 0 &&
+    if (surface == BoardSurface::Floor && layout_.goalDepth > 0 &&
         glm::distance(point, goal.center) < goal.radius * cupMaterialRadiusFactor)
         return BoardMaterial::Cup;
     // The altar slab covers generated gravel. board.frag draws the same priority.
@@ -1138,7 +1134,7 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         for (const auto& altar : altars_)
             if (altar.radius > 0 && glm::distance(point, altar.center) < altar.rim * altar.radius)
                 return BoardMaterial::Smooth;
-    if (surface == BoardSurface::Floor && floorPatternSeed_ && floorPattern_.roughAt(point))
+    if (surface == BoardSurface::Floor && layout_.floorPatternSeed && floorPattern_.roughAt(point))
         return BoardMaterial::Grip;
     return baseMaterial(surface);
 }
@@ -1146,22 +1142,22 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
 bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin) const
 {
     const float reach = radius + MazeLayout::fillet;
-    if (glm::any(glm::greaterThanEqual(glm::abs(center) + reach, halfSize_)))
+    if (glm::any(glm::greaterThanEqual(glm::abs(center) + reach, layout_.halfSize)))
         return false;
-    for (const auto& hole : holes_)
+    for (const auto& hole : layout_.holes)
         if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
             return false;
     for (const auto& altar : altars_)
         if (altar.radius > 0 && glm::distance(center, altar.center) <= altar.outerRadius() + radius)
             return false;
-    for (const auto& region : regions_)
+    for (const auto& region : layout_.materialRegions)
         if (region.surface == BoardSurface::Floor && region.radius > 0 &&
             region.material != BoardMaterial::Smooth &&
             glm::distance(center, region.center) <=
                 region.radius + radius + (region.material == BoardMaterial::Grip ? gravelMargin : 0.f))
             return false;
     const float gravelReach = radius + gravelMargin;
-    if (floorPatternSeed_ && floorPattern_.roughInBox(center - gravelReach, center + gravelReach))
+    if (layout_.floorPatternSeed && floorPattern_.roughInBox(center - gravelReach, center + gravelReach))
         return false;
     // The outline follows the upright face, including the curved ends. The foot
     // reaches a further fillet radius into the lawn.

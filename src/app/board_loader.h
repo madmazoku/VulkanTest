@@ -20,7 +20,7 @@ class BoardLoader
 {
   public:
     // Without a seed the current layout is kept and only the physics changes.
-    void start(BoardSimulation current, const BoardPhysicsSettings& settings,
+    void start(BoardSimulation current, const PhysicsSettings& settings,
                std::optional<std::uint32_t> seed = {});
     // True from start() until take().
     bool loading() const

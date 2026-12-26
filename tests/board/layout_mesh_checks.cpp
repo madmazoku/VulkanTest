@@ -15,7 +15,7 @@ void layoutMeshChecks()
         const std::uint32_t seed = i * 1812433253u;
         for (const float relief : {0.f, 2.f})
         {
-            BoardPhysicsSettings settings;
+            PhysicsSettings settings;
             settings.terrain = {relief, TerrainSettings::minScale};
             try
             {

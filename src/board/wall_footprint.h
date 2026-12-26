@@ -4,6 +4,8 @@
 
 namespace vt
 {
+struct LevelDefinition;
+
 struct WallPoint
 {
     glm::vec2 position, normal;

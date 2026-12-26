@@ -6,7 +6,7 @@
 
 namespace vt
 {
-struct LevelDefinition;
+struct LevelLayout;
 
 struct MazeSegment
 {
@@ -25,5 +25,5 @@ struct MazeLayout
 
 std::optional<MazeSegment> clipSegment(MazeSegment edge, glm::vec2 halfSize);
 float distanceTo(glm::vec2 p, const MazeSegment& segment);
-void generateMaze(LevelDefinition& level, unsigned seed);
+void generateMaze(LevelLayout& level, unsigned seed);
 } // namespace vt

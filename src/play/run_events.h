@@ -35,7 +35,7 @@ struct CheckpointCaptured : GameEvent
         return EventType::CheckpointCaptured;
     }
 
-    std::size_t index; // In LevelDefinition::checkpoints.
+    std::size_t index; // In LevelLayout::checkpoints.
 };
 
 struct BallLost : GameEvent

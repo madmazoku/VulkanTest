@@ -18,7 +18,7 @@ struct MenuCommands
 {
     std::optional<std::optional<InputSelection>> chooseSource;
     std::optional<float> maxAngleDegrees;
-    std::optional<BoardPhysicsSettings> restartWithPhysics;
+    std::optional<PhysicsSettings> restartWithPhysics;
     bool calibrate = false;
     bool hop = false;
     bool toggle = false;
@@ -41,9 +41,8 @@ class GameMenu
         return showVisibility_;
     }
     MenuCommands controls(float scale, std::optional<InputSelection> requested, float maxAngleDegrees,
-                          GoalState goal, const BoardPhysicsSettings& physics,
-                          const BoardPhysicsSettings& defaults, float appliedMaxSlope,
-                          std::optional<std::uint32_t> seed, bool hasTouch);
+                          GoalState goal, const PhysicsSettings& physics, const PhysicsSettings& defaults,
+                          float appliedMaxSlope, std::optional<std::uint32_t> seed, bool hasTouch);
     CameraChoice cameraChoice() const
     {
         return camera_;
@@ -125,7 +124,7 @@ class GameMenu
     int forgetSpeed_;
     int skyPercent_ = 100;
     bool adjustingSky_ = false;
-    std::optional<BoardPhysicsSettings> physicsDraft_;
+    std::optional<PhysicsSettings> physicsDraft_;
     std::string physicsError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.
     std::vector<glm::vec4> hudButtons_;

@@ -85,7 +85,8 @@ struct TerrainSettings
     bool operator==(const TerrainSettings&) const = default;
 };
 
-struct BoardPhysicsSettings
+// How the ball and the ground behave. The player can change it and restart on the same layout.
+struct PhysicsSettings
 {
     BallSpec ball;
     SurfaceMaterials surfaces = defaultSurfaceMaterials;
@@ -197,12 +198,14 @@ inline AltarRunePhrases altarRunePhrases(std::optional<std::uint32_t> layoutSeed
     return result;
 }
 
-struct LevelDefinition
+// Where everything stands on the board. BoardSimulation::level() keeps the arrangement a run starts from,
+// and a restart returns to it. Read walls, holes and materials of the board in play from its BoardMesh.
+// To change the board, build a new mesh from an edited copy instead of modifying a layout in place.
+struct LevelLayout
 {
     glm::vec2 halfSize{4, 5};
     glm::vec2 start{-2.5f, -3.5f};
     glm::vec2 goal{2.5f, 3.5f};
-    BallSpec ball;
     std::shared_ptr<const MazeLayout> maze;
     float wallHeight = 5 * standardBallRadius;
     float startHeight = 0;
@@ -210,8 +213,6 @@ struct LevelDefinition
     float startRadius = 0.61f;
     float goalRadius = 0.88f;
     bool raisedAltars = false;
-    SurfaceMaterials surfaces = defaultSurfaceMaterials;
-    TerrainSettings terrain;
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
     std::array<BoardCheckpoint, maxBoardCheckpoints> checkpoints{};
@@ -232,16 +233,22 @@ struct LevelDefinition
         return std::ranges::count_if(checkpoints, [](const BoardCheckpoint& pad) { return pad.radius > 0; });
     }
 
-    BoardPhysicsSettings physicsSettings() const
-    {
-        return {ball, surfaces, terrain};
-    }
+    // Mazes are compared by identity: every generated layout owns a new one.
+    bool operator==(const LevelLayout&) const = default;
+};
 
-    void setPhysicsSettings(const BoardPhysicsSettings& settings)
+// A playable level. Functions that need only one part should take that part.
+struct LevelDefinition : LevelLayout, PhysicsSettings
+{
+    PhysicsSettings physicsSettings() const
     {
-        ball = settings.ball;
-        surfaces = settings.surfaces;
-        terrain = settings.terrain;
+        return *this;
     }
+    void setPhysicsSettings(const PhysicsSettings& settings)
+    {
+        static_cast<PhysicsSettings&>(*this) = settings;
+    }
+    // The inherited comparison would silently ignore the physics.
+    bool operator==(const LevelDefinition&) const = delete;
 };
 } // namespace vt

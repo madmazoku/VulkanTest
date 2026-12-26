@@ -78,7 +78,7 @@ void BallHaptics::stop()
     impactStrength_ = 0;
 }
 
-void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const LevelDefinition& level,
+void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const SurfaceMaterials& surfaces,
                          float impactImpulse, Uint64 nowMs)
 {
     const bool pad =
@@ -134,7 +134,7 @@ void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const
     }
     const auto& contact = *world.floorContact;
     const float speed = contact.tangentialSpeed;
-    const float resistance = level.surfaces[static_cast<std::size_t>(contact.material)].rollingResistance;
+    const float resistance = surfaces[static_cast<std::size_t>(contact.material)].rollingResistance;
     const float grain = std::clamp(resistance / .15f, 0.f, 1.f);
     const float strength = .40f * grain * speed / (1.f + speed);
     if (strength < .01f)

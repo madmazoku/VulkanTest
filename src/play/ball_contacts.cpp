@@ -192,7 +192,7 @@ ContactMaterial combineMaterials(const ContactMaterial& a, const ContactMaterial
             a.rollingResistance + b.rollingResistance, a.restitution * b.restitution};
 }
 
-BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, BallState& ball,
+BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, BallState& ball,
                          glm::vec3 acceleration, float seconds)
 {
     BallContacts contacts;
@@ -200,7 +200,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, Ba
     float remaining = seconds;
     for (int iteration = 0; iteration < 12 && remaining > 0; ++iteration)
     {
-        const auto hit = sweep(mesh, ball.position, remaining * ball.velocity, level.ball.radius);
+        const auto hit = sweep(mesh, ball.position, remaining * ball.velocity, physics.ball.radius);
         if (hit.time > 1)
         {
             advancePose(ball, remaining);
@@ -216,15 +216,15 @@ BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, Ba
         {
             // A concave transition can close quickly against the next face while the
             // sphere is still supported by its previous face. A landing has no such support.
-            const auto support =
-                sweep(mesh, ball.position, {0, 0, -supportDistance}, level.ball.radius, true, &ball.velocity);
+            const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, physics.ball.radius,
+                                       true, &ball.velocity);
             impact = support.time > 1;
         }
         const auto material = mesh.materialAt(hit.surface, hit.point);
-        const float impulse =
-            resolve(ball, level.ball, hit.normal,
-                    combineMaterials(level.ball.material, level.surfaces[static_cast<std::size_t>(material)]),
-                    impact);
+        const float impulse = resolve(
+            ball, physics.ball, hit.normal,
+            combineMaterials(physics.ball.material, physics.surfaces[static_cast<std::size_t>(material)]),
+            impact);
         contacts.impactImpulse = std::max(contacts.impactImpulse, impulse);
         if (impact && hit.surface == BoardSurface::Floor)
             contacts.landing = FloorContact{
@@ -232,7 +232,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const LevelDefinition& level, Ba
                 glm::vec2(hit.point)};
         // If a contact manifold consumes the budget, leave the body at its last safe pose.
     }
-    const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, level.ball.radius, true);
+    const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, physics.ball.radius, true);
     if (support.time <= 1)
     {
         const float normalSpeed = glm::dot(ball.velocity, support.normal);
