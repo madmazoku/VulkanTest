@@ -63,10 +63,36 @@ void landingEventChecks()
         const auto events = board.step({});
         landed = events.has<BallLanded>();
         if (landed)
+        {
             expect(airborne && strongestImpact(events) > 0,
                    "A landing follows a flight and carries an impulse");
+            events.each<BallImpact>(
+                [](const BallImpact& impact)
+                {
+                    expect(impact.target.surface == BoardSurface::Floor &&
+                               impact.target.owner.part == BoardPart::Terrain,
+                           "A landing names the ground it hit");
+                });
+        }
     }
     expect(landed, "A hop ends with a landing");
+}
+
+void wallEventChecks()
+{
+    BoardSimulation board((LevelDefinition()));
+    StepEvents all;
+    for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
+        all.append(board.step({{1, 0}, 25}));
+    expect(all.count<BallImpact>() == 1, "A ball rolling across the board hits the frame");
+    all.each<BallImpact>(
+        [](const BallImpact& impact)
+        {
+            expect(impact.target.surface == BoardSurface::Frame &&
+                       impact.target.material == BoardMaterial::Border &&
+                       impact.target.owner.part == BoardPart::Wall,
+                   "An impact names the wall and its material");
+        });
 }
 
 void lossEventChecks()
@@ -132,6 +158,7 @@ void stepEventChecks()
     captureEventChecks();
     finishEventChecks();
     landingEventChecks();
+    wallEventChecks();
     lossEventChecks();
     containerChecks();
 }

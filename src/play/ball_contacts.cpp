@@ -22,6 +22,7 @@ struct Hit
     glm::vec3 point{0};
     float penetration = 0;
     BoardSurface surface = BoardSurface::Floor;
+    MeshOwner owner;
 };
 
 // First root at which the moving point enters the sphere (or infinite cylinder
@@ -68,7 +69,7 @@ Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius
             // At simultaneous intersections prefer the deeper overlap, otherwise keep mesh order.
             if (t > hit.time || (t == hit.time && depth <= hit.penetration))
                 return;
-            hit = {t, glm::vec3(normal), glm::vec3(point), float(depth), tri.surface};
+            hit = {t, glm::vec3(normal), glm::vec3(point), float(depth), tri.surface, tri.owner};
         };
         const double height = glm::dot(start - p[0], n);
         const double speed = glm::dot(travel, n);
@@ -225,7 +226,11 @@ BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, 
             ball, physics.ball, hit.normal,
             combineMaterials(physics.ball.material, physics.surfaces[static_cast<std::size_t>(material)]),
             impact);
-        contacts.impactImpulse = std::max(contacts.impactImpulse, impulse);
+        if (impulse > contacts.impactImpulse)
+        {
+            contacts.impactImpulse = impulse;
+            contacts.impactTarget = {hit.surface, material, hit.owner};
+        }
         if (impact && hit.surface == BoardSurface::Floor)
             contacts.landing = FloorContact{
                 material, glm::length(ball.velocity - glm::dot(ball.velocity, hit.normal) * hit.normal),

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "board/mesh_builder.h"
+#include "board/seat_mesh.h"
 
 namespace vt
 {
@@ -9,6 +9,6 @@ inline constexpr float terrainSpacing = .5f * standardBallRadius;
 
 // Raises the flat floor to the terrain, levels the ground under the seats and adds the shapes of the objects.
 // Returns the steepest slope of the open terrain, in degrees.
-float shapeFloor(const LevelDefinition& level, std::span<const FloorSeat> seats,
+float shapeFloor(const LevelDefinition& level, std::span<const PlacedSeat> seats,
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles);
 } // namespace vt

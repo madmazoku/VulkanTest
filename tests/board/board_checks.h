@@ -25,6 +25,9 @@ void layoutMeshChecks();
 void meshChecks();
 void floorPatchChecks();
 
+// owner_checks.cpp
+void triangleOwnerChecks();
+
 // terrain_checks.cpp
 void levelTerrainChecks();
 void reliefChecks();

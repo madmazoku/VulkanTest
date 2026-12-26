@@ -18,7 +18,7 @@ void MeshBuilder::triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::
     const auto cross = glm::cross(b - a, c - a);
     const float area = glm::length(cross);
     if (area > 0)
-        triangles.push_back({{index(a), index(b), index(c)}, cross / area, surface});
+        triangles.push_back({{index(a), index(b), index(c)}, cross / area, surface, owner});
 }
 
 void MeshBuilder::quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)

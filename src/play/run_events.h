@@ -1,5 +1,6 @@
 #pragma once
 
+#include "play/ball_contacts.h"
 #include "play/step_events.h"
 #include <algorithm>
 
@@ -9,13 +10,16 @@ namespace vt
 
 struct BallImpact : GameEvent
 {
-    explicit BallImpact(float strongest) : impulse(strongest) {}
+    explicit BallImpact(float strongest, const ImpactTarget& struck = {}) : impulse(strongest), target(struck)
+    {
+    }
     EventType type() const override
     {
         return EventType::BallImpact;
     }
 
     float impulse; // Strongest collision of the step (N·s).
+    ImpactTarget target;
 };
 
 // An airborne ball hit the floor, even if it bounced off at once.

@@ -214,6 +214,7 @@ WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertic
 {
     const auto footprint = buildWallFootprint(level);
     MeshBuilder mesh{vertices, triangles, {}};
+    mesh.owner = {BoardPart::Wall};
     mesh.indices.reserve(footprint.top.size() * 2);
     WallBuilder builder(level, std::move(mesh), floorHeight);
     builder.addTop(footprint);

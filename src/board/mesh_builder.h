@@ -11,11 +11,28 @@
 
 namespace vt
 {
+// The part of the board a triangle was built for.
+enum class BoardPart : std::uint8_t
+{
+    Terrain,
+    Object, // The slab and its apron. The index points into LevelLayout::objects().
+    Pit,    // The index points into LevelLayout::holes.
+    Wall    // All walls are one body, so the index stays zero.
+};
+
+struct MeshOwner
+{
+    BoardPart part = BoardPart::Terrain;
+    std::uint32_t index = 0;
+    bool operator==(const MeshOwner&) const = default;
+};
+
 struct BoardMeshTriangle
 {
     std::array<std::uint32_t, 3> vertices;
     glm::vec3 normal;
     BoardSurface surface;
+    MeshOwner owner;
     std::array<bool, 3> exposedEdges{}; // Open boundaries and convex creases for sphere sweeps.
 };
 
@@ -34,6 +51,7 @@ struct MeshBuilder
     std::vector<glm::vec3>& vertices;
     std::vector<BoardMeshTriangle>& triangles;
     std::unordered_map<glm::vec3, std::uint32_t, PointHash> indices;
+    MeshOwner owner{}; // Of the triangles added next.
 
     std::uint32_t index(glm::vec3 position);
     // Skips triangles without an area.

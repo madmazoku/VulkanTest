@@ -34,6 +34,7 @@ class BoardObject
     BoardObject(const BoardObject&) = delete;
     BoardObject& operator=(const BoardObject&) = delete;
 
+    // A zero seat radius leaves the floor alone, for objects that only stand on it or hang on a wall.
     const FloorSeat& seat() const
     {
         return seat_;

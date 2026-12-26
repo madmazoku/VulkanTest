@@ -133,7 +133,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
     else if (advanceFall(events))
         return events;
     if (!frame_.falling && contacts.impactImpulse > 0)
-        events.add(BallImpact(contacts.impactImpulse));
+        events.add(BallImpact(contacts.impactImpulse, contacts.impactTarget));
     if (!frame_.falling && contacts.landing)
         events.add(BallLanded());
     frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,

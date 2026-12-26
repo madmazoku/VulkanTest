@@ -1,5 +1,4 @@
 #include "board/terrain_relief.h"
-#include "board/seat_mesh.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -17,7 +16,7 @@ namespace
 class LocalRelief
 {
   public:
-    LocalRelief(const LevelDefinition& level, std::span<const FloorSeat> seats)
+    LocalRelief(const LevelDefinition& level, std::span<const PlacedSeat> seats)
     {
         if (level.terrain.relief == 0)
             return;
@@ -207,7 +206,7 @@ class LocalRelief
 } // namespace
 
 // The same final vertex heights feed collision, decals, camera queries and both render passes.
-float shapeFloor(const LevelDefinition& level, std::span<const FloorSeat> seats,
+float shapeFloor(const LevelDefinition& level, std::span<const PlacedSeat> seats,
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
     const LocalRelief relief(level, seats);

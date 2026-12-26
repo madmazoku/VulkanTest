@@ -12,6 +12,7 @@ constexpr Topic topics[] = {
     {"layout-meshes", layoutMeshChecks},
     {"mesh", meshChecks},
     {"floor-patches", floorPatchChecks},
+    {"triangle-owners", triangleOwnerChecks},
     {"level-terrain", levelTerrainChecks},
     {"relief", reliefChecks},
     {"short-waves", shortWaveChecks},
