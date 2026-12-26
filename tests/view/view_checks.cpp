@@ -4,6 +4,7 @@ namespace
 {
 using namespace vt::checks;
 constexpr Topic topics[] = {
+    {"altar-pulses", altarPulseChecks},
     {"camera-choice", cameraChoiceChecks},
     {"framing", framingChecks},
     {"room-light", roomLightChecks},

@@ -86,6 +86,7 @@ add_module(vulkantest_play SOURCES
     src/play/simulation.cpp
     LIBRARIES vulkantest_board)
 add_module(vulkantest_view SOURCES
+    src/view/altar_pulses.cpp
     src/view/camera.cpp
     src/view/visibility.cpp
     src/view/visual_geometry.cpp

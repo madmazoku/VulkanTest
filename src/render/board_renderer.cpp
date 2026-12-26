@@ -131,23 +131,6 @@ void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
     }
 }
 
-float completionPulse(float age)
-{
-    constexpr float duration = 0.55f;
-    if (age < 0.f || age >= duration)
-        return 0.f;
-    const float t = age / duration;
-    const auto smooth = [](float a, float b, float x)
-    {
-        const float u = std::clamp((x - a) / (b - a), 0.f, 1.f);
-        return u * u * (3.f - 2.f * u);
-    };
-    const float up1 = smooth(0.f, 0.22f, t);
-    const float dip = smooth(0.22f, 0.58f, t);
-    const float up2 = smooth(0.58f, 1.00f, t);
-    return glm::mix(glm::mix(0.95f * up1, -0.28f, dip), 0.f, up2);
-}
-
 SceneData makeScene(VkExtent2D extent, const LevelDefinition& level, const WorldFrame& world,
                     const BoardCamera& camera, const BoardView& view, const BoardMesh& mesh, glm::vec4 sight,
                     glm::vec2 contact, bool linearShadows, glm::vec4 altarPulse)
@@ -833,9 +816,7 @@ void BoardRenderer::destroy(VkDevice device) noexcept
     surfaceRanges_ = {};
     glow_ = {};
     mesh_.reset();
-    prevActiveCheckpoint_.reset();
-    prevGoalComplete_ = false;
-    pulseStart_.fill(-10.f);
+    altarPulses_.reset();
 }
 
 void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const LevelDefinition& level,
@@ -852,24 +833,10 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const L
     const bool skyPreview = view.skyOnly && lightingTargetsReady_;
     if (!skyPreview)
         visibilityMask_.record(commands, sight);
-    const bool goalComplete = world.goal == GoalState::Complete;
-    if (goalComplete && !prevGoalComplete_)
-        pulseStart_[1] = view.ambientSeconds;
-    if (world.activeCheckpoint && world.activeCheckpoint != prevActiveCheckpoint_ &&
-        *world.activeCheckpoint < maxBoardCheckpoints)
-        pulseStart_[2 + *world.activeCheckpoint] = view.ambientSeconds;
-    prevGoalComplete_ = goalComplete;
-    prevActiveCheckpoint_ = world.activeCheckpoint;
-    glm::vec4 altarPulse(0.f);
-    for (std::size_t i = 0; i < pulseStart_.size(); ++i)
-    {
-        if (view.ambientSeconds < pulseStart_[i])
-            pulseStart_[i] = -10.f;
-        altarPulse[static_cast<glm::length_t>(i)] = completionPulse(view.ambientSeconds - pulseStart_[i]);
-    }
+    const auto pulses = altarPulses_.update(world, view.ambientSeconds);
     const SceneData scene =
         makeScene(extent, level, world, camera, view, *mesh_, visibilityMask_.parameters(),
-                  contacts_.parameters(), linearShadows_, altarPulse);
+                  contacts_.parameters(), linearShadows_, {pulses[0], pulses[1], pulses[2], pulses[3]});
     board_ = camera.board;
     lightViewProjection_ = scene.lightViewProjection;
 

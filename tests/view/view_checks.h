@@ -2,6 +2,9 @@
 #include "check.h"
 namespace vt::checks
 {
+// altar_pulse_checks.cpp
+void altarPulseChecks();
+
 // camera_checks.cpp
 void cameraChoiceChecks();
 void framingChecks();
