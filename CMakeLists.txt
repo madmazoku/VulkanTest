@@ -168,7 +168,12 @@ add_custom_command(OUTPUT "${_turf_header}"
     VERBATIM)
 set(APP_SOURCES
     src/app/ball_haptics.cpp
+    src/app/board_loader.cpp
+    src/app/game_session.cpp
+    src/app/launch_options.cpp
     src/app/main.cpp
+    src/app/renderer_checks.cpp
+    src/app/touch_routing.cpp
     src/render/board_renderer.cpp
     src/render/contact_map.cpp
     src/render/frame_capture.cpp
