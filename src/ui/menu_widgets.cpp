@@ -7,14 +7,14 @@ namespace vt
 bool MenuWidgets::button(const char* label)
 {
     const bool pressed = ImGui::Button(label, {0, 36 * scale_});
-    noteHover();
+    noteUse();
     return pressed;
 }
 
 bool MenuWidgets::checkbox(const char* label, bool& value)
 {
     const bool changed = ImGui::Checkbox(label, &value);
-    noteHover();
+    noteUse();
     return changed;
 }
 
@@ -29,8 +29,9 @@ void MenuWidgets::continueRowIfWider(float width) const
         ImGui::SameLine();
 }
 
-void MenuWidgets::noteHover()
+void MenuWidgets::noteUse()
 {
-    hovered_ |= ImGui::IsItemHovered();
+    use_.hovered |= ImGui::IsItemHovered();
+    use_.active |= ImGui::IsItemActive();
 }
 } // namespace vt

@@ -3,6 +3,7 @@
 #include "input/input_frame.h"
 #include "level/level_definition.h"
 #include "play/world_frame.h"
+#include "ui/menu_widgets.h"
 #include "view/camera.h"
 #include <cstddef>
 #include <cstdint>
@@ -30,7 +31,7 @@ struct MenuSettings
     }
 };
 
-// What the application must do after the controls are drawn.
+// What the application must do after the controls are drawn, and who owns the pointer.
 struct MenuCommands
 {
     std::optional<std::optional<InputSelection>> chooseSource;
@@ -41,7 +42,7 @@ struct MenuCommands
     bool toggle = false;
     bool restart = false;
     bool newLayout = false;
-    bool controlsHovered = false;
+    ControlsUse controls;
 };
 
 // State shown by the controls, before input is polled.

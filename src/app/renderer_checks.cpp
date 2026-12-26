@@ -11,6 +11,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 namespace vt
@@ -27,9 +28,11 @@ constexpr BallAppearance materialChecks[] = {
 // White, red, blue, near-black and two orientations of the same football.
 constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
 
+constexpr std::uint32_t mazeSeed = 913;
+
 // First frame of every scene, in playback order.
 constexpr unsigned markerSweepFrames = 40; // The sweep repeats after changing the active checkpoint.
-constexpr unsigned firstBeaconFrame = 2 * markerSweepFrames; // Seed 913 from here.
+constexpr unsigned firstBeaconFrame = 2 * markerSweepFrames; // The generated maze from here.
 constexpr unsigned firstHiddenShaftFrame = 160;
 constexpr unsigned firstRoundedWallFrame = 224;
 constexpr unsigned firstGrazingRayFrame = 232;
@@ -428,7 +431,10 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
 {
     if (loadStartNs_)
     {
-        SDL_Log("Seed 913 ready in %.1f ms, %u loading frames",
+        // The loader falls back to other seeds, which would change every following scene.
+        if (session.level().floorPatternSeed != mazeSeed)
+            throw std::runtime_error("The renderer checks could not build their maze");
+        SDL_Log("Seed %u ready in %.1f ms, %u loading frames", static_cast<unsigned>(mazeSeed),
                 double(SDL_GetTicksNS() - loadStartNs_) / 1.e6, loadingFrames_);
         loadStartNs_ = 0;
     }
@@ -439,7 +445,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
         auto settings = session.level().physicsSettings();
         settings.terrain = {2, 8};
         loadStartNs_ = SDL_GetTicksNS();
-        loader.start(session.simulation(), settings, 913u);
+        loader.start(session.simulation(), settings, mazeSeed);
         SDL_SetWindowSize(window, 900, 700);
         break;
     }

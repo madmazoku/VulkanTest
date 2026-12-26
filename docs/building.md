@@ -88,6 +88,7 @@ python -B -m unittest discover -s tests -p "test_*.py" -v
 .\out\build\windows-debug\ViewChecks.exe
 .\out\build\windows-debug\InputChecks.exe
 .\out\build\windows-debug\UiChecks.exe
+.\out\build\windows-debug\AppChecks.exe
 .\out\build\windows-debug\RenderChecks.exe
 ```
 

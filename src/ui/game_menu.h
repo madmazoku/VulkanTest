@@ -3,6 +3,7 @@
 #include "ui/menu_data.h"
 #include "ui/physics_panel.h"
 #include "ui/settings_panel.h"
+#include <string>
 #include <vector>
 
 namespace vt
@@ -49,14 +50,16 @@ class GameMenu
     {
         controlsPanel_.reportSelection(succeeded);
     }
-    void reportPhysicsError(const char* message)
+    // Shown under the buttons, with the menu open or closed, until the menu closes.
+    void reportLoadError(const char* message)
     {
-        physicsPanel_.reportError(message);
+        loadError_ = message;
     }
 
   private:
     bool hudButton(MenuWidgets& widgets, const char* label);
     void drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
+    void drawLoadError() const;
     void drawLevelButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
 
     MenuSettings settings_;
@@ -65,6 +68,7 @@ class GameMenu
     bool open_ = false;
     bool touchScroll_ = false;
     bool adjustingSky_ = false;
+    std::string loadError_;
     // Bounds of the last displayed gameplay buttons, in window coordinates.
     std::vector<glm::vec4> hudButtons_;
 };

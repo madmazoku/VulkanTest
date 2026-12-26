@@ -43,7 +43,7 @@ python -B tools/check_project.py
 На Linux используй `ctest --preset linux-debug`. Для Release есть аналогичные пресеты.
 
 На каждый модуль `src` есть папка в `tests` и программа: `LevelChecks`, `BoardChecks`, `PlayChecks`,
-`ViewChecks`, `InputChecks`, `UiChecks`, `RenderChecks`. Вибрация из `app` проверяется в `InputChecks`:
+`ViewChecks`, `InputChecks`, `UiChecks`, `RenderChecks`, `AppChecks`. Вибрация из `app` проверяется в `InputChecks`:
 ей нужны те же виртуальные геймпады. Цель сборки `checks` собирает все программы.
 
 Проверки делятся на темы, список имён — в `<папка>_checks.cpp`. Чтобы запустить только нужные темы,
@@ -124,6 +124,7 @@ out\build\windows-release\BoardChecks.exe --print-baselines > tests\board\baseli
 Для прыжка `InputChecks` проверяет пробел, приоритет C, одиночное нажатие на экране
 и левую кнопку группы действий на виртуальных геймпадах со стиком и с датчиками.
 `UiChecks` отделяет клик по полю от клика по виджету, всплывающему меню и касания экрана.
+Зажатая на поле левая кнопка не отбирает у игры клавиатуру и колесо, удержанный виджет отбирает.
 `PlayChecks` проверяет высоту прыжка при трёх радиусах и отсутствие второго толчка в воздухе.
 Вручную проверь удержание до приземления, прыжок без сброса наклона и pinch рядом
 с кнопкой **Hop**. Для наблюдения за высотой включи **Show live measurements**.
@@ -168,7 +169,7 @@ out\build\windows-release\BoardChecks.exe --print-baselines > tests\board\baseli
 Тесты MotionState покрывают отсутствующий, будущий и устаревший timestamp, включая свежий
 акселерометр при устаревшем гироскопе. --renderer-checks выполняется локально с настоящим GPU:
 отрисовка демонстрационных маркеров, дуг и световых столпов, resize с запросом image count 2 → 4 → 2 (с учётом лимитов GPU), повторный shutdown и восстановление контекста. В логе Swapchain/ImGui image counts должны совпадать. Без validation layer
-`--renderer-checks` завершается с кодом 3, при ошибках validation с кодом 2. Ошибки при удалении
+`--renderer-checks` завершается с кодом 3, при ошибках validation с кодом 2, а если проверочный лабиринт не построился — с кодом 1. Ошибки при удалении
 устройства, включая неосвобождённые объекты, тоже учитываются. Запуск игры без слоя проверяется
 отдельно через `--smoke` с пустым VK_LAYER_PATH. Это не инъекция всех возможных Vulkan ошибок:
 DEVICE_LOST/OUT_OF_MEMORY/SUBOPTIMAL требуют отдельной аппаратной либо fault-injection проверки.

@@ -51,7 +51,7 @@ void ControlsPanel::drawSources(MenuWidgets& widgets, const ControlsView& view, 
                             ? selected->label.c_str()
                             : (view.requestedSource ? sourceName(view.requestedSource->source) : "Auto");
     const bool selecting = ImGui::BeginCombo("##Input source", label);
-    widgets.noteHover();
+    widgets.noteUse();
     if (selecting)
     {
         widgets.captureMouse();
@@ -83,14 +83,14 @@ void ControlsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSet
     widgets.limitWidth(.63f, 300);
     if (ImGui::SliderFloat("Max tilt", &maxAngle, 5, 60, "%.0f deg"))
         commands.maxAngleDegrees = maxAngle;
-    widgets.noteHover();
+    widgets.noteUse();
 
     int camera = static_cast<int>(settings.camera);
     constexpr const char* cameras[] = {"Auto", "Tilt board", "Behind glass"};
     widgets.limitWidth(.63f, 300);
     if (ImGui::Combo("Camera", &camera, cameras, IM_ARRAYSIZE(cameras)))
         settings.camera = static_cast<CameraChoice>(camera);
-    widgets.noteHover();
+    widgets.noteUse();
 
     widgets.checkbox("Vibration", settings.vibration);
 }
@@ -107,13 +107,13 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
     if (ImGui::SliderInt("Forget rate", &speed, 0, IM_ARRAYSIZE(forgetSpeeds) - 1, forgetSpeeds[speed].label,
                          ImGuiSliderFlags_NoInput))
         settings.forgetRate = forgetSpeeds[speed].halfLivesPerSecond;
-    widgets.noteHover();
+    widgets.noteUse();
     widgets.checkbox("Show sight outline", settings.showVisibility);
 
     widgets.limitWidth(.56f, 300);
     ImGui::SliderInt("Sky brightness", &settings.skyPercent, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     const bool adjustingSky = ImGui::IsItemActive();
-    widgets.noteHover();
+    widgets.noteUse();
 
     widgets.checkbox("Lava heat haze", settings.heatHaze);
     widgets.checkbox("Wireframe overlay", settings.wireframe);

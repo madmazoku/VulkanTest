@@ -27,6 +27,8 @@ LaunchOptions parseLaunchOptions(int argc, char** argv)
             options.previewMarkers = true;
         else if (is("--capture-frames") && i + 1 < argc)
             options.captureDirectory = argv[++i];
+        else if (options.invalidArgument.empty())
+            options.invalidArgument = argv[i];
     }
     if (options.rendererChecks)
     {

@@ -254,10 +254,11 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     add_checks(Input SOURCES src/app/ball_haptics.cpp LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
     add_checks(Ui SOURCES src/ui/frame_timings.cpp LIBRARIES imgui vulkantest_input)
     add_checks(Render LIBRARIES Vulkan::Vulkan)
+    add_checks(App SOURCES src/app/launch_options.cpp)
 endif()
 foreach(_target
     VulkanTest vulkantest_level vulkantest_board vulkantest_play vulkantest_view vulkantest_input
-    LevelChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks)
+    LevelChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks AppChecks)
     if(TARGET ${_target})
         if(MSVC)
             target_compile_options(${_target} PRIVATE /W4 /utf-8)

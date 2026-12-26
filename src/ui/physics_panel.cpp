@@ -17,7 +17,7 @@ void PhysicsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSett
     {
         widgets.limitWidth(.56f, 280);
         ImGui::SliderFloat(label, &value, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp);
-        widgets.noteHover();
+        widgets.noteUse();
     };
     slider("Terrain relief", draft.terrain.relief, 0, 2, "%.2f R");
     slider("Feature size", draft.terrain.scale, TerrainSettings::minScale, TerrainSettings::maxScale,
@@ -31,7 +31,7 @@ void PhysicsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSett
     static_assert(IM_ARRAYSIZE(materials) == 1 + defaultSurfaceMaterials.size());
     widgets.limitWidth(.56f, 280);
     ImGui::Combo("Material", &material_, materials, IM_ARRAYSIZE(materials));
-    widgets.noteHover();
+    widgets.noteUse();
     auto& material = material_ == 0 ? draft.ball.material : draft.surfaces[material_ - 1];
     slider("Static friction", material.staticFriction, 0, 1.5f, "%.2f");
     slider("Sliding friction", material.slidingFriction, 0, material.staticFriction, "%.2f");
@@ -48,7 +48,5 @@ void PhysicsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSett
         draft = view.defaultPhysics;
         commands.restartWithPhysics = draft;
     }
-    if (!error_.empty())
-        ImGui::TextWrapped("%s", error_.c_str());
 }
 } // namespace vt

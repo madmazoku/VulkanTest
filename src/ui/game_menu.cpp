@@ -12,6 +12,7 @@ void GameMenu::close()
     open_ = false;
     touchScroll_ = false;
     adjustingSky_ = false;
+    loadError_.clear();
     controlsPanel_.reportSelection(true);
     physicsPanel_.discardDraft();
 }
@@ -69,6 +70,15 @@ void GameMenu::drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuC
     }
 }
 
+void GameMenu::drawLoadError() const
+{
+    if (loadError_.empty())
+        return;
+    ImGui::PushStyleColor(ImGuiCol_Text, {1, .61f, .46f, 1});
+    ImGui::TextWrapped("Could not build the board: %s", loadError_.c_str());
+    ImGui::PopStyleColor();
+}
+
 void GameMenu::drawLevelButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands)
 {
     ImGui::SeparatorText("Level");
@@ -88,6 +98,7 @@ MenuCommands GameMenu::controls(const ControlsView& view)
     MenuWidgets widgets(view.scale);
     hudButtons_.clear();
     drawButtons(widgets, view, commands);
+    drawLoadError();
     if (open_)
     {
         controlsPanel_.draw(widgets, view, settings_, commands);
@@ -95,7 +106,7 @@ MenuCommands GameMenu::controls(const ControlsView& view)
         adjustingSky_ = drawVisualizationPanel(widgets, settings_, view.hasTouch);
         physicsPanel_.draw(widgets, view, settings_, commands);
     }
-    commands.controlsHovered = widgets.hovered();
+    commands.controls = widgets.use();
     return commands;
 }
 

@@ -14,6 +14,7 @@ struct LaunchOptions
     bool showMeasurements = false;
     bool heatHaze = true;
     bool wireframe = false;
+    std::string invalidArgument;  // The first unknown or incomplete option. The program must not start.
     std::string captureDirectory; // Renderer checks save their frames here unless empty.
 };
 

@@ -344,8 +344,10 @@ bool Application::adoptLoadedBoard()
     }
     catch (const std::exception& error)
     {
+        if (checks_)
+            throw; // The remaining scenes would silently show the previous board.
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Board loading failed: %s", error.what());
-        menu_.reportPhysicsError(error.what());
+        menu_.reportLoadError(error.what());
         return false;
     }
 }
@@ -470,8 +472,9 @@ InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, f
 {
     input_.addZoom(zoom_ * (pinch_.takeFactor() - 1));
     // The open menu is modal for the mouse, so drags cannot tilt the board behind it.
-    const bool overControls = commands.controlsHovered || menu_.open();
-    return input_.poll(seconds, uiInputContext(hasFocus, rightDrag_, overControls));
+    ControlsUse controls = commands.controls;
+    controls.hovered |= menu_.open();
+    return input_.poll(seconds, uiInputContext(hasFocus, rightDrag_, controls));
 }
 
 void Application::applyBoardCommands(const MenuCommands& commands)

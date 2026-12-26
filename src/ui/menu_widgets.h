@@ -2,7 +2,14 @@
 
 namespace vt
 {
-// Widgets of the menu at the interface scale. Remembers whether the pointer is over any of them.
+// How the player is using the widgets right now.
+struct ControlsUse
+{
+    bool hovered = false;
+    bool active = false; // Pressed, dragged or edited, even if the pointer has left the widget.
+};
+
+// Widgets of the menu at the interface scale. Remembers whether any of them is in use.
 class MenuWidgets
 {
   public:
@@ -17,18 +24,18 @@ class MenuWidgets
     void continueRowIfWider(float width) const;
 
     // Call after drawing any other widget.
-    void noteHover();
+    void noteUse();
     void captureMouse()
     {
-        hovered_ = true;
+        use_.hovered = true;
     }
-    bool hovered() const
+    const ControlsUse& use() const
     {
-        return hovered_;
+        return use_;
     }
 
   private:
     float scale_;
-    bool hovered_ = false;
+    ControlsUse use_;
 };
 } // namespace vt

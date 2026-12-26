@@ -50,6 +50,12 @@ ExitCode play(SDL_Window* window, const LaunchOptions& options)
 int main(int argc, char** argv)
 {
     const LaunchOptions options = parseLaunchOptions(argc, argv);
+    if (!options.invalidArgument.empty())
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unknown or incomplete option: %s",
+                     options.invalidArgument.c_str());
+        return Failure;
+    }
     setSdlHints();
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_SENSOR))
     {
