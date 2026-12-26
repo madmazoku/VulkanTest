@@ -168,7 +168,7 @@ add_custom_command(OUTPUT "${_shader_header}"
     ${_shader_commands}
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_shaders.py"
         "${_shader_header}" ${_shader_embeds}
-    DEPENDS ${_shader_inputs} src/shared/shader_interface.h assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
+    DEPENDS ${_shader_inputs} src/shared/shader_interface.h src/shared/altar_shape.h assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
         assets/shaders/color_space.glsl assets/shaders/optical_material.glsl assets/shaders/football.glsl
         assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl
         assets/shaders/garden.glsl assets/shaders/lava_light.glsl assets/shaders/masonry.glsl
@@ -181,7 +181,7 @@ set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
 add_custom_command(OUTPUT "${_turf_header}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
-    DEPENDS tools/bake_turf.py
+    DEPENDS tools/bake_turf.py src/shared/altar_shape.h
     VERBATIM)
 set(APP_SOURCES
     src/app/application.cpp

@@ -43,7 +43,7 @@ struct FloorSeat
     glm::vec2 center{0};
     float radius = 0; // A zero radius disables the seat.
     // The numbers below are in seat radii.
-    float rim = 1.105f;
+    float rim = 1;                          // Outer edge of the object, where the apron starts.
     std::shared_ptr<const SeatShape> shape; // Empty for a flat slab.
     // A disc of its own material in the middle. It may lie deeper than the slab.
     float centerMaterialRadius = 0;

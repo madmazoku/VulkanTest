@@ -3,12 +3,28 @@
 import math
 from pathlib import Path
 import random
+import re
 import struct
 import sys
 
 
 SIDE = 512
 LAWN_UNITS = 256  # Keep stroke count and size independent of bake resolution.
+ALTAR_SHAPE = Path(__file__).resolve().parents[1] / "src/shared/altar_shape.h"
+
+
+def shared_constants(path):
+    """Read the numbers that C++ and the shaders also use."""
+    lines = re.findall(r"^SHARED_CONST float (\w+) = ([\d.]+)f;", path.read_text(encoding="utf-8"), re.M)
+    return {name: float(value) for name, value in lines}
+
+
+SHAPE = shared_constants(ALTAR_SHAPE)
+
+
+def per_altar(size):
+    """One size of the start, goal and checkpoint altars, in the order of their sites."""
+    return tuple(SHAPE[kind + size] for kind in ("start", "goal", "checkpoint"))
 
 
 def fade(t):
@@ -472,14 +488,14 @@ ELDER_FUTHARK = (
      (0., 1.), (-.46, .30), (-.46, .30), (.42, -.98)),                                 # 23 Othala
 )
 
-ALTAR_RIM = (1.115, 1.205, 1.105)
-ALTAR_CHANNEL = (.555, .800, .560)
-ALTAR_CHANNEL_HALF = (.026, .025, .024)
-# Equal physical glyph height (0.164 board units) across radii 0.61, 0.88, 0.77.
-RUNE_RING_MID = (.848, 1.015, .845)
-RUNE_HALF_HEIGHT = (.1344, .0932, .1065)
-RUNE_HALO_REACH = .42
-RUNE_ATLAS_SCALE = 31.
+ALTAR_RIM = per_altar("RimRadius")
+ALTAR_CHANNEL = per_altar("ChannelRadius")
+ALTAR_CHANNEL_HALF = per_altar("ChannelHalfWidth")
+ALTAR_SPAN = SHAPE["altarSpan"]
+RUNE_RING_MID = per_altar("RuneRadius")
+RUNE_HALF_HEIGHT = per_altar("RuneHalfHeight")
+RUNE_HALO_REACH = SHAPE["runeHaloReach"]
+RUNE_ATLAS_SCALE = SHAPE["runeAtlasScale"]
 
 
 def segment_distance(px, py, x0, y0, x1, y1):
@@ -590,9 +606,10 @@ def altar_block(kind, x, y, warp, chip):
             joint = min(joint, .707 * abs(a - b))
         tone = .90 if r < .360 else .69 + lean
     elif goal:
-        # Recessed annular courses lead into the fine braking mosaic and 28% centre.
-        joint = min(joint, abs(r - .59 + chip), abs(r - .37 + warp), abs(r - .28 + .35 * chip) + .005)
-        tone = (.44 + .12 * r) if r < .28 else (.55 + .24 * r)
+        # Recessed annular courses lead into the fine braking mosaic and the centre.
+        settle = SHAPE["goalSettleRadius"]
+        joint = min(joint, abs(r - .59 + chip), abs(r - .37 + warp), abs(r - settle + .35 * chip) + .005)
+        tone = (.44 + .12 * r) if r < settle else (.55 + .24 * r)
     else:
         tone = .77
     return outline, joint, -1, tone, in_channel
@@ -600,7 +617,7 @@ def altar_block(kind, x, y, warp, chip):
 
 def altars(side, grain):
     """Stone finishes and RGB fields of footprint and height for the three designs."""
-    span = 4.5
+    span = ALTAR_SPAN
     masks = bytearray(4 * side * side)
     profiles = bytearray(len(masks))
     layers = []
@@ -616,7 +633,7 @@ def altars(side, grain):
                 warp = (.032 * grain_x + .014 * grain_y) / 128
                 chip = (.024 * grain_y + .012 * grit) / 128
                 edge, joint, ink, tone, channel = altar_block(kind, x, y, warp, chip)
-                masks[k + kind] = max(0, min(255, round(128 + 300 * edge)))
+                masks[k + kind] = max(0, min(255, round(128 + SHAPE["altarEdgeScale"] * edge)))
                 # A wide rounded shoulder catches oblique light. A gentler crown
                 # breaks up flat highlights without adding collision ridges.
                 bevel = fade(max(0., min(1., (joint - .004) / .078)))
@@ -631,7 +648,7 @@ def altars(side, grain):
                 # The same relief supplies both ray intersections and normals.
                 h = max(0., .045 * bevel + .009 * stone + .011 * crown + .008 * inlay - .011 * seat)
                 h = max(h, .016 * channel)
-                profiles[k + kind] = round(255 * h / .073)
+                profiles[k + kind] = round(255 * h / SHAPE["altarReliefDepth"])
                 height.append(h * side / span)
         write_slopes(surface, 2, height, side)
         layers.append(surface)

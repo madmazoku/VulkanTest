@@ -121,22 +121,23 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
     scene.masonry = {.5f * boardWallThickness, boardCornerRadius, 0, 0};
     packTrail(scene, world, level.ball.radius);
-    scene.markers[0] = {level.start, level.startRadius, 0};
-    scene.markers[1] = {level.goal, level.goalRadius, world.goalHold};
-    scene.markerPaint[0] = {startTint, world.activeCheckpoint ? 0.f : 1.f};
-    scene.markerPaint[1] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
-    scene.altarCapture = {
-        0.f, world.goal == GoalState::Complete ? 2.f : (world.goal == GoalState::InGoal ? 1.f : 0.f), 0.f,
-        0.f};
+    scene.markers[gpu::startSite] = {level.start, level.startRadius, 0};
+    scene.markers[gpu::goalSite] = {level.goal, level.goalRadius, world.goalHold};
+    scene.markerPaint[gpu::startSite] = {startTint, world.activeCheckpoint ? 0.f : 1.f};
+    scene.markerPaint[gpu::goalSite] = {goalTint(world.goal), world.goal == GoalState::Outside ? 0.f : 1.f};
+    scene.altarCapture[gpu::goalSite] = world.goal == GoalState::Complete ? 2.f
+                                        : world.goal == GoalState::InGoal ? 1.f
+                                                                          : 0.f;
     for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
     {
         const bool active = world.activeCheckpoint == i;
         const auto& pad = level.checkpoints[i];
-        scene.markers[2 + i] = {pad.center, pad.radius, checkpointProgress(world, i)};
-        scene.markerPaint[2 + i] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
+        const auto site = gpu::firstCheckpointSite + i;
+        scene.markers[site] = {pad.center, pad.radius, checkpointProgress(world, i)};
+        scene.markerPaint[site] = {checkpointTint(active), world.visitedCheckpoints[i] ? 1.f : 0.f};
         const bool inZone =
             world.chargingCheckpoint == i || ballInZone(HoldZone{pad.center, pad.captureRadius()}, world);
-        scene.altarCapture[static_cast<glm::length_t>(2 + i)] = inZone ? 1.f : 0.f;
+        scene.altarCapture[static_cast<glm::length_t>(site)] = inZone ? 1.f : 0.f;
     }
     for (auto& paint : scene.markerPaint)
         paint = glm::convertSRGBToLinear(paint); // Preserve marker flags in alpha.

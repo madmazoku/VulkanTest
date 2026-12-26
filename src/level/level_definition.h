@@ -123,7 +123,7 @@ struct BoardCheckpoint
     bool operator==(const BoardCheckpoint&) const = default;
 };
 
-inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - 2;
+inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - gpu::firstCheckpointSite;
 
 inline constexpr std::size_t elderFutharkCount = 24;
 inline constexpr std::size_t altarRuneSlots = 12;

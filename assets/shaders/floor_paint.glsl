@@ -9,7 +9,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
     bool keepStone = false;
     vec2 center = point, soilSlope = vec2(0);
     if (detail) center = stoneCenter(point, soilSlope);
-    float finish = distance(point, scene.markers[1].xy) < scene.cup.x ? finishCup : finishSmooth;
+    float finish = distance(point, scene.markers[goalSite].xy) < scene.cup.x ? finishCup : finishSmooth;
     if (finish == finishSmooth && scene.floorFinish.z > 0.5) {
         edge = gravelEdge(point);
         keepStone = detail && roughField(center) > 0.0;
@@ -51,7 +51,9 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
         }
         coverage = smoothstep(-aa, aa, d);
         if (coverage > 0.0) {
-            bool cup = finish == finishCup && !(site == 1 && length(p) >= altarChannelRadius(1) - altarChannelHalf(1));
+            // The mosaic of the goal ends at the inner edge of its channel.
+            bool cup = finish == finishCup &&
+                       !(site == goalSite && length(p) >= goalChannelRadius - goalChannelHalfWidth);
             slab = altarStone(site, p, grad / pad.z, relief, footprint, cup, detail, emission);
             slab.color *= jointShade;
             if (coverage >= 1.0) return slab;

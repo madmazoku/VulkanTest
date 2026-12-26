@@ -6,8 +6,7 @@ namespace vt
 {
 namespace
 {
-constexpr float summitRadius = .42f;      // In pad radii.
-constexpr float goalCenterFactor = 0.28f; // The part of the goal radius where the ball must settle.
+constexpr float summitRadius = .42f; // In pad radii.
 constexpr float goalSettleSpeed = 0.16f;
 constexpr unsigned goalSettleTicks = 48; // 0.4 seconds at 120 Hz.
 constexpr unsigned checkpointTicks = 36; // 0.3 seconds at 120 Hz.
@@ -70,7 +69,7 @@ FloorSeat startSeat(glm::vec2 center, float radius, float hillHeight)
     FloorSeat seat;
     seat.center = center;
     seat.radius = radius;
-    seat.rim = 1.115f;
+    seat.rim = gpu::startRimRadius;
     seat.levelledRadius = summitRadius;
     if (hillHeight > 0)
         seat.shape = std::make_shared<Hill>(radius, hillHeight);
@@ -82,7 +81,7 @@ FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
     FloorSeat seat;
     seat.center = center;
     seat.radius = radius;
-    seat.rim = 1.205f; // Wider than on the other altars.
+    seat.rim = gpu::goalRimRadius;
     if (cupDepth > 0)
     {
         seat.shape = std::make_shared<Cup>(radius, cupDepth);
@@ -97,6 +96,7 @@ FloorSeat checkpointSeat(const BoardCheckpoint& pad)
     FloorSeat seat;
     seat.center = pad.center;
     seat.radius = pad.radius;
+    seat.rim = gpu::checkpointRimRadius;
     return seat;
 }
 } // namespace
@@ -113,7 +113,7 @@ GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
 
 std::optional<HoldRule> GoalAltar::holdRule() const
 {
-    return HoldRule{{seat().center, seat().radius * goalCenterFactor, goalSettleSpeed}, goalSettleTicks};
+    return HoldRule{{seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed}, goalSettleTicks};
 }
 
 CheckpointAltar::CheckpointAltar(std::size_t index, const BoardCheckpoint& pad)

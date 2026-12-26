@@ -52,7 +52,7 @@ level, input ─────► только GLM и стандартная би�
 | `src/input/` | Источники управления | Добавляются `input`, `motion`, `pinch_zoom` |
 | `src/ui/` | Меню, HUD, диагностика | `game_menu`, `ui_input`, `frame_timings`, `display_location` |
 | `src/app/` | Запуск, цикл, сеанс, фоновая загрузка, вибрация, сценарии проверок | `main`, `ball_haptics` |
-| `src/shared/` | Константы и структуры, общие для C++ и GLSL | `shader_interface.h` |
+| `src/shared/` | Константы и структуры, общие для C++ и GLSL | `shader_interface.h`, `altar_shape.h` |
 
 Тесты повторяют эти папки. Приставка `board_` уходит из имён там, где её заменяет папка.
 

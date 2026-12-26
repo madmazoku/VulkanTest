@@ -12,7 +12,8 @@ namespace vt
 class AltarPulses
 {
   public:
-    // One strength per altar slot: the start, the goal, the checkpoints. Negative values dim the altar.
+    // One strength per altar, indexed by gpu::startSite and the constants after it.
+    // Negative values dim the altar.
     using Strengths = std::array<float, gpu::altarSiteCount>;
 
     // Seconds follow BoardView::ambientSeconds. Moving back in time ends the running pulses.
@@ -24,7 +25,6 @@ class AltarPulses
 
   private:
     static constexpr float longAgo = -10;
-    static constexpr std::size_t goalSite = 1, firstCheckpointSite = 2;
 
     std::optional<std::size_t> activeCheckpoint_;
     bool goalComplete_ = false;

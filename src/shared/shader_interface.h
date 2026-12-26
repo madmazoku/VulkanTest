@@ -43,17 +43,20 @@ SHARED_CONST float finishSmooth = 1.0f;
 SHARED_CONST float finishRough = 2.0f;
 SHARED_CONST float finishCup = 3.0f;
 
+// Places of the altars in the arrays below. Checkpoint i takes firstCheckpointSite + i.
+SHARED_CONST int startSite = 0;
+SHARED_CONST int goalSite = 1;
+SHARED_CONST int firstCheckpointSite = 2;
+SHARED_CONST int altarSiteCount = 4;
+
 SHARED_CONST int materialRegionCount = 4;
-SHARED_CONST int altarSiteCount = 4;    // Start, goal and two checkpoints.
 SHARED_CONST int floorPatternSide = 32; // Nodes of the gravel lattice along each axis.
 SHARED_CONST int lavaLightSide = 16;    // Tiles of the pit light grid along each axis.
 SHARED_CONST int trailCapacity = 32;
 SHARED_CONST int trailBlock = 8; // Trail segments under one bounding box.
 SHARED_CONST int ballLightSlices = 4;
 
-// Jewelled channels in pad radii. The simulation brakes and captures the ball at the same lines.
-SHARED_CONST float goalChannelRadius = 0.800f;
-SHARED_CONST float checkpointChannelRadius = 0.560f;
+#include "altar_shape.h"
 
 // Shared by every draw of the main pass. Material and marker colors are linear.
 struct SceneData
