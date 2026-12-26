@@ -241,11 +241,17 @@ int checkInputStrategies()
             SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTY, -32768);
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_SOUTH, true);
             SDL_UpdateJoysticks();
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+                stick.onEvent(event);
             auto frame = stick.getFrame(update);
             check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1 &&
                       frame.boardAcceleration == Vec3(0),
                   "ordinary pad provides tilt without sensors");
             check(frame.pressed(Action::Calibrate), "ordinary pad supplies command bindings");
+            stick.getFrame({0.016f, 25, {false, false, false}});
+            check(!stick.getFrame(update).pressed(Action::Calibrate),
+                  "a button held while focus returns is not a new press");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
             SDL_UpdateJoysticks();
             check(stick.getFrame(update).zoomDelta > 0, "R1 zooms in");
@@ -255,7 +261,6 @@ int checkInputStrategies()
             check(stick.getFrame(update).zoomDelta < 0, "L1 zooms out");
             SDL_SetJoystickVirtualButton(joystick, SDL_GAMEPAD_BUTTON_WEST, true);
             SDL_UpdateJoysticks();
-            SDL_Event event;
             while (SDL_PollEvent(&event))
                 stick.onEvent(event);
             check(stick.getFrame(update).pressed(Action::Hop) && !stick.getFrame(update).pressed(Action::Hop),

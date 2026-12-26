@@ -58,12 +58,6 @@ void GamepadInput::onEvent(const SDL_Event& event)
 
 void GamepadInput::discardPending()
 {
-    ActionFlags down{};
-    for (const auto& binding : bindings)
-    {
-        down[actionIndex(binding.action)] = SDL_GetGamepadButton(pad_, binding.button);
-    }
-    actions_.hold(down);
     pendingPresses_ = {};
 }
 
