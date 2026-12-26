@@ -36,7 +36,8 @@ struct LoadedBoard
 void resetRandomLevel(BoardSimulation& simulation, const BoardPhysicsSettings& settings, std::uint32_t seed)
 {
     constexpr int attempts = 4;
-    for (int attempt = 1;; ++attempt, seed += 0x9e3779b9u)
+    // Differs from the step of generateMaze, which would replay the same layout.
+    for (int attempt = 1;; ++attempt, seed += 0x6a09e667u)
     {
         try
         {

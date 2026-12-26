@@ -6,6 +6,7 @@
 - Ignore keys, buttons, mouse and pinch gestures made while a layout is loading. A button held through loading must be pressed again.
 - Poll events ten times per second while minimized or in the background, and ignore input received there. Log why a Vulkan surface cannot be created and retry it less often.
 - Keep the picture upright and match tilt controls to the screen when Android rotates the game on tablets and foldables.
+- When a layout fails to build, retry with a seed that cannot repeat the generator's own attempts.
 
 ## [0.15.0] - Unreleased (AI-15)
 
