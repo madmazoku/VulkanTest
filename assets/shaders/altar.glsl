@@ -267,10 +267,10 @@ float altarShade(int site, vec2 p, float edge, float relief) {
     return (1.0 - 0.46 * smoothstep(-0.095 * relief, 0.0, edge)) * (1.0 - 0.62 * shade);
 }
 
-// Fine, close-set tesserae cover the physical braking material. Their scale
-// stays fixed as resistance changes the grain and sheen.
+// Fine, close-set tesserae cover the braking material of the cup. Their scale
+// stays fixed as its coarseness changes the relief and sheen.
 void cupMosaic(inout SurfacePaint stone, vec2 p, mat2 grad) {
-    float grain = smoothstep(0.0, 0.15, scene.cupResistance);
+    float coarseness = materials.looks[scene.cupMaterial].coarseness;
     float r = length(p);
     float settle = 1.0 - smoothstep(goalSettleRadius - 0.015, goalSettleRadius + 0.012, r);
     vec4 tile = textureGrad(garden, vec3(p / 0.73, fieldstoneLayer), grad[0] / 0.73, grad[1] / 0.73);
@@ -282,8 +282,8 @@ void cupMosaic(inout SurfacePaint stone, vec2 p, mat2 grad) {
     stone.color *= (0.52 + 0.48 * face) * (0.78 + 0.44 * tile.a);
     // Distinguish the capture zone by deeper warm tone and finer tesserae.
     stone.color *= mix(vec3(1.0), vec3(0.84, 0.68, 0.46), settle);
-    stone.slope += mix(0.06, 0.36, grain) * (1.0 - face) * (tile.gb * 2.0 - 1.0);
-    stone.roughness = mix(0.52, 0.96, grain);
+    stone.slope += mix(0.06, 0.36, coarseness) * (1.0 - face) * (tile.gb * 2.0 - 1.0);
+    stone.roughness = mix(0.52, 0.96, coarseness);
 }
 
 SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footprint, bool cup,

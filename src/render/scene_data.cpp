@@ -93,13 +93,6 @@ void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame
         scene.altars[site].pulse = pulses[site];
     }
 }
-
-// Radius of the braking bottom of the goal cup.
-float cupRadius(const BoardObjects& objects)
-{
-    const auto* goal = firstOf<GoalAltar>(objects);
-    return goal ? goal->seat().radius * goal->seat().centerMaterialRadius : 0.f;
-}
 } // namespace
 
 glm::vec3 goalTint(bool finished)
@@ -131,8 +124,6 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     const auto shadow = makeShadowProjection(camera, level, world);
     const auto& ball = view.ballAppearance;
     const auto sky = makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height);
-    const auto rolling = [&frame](BoardMaterial material)
-    { return frame.drawing.mesh->properties(material).contact.rollingResistance; };
     SceneData scene{};
     scene.viewProjection = camera.viewProjection;
     scene.lightViewProjection = shadow.viewProjection;
@@ -146,10 +137,11 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
 
     scene.boardSize = 2.0f * level.halfSize;
     scene.lavaLevel = lavaHeight;
-    scene.smoothResistance = rolling(BoardMaterial::Smooth);
-    scene.roughResistance = rolling(BoardMaterial::Grip);
-    scene.cupResistance = rolling(BoardMaterial::Cup);
-    scene.cupRadius = cupRadius(level.objects);
+    if (const auto* goal = firstOf<GoalAltar>(level.objects))
+    {
+        scene.cupMaterial = static_cast<int>(goal->seat().centerMaterial);
+        scene.cupRadius = goal->seat().radius * goal->seat().centerMaterialRadius;
+    }
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;
     scene.cornerRadius = boardCornerRadius;

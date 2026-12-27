@@ -107,6 +107,8 @@ struct MaterialLook
 {
     vec3 color; // Linear. The color of a plain cover or the tint of gravel.
     int cover;  // One of the cover constants.
+    float coarseness;
+    float reserved[3];
 };
 
 // How to read the visibility mask. Distances are in metres.
@@ -149,9 +151,7 @@ struct SceneData
     // Board and floor.
     vec2 boardSize;
     float lavaLevel;
-    float smoothResistance; // Rolling resistance of each finish.
-    float roughResistance;
-    float cupResistance;
+    int cupMaterial; // The material of the goal cup.
     float cupRadius;
     float gravelRadius; // Also the half-width of the blend between two materials.
     float frameHalfWidth;
@@ -161,6 +161,7 @@ struct SceneData
     float lavaLightReach;  // In pit radii.
     float contactScale;    // Texture coordinates of the contact map per metre.
     ivec2 materialMapSize; // Nodes along each axis.
+    vec2 reserved;
     AltarData altars[altarSiteCount];
     SightMapping sight;
 
@@ -263,7 +264,7 @@ VT_ALIGNED(HeatData, seconds);
 VT_ALIGNED(AltarData, tint);
 VT_ALIGNED(AltarData, runes);
 #undef VT_ALIGNED
-static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialLook) == 16 && sizeof(AltarData) == 48 &&
+static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialLook) == 32 && sizeof(AltarData) == 48 &&
               sizeof(SightMapping) == 16 && sizeof(TrailPoint) == 16 && sizeof(TrailBounds) == 16);
 static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 96 && sizeof(BloomData) == 24 &&
               sizeof(ContactData) == 12 && sizeof(MaskData) == fogAgeOffset);

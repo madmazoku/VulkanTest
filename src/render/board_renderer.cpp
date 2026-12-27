@@ -179,7 +179,10 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     const VkDeviceSize mapBytes = nodes.size_bytes();
     std::vector<gpu::MaterialLook> looks;
     for (const auto& material : mesh->materials())
-        looks.push_back({glm::convertSRGBToLinear(material.color), static_cast<int>(material.cover)});
+        looks.push_back({glm::convertSRGBToLinear(material.color),
+                         static_cast<int>(material.cover),
+                         material.coarseness,
+                         {}});
     const VkDeviceSize looksOffset = aligned(mapBytes);
     const VkDeviceSize looksBytes = looks.size() * sizeof(gpu::MaterialLook);
     const VkDeviceSize gardenOffset = aligned(looksOffset + looksBytes);

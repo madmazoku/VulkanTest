@@ -1,25 +1,34 @@
 // Which materials meet at a point of the floor, and how far their covers reach into each other.
 struct FloorBlend {
     float edge;  // From -1 on the lawn to 1 on gravel.
-    float plain; // Share of the plain color.
-    vec3 color;
-    vec3 stoneTint;
-    bool gravel; // Pebbles can reach this point.
+    float plain; // Share of the plain cover.
+    vec3 plainColor;
+    float plainCoarseness;
+    MaterialLook lawn;   // Only where the edge is below 1.
+    MaterialLook gravel; // Only where pebbles can reach this point.
+    bool pebbles;        // They can.
 };
 
 FloorBlend floorBlend(vec2 point) {
     FloorMaterial place = floorMaterial(point);
     MaterialLook here = materials.looks[place.id], beyond = materials.looks[place.neighbor];
     float depth = min(place.depth / scene.gravelRadius, 1.0);
-    bool gravel = here.cover == coverGravel, gravelBeyond = beyond.cover == coverGravel;
+    bool gravelHere = here.cover == coverGravel, gravelBeyond = beyond.cover == coverGravel;
+    FloorBlend blend;
     // Lawn and gravel are one layer. Next to a plain floor it belongs to the other material alone.
-    float edge = gravel ? (beyond.cover == coverLawn ? depth : 1.0)
+    blend.edge = gravelHere ? (beyond.cover == coverLawn ? depth : 1.0)
         : gravelBeyond ? (here.cover == coverLawn ? -depth : 1.0) : -1.0;
     float own = 0.5 + 0.5 * depth;
-    float plain = (here.cover == coverPlain ? own : 0.0) + (beyond.cover == coverPlain ? 1.0 - own : 0.0);
-    vec3 color = here.cover != coverPlain ? beyond.color
-        : beyond.cover != coverPlain ? here.color : mix(beyond.color, here.color, own);
-    return FloorBlend(edge, plain, color, gravel ? here.color : beyond.color, gravel || gravelBeyond);
+    blend.plain = (here.cover == coverPlain ? own : 0.0) + (beyond.cover == coverPlain ? 1.0 - own : 0.0);
+    float share = here.cover != coverPlain ? 0.0 : beyond.cover != coverPlain ? 1.0 : own;
+    blend.plainColor = mix(beyond.color, here.color, share);
+    blend.plainCoarseness = mix(beyond.coarseness, here.coarseness, share);
+    blend.lawn = beyond;
+    if (here.cover == coverLawn) blend.lawn = here;
+    blend.gravel = beyond;
+    if (gravelHere) blend.gravel = here;
+    blend.pebbles = gravelHere || gravelBeyond;
+    return blend;
 }
 
 // Finish of the floor, also carried over the lip of a pit and up the bank at the foot of a wall.
@@ -27,15 +36,15 @@ FloorBlend floorBlend(vec2 point) {
 SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out vec3 emission) {
     emission = vec3(0.0);
     bool cup = distance(point, scene.altars[goalSite].center) < scene.cupRadius;
-    FloorBlend blend = cup ? FloorBlend(-1.0, 0.0, vec3(0.0), vec3(1.0), false) : floorBlend(point);
+    FloorBlend blend = floorBlend(point);
     // Blend soil at the fragment. Choose each whole stone at its fixed centre.
     bool keepStone = false;
     vec2 center = point, soilSlope = vec2(0);
-    if (detail && blend.gravel) {
+    if (detail && blend.pebbles) {
         center = stoneCenter(point, soilSlope);
         MaterialLook stone = materials.looks[floorMaterial(center).id];
         keepStone = stone.cover == coverGravel;
-        if (keepStone) blend.stoneTint = stone.color;
+        if (keepStone) blend.gravel = stone;
     }
     // Build the altar on the terrain itself. A single outline governs all floor
     // materials and the reflected-light pass.
@@ -70,9 +79,9 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
         // the wall's margin leaves bare soil across the whole pebble and its shadow.
         keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16 && clearOfAltar(center);
     }
-    SurfacePaint ground = SurfacePaint(blend.color, vec2(0), 0.65, 0.0, 0.0);
+    SurfacePaint ground = SurfacePaint(blend.plainColor, vec2(0), mix(0.52, 0.91, blend.plainCoarseness), 0.0, 0.0);
     if (blend.plain < 1.0) {
-        SurfacePaint cover = gardenPaint(point, blend.edge, cup, grad, detail, keepStone, blend.stoneTint,
+        SurfacePaint cover = gardenPaint(point, blend.edge, grad, detail, keepStone, blend.lawn, blend.gravel,
                                          soilSlope);
         ground.color = mix(cover.color, ground.color, blend.plain);
         ground.slope = cover.slope * (1.0 - blend.plain);

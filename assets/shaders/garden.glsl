@@ -85,22 +85,22 @@ vec2 stoneCenter(vec2 point, out vec2 soilSlope) {
 
 // Direct light reads the fine relief. Bounce light only needs the broad
 // reflected color, filtered over many stones rather than a single glint.
-SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detail,
-                         bool keepStone, vec3 stoneTint, vec2 soilSlope) {
+SurfacePaint gardenPaint(vec2 point, float edge, mat2 grad, bool detail,
+                         bool keepStone, MaterialLook lawn, MaterialLook gravel, vec2 soilSlope) {
     SurfacePaint paint = SurfacePaint(vec3(0), vec2(0), 0.0, 0.0, 0.0);
     if (edge < 1.0) {
-        float grain = smoothstep(0.0, 0.15, cup ? scene.cupResistance : scene.smoothResistance);
+        float coarseness = lawn.coarseness;
         paint.color = turfColor(point);
-        if (cup) paint.color = mix(paint.color, linearRgb(vec3(0.46, 0.34, 0.12)), 0.45);
         if (detail) {
             vec4 grass = grassBlades(point, grad[0], grad[1]);
             paint.color *= 1.0 + vec3(1.66, 1.24, 0.62) * (grass.r - 0.5) + 0.16 * (grass.g - 0.5);
-            paint.slope = (grass.ba - 0.5) * mix(0.20, 3.75, grain);
+            paint.slope = (grass.ba - 0.5) * mix(0.20, 3.75, coarseness);
         }
         float luminance = dot(paint.color, vec3(0.21, 0.72, 0.07));
-        paint.color = mix(paint.color, luminance * vec3(1.05, 0.79, 0.51), 0.78 * grain) * (1.0 - 0.44 * grain);
-        paint.roughness = mix(0.52, 0.91, grain);
-        paint.lawn = cup ? 0.0 : 1.0;
+        paint.color = mix(paint.color, luminance * vec3(1.05, 0.79, 0.51), 0.78 * coarseness) *
+            (1.0 - 0.44 * coarseness);
+        paint.roughness = mix(0.52, 0.91, coarseness);
+        paint.lawn = 1.0;
     }
     if (edge > -1.0 || keepStone) {
         vec2 uv = gravelUV(point);
@@ -112,7 +112,7 @@ SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detai
             vec4 relief = textureGrad(garden, vec3(uv, gravelReliefLayer), footprint[0], footprint[1]);
             if (keepStone) {
                 stones = textureGrad(garden, vec3(uv, gravelLayer), footprint[0], footprint[1]);
-                stones.rgb *= mix(vec3(1.0), stoneTint, relief.b);
+                stones.rgb *= mix(vec3(1.0), gravel.color, relief.b);
                 // An opaque pebble masks the lawn completely, including raised tips.
                 weight = mix(weight, 1.0, relief.b);
                 paint.pebble = relief.b;
@@ -125,14 +125,14 @@ SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detai
             slope = transpose(patchTurn) * slope / 104.0;
         } else {
             stones = textureLod(garden, vec3(uv, gravelLayer), 6.0);
-            stones.rgb *= stoneTint;
+            stones.rgb *= gravel.color;
         }
-        float grain = smoothstep(0.0, 0.15, scene.roughResistance);
+        float coarseness = gravel.coarseness;
         // The glass is a smoother dielectric under the same light and shadows.
-        float roughness = mix(mix(0.52, 0.91, grain), mix(0.26, 0.39, grain), stones.a);
+        float roughness = mix(mix(0.52, 0.91, coarseness), mix(0.26, 0.39, coarseness), stones.a);
         paint.roughness = mix(paint.roughness, roughness, weight);
-        paint.color = mix(paint.color, stones.rgb * (1.13 - 0.30 * grain), weight);
-        paint.slope = mix(paint.slope, slope * mix(0.43, 1.28, grain), weight);
+        paint.color = mix(paint.color, stones.rgb * (1.13 - 0.30 * coarseness), weight);
+        paint.slope = mix(paint.slope, slope * mix(0.43, 1.28, coarseness), weight);
         paint.lawn = 1.0 - weight;
     }
     return paint;

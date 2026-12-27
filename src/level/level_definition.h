@@ -33,12 +33,15 @@ enum class FloorCover : std::uint8_t
     Gravel = gpu::coverGravel
 };
 
-// What a surface of the board is made of. Two kinds of the same covering are two of these.
+// What a surface of the board is made of, for the ball, the hand and the eye. The shaders take the look
+// of the floor from here and never derive it from the contact. Two kinds of the same covering are two of
+// these.
 struct SurfaceMaterial
 {
     ContactMaterial contact;
     float grain = 0;         // How strongly rolling over it is felt, from 0 to 1.
     bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
+    float coarseness = 1.f / 3; // From 0, smooth and glossy, to 1, coarse and matte. Only for the look.
     FloorCover cover = FloorCover::Plain;
     glm::vec3 color{1}; // In sRGB. Paints a plain cover and the sides of a pit, tints the stones of gravel.
     bool operator==(const SurfaceMaterial&) const = default;
@@ -89,11 +92,11 @@ inline SurfaceMaterials defaultMaterials()
 {
     using enum FloorCover;
     return {
-        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn},                        // Smooth
-        {{.10f, .07f, .010f, .475f}, .067f, false, Plain, {.23f, .38f, .45f}}, // Border
-        {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},  // Hole
-        {{.95f, .75f, .075f, .20f}, .5f, false, Gravel},                       // Grip
-        {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}},   // Cup bottom
+        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn, {1, 1, 1}, .0485926f},           // Smooth
+        {{.10f, .07f, .010f, .475f}, .067f, false, Plain, {.23f, .38f, .45f}},          // Border
+        {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},           // Hole
+        {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Grip
+        {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
     };
 }
 
