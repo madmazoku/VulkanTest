@@ -251,7 +251,9 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     add_checks(Input SOURCES src/app/ball_haptics.cpp LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
     add_checks(Ui SOURCES src/ui/frame_timings.cpp LIBRARIES imgui vulkantest_input)
     add_checks(Render LIBRARIES Vulkan::Vulkan)
-    add_checks(App SOURCES src/app/launch_options.cpp)
+    add_checks(App
+        SOURCES src/app/board_loader.cpp src/app/game_session.cpp src/app/launch_options.cpp
+        LIBRARIES vulkantest_view SDL3::SDL3)
 endif()
 foreach(_target
     VulkanTest vulkantest_level vulkantest_board vulkantest_play vulkantest_view vulkantest_input

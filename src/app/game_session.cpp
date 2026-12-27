@@ -56,6 +56,7 @@ void GameSession::dropPendingInput()
 void GameSession::restart()
 {
     simulation_.reset(simulation_.level());
+    hold();
 }
 
 void GameSession::adopt(LoadedBoard next)
@@ -78,7 +79,7 @@ void GameSession::show(const LevelDefinition& level, bool wallsBlockView)
     drawing_ = BoardDrawing(simulation_.mesh());
     visibility_ =
         wallsBlockView ? VisibilitySystem(*simulation_.mesh()) : VisibilitySystem(level.halfSize, {});
-    previous_ = simulation_.frame();
+    hold();
 }
 
 WorldFrame GameSession::interpolated() const

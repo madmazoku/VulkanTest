@@ -5,6 +5,8 @@ namespace
 using namespace vt::checks;
 constexpr Topic topics[] = {
     {"launch-options", launchOptionChecks},
+    {"game-session", gameSessionChecks},
+    {"board-loading", boardLoadingChecks},
 };
 } // namespace
 
