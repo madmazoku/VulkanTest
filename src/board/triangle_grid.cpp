@@ -11,13 +11,6 @@ TriangleGrid::TriangleGrid(glm::vec2 halfSize)
 {
 }
 
-void TriangleGrid::clear()
-{
-    bounds_.clear();
-    for (auto& cell : cells_)
-        cell.clear();
-}
-
 glm::ivec2 TriangleGrid::cell(glm::vec2 point) const
 {
     const glm::vec2 fraction = (point + halfSize_) / (2.0f * halfSize_);
@@ -32,9 +25,8 @@ std::size_t TriangleGrid::cellIndex(glm::ivec2 coordinates) const
 void TriangleGrid::add(std::span<const glm::vec3> vertices, std::span<const BoardMeshTriangle> triangles)
 {
     bounds_.reserve(triangles.size());
-    for (std::size_t i = bounds_.size(); i < triangles.size(); ++i)
+    for (const auto& triangle : triangles)
     {
-        const auto& triangle = triangles[i];
         const auto a = vertices[triangle.vertices[0]];
         const auto b = vertices[triangle.vertices[1]];
         const auto c = vertices[triangle.vertices[2]];

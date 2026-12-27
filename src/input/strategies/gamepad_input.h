@@ -1,8 +1,7 @@
 #pragma once
 
-#include "input/action_tracker.h"
+#include "input/gamepad_handle.h"
 #include "input/input_strategy.h"
-#include <SDL3/SDL.h>
 
 namespace vt
 {
@@ -12,12 +11,9 @@ namespace vt
 class GamepadInput : public IInputStrategy
 {
   public:
-    explicit GamepadInput(SDL_Gamepad* pad);
-    ~GamepadInput() override;
+    explicit GamepadInput(GamepadHandle handle);
     GamepadInput(const GamepadInput&) = delete;
     GamepadInput& operator=(const GamepadInput&) = delete;
-    GamepadInput(GamepadInput&&) = delete;
-    GamepadInput& operator=(GamepadInput&&) = delete;
     void onEvent(const SDL_Event& event) override;
     void discardPending() override;
     bool connected() const override;
@@ -25,11 +21,14 @@ class GamepadInput : public IInputStrategy
 
   protected:
     InputFrame commandFrame(const InputUpdate& update);
-    SDL_Gamepad* pad_;
+    SDL_Gamepad* pad() const
+    {
+        return handle_.get();
+    }
     MotionDiagnostics deviceInfo_;
 
   private:
-    ActionTracker actions_;
+    GamepadHandle handle_;
     ActionFlags pendingPresses_{};
 };
 

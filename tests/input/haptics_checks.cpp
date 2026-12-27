@@ -1,4 +1,5 @@
 #include "app/ball_haptics.h"
+#include "input/gamepad_handle.h"
 #include "play/ball_contacts.h"
 #include "play/simulation.h"
 #include "virtual_pad.h"
@@ -10,22 +11,6 @@
 
 namespace vt::checks
 {
-namespace
-{
-struct CloseGamepad
-{
-    void operator()(SDL_Gamepad* pad) const
-    {
-        SDL_CloseGamepad(pad);
-    }
-};
-
-std::unique_ptr<SDL_Gamepad, CloseGamepad> openGamepad(SDL_JoystickID id)
-{
-    return std::unique_ptr<SDL_Gamepad, CloseGamepad>(SDL_OpenGamepad(id));
-}
-} // namespace
-
 void rollingRumbleChecks()
 {
     VirtualPad stick;

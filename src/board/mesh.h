@@ -76,8 +76,6 @@ class BoardMesh
     }
 
   private:
-    const BoardMeshTriangle* floorTriangle(glm::vec2 p) const;
-
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     BoardObjects objects_; // layout_.objects()

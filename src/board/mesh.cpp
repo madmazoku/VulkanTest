@@ -10,6 +10,37 @@
 
 namespace vt
 {
+namespace
+{
+const BoardMeshTriangle* floorTriangle(const TriangleGrid& grid, std::span<const glm::vec3> vertices,
+                                       std::span<const BoardMeshTriangle> triangles, glm::vec2 p)
+{
+    for (auto index : grid.trianglesNear(p))
+    {
+        const auto& tri = triangles[index];
+        if (tri.surface != BoardSurface::Floor)
+            continue;
+        const auto a = vertices[tri.vertices[0]], b = vertices[tri.vertices[1]],
+                   c = vertices[tri.vertices[2]];
+        const auto side = [&](glm::vec2 v, glm::vec2 w)
+        { return (w.x - v.x) * (p.y - v.y) - (w.y - v.y) * (p.x - v.x); };
+        if (side(a, b) >= -1e-7f && side(b, c) >= -1e-7f && side(c, a) >= -1e-7f)
+            return &tri;
+    }
+    return nullptr;
+}
+
+float heightOfFloor(const TriangleGrid& grid, std::span<const glm::vec3> vertices,
+                    std::span<const BoardMeshTriangle> triangles, glm::vec2 p)
+{
+    const auto* tri = floorTriangle(grid, vertices, triangles, p);
+    if (!tri)
+        return 0;
+    const auto a = vertices[tri->vertices[0]];
+    return a.z - glm::dot(glm::vec2(tri->normal), p - glm::vec2(a)) / tri->normal.z;
+}
+} // namespace
+
 BoardMaterial baseMaterial(BoardSurface surface)
 {
     if (surface == BoardSurface::Floor)
@@ -27,19 +58,21 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     MeshBuilder floor{vertices_, triangles_, {}};
     buildFloor(floor, level, seats);
 
+    // The walls stand on the finished floor. Find it by its own grid, because the triangles under
+    // the walls are removed afterwards.
+    TriangleGrid floorGrid(level.halfSize + boardWallThickness);
     FloorHeight wallFoot;
     if (layout_.raisedAltars || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0)
     {
         maxTerrainSlope_ = shapeFloor(level, seats, vertices_, triangles_);
         // The wall foot samples the same piecewise-linear floor as the ball.
-        grid_.add(vertices_, triangles_);
-        wallFoot = [this](glm::vec2 p) { return floorHeight(p); };
+        floorGrid.add(vertices_, triangles_);
+        wallFoot = [&](glm::vec2 p) { return heightOfFloor(floorGrid, vertices_, triangles_, p); };
     }
     auto walls = buildWalls(level, vertices_, triangles_, wallFoot);
     wallNormals_ = std::move(walls.normals);
     wallOutline_ = std::move(walls.outline);
-    if (removeBuriedFloor(vertices_, triangles_, walls.buriedOutline, grid_))
-        grid_.clear();
+    removeBuriedFloor(vertices_, triangles_, walls.buriedOutline, floorGrid);
     markExposedEdges(vertices_, triangles_);
     grid_.add(vertices_, triangles_);
 }
@@ -50,35 +83,14 @@ bool BoardMesh::matches(const LevelDefinition& level) const
     return layout_ == layout && terrain_ == level.terrain;
 }
 
-const BoardMeshTriangle* BoardMesh::floorTriangle(glm::vec2 p) const
-{
-    for (auto index : grid_.trianglesNear(p))
-    {
-        const auto& tri = triangles_[index];
-        if (tri.surface != BoardSurface::Floor)
-            continue;
-        const auto a = vertices_[tri.vertices[0]], b = vertices_[tri.vertices[1]],
-                   c = vertices_[tri.vertices[2]];
-        const auto side = [&](glm::vec2 v, glm::vec2 w)
-        { return (w.x - v.x) * (p.y - v.y) - (w.y - v.y) * (p.x - v.x); };
-        if (side(a, b) >= -1e-7f && side(b, c) >= -1e-7f && side(c, a) >= -1e-7f)
-            return &tri;
-    }
-    return nullptr;
-}
-
 float BoardMesh::floorHeight(glm::vec2 p) const
 {
-    const auto* tri = floorTriangle(p);
-    if (!tri)
-        return 0;
-    const auto a = vertices_[tri->vertices[0]];
-    return a.z - glm::dot(glm::vec2(tri->normal), p - glm::vec2(a)) / tri->normal.z;
+    return heightOfFloor(grid_, vertices_, triangles_, p);
 }
 
 glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const
 {
-    const auto* t = floorTriangle(p);
+    const auto* t = floorTriangle(grid_, vertices_, triangles_, p);
     if (!t)
         return {0, 0, 1};
     const auto [i, j, k] = t->vertices;

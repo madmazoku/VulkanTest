@@ -47,13 +47,6 @@ constexpr std::size_t actionIndex(Action action)
     return static_cast<std::size_t>(action);
 }
 
-struct ButtonState
-{
-    bool pressed = false;
-    bool down = false;
-    bool released = false;
-};
-using ActionStates = std::array<ButtonState, actionCount>;
 using ActionFlags = std::array<bool, actionCount>;
 
 // The complete consumer contract. No SDL types, physical buttons or platform checks.
@@ -69,11 +62,12 @@ struct InputFrame
     Angles physicalTilt{};      // Filtered angle relative to calibration, before gameplay sensitivity.
     std::uint32_t deviceId = 0;
     InputSource source = InputSource::Keyboard;
-    ActionStates actions{};
+    // Buttons pressed since the previous frame. A button held across a focus change is not a new press.
+    ActionFlags presses{};
 
     [[nodiscard]] bool pressed(Action action) const
     {
-        return actions[actionIndex(action)].pressed;
+        return presses[actionIndex(action)];
     }
 };
 

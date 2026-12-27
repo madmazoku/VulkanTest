@@ -44,7 +44,7 @@ InputFrame MouseInput::getFrame(const InputUpdate& update)
     if (update.context.focused && !update.context.captureMouse)
     {
         frame.zoomDelta = wheel_;
-        frame.actions[actionIndex(Action::Hop)].pressed = pendingHop_;
+        frame.presses[actionIndex(Action::Hop)] = pendingHop_;
     }
     pendingHop_ = false;
     frame.tiltX = tiltX_;

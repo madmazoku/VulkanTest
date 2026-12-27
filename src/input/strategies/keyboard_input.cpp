@@ -91,14 +91,8 @@ InputFrame KeyboardInput::getFrame(const InputUpdate& update)
     frame.tiltY = tiltY_;
     frame.zoomDelta = (float(key(SDL_SCANCODE_E)) - float(key(SDL_SCANCODE_R))) * update.deltaSeconds;
 
-    ActionFlags down{};
-    for (const auto& binding : bindings)
-    {
-        const auto action = actionIndex(binding.action);
-        down[action] = down[action] || key(binding.key);
-    }
-    const ActionFlags pulses = enabled ? pendingPresses_ : ActionFlags{};
-    frame.actions = actions_.sample(down, pulses);
+    if (enabled)
+        frame.presses = pendingPresses_;
     pendingPresses_ = {};
     return frame;
 }

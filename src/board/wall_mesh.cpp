@@ -223,11 +223,11 @@ WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertic
     return builder.finish();
 }
 
-bool removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
+void removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
                        std::span<const MazeSegment> closedOutline, const TriangleGrid& grid)
 {
     if (closedOutline.empty())
-        return false;
+        return;
     std::vector<std::vector<MazeSegment>> rows(grid.size().y);
     for (const auto& edge : closedOutline)
     {
@@ -274,6 +274,6 @@ bool removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMes
             }
         return true;
     };
-    return std::erase_if(triangles, hidden) > 0;
+    std::erase_if(triangles, hidden);
 }
 } // namespace vt

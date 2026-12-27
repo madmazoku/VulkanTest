@@ -10,9 +10,8 @@ class TriangleGrid
   public:
     explicit TriangleGrid(glm::vec2 halfSize);
 
-    // Takes the whole mesh and indexes the triangles added since the previous call.
+    // Indexes the whole mesh. Call once.
     void add(std::span<const glm::vec3> vertices, std::span<const BoardMeshTriangle> triangles);
-    void clear();
 
     // Points outside the board belong to the nearest cell.
     glm::ivec2 cell(glm::vec2 point) const;

@@ -24,7 +24,7 @@ WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertic
 
 // Keep triangles that cross the wall foot intact, so their exposed portion still has exactly
 // the same geometry as the floor used to position the wall. Hidden faces can be dropped whole.
-// True when something was removed: the grid then no longer matches the triangles.
-bool removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
+// Uses only the cells of the grid.
+void removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
                        std::span<const MazeSegment> closedOutline, const TriangleGrid& grid);
 } // namespace vt

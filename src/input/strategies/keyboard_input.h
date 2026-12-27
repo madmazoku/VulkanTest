@@ -1,6 +1,5 @@
 #pragma once
 
-#include "input/action_tracker.h"
 #include "input/input_strategy.h"
 
 namespace vt
@@ -33,7 +32,6 @@ class KeyboardInput final : public IInputStrategy
     float tiltX_ = 0;
     float tiltY_ = 0;
     ActionFlags pendingPresses_{};
-    ActionTracker actions_;
 };
 
 } // namespace vt

@@ -89,7 +89,7 @@ void gamepadStickChecks()
     check(pad != nullptr, "ordinary virtual pad opens");
     if (!pad)
         return;
-    GamepadStickInput stick(pad);
+    GamepadStickInput stick{GamepadHandle(pad)};
     SDL_Joystick* joystick = SDL_GetGamepadJoystick(pad);
     SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTX, 32767);
     SDL_SetJoystickVirtualAxis(joystick, SDL_GAMEPAD_AXIS_LEFTY, -32768);
@@ -166,8 +166,8 @@ void gamepadSensorChecks()
                 if (source == InputSource::DeviceMotion)
                     return nullptr;
                 if (source == InputSource::Stick)
-                    return std::make_unique<GamepadStickInput>(SDL_OpenGamepad(motion.id));
-                return std::make_unique<GamepadMotionInput>(SDL_OpenGamepad(motion.id));
+                    return std::make_unique<GamepadStickInput>(openGamepad(motion.id));
+                return std::make_unique<GamepadMotionInput>(openGamepad(motion.id));
             });
         check(motion.probe.enabled && SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL), "motion enables IMU");
         check(input.selectSource(InputSource::Stick) && !motion.probe.enabled &&

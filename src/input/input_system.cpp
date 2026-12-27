@@ -70,7 +70,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
     InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees, context});
     for (std::size_t i = 0; i < actionCount; ++i)
     {
-        frame.actions[i].pressed = context.focused && (frame.actions[i].pressed || uiPresses_[i]);
+        frame.presses[i] = context.focused && (frame.presses[i] || uiPresses_[i]);
     }
     frame.zoomDelta = context.focused ? frame.zoomDelta + uiZoom_ : 0;
     uiPresses_ = {};
@@ -86,12 +86,12 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
         frame.physicalTilt = {};
         frame.boardAcceleration = {};
         frame.liftSpeed = 0;
-        frame.actions[actionIndex(Action::Hop)] = {};
+        frame.presses[actionIndex(Action::Hop)] = false;
     }
     if (!context.focused)
     {
         frame.available = false;
-        frame.actions = {};
+        frame.presses = {};
     }
     return frame;
 }
