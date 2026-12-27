@@ -9,9 +9,9 @@ namespace
 void captureEventChecks()
 {
     LevelDefinition level;
-    level.spawn = {0, 2.5f};
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f)),
-                     std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.spawn = {0, 2.5f};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f)),
+                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 600; ++tick)
@@ -34,8 +34,8 @@ void captureEventChecks()
 void finishEventChecks()
 {
     LevelDefinition level;
-    level.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
-    level.spawn = {1.42f, 3};
+    level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
+    level.layout.spawn = {1.42f, 3};
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 1200; ++tick)
@@ -99,7 +99,7 @@ void wallEventChecks()
 void lossEventChecks()
 {
     auto level = makePrototypeLevel();
-    level.holes.front().center.y -= .25f; // The same approach to the first pit as in lavaFallChecks().
+    level.layout.holes.front().center.y -= .25f; // The same approach to the first pit as in lavaFallChecks().
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 400 && !all.has<BallRespawned>(); ++tick)

@@ -7,14 +7,14 @@ namespace vt::checks
 void checkpointTimingChecks()
 {
     LevelDefinition level;
-    level.spawn = {0, 2.5f};
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
-                     std::make_shared<CheckpointAltar>(glm::vec2(0, -2.5f))};
+    level.layout.spawn = {0, 2.5f};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
+                            std::make_shared<CheckpointAltar>(glm::vec2(0, -2.5f))};
     BoardSimulation board(level);
     bool interrupted = false;
     for (std::size_t target : {0u, 1u, 0u})
     {
-        const auto pad = level.objects[target]->holdRule()->zone;
+        const auto pad = level.layout.objects[target]->holdRule()->zone;
         const auto& frame = board.frame();
         const auto previous = frame.respawnObject;
         unsigned held = 0;
@@ -52,9 +52,9 @@ void checkpointTimingChecks()
 void checkpointPassingChecks()
 {
     LevelDefinition level;
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     // Start near the edge of the pad and leave it at once.
-    level.spawn = {level.objects[0]->holdRule()->zone.radius - .1f, 0};
+    level.layout.spawn = {level.layout.objects[0]->holdRule()->zone.radius - .1f, 0};
     BoardSimulation board(level);
     bool chargedOnPass = false;
     for (int i = 0; i < 260 && board.frame().ball.position.x < 1.f; ++i)
@@ -63,7 +63,7 @@ void checkpointPassingChecks()
         chargedOnPass |= heldObject(board.frame()).has_value();
     }
     expect(chargedOnPass && !board.frame().respawnObject && !heldObject(board.frame()) &&
-               board.frame().visitedCheckpointCount() == 0 && board.level().checkpointCount() == 1,
+               board.frame().visitedCheckpointCount() == 0 && board.level().layout.checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
     for (int i = 0; i < 480 && !heldObject(board.frame()); ++i)
         board.step({{-1, 0}, 25});
@@ -75,12 +75,13 @@ void checkpointPassingChecks()
 void checkpointSwitchingChecks()
 {
     LevelDefinition level;
-    level.halfSize = {8, 5};
-    level.spawn = {-6, 0};
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(-3.5f, 0)),
-                     std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
-    level.holes.push_back({{3, 0}, .85f});
-    const glm::vec2 first = level.objects[0]->seat().center, second = level.objects[1]->seat().center;
+    level.layout.halfSize = {8, 5};
+    level.layout.spawn = {-6, 0};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(-3.5f, 0)),
+                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.holes.push_back({{3, 0}, .85f});
+    const glm::vec2 first = level.layout.objects[0]->seat().center,
+                    second = level.layout.objects[1]->seat().center;
     BoardSimulation board(level);
     bool showedProgress = false;
     for (int i = 0; i < 1200 && board.frame().respawnObject != 0; ++i)
@@ -97,7 +98,7 @@ void checkpointSwitchingChecks()
         board.step({{1, 0}, 16});
     expect(showedProgress && firstActive && board.frame().respawnObject == 1 && board.frame().fall,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
-    expect(board.frame().visitedCheckpointCount() == 2 && board.level().checkpointCount() == 2,
+    expect(board.frame().visitedCheckpointCount() == 2 && board.level().layout.checkpointCount() == 2,
            "Switching checkpoints remembers both captured points and counts only distinct visits");
     const auto checkpointDeathTicks = board.frame().runTicks();
     expect(board.frame().losses == 1 && board.frame().respawns == 0,

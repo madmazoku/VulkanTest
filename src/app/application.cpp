@@ -90,7 +90,7 @@ Application::Application(SDL_Window* window, const LaunchOptions& options, Rende
       touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
       renderer_(renderer), rendererHost_(window, renderer),
       session_(options.previewMarkers ? makePrototypeLevel() : LevelDefinition{}),
-      defaultPhysics_(session_.level().physicsSettings())
+      defaultPhysics_(session_.level().physics)
 {
     if (!options_.previewMarkers && !options_.previewSky)
         loader_.start(session_.simulation(), defaultPhysics_, SDL_rand_bits());
@@ -438,10 +438,10 @@ MenuCommands Application::beginControls()
                            .requestedSource = input_.requestedSource(),
                            .maxAngleDegrees = input_.maxAngleDegrees,
                            .finished = simulation.frame().finished,
-                           .physics = level.physicsSettings(),
+                           .physics = level.physics,
                            .defaultPhysics = defaultPhysics_,
                            .appliedMaxSlope = simulation.mesh()->maxTerrainSlope(),
-                           .seed = level.floorPatternSeed,
+                           .seed = level.layout.floorPatternSeed,
                            .hasTouch = touchPresent_});
 }
 
@@ -473,7 +473,7 @@ InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, f
 void Application::applyBoardCommands(const MenuCommands& commands)
 {
     if (commands.newLayout)
-        loader_.start(session_.simulation(), session_.level().physicsSettings(), SDL_rand_bits());
+        loader_.start(session_.simulation(), session_.level().physics, SDL_rand_bits());
     else if (commands.restartWithPhysics)
         loader_.start(session_.simulation(), *commands.restartWithPhysics);
     else if (commands.restart)
@@ -491,7 +491,7 @@ void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 n
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
     if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
-        haptics_.update(input, session_.simulation().frame(), session_.level().materials,
+        haptics_.update(input, session_.simulation().frame(), session_.level().layout.materials,
                         strongestImpact(events), SDL_NS_TO_MS(now));
     else
         haptics_.stop();
@@ -510,12 +510,12 @@ void Application::updateDisplay(const InputFrame& input, Uint64 now)
 void Application::endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera)
 {
     const auto& world = options_.previewMarkers ? visible : session_.simulation().frame();
-    const auto goals = indicesOf<GoalAltar>(session_.level().objects);
+    const auto goals = indicesOf<GoalAltar>(session_.level().layout.objects);
     menu_.status({.input = input,
                   .diagnostics = input_.diagnostics(),
                   .world = world,
                   .stats = frameTimings_.stats(),
-                  .checkpointCount = session_.level().checkpointCount(),
+                  .checkpointCount = session_.level().layout.checkpointCount(),
                   .ballInGoal = !goals.empty() && world.objects[goals.front()].occupied,
                   .camera = camera,
                   .display = display_,
@@ -534,8 +534,9 @@ bool Application::drawBoard(const WorldFrame& visible)
     if (menu_.settings().showVisibility && viewportReady())
     {
         const ImVec2 size = ImGui::GetMainViewport()->Size;
-        drawVisibilityOutline(sight, makeBoardCamera(size.x / size.y, level, visible, view_),
-                              rendererHost_.interfaceScale());
+        drawVisibilityOutline(
+            sight, makeBoardCamera(size.x / size.y, level.layout, level.physics.terrain, visible, view_),
+            rendererHost_.interfaceScale());
     }
     if (const auto path = checks_ ? checks_->capturePath() : std::string(); !path.empty())
         renderer_.captureNextFrame(path);

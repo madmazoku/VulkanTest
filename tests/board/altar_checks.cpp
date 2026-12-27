@@ -20,23 +20,23 @@ namespace vt::checks
 void altarChecks()
 {
     auto level = makePrototypeLevel();
-    level.holes.clear();
-    level.floorPatternSeed = 412;
-    level.halfSize = {8, 8};
-    level.objects = {std::make_shared<StartAltar>(glm::vec2(-4, -4)),
-                     std::make_shared<GoalAltar>(glm::vec2(4, -4)),
-                     std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
-                     std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
+    level.layout.holes.clear();
+    level.layout.floorPatternSeed = 412;
+    level.layout.halfSize = {8, 8};
+    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-4, -4)),
+                            std::make_shared<GoalAltar>(glm::vec2(4, -4)),
+                            std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
+                            std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
     for (const float relief : {0.f, TerrainSettings::maxRelief})
     {
-        level.terrain = {relief, TerrainSettings::minScale};
+        level.physics.terrain = {relief, TerrainSettings::minScale};
         const BoardMesh mesh(level);
         LevelDefinition original;
-        original.halfSize = level.halfSize;
-        original.floorPatternSeed = level.floorPatternSeed;
-        original.terrain = level.terrain;
+        original.layout.halfSize = level.layout.halfSize;
+        original.layout.floorPatternSeed = level.layout.floorPatternSeed;
+        original.physics.terrain = level.physics.terrain;
         const BoardMesh uncut(original);
-        const auto& objects = level.objects;
+        const auto& objects = level.layout.objects;
         const auto& pad = objects[2]->seat();
         int padFaces = 0;
         bool local = true;
@@ -170,11 +170,11 @@ void altarRuneChecks()
     const auto proto = altarRunePhrases(std::nullopt);
     expect(proto[2] != proto[3], "Both checkpoints on a prototype level must carry different phrases");
     BoardSimulation runeSim(makeRandomLevel(913));
-    const auto initialPhrases = altarRunePhrases(runeSim.level().floorPatternSeed);
-    auto modified = runeSim.level().physicsSettings();
+    const auto initialPhrases = altarRunePhrases(runeSim.level().layout.floorPatternSeed);
+    auto modified = runeSim.level().physics;
     modified.terrain.relief = .48f;
     runeSim.restartWithPhysics(modified);
-    expect(altarRunePhrases(runeSim.level().floorPatternSeed) == initialPhrases,
+    expect(altarRunePhrases(runeSim.level().layout.floorPatternSeed) == initialPhrases,
            "Altar rune phrases must survive restarts and physics changes");
 }
 } // namespace vt::checks

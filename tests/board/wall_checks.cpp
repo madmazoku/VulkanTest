@@ -20,7 +20,7 @@ void innerWallChecks()
     LevelDefinition practice;
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{0, -3}, {0, 3}}, {{0, 0}, {2, 0}}};
-    practice.maze = maze;
+    practice.layout.maze = maze;
     BoardMesh barrier(practice);
     expect(!barrier.wallOutline().empty(), "Inner walls expose a closed footprint");
     BallState kicked;
@@ -29,7 +29,7 @@ void innerWallChecks()
     float furthest = kicked.position.x;
     for (int i = 0; i < 45; ++i)
     {
-        advanceBall(barrier, practice.ball, kicked, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+        advanceBall(barrier, practice.physics.ball, kicked, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
         furthest = std::max(furthest, kicked.position.x);
     }
     expect(furthest < -.48f, "A fast ball rebounds from the inner wall");
@@ -42,10 +42,12 @@ void wallProfileChecks()
 {
     LevelDefinition level;
     // No playable level puts a hill under a wall. Here it makes the wall toe climb.
-    level.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
+    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
     auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}, {{1, 3}, {3, level.halfSize.y}}};
-    level.maze = maze;
+    maze->axes = {{{0, -level.layout.halfSize.y - 2}, {0, 3}},
+                  {{0, 0}, {2, 0}},
+                  {{1, 3}, {3, level.layout.halfSize.y}}};
+    level.layout.maze = maze;
     const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
     const auto& mesh = *drawing.mesh;
     for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
@@ -57,7 +59,8 @@ void wallProfileChecks()
             const auto& vertex = drawing.vertices[i];
             ground |= vertex.opacity == 1;
             transition |= vertex.opacity > 0 && vertex.opacity < 1;
-            if (vertex.position.z >= level.wallHeight - MazeLayout::crownRadius || vertex.normal.z <= 0)
+            if (vertex.position.z >= level.layout.wallHeight - MazeLayout::crownRadius ||
+                vertex.normal.z <= 0)
                 bare &= vertex.opacity == 0;
         }
         expect(range.count && bare && (surface == BoardSurface::WallTop || (ground && transition)),
@@ -86,23 +89,24 @@ void wallProfileChecks()
         {
             const auto i = t.vertices[k];
             const auto p = mesh.vertices()[i], n = shading[i];
-            inside &= glm::all(
-                glm::lessThanEqual(glm::abs(glm::vec2(p)), level.halfSize + boardWallThickness + .00001f));
+            inside &= glm::all(glm::lessThanEqual(glm::abs(glm::vec2(p)),
+                                                  level.layout.halfSize + boardWallThickness + .00001f));
             if (t.surface == BoardSurface::Frame && p.x < 0 && std::abs(p.y) < 1)
             {
-                frameToe |= std::abs(p.x + level.halfSize.x - MazeLayout::fillet) < .0001f &&
+                frameToe |= std::abs(p.x + level.layout.halfSize.x - MazeLayout::fillet) < .0001f &&
                             std::abs(p.z + .003f) < .0001f && n.z > .999f;
-                frameFace |= std::abs(p.x + level.halfSize.x) < .0001f && n.x > .999f;
-                outerFace |= std::abs(p.x + level.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
+                frameFace |= std::abs(p.x + level.layout.halfSize.x) < .0001f && n.x > .999f;
+                outerFace |=
+                    std::abs(p.x + level.layout.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
             }
-            if (std::abs(p.x) < .5f && p.y < -level.halfSize.y + .5f)
+            if (std::abs(p.x) < .5f && p.y < -level.layout.halfSize.y + .5f)
                 roundJoin |= std::abs(n.x) > .25f && n.y > .25f && std::abs(n.z) < .001f;
             unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
             if (t.surface == BoardSurface::InnerWall && std::abs(p.x + MazeLayout::halfWidth) < .003f &&
-                p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < level.wallHeight - .001f)
+                p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < level.layout.wallHeight - .001f)
                 vertical &= std::abs(n.z) < .001f && n.x < -.999f;
-            hasBevel |= p.z > level.wallHeight - MazeLayout::crownRadius && p.z < level.wallHeight &&
-                        n.z > .1f && n.z < .999f;
+            hasBevel |= p.z > level.layout.wallHeight - MazeLayout::crownRadius &&
+                        p.z < level.layout.wallHeight && n.z > .1f && n.z < .999f;
             if (p.y > -2.5f && p.y < -.8f && p.x < 0 && std::abs(p.z - mesh.floorHeight(p) + .003f) < .0001f)
             {
                 smoothToe &= glm::distance(n, mesh.floorNormal(p, shading)) < .001f;
@@ -134,7 +138,7 @@ void wallProfileChecks()
 
     // Roll against the south face into its T junction.
     BallState ball;
-    ball.position = {-3, -level.halfSize.y + ballRadius, ballRadius};
+    ball.position = {-3, -level.layout.halfSize.y + ballRadius, ballRadius};
     ball.velocity = {4, 0, 0};
     ball.angularVelocity = {0, 4 / ballRadius, 0};
     float nearest = ball.position.x;
@@ -142,7 +146,7 @@ void wallProfileChecks()
     for (int tick = 0; tick < 120; ++tick)
     {
         const auto contacts =
-            advanceBall(mesh, level.ball, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
+            advanceBall(mesh, level.physics.ball, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
         nearest = std::max(nearest, ball.position.x);
         if (contacts.impactImpulse > 0)
         {
@@ -151,7 +155,7 @@ void wallProfileChecks()
             break;
         }
         supported &= std::abs(ball.position.z - ballRadius) < .001f &&
-                     ball.position.y >= -level.halfSize.y + ballRadius - .001f;
+                     ball.position.y >= -level.layout.halfSize.y + ballRadius - .001f;
     }
     expect(supported && rebounded && nearest > -MazeLayout::halfWidth - ballRadius - .15f &&
                nearest <= -MazeLayout::halfWidth - ballRadius + .001f,

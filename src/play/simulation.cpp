@@ -90,20 +90,20 @@ BoardSimulation::BoardSimulation(LevelDefinition level)
 void BoardSimulation::reset(LevelDefinition level)
 {
     validateLevel(level);
-    const glm::vec2 limits = level.halfSize - ballRadius;
-    level.spawn = glm::clamp(level.spawn, -limits, limits);
+    const glm::vec2 limits = level.layout.halfSize - ballRadius;
+    level.layout.spawn = glm::clamp(level.layout.spawn, -limits, limits);
     validatePlacement(level);
-    if (!mesh_ || !mesh_->matches(level, level.terrain))
+    if (!mesh_ || !mesh_->matches(level.layout, level.physics.terrain))
         mesh_ = std::make_shared<const BoardMesh>(level);
     level_ = level;
     frame_ = {};
-    start_ = startPlace(level_);
-    frame_.objects.resize(level_.objects.size());
+    start_ = startPlace(level_.layout);
+    frame_.objects.resize(level_.layout.objects.size());
     heldObjects_.clear();
     StepEvents events; // Nothing is reported before the first step.
-    for (std::size_t i = 0; i < level_.objects.size(); ++i)
+    for (std::size_t i = 0; i < level_.layout.objects.size(); ++i)
     {
-        const auto& object = *level_.objects[i];
+        const auto& object = *level_.layout.objects[i];
         ObjectRun run(frame_, i, events);
         object.onRunStart(run);
         if (const auto rule = object.holdRule())
@@ -114,8 +114,8 @@ void BoardSimulation::reset(LevelDefinition level)
 
 void BoardSimulation::spawnBall()
 {
-    const glm::vec2 spawn =
-        frame_.respawnObject ? level_.objects[*frame_.respawnObject]->seat().center : level_.spawn;
+    const glm::vec2 spawn = frame_.respawnObject ? level_.layout.objects[*frame_.respawnObject]->seat().center
+                                                 : level_.layout.spawn;
     frame_.ball = {};
     frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + ballRadius);
     frame_.riseAboveSupport = 0;
@@ -127,7 +127,7 @@ void BoardSimulation::spawnBall()
 void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
 {
     auto candidate = level_;
-    candidate.setPhysicsSettings(settings);
+    candidate.physics = settings;
     reset(candidate);
 }
 
@@ -154,7 +154,8 @@ StepEvents BoardSimulation::step(const StepInput& input)
     const glm::vec3 previous = frame_.ball.position;
     // The rate follows the time that has passed before this step.
     const float playback = frame_.fall ? fallPlayback(frame_.tick - 1 - frame_.fall->startTick) : 1.f;
-    const auto contacts = advanceBall(*mesh_, level_.ball, frame_.ball, acceleration, stepSeconds * playback);
+    const auto contacts =
+        advanceBall(*mesh_, level_.physics.ball, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     updateRunStart();
     updateSupport();
@@ -224,16 +225,16 @@ bool BoardSimulation::advanceFall(StepEvents& events)
 
 void BoardSimulation::updateObjects(StepEvents& events)
 {
-    for (std::size_t i = 0; i < level_.objects.size(); ++i)
+    for (std::size_t i = 0; i < level_.layout.objects.size(); ++i)
     {
-        const auto& seat = level_.objects[i]->seat();
+        const auto& seat = level_.layout.objects[i]->seat();
         frame_.objects[i].occupied = ballInZone({seat.center, seat.radius}, frame_);
     }
     for (auto& held : heldObjects_)
         if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
         {
             ObjectRun run(frame_, held.index, events);
-            level_.objects[held.index]->onHold(run);
+            level_.layout.objects[held.index]->onHold(run);
         }
     for (const auto& held : heldObjects_)
         frame_.objects[held.index].hold = frame_.respawnObject == held.index ? 0.f : held.trigger.progress();

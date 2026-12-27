@@ -15,7 +15,7 @@ class BoardMesh
   public:
     // The ball has no influence on the shape.
     BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain);
-    explicit BoardMesh(const LevelDefinition& level) : BoardMesh(level, level.terrain) {}
+    explicit BoardMesh(const LevelDefinition& level) : BoardMesh(level.layout, level.physics.terrain) {}
     std::span<const MazeSegment> wallOutline() const
     {
         return wallOutline_;

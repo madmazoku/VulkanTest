@@ -8,11 +8,11 @@ void lavaFallChecks()
 {
     auto largeLevel = makePrototypeLevel();
     // Approach the rim on a line that misses the center of the hole.
-    largeLevel.holes.front().center.y -= .25f;
-    const glm::vec2 start = startPlace(largeLevel).center;
+    largeLevel.layout.holes.front().center.y -= .25f;
+    const glm::vec2 start = startPlace(largeLevel.layout).center;
     BoardSimulation prototype(largeLevel);
-    expect(largeLevel.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
-    const auto firstHole = largeLevel.holes.front();
+    expect(largeLevel.layout.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
+    const auto firstHole = largeLevel.layout.holes.front();
     bool rolledOverLip = false;
     for (int i = 0; i < 300 && !prototype.frame().fall; ++i)
     {
@@ -69,12 +69,12 @@ void pitBevelChecks()
 {
     // A ball that reaches the hole bevel before the board levels must roll into the hole, not hover.
     LevelDefinition lipLevel;
-    lipLevel.spawn = {-1.0f, 0};
-    lipLevel.holes.push_back({{1.5f, 0}, 0.90f});
+    lipLevel.layout.spawn = {-1.0f, 0};
+    lipLevel.layout.holes.push_back({{1.5f, 0}, 0.90f});
     BoardSimulation board(lipLevel);
     for (int i = 0; i < 300 && !board.frame().fall &&
-                    lipLevel.holes[0].radius -
-                            glm::distance(glm::vec2(board.frame().ball.position), lipLevel.holes[0].center) <=
+                    lipLevel.layout.holes[0].radius - glm::distance(glm::vec2(board.frame().ball.position),
+                                                                    lipLevel.layout.holes[0].center) <=
                         .12f;
          ++i)
         board.step({{1, 0}, 20});
@@ -91,7 +91,7 @@ void offBoardChecks()
     const auto homeBall = board.frame().ball.position;
     for (int i = 0; i < 90; ++i)
         board.step({{}, 0, {-30, 0, -30}, i == 0 ? board.hopSpeed() : 0.f});
-    expect(board.frame().ball.position.x > board.level().halfSize.x + boardWallThickness &&
+    expect(board.frame().ball.position.x > board.level().layout.halfSize.x + boardWallThickness &&
                board.frame().losses == 0,
            "The test throw must clear the outer frame");
     bool touchedLava = false;

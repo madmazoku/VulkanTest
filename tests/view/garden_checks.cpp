@@ -14,9 +14,9 @@ void gardenChecks()
     LevelDefinition level;
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{0, -2}, {0, 1}}};
-    level.maze = maze;
-    level.materialRegions = {circleRegion({-2, 0}, .6f, BoardMaterial::Grip)};
-    level.holes.push_back({{2, 0}, .7f});
+    level.layout.maze = maze;
+    level.layout.materialRegions = {circleRegion({-2, 0}, .6f, BoardMaterial::Grip)};
+    level.layout.holes.push_back({{2, 0}, .7f});
     const BoardMesh mesh(level);
     constexpr float radius = .5f;
     expect(!mesh.clearSmoothFloor({.75f, 0}, radius) && !mesh.clearSmoothFloor({0, 1.75f}, radius) &&
@@ -36,12 +36,12 @@ void gardenChecks()
            "The visual transition preserves the physical boundary of an authored patch");
 
     LevelDefinition pads;
-    pads.halfSize = {8, 8};
-    pads.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
-                    std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f)),
-                    std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    pads.layout.halfSize = {8, 8};
+    pads.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
+                           std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f)),
+                           std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     const BoardMesh paved(pads);
-    for (const auto& object : pads.objects)
+    for (const auto& object : pads.layout.objects)
     {
         const auto tip = object->seat().center + glm::vec2(object->outerRadius(), 0);
         expect(!paved.clearSmoothFloor(tip + glm::vec2(.09f, 0), .1f) &&
@@ -60,7 +60,7 @@ void gardenChecks()
             continue;
         const glm::vec2 center = group.center;
         const float reach = .48f * group.width;
-        for (const auto& object : layout.objects)
+        for (const auto& object : layout.layout.objects)
             valid &= glm::distance(center, object->seat().center) > object->outerRadius() + reach;
         if (group.bits & 8u)
             ++flowers;

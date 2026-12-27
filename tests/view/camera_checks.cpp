@@ -47,8 +47,10 @@ void framingChecks()
     {
         for (float zoom : {0.65f, 1.0f, 1.9f})
         {
-            const auto flat = makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {}});
-            const auto external = makeBoardCamera(aspect, level, world, {CameraMode::TiltBoard, zoom, {}});
+            const auto flat = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
+                                              {CameraMode::BehindGlass, zoom, {}});
+            const auto external = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
+                                                  {CameraMode::TiltBoard, zoom, {}});
             for (const auto& camera : {flat, external})
             {
                 const auto center = project(camera, ball);
@@ -66,15 +68,15 @@ void framingChecks()
             const auto screenCenter = unprojectNear(flat, {0, 0});
             const auto glassCorner = unprojectNear(flat, {1, -1});
             expect(near(screenCenter.x, ball.x) && near(screenCenter.y, ball.y) &&
-                       near(screenCenter.z, boardGlassHeight(level)) && screenCenter.z > level.wallHeight &&
-                       screenCenter.z > 2 * ballRadius,
+                       near(screenCenter.z, boardGlassHeight(level.layout, level.physics.terrain)) &&
+                       screenCenter.z > level.layout.wallHeight && screenCenter.z > 2 * ballRadius,
                    "the aperture is centered over the ball on the shared glass plane");
             for (float angle : {glm::radians(15.0f), glm::radians(30.0f)})
             {
-                const auto lean =
-                    makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {angle, angle}});
-                const auto opposite =
-                    makeBoardCamera(aspect, level, world, {CameraMode::BehindGlass, zoom, {-angle, -angle}});
+                const auto lean = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
+                                                  {CameraMode::BehindGlass, zoom, {angle, angle}});
+                const auto opposite = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
+                                                      {CameraMode::BehindGlass, zoom, {-angle, -angle}});
                 expect(lean.board == glm::mat4(1), "physical tilt leaves the floor parallel to the screen");
                 const auto eye = lean.eye - screenCenter;
                 expect(near(std::atan2(-eye.x, eye.z), angle) && near(std::atan2(-eye.y, eye.z), angle),
@@ -88,7 +90,7 @@ void framingChecks()
                 expect(near(pinned.x, 1) && near(pinned.y, -1) && near(pinned.z, 0),
                        "tilt preserves the fixed glass aperture in Vulkan clip space");
 
-                const auto topOfWall = project(lean, {glm::vec2(ball), level.wallHeight});
+                const auto topOfWall = project(lean, {glm::vec2(ball), level.layout.wallHeight});
                 const auto floor = project(lean, {glm::vec2(ball), 0});
                 const auto center = project(lean, ball);
                 const auto reverse = project(opposite, ball);
@@ -109,8 +111,10 @@ void roomLightChecks()
     const LevelDefinition level{};
     const auto world = tiltedWorld();
     // Room light direction must stay anchored to the room when the device tilts in BehindGlass mode.
-    const auto neutralGlass = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1, {}});
-    const auto neutralTilt = makeBoardCamera(1, level, world, {CameraMode::TiltBoard, 1, {}});
+    const auto neutralGlass =
+        makeBoardCamera(1, level.layout, level.physics.terrain, world, {CameraMode::BehindGlass, 1, {}});
+    const auto neutralTilt =
+        makeBoardCamera(1, level.layout, level.physics.terrain, world, {CameraMode::TiltBoard, 1, {}});
     expect(near(glm::length(neutralGlass.lightDirection), 1.0f) &&
                glm::distance(neutralGlass.lightDirection, neutralTilt.lightDirection) < 1e-4f,
            "neutral glass and tilt-board share the same room light direction");
@@ -123,8 +127,10 @@ void roomLightChecks()
     {
         WorldFrame tilted = world;
         tilted.tiltRadians = tilt;
-        const auto glass = makeBoardCamera(1, level, tilted, {CameraMode::BehindGlass, 1, tilt});
-        const auto tiltBoard = makeBoardCamera(1, level, tilted, {CameraMode::TiltBoard, 1, tilt});
+        const auto glass = makeBoardCamera(1, level.layout, level.physics.terrain, tilted,
+                                           {CameraMode::BehindGlass, 1, tilt});
+        const auto tiltBoard =
+            makeBoardCamera(1, level.layout, level.physics.terrain, tilted, {CameraMode::TiltBoard, 1, tilt});
         const glm::vec3 expectedDeviceLight =
             glm::vec3(glm::inverse(tiltBoard.board) * glm::vec4(tiltBoard.lightDirection, 0));
         expect(glm::distance(glass.lightDirection, expectedDeviceLight) < 1e-4f,
@@ -135,7 +141,8 @@ void roomLightChecks()
         expect(glm::distance(tiltBoard.roomUp, vertical) < 1e-4f &&
                    glm::distance(glm::mat3(tiltBoard.board) * glass.roomUp, vertical) < 1e-4f,
                "ambient light stays upright in the room for both cameras");
-        const auto physical = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1.9f, tilt});
+        const auto physical = makeBoardCamera(1, level.layout, level.physics.terrain, world,
+                                              {CameraMode::BehindGlass, 1.9f, tilt});
         expect(glm::distance(physical.roomUp, glass.roomUp) < 1e-4f,
                "glass fill follows the physical device tilt independently of zoom and simulated tilt");
     }
@@ -148,14 +155,14 @@ void mirroredTiltChecks()
     WorldFrame centered = world;
     centered.ball.position.y = 0;
     constexpr float pitch = glm::radians(30.0f);
-    const auto forward =
-        makeBoardCamera(0.45f, level, centered, {CameraMode::BehindGlass, 1.25f, {0, pitch}});
-    const auto backward =
-        makeBoardCamera(0.45f, level, centered, {CameraMode::BehindGlass, 1.25f, {0, -pitch}});
-    for (float z : {0.0f, level.wallHeight})
+    const auto forward = makeBoardCamera(0.45f, level.layout, level.physics.terrain, centered,
+                                         {CameraMode::BehindGlass, 1.25f, {0, pitch}});
+    const auto backward = makeBoardCamera(0.45f, level.layout, level.physics.terrain, centered,
+                                          {CameraMode::BehindGlass, 1.25f, {0, -pitch}});
+    for (float z : {0.0f, level.layout.wallHeight})
     {
-        const auto farWall = project(forward, {centered.ball.position.x, level.halfSize.y, z});
-        const auto nearWall = project(backward, {centered.ball.position.x, -level.halfSize.y, z});
+        const auto farWall = project(forward, {centered.ball.position.x, level.layout.halfSize.y, z});
+        const auto nearWall = project(backward, {centered.ball.position.x, -level.layout.halfSize.y, z});
         expect(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
                "opposite pitch mirrors the north and south walls at both heights");
     }
@@ -163,14 +170,17 @@ void mirroredTiltChecks()
     for (float angle : {glm::radians(10.0f), glm::radians(30.0f)})
     {
         centered.tiltRadians = {0, angle};
-        const auto forwardTilt = makeBoardCamera(1.78f, level, centered, {CameraMode::TiltBoard, 1, {}});
+        const auto forwardTilt = makeBoardCamera(1.78f, level.layout, level.physics.terrain, centered,
+                                                 {CameraMode::TiltBoard, 1, {}});
         centered.tiltRadians = {0, -angle};
-        const auto backwardTilt = makeBoardCamera(1.78f, level, centered, {CameraMode::TiltBoard, 1, {}});
-        for (float height : {0.0f, level.wallHeight})
+        const auto backwardTilt = makeBoardCamera(1.78f, level.layout, level.physics.terrain, centered,
+                                                  {CameraMode::TiltBoard, 1, {}});
+        for (float height : {0.0f, level.layout.wallHeight})
         {
-            const auto farWall = project(forwardTilt, {centered.ball.position.x, level.halfSize.y, height});
+            const auto farWall =
+                project(forwardTilt, {centered.ball.position.x, level.layout.halfSize.y, height});
             const auto nearWall =
-                project(backwardTilt, {centered.ball.position.x, -level.halfSize.y, height});
+                project(backwardTilt, {centered.ball.position.x, -level.layout.halfSize.y, height});
             expect(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
                    "equal and opposite board pitch gives mirrored wall projections");
         }
@@ -180,18 +190,19 @@ void mirroredTiltChecks()
 void hillClearanceChecks()
 {
     auto hill = makePrototypeLevel();
-    hill.terrain.relief = TerrainSettings::maxRelief;
-    hill.wallHeight = 1.25f;
-    const float summit =
-        hill.terrain.amplitude() + firstOf<StartAltar>(hill.objects)->seat().shape->heights().high;
-    expect(near(boardGlassHeight(hill), summit + 3.f * ballRadius),
+    hill.physics.terrain.relief = TerrainSettings::maxRelief;
+    hill.layout.wallHeight = 1.25f;
+    const float summit = hill.physics.terrain.amplitude() +
+                         firstOf<StartAltar>(hill.layout.objects)->seat().shape->heights().high;
+    expect(near(boardGlassHeight(hill.layout, hill.physics.terrain), summit + 3.f * ballRadius),
            "Glass clears a ball on a start hill at the highest terrain elevation");
 
-    hill.wallHeight = .42f;
+    hill.layout.wallHeight = .42f;
     WorldFrame closeUp;
     closeUp.ball.position = {0, 0, ballRadius};
     closeUp.tiltRadians = {0, -glm::radians(60.f)};
-    const auto tilted = makeBoardCamera(1.f, hill, closeUp, {CameraMode::TiltBoard, 15.f, {}});
+    const auto tilted =
+        makeBoardCamera(1.f, hill.layout, hill.physics.terrain, closeUp, {CameraMode::TiltBoard, 15.f, {}});
     for (float y : {-1.f, 1.f})
     {
         const auto edge = glm::inverse(tilted.board) * glm::vec4(unprojectNear(tilted, {0, y}), 1);
@@ -205,14 +216,14 @@ void tallWallChecks()
     const auto world = tiltedWorld();
     const auto ball = world.ball.position;
     auto tall = level;
-    tall.wallHeight = 6 * ballRadius; // Three ball diameters.
-    const auto tallBoard =
-        makeBoardCamera(0.45f, tall, world, {CameraMode::BehindGlass, 1.9f, {0.52f, -0.52f}});
-    expect(unprojectNear(tallBoard, {0, 0}).z > tall.wallHeight &&
-               project(tallBoard, {glm::vec2(ball), tall.wallHeight}).z > 0,
+    tall.layout.wallHeight = 6 * ballRadius; // Three ball diameters.
+    const auto tallBoard = makeBoardCamera(0.45f, tall.layout, tall.physics.terrain, world,
+                                           {CameraMode::BehindGlass, 1.9f, {0.52f, -0.52f}});
+    expect(unprojectNear(tallBoard, {0, 0}).z > tall.layout.wallHeight &&
+               project(tallBoard, {glm::vec2(ball), tall.layout.wallHeight}).z > 0,
            "the entire tall wall fits below the glass at maximum zoom");
-    const auto nearEdgeOn =
-        makeBoardCamera(0.45f, tall, world, {CameraMode::BehindGlass, 1.9f, {1.55f, 1.55f}});
+    const auto nearEdgeOn = makeBoardCamera(0.45f, tall.layout, tall.physics.terrain, world,
+                                            {CameraMode::BehindGlass, 1.9f, {1.55f, 1.55f}});
     const auto projected = project(nearEdgeOn, ball);
     expect(std::isfinite(projected.x) && std::isfinite(projected.y) && projected.z > 0 && projected.z < 1,
            "near edge-on sensor input still yields a valid camera");
@@ -224,10 +235,11 @@ void bounceViewChecks()
     const auto world = tiltedWorld();
     const auto ball = world.ball.position;
     auto airborne = world;
-    airborne.ball.position.z = level.wallHeight + .6f;
+    airborne.ball.position.z = level.layout.wallHeight + .6f;
     const BoardView tiltedGlass{CameraMode::BehindGlass, 1.9f, {0, .5f}};
-    const auto beforeBounce = makeBoardCamera(.45f, level, world, tiltedGlass);
-    const auto duringBounce = makeBoardCamera(.45f, level, airborne, tiltedGlass);
+    const auto beforeBounce = makeBoardCamera(.45f, level.layout, level.physics.terrain, world, tiltedGlass);
+    const auto duringBounce =
+        makeBoardCamera(.45f, level.layout, level.physics.terrain, airborne, tiltedGlass);
     const auto ballTop = project(duringBounce, airborne.ball.position + glm::vec3(0, 0, ballRadius));
     const auto floorBefore = project(beforeBounce, {glm::vec2(ball), 0});
     const auto floorDuring = project(duringBounce, {glm::vec2(ball), 0});
@@ -247,10 +259,12 @@ void hopShadowChecks()
     {
         hop.ball.position = ball;
         hop.riseAboveSupport = 0;
-        const auto grounded = makeBoardCamera(.47f, level, hop, {mode, 1.25f, {}});
+        const auto grounded =
+            makeBoardCamera(.47f, level.layout, level.physics.terrain, hop, {mode, 1.25f, {}});
         hop.riseAboveSupport = ballRadius;
         hop.ball.position.z += hop.riseAboveSupport;
-        const auto lifted = makeBoardCamera(.47f, level, hop, {mode, 1.25f, {}});
+        const auto lifted =
+            makeBoardCamera(.47f, level.layout, level.physics.terrain, hop, {mode, 1.25f, {}});
         const glm::vec3 floorPoint = {ball.x + 1, ball.y, 0};
         const auto light = lifted.lightDirection;
         const glm::vec3 shadowShift = -glm::vec3(glm::vec2(light) / light.z, 0) * hop.riseAboveSupport;
@@ -265,10 +279,11 @@ void uphillWallChecks()
 {
     const auto level = makePrototypeLevel();
     WorldFrame againstBoard;
-    againstBoard.ball.position = {0, level.halfSize.y - 2.f, ballRadius};
+    againstBoard.ball.position = {0, level.layout.halfSize.y - 2.f, ballRadius};
     againstBoard.tiltRadians = {0, -glm::radians(60.f)};
-    const auto uphillView = makeBoardCamera(1.3f, level, againstBoard, {CameraMode::TiltBoard, 1.9f, {}});
-    const auto wallFace = project(uphillView, {0, level.halfSize.y, 1.48f});
+    const auto uphillView = makeBoardCamera(1.3f, level.layout, level.physics.terrain, againstBoard,
+                                            {CameraMode::TiltBoard, 1.9f, {}});
+    const auto wallFace = project(uphillView, {0, level.layout.halfSize.y, 1.48f});
     expect(wallFace.z > 0 && wallFace.z < 1 && std::abs(wallFace.y) < 1,
            "full tilt and closest zoom preserve the nearby uphill wall in the visible frame");
 }
@@ -278,8 +293,10 @@ void zoomDistanceChecks()
     const LevelDefinition level{};
     const auto world = tiltedWorld();
     const auto ball = world.ball.position;
-    const auto far = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, .65f, {}});
-    const auto close = makeBoardCamera(1, level, world, {CameraMode::BehindGlass, 1.9f, {}});
+    const auto far =
+        makeBoardCamera(1, level.layout, level.physics.terrain, world, {CameraMode::BehindGlass, .65f, {}});
+    const auto close =
+        makeBoardCamera(1, level.layout, level.physics.terrain, world, {CameraMode::BehindGlass, 1.9f, {}});
     const float farSize = project(far, ball + glm::vec3(1, 0, 0)).x;
     const float closeSize = project(close, ball + glm::vec3(1, 0, 0)).x;
     expect(close.eye.z < far.eye.z && near(closeSize / farSize, 1.9f / .65f),
@@ -292,29 +309,35 @@ void ballFramingChecks()
     const auto world = tiltedWorld();
     const auto ball = world.ball.position;
     auto larger = level;
-    larger.halfSize *= 2;
-    larger.spawn *= 2;
+    larger.layout.halfSize *= 2;
+    larger.layout.spawn *= 2;
     for (auto cameraMode : {CameraMode::BehindGlass, CameraMode::TiltBoard})
     {
-        const auto base = makeBoardCamera(.45f, level, world, {cameraMode, 1.25f, {}});
-        const auto expanded = makeBoardCamera(.45f, larger, world, {cameraMode, 1.25f, {}});
+        const auto base =
+            makeBoardCamera(.45f, level.layout, level.physics.terrain, world, {cameraMode, 1.25f, {}});
+        const auto expanded =
+            makeBoardCamera(.45f, larger.layout, larger.physics.terrain, world, {cameraMode, 1.25f, {}});
         expect(base.viewProjection == expanded.viewProjection,
                "level dimensions must not change ball framing");
         auto live = world;
         live.ball.position.z = lavaHeight + ballRadius;
         const BoardView view{cameraMode, 1.25f, {.2f, -.1f}};
         auto withShaft = larger;
-        withShaft.holes.push_back({glm::vec2(ball), .8f});
-        const auto atContact = makeBoardCamera(.45f, larger, live, view);
-        expect(atContact.viewProjection == makeBoardCamera(.45f, withShaft, live, view).viewProjection,
-               "a shaft does not change the camera while the ball is alive");
+        withShaft.layout.holes.push_back({glm::vec2(ball), .8f});
+        const auto atContact = makeBoardCamera(.45f, larger.layout, larger.physics.terrain, live, view);
+        expect(
+            atContact.viewProjection ==
+                makeBoardCamera(.45f, withShaft.layout, withShaft.physics.terrain, live, view).viewProjection,
+            "a shaft does not change the camera while the ball is alive");
         if (cameraMode == CameraMode::TiltBoard)
             expect(glm::length(glm::vec2(project(atContact, live.ball.position))) < .0001f,
                    "the live ball stays centered even below the mouth of the shaft");
         live.fall = Fall{live.ball.position};
         live.ball.position += glm::vec3(1.0f, -.6f, -1.0f);
-        expect(atContact.viewProjection == makeBoardCamera(.45f, withShaft, live, view).viewProjection,
-               "the camera remains at the 3D contact pose as the lost ball sinks");
+        expect(
+            atContact.viewProjection ==
+                makeBoardCamera(.45f, withShaft.layout, withShaft.physics.terrain, live, view).viewProjection,
+            "the camera remains at the 3D contact pose as the lost ball sinks");
     }
 }
 } // namespace vt::checks

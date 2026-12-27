@@ -254,14 +254,14 @@ void poseFall(BoardView& view)
     view.zoom = 1.9f;
 }
 
-void poseLighting(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void poseLighting(unsigned index, const LevelLayout& layout, WorldFrame& visible, BoardView& view)
 {
     const float radius = ballRadius;
     visible.ball.orientation = {1, 0, 0, 0};
     if (index < roomViews)
     {
         // Same ball in the north wall's shadow in both views.
-        visible.ball.position = {0, level.halfSize.y - radius - .08f, radius};
+        visible.ball.position = {0, layout.halfSize.y - radius - .08f, radius};
         visible.riseAboveSupport = 0;
         visible.tiltRadians = index < 2 ? glm::vec2(0) : glm::vec2(.24f, -.16f);
         view.mode = index % 2 == 0 ? CameraMode::TiltBoard : CameraMode::BehindGlass;
@@ -272,7 +272,7 @@ void poseLighting(unsigned index, const LevelDefinition& level, WorldFrame& visi
         const auto step = index - roomViews;
         const glm::vec2 corner = step < std::size(lifts) ? glm::vec2(-1, 1) : glm::vec2(1, -1);
         visible.riseAboveSupport = lifts[step % std::size(lifts)] * radius;
-        visible.ball.position = {corner * (level.halfSize - 1.3f * radius),
+        visible.ball.position = {corner * (layout.halfSize - 1.3f * radius),
                                  radius + visible.riseAboveSupport};
         visible.tiltRadians = corner * .20f;
         view.mode = CameraMode::BehindGlass;
@@ -290,10 +290,10 @@ void poseHop(WorldFrame& visible, BoardView& view)
     view.zoom = 1.9f;
 }
 
-void poseMaterial(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void poseMaterial(unsigned index, const LevelLayout& layout, WorldFrame& visible, BoardView& view)
 {
     // Isolate the optical finish with a fixed pose next to the north-wall shadow.
-    visible.ball.position = {0, level.halfSize.y - 1.7f, ballRadius};
+    visible.ball.position = {0, layout.halfSize.y - 1.7f, ballRadius};
     visible.ball.orientation = {1, 0, 0, 0};
     visible.riseAboveSupport = 0;
     view.mode = CameraMode::TiltBoard;
@@ -301,13 +301,13 @@ void poseMaterial(unsigned index, const LevelDefinition& level, WorldFrame& visi
     view.ballAppearance = materialChecks[index];
 }
 
-void poseBouncedLight(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void poseBouncedLight(unsigned index, const LevelLayout& layout, WorldFrame& visible, BoardView& view)
 {
     const auto pose = index / std::size(bounceMaterials);
     const auto finish = index % std::size(bounceMaterials);
     const float r = ballRadius;
     visible.riseAboveSupport = pose == 2 ? 1.5f * r : 0.f;
-    visible.ball.position = {0, level.halfSize.y - 1.35f * r, r + visible.riseAboveSupport};
+    visible.ball.position = {0, layout.halfSize.y - 1.35f * r, r + visible.riseAboveSupport};
     visible.ball.orientation = finish == 5 ? glm::quat(.5f, .5f, .5f, .5f) : glm::quat(1, 0, 0, 0);
     view.mode = CameraMode::BehindGlass;
     view.viewingTilt = {0, pose == 1 ? .16f : .61f};
@@ -358,19 +358,19 @@ void poseFloorMaterials(unsigned index, WorldFrame& visible, BoardView& view)
 LevelDefinition cornerLevel()
 {
     LevelDefinition level;
-    level.halfSize = {8, 10};
-    level.holes = {{{.7f, 3.1f}, .86f}};
+    level.layout.halfSize = {8, 10};
+    level.layout.holes = {{{.7f, 3.1f}, .86f}};
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{-1.5f, -.1f}, {-1.5f, 1.2f}}, {{-1.5f, 1.2f}, {3.5f, 1.2f}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     return level;
 }
 
 LevelDefinition flatLevel()
 {
     LevelDefinition level;
-    level.halfSize = {16, 20};
-    level.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
+    level.layout.halfSize = {16, 20};
+    level.layout.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
     return level;
 }
 
@@ -379,7 +379,7 @@ LevelDefinition partitionLevel(float wallY)
     auto level = flatLevel();
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{-3, wallY}, {3, wallY}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     return level;
 }
 } // namespace
@@ -388,7 +388,7 @@ void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec
 {
     visible.grassTrail = {}; // The pose does not follow the simulated contact path.
     // Boards without altars take the rest of the pose only.
-    const auto& objects = session.level().objects;
+    const auto& objects = session.level().layout.objects;
     visible.objects.assign(objects.size(), {});
     for (const auto goal : indicesOf<GoalAltar>(objects))
         visible.objects[goal] = {.occupied = true, .hold = .64f};
@@ -446,7 +446,7 @@ void RendererChecks::poseMarkers(WorldFrame& visible, const GameSession& session
     if (kind == SceneKind::Markers)
     {
         poseMarkerPreview(visible, session);
-        poseCheckpointCapture(frame_, session.level().objects, visible);
+        poseCheckpointCapture(frame_, session.level().layout.objects, visible);
         return;
     }
     poseMarkerPreview(visible, session, sightPoint(frame_));
@@ -482,16 +482,16 @@ void RendererChecks::poseScene(WorldFrame& visible, BoardView& view, const Level
         poseFall(view);
         break;
     case SceneKind::Lighting:
-        poseLighting(active.local, level, visible, view);
+        poseLighting(active.local, level.layout, visible, view);
         break;
     case SceneKind::Hop:
         poseHop(visible, view);
         break;
     case SceneKind::Material:
-        poseMaterial(active.local, level, visible, view);
+        poseMaterial(active.local, level.layout, visible, view);
         break;
     case SceneKind::Bounce:
-        poseBouncedLight(active.local, level, visible, view);
+        poseBouncedLight(active.local, level.layout, visible, view);
         break;
     case SceneKind::Partition:
         posePartition(active.local, visible, view);
@@ -556,7 +556,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
     if (loadStartNs_)
     {
         // The loader falls back to other seeds, which would change every following scene.
-        if (session.level().floorPatternSeed != mazeSeed)
+        if (session.level().layout.floorPatternSeed != mazeSeed)
             throw std::runtime_error("The renderer checks could not build their maze");
         SDL_Log("Seed %u ready in %.1f ms, %u loading frames", static_cast<unsigned>(mazeSeed),
                 double(SDL_GetTicksNS() - loadStartNs_) / 1.e6, loadingFrames_);
@@ -575,7 +575,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
         break;
     case SceneEntry::LoadMaze:
     {
-        auto settings = session.level().physicsSettings();
+        auto settings = session.level().physics;
         settings.terrain = {.8f, 3.2f};
         loadStartNs_ = SDL_GetTicksNS();
         loader.start(session.simulation(), settings, mazeSeed);
@@ -595,7 +595,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
     case SceneEntry::FallLevel:
     {
         auto level = flatLevel();
-        level.spawn = {-7.5f, 0};
+        level.layout.spawn = {-7.5f, 0};
         session.show(level);
         break;
     }
@@ -609,7 +609,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
     case SceneEntry::LavaLightLevel:
     {
         auto level = partitionLevel(1.72f);
-        level.holes = {{{0.f, 0.f}, 1.18f}};
+        level.layout.holes = {{{0.f, 0.f}, 1.18f}};
         session.show(level, false);
         break;
     }

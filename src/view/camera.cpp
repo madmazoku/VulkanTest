@@ -38,18 +38,18 @@ HeightRange objectHeights(const BoardObjects& objects)
     return result;
 }
 
-float boardTop(const LevelDefinition& level, float clearanceAboveFloor = 0.f)
+float boardTop(const LevelLayout& layout, const TerrainSettings& terrain, float clearanceAboveFloor = 0.f)
 {
     // The start hill is added to the local terrain, which may already be at its peak.
-    const float highestFloor = level.terrain.amplitude() + objectHeights(level.objects).high;
-    return std::max(level.wallHeight, highestFloor + clearanceAboveFloor);
+    const float highestFloor = terrain.amplitude() + objectHeights(layout.objects).high;
+    return std::max(layout.wallHeight, highestFloor + clearanceAboveFloor);
 }
 
-BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec2 focus, glm::vec2 tilt,
-                            float distance, float tanHalfFov, float ballTop)
+BoardCamera makeGlassCamera(float aspect, const LevelLayout& layout, const TerrainSettings& terrain,
+                            glm::vec2 focus, glm::vec2 tilt, float distance, float tanHalfFov, float ballTop)
 {
     // Screen coordinates share the board's axes. Put the glass above the highest visible surface.
-    const float glassHeight = boardGlassHeight(level);
+    const float glassHeight = boardGlassHeight(layout, terrain);
     const glm::vec3 screen(focus, glassHeight);
     const float neutralEyeDistance = std::max(distance - (glassHeight - ballRadius), 1.0f);
     const glm::vec2 halfScreen = neutralEyeDistance * tanHalfFov * glm::vec2(aspect, 1);
@@ -123,15 +123,15 @@ SkyMotion makeSkyMotion(float seconds, float aspect)
     return sky;
 }
 
-ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
-                                      const WorldFrame& world)
+ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelLayout& layout,
+                                      const TerrainSettings& terrain, const WorldFrame& world)
 {
     // Bound the receivers in XY as seen from the light. Keep the full arena in depth:
     // a caster outside the camera projects to the same light XY as its shadow.
     const auto lightView = glm::lookAtRH(glm::vec3(0), -camera.lightDirection, camera.lightUp);
-    const float bottom = std::min(lavaHeight, objectHeights(level.objects).low - level.terrain.amplitude());
-    const float top = std::max(boardTop(level), world.ball.position.z + ballRadius);
-    const float radius = glm::length(glm::vec3(level.halfSize + boardWallThickness, std::max(top, -bottom)));
+    const float bottom = std::min(lavaHeight, objectHeights(layout.objects).low - terrain.amplitude());
+    const float top = std::max(boardTop(layout, terrain), world.ball.position.z + ballRadius);
+    const float radius = glm::length(glm::vec3(layout.halfSize + boardWallThickness, std::max(top, -bottom)));
     const auto projection = [&](glm::vec2 center, float halfSpan)
     {
         const float step = 2.f * halfSpan / shadowSize;
@@ -201,9 +201,9 @@ glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius
     return glm::clamp(glm::vec4(lo, hi), -1.f, 1.f);
 }
 
-float boardGlassHeight(const LevelDefinition& level)
+float boardGlassHeight(const LevelLayout& layout, const TerrainSettings& terrain)
 {
-    return boardTop(level, 2.f * ballRadius) + ballRadius;
+    return boardTop(layout, terrain, 2.f * ballRadius) + ballRadius;
 }
 
 float defaultBoardZoom(float width, float height)
@@ -219,8 +219,8 @@ CameraMode resolveCamera(CameraChoice choice, bool builtInMotion, DisplayLocatio
                : CameraMode::TiltBoard;
 }
 
-BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const WorldFrame& world,
-                            BoardView view)
+BoardCamera makeBoardCamera(float aspect, const LevelLayout& layout, const TerrainSettings& terrain,
+                            const WorldFrame& world, BoardView view)
 {
     constexpr float verticalFov = glm::radians(40.0f);
     const float tanHalfFov = std::tan(verticalFov * 0.5f);
@@ -231,8 +231,8 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     const glm::vec3 focus = world.fall ? world.fall->origin : world.ball.position;
     if (view.mode == CameraMode::BehindGlass)
     {
-        return makeGlassCamera(aspect, level, glm::vec2(focus), view.viewingTilt, distance, tanHalfFov,
-                               focus.z + ballRadius);
+        return makeGlassCamera(aspect, layout, terrain, glm::vec2(focus), view.viewingTilt, distance,
+                               tanHalfFov, focus.z + ballRadius);
     }
 
     BoardCamera camera;
@@ -249,7 +249,7 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     const float nearTilt =
         nearPlane * tanHalfFov * glm::dot(glm::abs(glm::vec2(verticalInBoard)), glm::vec2(aspect, 1));
     const float minDistance =
-        nearPlane + (boardTop(level) - targetOnBoard.z + nearTilt + .01f) / verticalInBoard.z;
+        nearPlane + (boardTop(layout, terrain) - targetOnBoard.z + nearTilt + .01f) / verticalInBoard.z;
     const float ballClearance = glm::dot(verticalInBoard, focus - targetOnBoard) + ballRadius + nearPlane;
     const float eyeDistance = std::max({distance, minDistance, ballClearance});
     camera.eye = target + glm::vec3(0, 0, eyeDistance);

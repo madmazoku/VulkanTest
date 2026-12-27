@@ -12,7 +12,7 @@ void runClockChecks()
     LevelDefinition level;
     BoardSimulation board(level);
     steps(board, 120);
-    expect(glm::vec2(board.frame().ball.position) == level.spawn &&
+    expect(glm::vec2(board.frame().ball.position) == level.layout.spawn &&
                glm::length(board.frame().ball.velocity) == 0,
            "A level board must keep a resting ball at its spawn");
     expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
@@ -22,17 +22,18 @@ void runClockChecks()
     for (int i = 0; i < 84; ++i)
     {
         board.step({{1, 0}, 25});
-        if (!departure && glm::distance(glm::vec2(board.frame().ball.position), level.spawn) > ballRadius)
+        if (!departure &&
+            glm::distance(glm::vec2(board.frame().ball.position), level.layout.spawn) > ballRadius)
             departure = board.frame().tick;
         expect(board.frame().runStartTick == departure, "Clock starts exactly at the first exit");
     }
     const auto moving = board.frame().ball;
-    expect(moving.position.x > level.spawn.x && moving.velocity.x > 0,
+    expect(moving.position.x > level.layout.spawn.x && moving.velocity.x > 0,
            "Tilt must accelerate the ball downhill");
     expect(std::abs(moving.angularVelocity.y - moving.velocity.x / ballRadius) < 1e-4f,
            "Contact must couple linear and angular velocity");
     const glm::quat rotation =
-        glm::angleAxis((moving.position.x - level.spawn.x) / ballRadius, glm::vec3(0, 1, 0));
+        glm::angleAxis((moving.position.x - level.layout.spawn.x) / ballRadius, glm::vec3(0, 1, 0));
     expect(std::abs(glm::dot(rotation, moving.orientation)) > .9999f,
            "Physical orientation must accumulate the angle of no-slip rolling");
     steps(board, 1);
@@ -41,7 +42,7 @@ void runClockChecks()
     for (int i = 0; i < 180 && !departure; ++i)
     {
         board.step({{1, 0}, 25});
-        if (glm::distance(glm::vec2(board.frame().ball.position), level.spawn) > ballRadius)
+        if (glm::distance(glm::vec2(board.frame().ball.position), level.layout.spawn) > ballRadius)
             departure = board.frame().tick;
         expect(board.frame().runStartTick == departure, "Clock starts exactly at the first exit");
     }
@@ -64,7 +65,7 @@ void coastingChecks()
     const float coastStart = board.frame().ball.position.x;
     steps(board, 1200);
     expect(board.frame().ball.position.x > coastStart &&
-               board.frame().ball.position.x < level.halfSize.x - ballRadius,
+               board.frame().ball.position.x < level.layout.halfSize.x - ballRadius,
            "Rolling resistance must stop the ball before any wall contact");
     expect(glm::length(board.frame().ball.velocity) == 0 &&
                glm::length(board.frame().ball.angularVelocity) == 0,
@@ -80,13 +81,13 @@ void frameBounceChecks()
     {
         board.step({{1, 0}, 50});
         const auto& ball = board.frame().ball;
-        const auto limits = level.halfSize - ballRadius;
+        const auto limits = level.layout.halfSize - ballRadius;
         expect(std::abs(ball.position.x) <= limits.x && std::abs(ball.position.y) <= limits.y,
                "Swept wall collision must contain the whole ball");
         bounced |= ball.velocity.x < 0;
     }
     expect(bounced, "A direct hit must rebound from the wall");
-    expect(level.wallHeight > ballRadius, "The visible wall must extend above the center of the ball");
+    expect(level.layout.wallHeight > ballRadius, "The visible wall must extend above the center of the ball");
 }
 
 void boardAccelerationChecks()

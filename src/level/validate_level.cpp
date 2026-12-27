@@ -169,27 +169,31 @@ void validateObjects(const LevelLayout& level)
 
 void validateLevel(const LevelDefinition& level)
 {
-    require(finite(level.halfSize) && level.halfSize.x > ballRadius && level.halfSize.y > ballRadius,
+    const auto& layout = level.layout;
+    const auto& physics = level.physics;
+    require(finite(layout.halfSize) && layout.halfSize.x > ballRadius && layout.halfSize.y > ballRadius,
             "The board is smaller than the ball");
-    require(finite(level.spawn), "The start has no valid position");
-    require(std::isfinite(level.wallHeight) && level.wallHeight > ballRadius,
+    require(finite(layout.spawn), "The start has no valid position");
+    require(std::isfinite(layout.wallHeight) && layout.wallHeight > ballRadius,
             "The walls are lower than the radius of the ball");
-    require(std::isfinite(level.ball.mass) && level.ball.mass > 0, "The mass of the ball must be positive");
-    require(std::isfinite(level.ball.inertiaRatio) && level.ball.inertiaRatio > 0,
+    require(std::isfinite(physics.ball.mass) && physics.ball.mass > 0,
+            "The mass of the ball must be positive");
+    require(std::isfinite(physics.ball.inertiaRatio) && physics.ball.inertiaRatio > 0,
             "The inertia of the ball must be positive");
-    validateContact(level.ball.material, "The ball");
-    validateTerrain(level.terrain);
-    validateMaterials(level.materials);
-    validateHoles(level);
-    validateRegions(level);
+    validateContact(physics.ball.material, "The ball");
+    validateTerrain(physics.terrain);
+    validateMaterials(layout.materials);
+    validateHoles(layout);
+    validateRegions(layout);
 }
 
 void validatePlacement(const LevelDefinition& level)
 {
-    validateObjects(level);
-    if (overlapsHole(level, startPlace(level).center, ballRadius))
+    const auto& layout = level.layout;
+    validateObjects(layout);
+    if (overlapsHole(layout, startPlace(layout).center, ballRadius))
         throw BoardError("The start overlaps a hole");
-    if (level.maze)
-        validateWalls(level, *level.maze);
+    if (layout.maze)
+        validateWalls(layout, *layout.maze);
 }
 } // namespace vt

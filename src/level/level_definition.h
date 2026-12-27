@@ -61,6 +61,7 @@ struct BallSpec
     float mass = 0.43f;
     float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * ballRadius squared).
     ContactMaterial material;
+    bool operator==(const BallSpec&) const = default;
 };
 
 enum class BoardSurface : std::uint8_t
@@ -117,6 +118,7 @@ struct PhysicsSettings
 {
     BallSpec ball;
     TerrainSettings terrain;
+    bool operator==(const PhysicsSettings&) const = default;
 };
 
 // Parts of the floor with a material of their own. A point is inside when it is inside an odd number
@@ -165,17 +167,11 @@ struct LevelLayout
 };
 
 // A playable level. Functions that need only one part should take that part.
-struct LevelDefinition : LevelLayout, PhysicsSettings
+struct LevelDefinition
 {
-    PhysicsSettings physicsSettings() const
-    {
-        return *this;
-    }
-    void setPhysicsSettings(const PhysicsSettings& settings)
-    {
-        static_cast<PhysicsSettings&>(*this) = settings;
-    }
-    // The inherited comparison would silently ignore the physics.
-    bool operator==(const LevelDefinition&) const = delete;
+    LevelLayout layout{};
+    PhysicsSettings physics{};
+
+    bool operator==(const LevelDefinition&) const = default;
 };
 } // namespace vt

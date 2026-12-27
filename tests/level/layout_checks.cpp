@@ -13,35 +13,37 @@ void layoutChecks()
     for (std::uint32_t seed = 0; seed < 1000; ++seed)
     {
         const auto layout = makeRandomLevel(seed);
-        expect(layout.maze && layout.halfSize == glm::vec2(16, 20) && layout.holes.size() >= 12 &&
-                   layout.holes.size() <= 16,
+        expect(layout.layout.maze && layout.layout.halfSize == glm::vec2(16, 20) &&
+                   layout.layout.holes.size() >= 12 && layout.layout.holes.size() <= 16,
                "Each seed includes a full maze and its hazards");
-        expect(layout.objects.size() == 4 && objectsOf<StartAltar>(layout.objects).size() == 1 &&
-                   objectsOf<GoalAltar>(layout.objects).size() == 1 && layout.checkpointCount() == 2,
+        expect(layout.layout.objects.size() == 4 &&
+                   objectsOf<StartAltar>(layout.layout.objects).size() == 1 &&
+                   objectsOf<GoalAltar>(layout.layout.objects).size() == 1 &&
+                   layout.layout.checkpointCount() == 2,
                "Each seed has one start, one goal and two checkpoints");
-        for (const auto& passage : layout.maze->passages)
-            for (const auto& hole : layout.holes)
+        for (const auto& passage : layout.layout.maze->passages)
+            for (const auto& hole : layout.layout.holes)
                 expect(distanceTo(hole.center, passage) > hole.radius + 1.5f * ballRadius,
                        "The ball can cross each selected portal without jumping a pit");
-        for (const auto& object : layout.objects)
+        for (const auto& object : layout.layout.objects)
         {
             const auto& site = object->seat();
             const float clearance = object->outerRadius() + MazeLayout::fillet;
-            expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.halfSize)),
+            expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.layout.halfSize)),
                    "All four altar arrows must fit inside the frame");
-            for (const auto& axis : layout.maze->axes)
+            for (const auto& axis : layout.layout.maze->axes)
                 expect(distanceTo(site.center, axis) >= clearance + MazeLayout::halfWidth,
                        "An altar arrow must clear wall bases");
-            for (const auto& hole : layout.holes)
+            for (const auto& hole : layout.layout.holes)
                 expect(glm::distance(site.center, hole.center) >= object->outerRadius() + hole.radius,
                        "Altar arrows must stay clear of pit rims");
-            for (const auto& other : layout.objects)
+            for (const auto& other : layout.layout.objects)
                 expect(object == other || glm::distance(site.center, other->seat().center) >=
                                               site.socketRadius() + other->seat().socketRadius(),
                        "The sockets of two altars must not overlap");
         }
-        if (const auto* goal = firstOf<GoalAltar>(layout.objects))
-            expect(glm::distance(startPlace(layout).center, goal->seat().center) >= 3.5f,
+        if (const auto* goal = firstOf<GoalAltar>(layout.layout.objects))
+            expect(glm::distance(startPlace(layout.layout).center, goal->seat().center) >= 3.5f,
                    "The start and the goal must be separated");
     }
 }

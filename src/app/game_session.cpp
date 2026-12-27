@@ -80,7 +80,7 @@ void GameSession::show(const LevelDefinition& level, bool wallsBlockView)
     fog_.restart();
     drawing_ = BoardDrawing(simulation_.mesh());
     visibility_ =
-        wallsBlockView ? VisibilitySystem(*simulation_.mesh()) : VisibilitySystem(level.halfSize, {});
+        wallsBlockView ? VisibilitySystem(*simulation_.mesh()) : VisibilitySystem(level.layout.halfSize, {});
     hold();
 }
 

@@ -84,11 +84,11 @@ void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
 void movingCorner(float sign)
 {
     LevelDefinition level;
-    level.halfSize = {8, 10};
+    level.layout.halfSize = {8, 10};
     auto maze = std::make_shared<MazeLayout>();
     const glm::vec2 corner{-1.5f * sign, 1.2f};
     maze->axes = {{{corner.x, -.1f}, corner}, {corner, {3.5f * sign, corner.y}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     float previous = 0;
@@ -97,7 +97,7 @@ void movingCorner(float sign)
         const auto frame = visibility.update({-2.65f * sign, -.65f - .01f * i});
         // Find the leftmost visible point (rightmost in the mirror) on the long face.
         const float face = corner.y - MazeLayout::halfWidth;
-        float x = level.halfSize.x;
+        float x = level.layout.halfSize.x;
         for (const auto point : frame.polygon)
             if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + MazeLayout::halfWidth)
                 x = std::min(x, point.x * sign);
@@ -119,15 +119,16 @@ void movingCorner(float sign)
 // review scene meaningful if the layout generator or passage widths change.
 void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
 {
-    const auto& beacon = objectsOf<CheckpointAltar>(level.objects).at(1)->seat();
+    const auto& beacon = objectsOf<CheckpointAltar>(level.layout.objects).at(1)->seat();
     const auto glass = visibility.update({-13, 6});
     const auto toward = beacon.center - glass.origin;
     expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
-    const auto pit = std::find_if(level.holes.begin(), level.holes.end(), [](const BoardHole& hole)
-                                  { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
-    if (pit == level.holes.end())
+    const auto pit =
+        std::find_if(level.layout.holes.begin(), level.layout.holes.end(), [](const BoardHole& hole)
+                     { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
+    if (pit == level.layout.holes.end())
     {
         expect(false, "Renderer check requires a shaft near the west wall");
         return;
@@ -135,8 +136,9 @@ void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
     const auto top = pit->center + glm::vec2(0, .5f * pit->radius);
     const auto bottom = pit->center - glm::vec2(0, .5f * pit->radius);
     const auto partial = visibility.update({-9, 1.55f});
-    expect(std::any_of(partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
-                       { return v.x == -level.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
+    expect(std::any_of(
+               partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
+               { return v.x == -level.layout.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
            "The visible west border must end at the same sight cut as the floor beside the shaft");
     expect(range(partial, top - partial.origin) > 1 && range(partial, bottom - partial.origin) < 1,
            "Only the upper half of the shaft should be in sight");
@@ -268,7 +270,7 @@ void wallJunctionChecks()
     LevelDefinition level;
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{0, -7}, {0, 2}}, {{0, 0}, {2, 0}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({-2, 1});
@@ -291,10 +293,10 @@ void movingCornerChecks()
 void narrowOpeningChecks()
 {
     LevelDefinition level;
-    level.halfSize = {16, 20};
+    level.layout.halfSize = {16, 20};
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{-18, 12}, {-.27f, 12}}, {{.27f, 12}, {18, 12}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, -19});
@@ -312,14 +314,14 @@ void generatedMazeChecks()
     for (const auto origin : {glm::vec2(11.15f, -14.32f), glm::vec2(14.1f, -14.35f), glm::vec2(13, -15),
                               glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f)})
         compare(mesh, visibility.update(origin), 512);
-    const glm::vec2 home = startPlace(level).center;
+    const glm::vec2 home = startPlace(level.layout).center;
     const auto start = visibility.update(home);
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());
-    for (const auto& object : level.objects)
+    for (const auto& object : level.layout.objects)
         compare(mesh, visibility.update(object->seat().center), 256);
-    for (std::size_t i = 0; i < level.maze->passages.size(); i += 23)
+    for (std::size_t i = 0; i < level.layout.maze->passages.size(); i += 23)
     {
-        const auto& path = level.maze->passages[i];
+        const auto& path = level.layout.maze->passages[i];
         compare(mesh, visibility.update((path.a + path.b) * .5f), 128);
     }
     const auto again = visibility.update(home);

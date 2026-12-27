@@ -55,18 +55,18 @@ glm::uvec2 packRunes(const AltarRunePhrase& phrase)
     return words;
 }
 
-void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame& world,
+void packAltars(SceneData& scene, const LevelLayout& layout, const WorldFrame& world,
                 const AltarPulses::Strengths& pulses)
 {
     scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(startTint);
     scene.altars[gpu::startSite].highlight = 1;
     scene.altars[gpu::goalSite].tint = glm::convertSRGBToLinear(goalTint(world.finished));
     // A site without an altar keeps a zero radius.
-    for (const auto& [site, object] : altarSites(level.objects))
+    for (const auto& [site, object] : altarSites(layout.objects))
     {
         if (object >= world.objects.size())
             continue;
-        const auto& source = *level.objects[object];
+        const auto& source = *layout.objects[object];
         const auto& state = world.objects[object];
         const bool respawnsHere = world.respawnObject == object;
         auto& altar = scene.altars[site];
@@ -89,7 +89,7 @@ void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame
         }
     }
 
-    const auto phrases = altarRunePhrases(level.floorPatternSeed);
+    const auto phrases = altarRunePhrases(layout.floorPatternSeed);
     for (std::size_t site = 0; site < phrases.size(); ++site)
     {
         scene.altars[site].runes = packRunes(phrases[site]);
@@ -124,7 +124,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     const auto& level = frame.level;
     const auto& world = frame.world;
     const auto& view = frame.view;
-    const auto shadow = makeShadowProjection(camera, level, world);
+    const auto shadow = makeShadowProjection(camera, level.layout, level.physics.terrain, world);
     const auto& ball = view.ballAppearance;
     const auto sky = makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height);
     SceneData scene{};
@@ -138,9 +138,9 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.roomUp = camera.roomUp;
     scene.skyBrightness = view.skyBrightness;
 
-    scene.boardSize = 2.0f * level.halfSize;
+    scene.boardSize = 2.0f * level.layout.halfSize;
     scene.lavaLevel = lavaHeight;
-    if (const auto* goal = firstOf<GoalAltar>(level.objects))
+    if (const auto* goal = firstOf<GoalAltar>(level.layout.objects))
     {
         scene.cupMaterial = static_cast<int>(goal->seat().centerMaterial);
         scene.cupRadius = goal->seat().radius * goal->seat().centerMaterialRadius;
@@ -152,7 +152,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.throatScale = throatScale;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
-    packAltars(scene, level, world, passes.altarPulses);
+    packAltars(scene, level.layout, world, passes.altarPulses);
     scene.sight = passes.sight;
 
     if (world.fall)

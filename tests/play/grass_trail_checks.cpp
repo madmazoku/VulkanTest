@@ -63,9 +63,9 @@ void grassTrailChecks()
             stamped |= marks.back().start;
     }
     expect(stamped && ride.frame().floorContact, "A brief landing before rebound leaves a separate mark");
-    ride.restartWithPhysics(level.physicsSettings());
+    ride.restartWithPhysics(level.physics);
     expect(ride.frame().grassTrail.samples().size() == 1 &&
-               ride.frame().grassTrail.samples().front().point == level.spawn,
+               ride.frame().grassTrail.samples().front().point == level.layout.spawn,
            "Restarting with physics edits leaves only the new spawn contact");
     steps(ride, 60, {1, 0});
     steps(ride, 1600);
@@ -74,12 +74,12 @@ void grassTrailChecks()
            "After the approach has recovered only the footprint under the resting ball remains");
 
     // The trail belongs to the material, not to its number.
-    level.materialRegions = {circleRegion(level.spawn, 20, BoardMaterial::Grip)};
+    level.layout.materialRegions = {circleRegion(level.layout.spawn, 20, BoardMaterial::Grip)};
     ride.reset(level);
     steps(ride, 48, {1, 0});
     expect(ride.frame().grassTrail.samples().empty(), "Gravel keeps no trail");
-    level.materials.push_back({{}, .5f, true});
-    level.materialRegions[0].material = static_cast<BoardMaterial>(level.materials.size() - 1);
+    level.layout.materials.push_back({{}, .5f, true});
+    level.layout.materialRegions[0].material = static_cast<BoardMaterial>(level.layout.materials.size() - 1);
     ride.reset(level);
     steps(ride, 48, {1, 0});
     expect(ride.frame().grassTrail.samples().size() > 1, "A new material can keep a trail");

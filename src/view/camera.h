@@ -76,8 +76,8 @@ struct ShadowProjection
     float slopeScale; // Converts a projected normal XY into depth change per texel before division by N.L.
 };
 
-ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
-                                      const WorldFrame& world);
+ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelLayout& layout,
+                                      const TerrainSettings& terrain, const WorldFrame& world);
 
 // Hot air rises against gravity in board space, independently of the viewing angle.
 struct HeatColumn
@@ -90,9 +90,9 @@ HeatColumn makeHeatColumn(glm::vec2 tiltRadians);
 glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column);
 
 // Board-space altitude of the virtual screen plane.
-float boardGlassHeight(const LevelDefinition& level);
+float boardGlassHeight(const LevelLayout& layout, const TerrainSettings& terrain);
 float defaultBoardZoom(float width, float height);
 CameraMode resolveCamera(CameraChoice choice, bool builtInMotion, DisplayLocation display);
-BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const WorldFrame& world,
-                            BoardView view);
+BoardCamera makeBoardCamera(float aspect, const LevelLayout& layout, const TerrainSettings& terrain,
+                            const WorldFrame& world, BoardView view);
 } // namespace vt

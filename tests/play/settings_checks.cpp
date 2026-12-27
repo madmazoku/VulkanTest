@@ -35,9 +35,9 @@ RollMeasurement measureRolling(BoardSimulation& board)
 void physicsSettingsChecks()
 {
     LevelDefinition lane;
-    lane.halfSize = {8, 5};
-    lane.spawn = {-5, 0};
-    const auto defaults = lane.physicsSettings();
+    lane.layout.halfSize = {8, 5};
+    lane.layout.spawn = {-5, 0};
+    const auto defaults = lane.physics;
     BoardSimulation board(lane);
     board.step({{1, 0}, 1.9f});
     expect(board.frame().ball.velocity.x == 0, "The default ball must stay put at 1.9 degrees");
@@ -78,12 +78,12 @@ void physicsSettingsChecks()
                 reference.travelTicks * BoardSimulation::stepSeconds, reference.coastDistance);
 
     LevelDefinition nearHole;
-    nearHole.spawn = {-1.38f, 0};
-    nearHole.holes.push_back({{0, 0}, .9f});
+    nearHole.layout.spawn = {-1.38f, 0};
+    nearHole.layout.holes.push_back({{0, 0}, .9f});
     board.reset(nearHole);
     steps(board, 12, {-1, 0});
     const auto before = board.frame();
-    settings = nearHole.physicsSettings();
+    settings = nearHole.physics;
     settings.ball.mass = -1;
     try
     {
@@ -92,23 +92,23 @@ void physicsSettingsChecks()
     }
     catch (const BoardError&)
     {
-        expect(board.level().ball.mass == nearHole.ball.mass &&
+        expect(board.level().physics.ball.mass == nearHole.physics.ball.mass &&
                    board.frame().ball.position == before.ball.position && board.frame().tick == before.tick,
                "A rejected edit must retain the active level and run");
     }
     settings.ball.mass = .2f;
     board.restartWithPhysics(settings);
-    expect(board.level().spawn == nearHole.spawn && board.frame().tick == 0 &&
-               board.level().ball.mass == settings.ball.mass,
+    expect(board.level().layout.spawn == nearHole.layout.spawn && board.frame().tick == 0 &&
+               board.level().physics.ball.mass == settings.ball.mass,
            "Applying a valid edit restarts the same layout with the edited mass");
     for (std::uint32_t seed = 0; seed < 16; ++seed)
     {
         board.reset(makeRandomLevel(seed, settings));
-        expect(board.level().ball.mass == settings.ball.mass, "New layouts retain the settings");
-        const auto randomizedStart = startPlace(board.level()).center;
+        expect(board.level().physics.ball.mass == settings.ball.mass, "New layouts retain the settings");
+        const auto randomizedStart = startPlace(board.level().layout).center;
         board.restartWithPhysics(defaults);
-        expect(startPlace(board.level()).center == randomizedStart &&
-                   board.level().ball.mass == defaults.ball.mass,
+        expect(startPlace(board.level().layout).center == randomizedStart &&
+                   board.level().physics.ball.mass == defaults.ball.mass,
                "Applying the defaults keeps the random layout");
     }
 }

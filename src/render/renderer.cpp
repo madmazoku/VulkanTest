@@ -218,8 +218,8 @@ bool Renderer::drawFrame(const FrameScene& frame)
 void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool capture)
 {
     const auto extent = swapchain_->extent();
-    const auto camera =
-        makeBoardCamera(float(extent.width) / extent.height, frame.level, frame.world, frame.view);
+    const auto camera = makeBoardCamera(float(extent.width) / extent.height, frame.level.layout,
+                                        frame.level.physics.terrain, frame.world, frame.view);
     board_->prepare(commands, extent, frame, camera);
     {
         const auto pass = scene_->begin(commands);

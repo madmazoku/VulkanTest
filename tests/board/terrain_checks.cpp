@@ -15,8 +15,8 @@ void levelTerrainChecks()
     auto level = makeRandomLevel(41);
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto& start = firstOf<StartAltar>(level.objects)->seat();
-    const auto& goal = firstOf<GoalAltar>(level.objects)->seat();
+    const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
+    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
     const auto top = [](const FloorSeat& seat) { return seat.rise() + seat.shapeHeight(seat.center); };
     expect(top(start) > start.rise() && std::abs(flat->floorHeight(start.center) - top(start)) < .001f &&
                top(goal) < goal.rise() && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
@@ -39,10 +39,10 @@ void reliefChecks()
     const auto level = makeRandomLevel(41);
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto& start = firstOf<StartAltar>(level.objects)->seat();
-    const auto& goal = firstOf<GoalAltar>(level.objects)->seat();
+    const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
+    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
 
-    auto settings = level.physicsSettings();
+    auto settings = level.physics;
     settings.terrain = {.4f, 3.2f};
     board.restartWithPhysics(settings);
     const auto medium = board.mesh();
@@ -51,7 +51,7 @@ void reliefChecks()
     const auto strong = board.mesh();
     expect(medium != strong && medium->vertices().size() == strong->vertices().size() &&
                std::ranges::equal(flat->materialMap().nodes(), strong->materialMap().nodes()) &&
-               board.level().objects == level.objects,
+               board.level().layout.objects == level.layout.objects,
            "Changing relief preserves layout, surface materials and sampling positions");
     float low = 0, high = 0, scalingError = 0;
     bool finiteNormals = true, uniformWalls = true;
@@ -69,7 +69,7 @@ void reliefChecks()
             {
                 // Only the terrain scales. The fixed plinth and its approach keep their thickness.
                 float rise = 0;
-                for (const auto& object : level.objects)
+                for (const auto& object : level.layout.objects)
                 {
                     const auto& site = object->seat();
                     float distance = glm::distance(glm::vec2(v), site.center);
@@ -85,10 +85,10 @@ void reliefChecks()
                     std::max(scalingError, std::abs((v.z - rise) - 2 * (medium->vertices()[index].z - rise)));
             }
             if (triangle.surface == BoardSurface::WallTop)
-                uniformWalls &= v.z == level.wallHeight;
+                uniformWalls &= v.z == level.layout.wallHeight;
             if (triangle.surface == BoardSurface::Frame)
             {
-                const auto offset = glm::abs(glm::vec2(v)) - level.halfSize;
+                const auto offset = glm::abs(glm::vec2(v)) - level.layout.halfSize;
                 const std::size_t side = offset.x > offset.y ? (v.x < 0 ? 0 : 1) : (v.y < 0 ? 2 : 3);
                 auto& top = tops[side];
                 top = std::max(top, v.z);
@@ -98,13 +98,13 @@ void reliefChecks()
     expect(finiteNormals && scalingError < .0001f && std::abs(low + .4f) < .001f &&
                std::abs(high - .4f) < .001f,
            "Doubling relief doubles the same background heights up to the specified crest and trough");
-    expect(uniformWalls && std::ranges::all_of(tops, [&](float z) { return z == level.wallHeight; }) &&
-               level.wallHeight - high >= 1.6f - .001f,
+    expect(uniformWalls && std::ranges::all_of(tops, [&](float z) { return z == level.layout.wallHeight; }) &&
+               level.layout.wallHeight - high >= 1.6f - .001f,
            "All four walls have one top elevation at least 1.6 m above every crest");
     expect(strong->maxTerrainSlope() > medium->maxTerrainSlope() && strong->maxTerrainSlope() < 60,
            "The applied slope readout responds to actual terrain gradients");
     bool safe = true;
-    for (const auto* checkpoint : objectsOf<CheckpointAltar>(level.objects))
+    for (const auto* checkpoint : objectsOf<CheckpointAltar>(level.layout.objects))
         for (float delta : {-.75f, 0.f, .75f})
         {
             const auto& pad = checkpoint->seat();
@@ -133,7 +133,7 @@ void reliefChecks()
 void shortWaveChecks()
 {
     auto shortWaves = makeRandomLevel(10);
-    shortWaves.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
+    shortWaves.physics.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
     expect(BoardMesh(shortWaves).maxTerrainSlope() < 65.f,
            "A near-tangent hole at the shortest wavelength does not create an artificial 80-degree slope");
 }
@@ -143,7 +143,7 @@ void reliefRouteChecks()
     for (const float relief : {0.f, TerrainSettings::maxRelief})
     {
         auto route = makePrototypeLevel();
-        route.terrain = {relief, 3.2f};
+        route.physics.terrain = {relief, 3.2f};
         BoardSimulation board(route);
         bool visited = true;
         const auto steer = [&](const BoardObject& altar)
@@ -151,14 +151,14 @@ void reliefRouteChecks()
             const auto& ball = board.frame().ball;
             board.step({(altar.seat().center - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35});
         };
-        for (const auto checkpoint : indicesOf<CheckpointAltar>(route.objects))
+        for (const auto checkpoint : indicesOf<CheckpointAltar>(route.layout.objects))
         {
             for (int tick = 0; tick < 1200 && board.frame().respawnObject != checkpoint; ++tick)
-                steer(*route.objects[checkpoint]);
+                steer(*route.layout.objects[checkpoint]);
             visited &= board.frame().respawnObject == checkpoint;
         }
         for (int tick = 0; tick < 1800 && !board.frame().finished; ++tick)
-            steer(*firstOf<GoalAltar>(route.objects));
+            steer(*firstOf<GoalAltar>(route.layout.objects));
         expect(visited && board.frame().finished && board.frame().respawns == 0,
                "Normal tilt can visit both checkpoints and settle in the authored cup on flat and maximum "
                "terrain");
@@ -168,9 +168,9 @@ void reliefRouteChecks()
 void reliefEnclosureChecks()
 {
     LevelDefinition enclosure;
-    enclosure.halfSize = {4, 4};
-    enclosure.spawn = {0, 0};
-    enclosure.terrain = {TerrainSettings::maxRelief, 3.2f};
+    enclosure.layout.halfSize = {4, 4};
+    enclosure.layout.spawn = {0, 0};
+    enclosure.physics.terrain = {TerrainSettings::maxRelief, 3.2f};
     BoardSimulation board(enclosure);
     for (const auto direction :
          {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1), glm::vec2(1, 1)})
@@ -182,7 +182,7 @@ void reliefEnclosureChecks()
             board.step({direction, 60});
             inside &=
                 glm::all(glm::lessThanEqual(glm::abs(glm::vec2(board.frame().ball.position)) + ballRadius,
-                                            enclosure.halfSize + glm::vec2(.001f)));
+                                            enclosure.layout.halfSize + glm::vec2(.001f)));
         }
         expect(inside && glm::dot(glm::vec2(board.frame().ball.position), glm::normalize(direction)) > 3,
                "At maximum relief and tilt the ball reaches the perimeter and stays inside");
@@ -192,12 +192,12 @@ void reliefEnclosureChecks()
 void localReliefChecks()
 {
     LevelDefinition level;
-    level.halfSize = {6, 6};
-    level.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
-    level.floorPatternSeed = 41;
+    level.layout.halfSize = {6, 6};
+    level.physics.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
+    level.layout.floorPatternSeed = 41;
     const BoardMesh plain(level);
     auto larger = level;
-    larger.halfSize *= 2.f;
+    larger.layout.halfSize *= 2.f;
     const BoardMesh expanded(larger);
     float extentError = 0;
     for (int i = -4; i < 5; ++i)
@@ -208,10 +208,10 @@ void localReliefChecks()
         }
     expect(extentError < .0001f, "Expanding the arena preserves local relief at the same world coordinates");
 
-    level.holes.push_back({{0, 0}, .75f});
+    level.layout.holes.push_back({{0, 0}, .75f});
     const BoardMesh carved(level);
 
-    float minRim = level.terrain.amplitude(), maxRim = -minRim, rimError = 0;
+    float minRim = level.physics.terrain.amplitude(), maxRim = -minRim, rimError = 0;
     int rimPoints = 0;
     float groundError = 0;
     for (const auto& tri : carved.triangles())

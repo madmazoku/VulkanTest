@@ -52,8 +52,8 @@ std::string onHold(const BoardObject& object)
 void boardObjectChecks()
 {
     LevelDefinition level;
-    expect(startPlace(level).center == level.spawn && startPlace(level).radius == ballRadius &&
-               level.checkpointCount() == 0,
+    expect(startPlace(level.layout).center == level.layout.spawn &&
+               startPlace(level.layout).radius == ballRadius && level.layout.checkpointCount() == 0,
            "A board without altars starts at its spawn point");
 
     const StartAltar start(glm::vec2(-1, 0));
@@ -83,15 +83,16 @@ void boardObjectChecks()
     const auto first = std::make_shared<CheckpointAltar>(glm::vec2(0, 1)),
                second = std::make_shared<CheckpointAltar>(glm::vec2(0, -1)),
                third = std::make_shared<CheckpointAltar>(glm::vec2(2, -1));
-    level.objects = {first, std::make_shared<Decoration>(), second,
-                     std::make_shared<StartAltar>(glm::vec2(3, 1)), third};
-    expect(objectsOf<CheckpointAltar>(level.objects) ==
+    level.layout.objects = {first, std::make_shared<Decoration>(), second,
+                            std::make_shared<StartAltar>(glm::vec2(3, 1)), third};
+    expect(objectsOf<CheckpointAltar>(level.layout.objects) ==
                    std::vector<const CheckpointAltar*>{first.get(), second.get(), third.get()} &&
-               level.checkpointCount() == 3 &&
-               indicesOf<CheckpointAltar>(level.objects) == std::vector<std::size_t>{0, 2, 4},
+               level.layout.checkpointCount() == 3 &&
+               indicesOf<CheckpointAltar>(level.layout.objects) == std::vector<std::size_t>{0, 2, 4},
            "A board takes any number of checkpoints and keeps their order");
-    expect(firstOf<StartAltar>(level.objects) && !firstOf<GoalAltar>(level.objects),
+    expect(firstOf<StartAltar>(level.layout.objects) && !firstOf<GoalAltar>(level.layout.objects),
            "An altar is found by its class");
-    expect(startPlace(level).center == glm::vec2(3, 1), "The start altar decides where the run starts");
+    expect(startPlace(level.layout).center == glm::vec2(3, 1),
+           "The start altar decides where the run starts");
 }
 } // namespace vt::checks

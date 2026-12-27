@@ -68,14 +68,15 @@ void convectionChecks()
     {
         world.tiltRadians = tilt;
         const auto column = makeHeatColumn(tilt);
-        const auto tilted = makeBoardCamera(1, level, world, {});
+        const auto tilted = makeBoardCamera(1, level.layout, level.physics.terrain, world, {});
         const auto roomRise = glm::mat3(tilted.board) * column.rise;
         expect(glm::distance(roomRise, glm::vec3(0, 0, 1.2f)) < .0001f,
                "air rises vertically in the room even on a tilted board");
         for (const auto mode : {CameraMode::TiltBoard, CameraMode::BehindGlass})
             for (float aspect : {.45f, 2.4f})
             {
-                const auto view = makeBoardCamera(aspect, level, world, {mode, 1.9f, {-.35f, .25f}});
+                const auto view = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
+                                                  {mode, 1.9f, {-.35f, .25f}});
                 const auto matrix = view.viewProjection * view.board;
                 const auto bounds = heatBounds(matrix, mouth, radius, column);
                 const glm::mat4 inverse = glm::inverse(glm::dmat4(matrix));
@@ -96,7 +97,7 @@ void convectionChecks()
             }
     }
     world.tiltRadians = {};
-    const auto view = makeBoardCamera(1, level, world, {});
+    const auto view = makeBoardCamera(1, level.layout, level.physics.terrain, world, {});
     const auto bounds = heatBounds(view.viewProjection, {30, 0, 0}, radius, makeHeatColumn({}));
     expect(bounds.x == bounds.z, "an offscreen heat column needs no pixels");
 }

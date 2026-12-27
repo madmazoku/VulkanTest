@@ -149,7 +149,7 @@ void interpolationChecks()
 void respawnChecks()
 {
     LevelDefinition level;
-    level.holes = {{{-.5f, -3.5f}, 1.f}};
+    level.layout.holes = {{{-.5f, -3.5f}, 1.f}};
     GameSession session(level);
     const glm::vec3 home = ball(session).position;
     session.advance(tiltedInput(), maxAngle, .5f * step, true);
@@ -186,7 +186,7 @@ void restartChecks()
 
 std::vector<glm::vec2> visibleArea(GameSession& session)
 {
-    const auto polygon = session.look(startPlace(session.level()).center).polygon;
+    const auto polygon = session.look(startPlace(session.level().layout).center).polygon;
     return {polygon.begin(), polygon.end()};
 }
 
@@ -195,7 +195,7 @@ bool seesOwnWalls(GameSession& session)
 {
     VisibilitySystem expected(*session.simulation().mesh());
     return std::ranges::equal(visibleArea(session),
-                              expected.update(startPlace(session.level()).center).polygon);
+                              expected.update(startPlace(session.level().layout).center).polygon);
 }
 
 bool seesAllCorners(GameSession& session)
@@ -203,7 +203,7 @@ bool seesAllCorners(GameSession& session)
     const auto area = visibleArea(session);
     const auto sees = [&](glm::vec2 side)
     {
-        const glm::vec2 corner = side * session.level().halfSize;
+        const glm::vec2 corner = side * session.level().layout.halfSize;
         return std::ranges::any_of(area, [&](glm::vec2 p) { return glm::distance(p, corner) < .01f; });
     };
     return sees({-1, -1}) && sees({1, -1}) && sees({-1, 1}) && sees({1, 1});
@@ -247,7 +247,7 @@ void boardLoadingChecks()
     session.advance(tiltedInput(), maxAngle, 60.5f * step, true);
     FogClock fog = session.fog();
 
-    auto settings = session.level().physicsSettings();
+    auto settings = session.level().physics;
     settings.ball.mass *= 2;
     loader.start(session.simulation(), settings);
     expect(loader.loading(), "Loading lasts until the board is taken");
@@ -257,8 +257,8 @@ void boardLoadingChecks()
     auto heavier = loader.take();
     expect(!loader.loading() && !heavier.drawing, "New physics on the same layout needs no new vertices");
     session.adopt(std::move(heavier));
-    expect(session.level().ball.mass == settings.ball.mass && session.simulation().mesh() == firstMesh &&
-               session.drawing().mesh == firstMesh,
+    expect(session.level().physics.ball.mass == settings.ball.mass &&
+               session.simulation().mesh() == firstMesh && session.drawing().mesh == firstMesh,
            "New physics keeps the board");
     expect(tick(session) == 0 && shownPosition(session) == ball(session).position &&
                !session.fog().sameAttempt(fog),
@@ -271,7 +271,8 @@ void boardLoadingChecks()
     auto maze = loader.take();
     expect(maze.drawing && maze.drawing->mesh == maze.simulation.mesh(), "A new layout brings its vertices");
     session.adopt(std::move(maze));
-    expect(session.level().floorPatternSeed == 913u && session.level().ball.mass == settings.ball.mass,
+    expect(session.level().layout.floorPatternSeed == 913u &&
+               session.level().physics.ball.mass == settings.ball.mass,
            "A random layout uses the requested seed and physics");
     expect(session.simulation().mesh() != firstMesh &&
                session.drawing().mesh == session.simulation().mesh() && seesOwnWalls(session) &&
