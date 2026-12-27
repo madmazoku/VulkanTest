@@ -108,8 +108,11 @@ bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
         plan = planSwapchain(capabilities, width, height, minimumImages);
         if (!plan.drawable())
             return false;
-        // A swapchain rotated by the system stays suboptimal. Keep it until its output changes.
-        rebuild |= !plan.rotatedBySystem() || !plan.sameOutput(plan_);
+        if (!rebuild && plan.improves(plan_))
+        {
+            plan.repeatsOutput = plan.sameOutput(plan_);
+            rebuild = true;
+        }
         suboptimal_ = false;
     }
     if (rebuild)
@@ -140,9 +143,14 @@ bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
 void Renderer::createSwapchain(const SwapchainPlan& plan)
 {
     swapchain_.emplace(*gpu_, surface_->get(), plan, captureEnabled_);
+    const auto started = SDL_GetTicksNS();
     scene_.emplace(gpu_->physical(), gpu_->device(), swapchain_->extent(), swapchain_->outputPass(),
                    swapchain_->format(), board_->visibilityMask().descriptor());
+    const auto sceneReady = SDL_GetTicksNS();
     board_->createPipelines(gpu_->device(), scene_->renderPass());
+    const auto milliseconds = [](Uint64 begin, Uint64 end) { return double(end - begin) / 1.e6; };
+    SDL_Log("Frame passes ready: scene %.1f ms, board pipelines %.1f ms", milliseconds(started, sceneReady),
+            milliseconds(sceneReady, SDL_GetTicksNS()));
     plan_ = plan;
     interfaceRenderer_.emplace(instance_->get(), *gpu_, interfaceDescriptors_, *swapchain_,
                                plan.minimumImages);

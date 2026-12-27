@@ -59,6 +59,7 @@ struct SwapchainPlan
     int requestedWidth = 0, requestedHeight = 0;
     uint32_t requestedMinimum = 2, minimumImages = 2;
     VkSurfaceTransformFlagBitsKHR transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    bool repeatsOutput = false; // Replaced a suboptimal swapchain with the same output.
     bool drawable() const
     {
         return extent.width != 0 && extent.height != 0;
@@ -72,6 +73,12 @@ struct SwapchainPlan
     {
         return extent.width == other.extent.width && extent.height == other.extent.height &&
                transform == other.transform;
+    }
+    // The surface called the installed swapchain suboptimal. An equal new one is worth a single attempt:
+    // a driver that still finds it suboptimal would ask for another one after every frame.
+    bool improves(const SwapchainPlan& installed) const
+    {
+        return !sameOutput(installed) || (!rotatedBySystem() && !installed.repeatsOutput);
     }
     bool matchesRequest(int width, int height, uint32_t minimum) const
     {

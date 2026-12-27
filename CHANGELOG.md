@@ -10,6 +10,7 @@
 - Fail `--renderer-checks` when its maze cannot be built instead of drawing the previous board.
 - Save the frames of `--renderer-checks` with `--capture-frames DIR` and compare two sets with `tools/compare_frames.py`.
 - Rearrange the sources into modules with checked boundaries. Split the main loop, simulation step, board builder, renderer, board shader and menu into smaller parts. Levels, physics and the picture stay the same.
+- Do not recreate the swapchain on every frame when a driver keeps calling it suboptimal.
 - Remove the ball radius slider. The ball always has a radius of 0.40 m, the size every pit, wall and altar is built for.
 - Remove the materials of the board from the Physics section. The material of the ball stays.
 - Show terrain relief and feature size in metres. The available range stays the same.

@@ -55,6 +55,19 @@ void swapchainChecks()
     expect(!planSwapchain(caps, 800, 600).sameOutput(installed), "a turned window needs a new swapchain");
     caps.currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
     expect(!planSwapchain(caps, 800, 600).rotatedBySystem(), "an upright screen needs no system rotation");
+    // Every frame of this driver is suboptimal, whatever swapchain it gets.
+    installed = planSwapchain(caps, 800, 600);
+    rebuilds = 0;
+    for (int i = 0; i < 30; ++i)
+        if (auto next = planSwapchain(caps, 800, 600); next.improves(installed))
+        {
+            next.repeatsOutput = next.sameOutput(installed);
+            installed = next;
+            ++rebuilds;
+        }
+    expect(rebuilds == 1, "an equal swapchain is tried only once when the surface stays suboptimal");
+    caps.currentExtent = {640, 480};
+    expect(planSwapchain(caps, 640, 480).improves(installed), "a new output replaces a suboptimal swapchain");
     caps.currentExtent = {0, 0};
     expect(!planSwapchain(caps, 800, 600).drawable(), "zero Vulkan extent defers despite nonzero SDL size");
     caps.currentExtent = {dynamic, dynamic};
