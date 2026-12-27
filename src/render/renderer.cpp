@@ -213,7 +213,7 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool ca
     scene_->bloom(commands);
 
     swapchain_->beginOutput(commands);
-    scene_->composite(commands, frame, camera, board_->visibilityMask().parameters());
+    scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
     if (!capture)
         interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
     vkCmdEndRenderPass(commands);

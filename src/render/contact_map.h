@@ -22,9 +22,10 @@ class ContactMap
     {
         return images_[0].descriptor();
     }
-    glm::vec2 parameters() const
+    // Texture coordinates per board unit.
+    float scale() const
     {
-        return parameters_;
+        return scale_;
     }
 
   private:
@@ -35,7 +36,8 @@ class ContactMap
     boardvk::PipelineLayout layout_;
     boardvk::Pipeline project_;
     boardvk::Pipeline blur_;
-    glm::vec2 parameters_{0}; // Inverse span (UV per board unit) and wall height (board units).
+    float scale_ = 0;
+    float wallHeight_ = 0;
     bool ready_ = false;
 };
 } // namespace vt

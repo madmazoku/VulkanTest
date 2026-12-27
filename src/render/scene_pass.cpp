@@ -178,7 +178,7 @@ void ScenePass::begin(VkCommandBuffer commands) const
 }
 
 void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,
-                          glm::vec4 sight) const
+                          const gpu::SightMapping& sight) const
 {
     const auto& world = frame.world;
     const auto& view = frame.view;
@@ -201,9 +201,10 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     const auto column = makeHeatColumn(world.tiltRadians);
     push.clipToBoard = glm::inverse(glm::dmat4(boardToClip));
     push.sight = sight;
-    push.column = {column.rise, column.spread};
+    push.rise = column.rise;
+    push.spread = column.spread;
     push.seconds = view.ambientSeconds;
-    push.lavaZ = lavaHeight;
+    push.lavaLevel = lavaHeight;
     push.pixels = .0035f * std::min(extent_.width, extent_.height) * view.zoom;
     for (const auto& source : sources)
     {
@@ -211,7 +212,8 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
         const auto rect = scissorFor(bounds, extent_);
         if (!rect.extent.width || !rect.extent.height)
             continue;
-        push.pit = {source.mouth, source.radius};
+        push.mouth = source.mouth;
+        push.radius = source.radius;
         push.flash = glm::distance(glm::vec2(world.fallOrigin), glm::vec2(source.mouth)) <= source.radius
                          ? lavaFlash(world)
                          : 0.f;

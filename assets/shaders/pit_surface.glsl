@@ -22,7 +22,7 @@ void addShaftRock(inout BoardFinish finish, float coating, float cracks) {
         finish.material.baseColor = mix(draw.color.rgb, finish.material.baseColor, coating);
     float heat = lavaHeat(localPosition.xy);
     float flash = impactGlow(localPosition.xy);
-    float depth = localPosition.z - scene.boardSize.w;
+    float depth = localPosition.z - scene.lavaLevel;
     // Only the fissures themselves glow. The rock receives light from the visible disk.
     float vein = cracks * (1.0 - coating) * (1.0 - smoothstep(0.0, veinHeight(flash), depth));
     finish.material.emission = vein * veinRadiance(heat, flash);
@@ -30,7 +30,7 @@ void addShaftRock(inout BoardFinish finish, float coating, float cracks) {
 
 // Warm diffuse upwelling light from the molten pool onto the lower basalt shaft wall.
 vec3 shaftUpwelling(float coating) {
-    float depth = localPosition.z - scene.boardSize.w;
+    float depth = localPosition.z - scene.lavaLevel;
     float heat = lavaHeat(localPosition.xy);
     float flash = impactGlow(localPosition.xy);
     float up = 1.0 - smoothstep(0.0, 1.15, depth);

@@ -2,6 +2,7 @@
 
 #include "render/bloom.h"
 #include "render/vk/resources.h"
+#include "shared/shader_interface.h"
 #include "view/frame_scene.h"
 #include <vulkan/vulkan.h>
 
@@ -24,7 +25,7 @@ class ScenePass
         bloom_.record(commands);
     }
     void composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,
-                   glm::vec4 sight) const;
+                   const gpu::SightMapping& sight) const;
 
   private:
     void createPass(VkPhysicalDevice physical, VkDevice device);

@@ -8,7 +8,7 @@ const vec3 axes[12] = vec3[](
 );
 
 vec3 football(vec3 direction) {
-    if (scene.ballPaint.w == 0.0) return scene.ballPaint.rgb;
+    if (scene.ballPanels == 0) return scene.ballColor;
     int panel = 0;
     float facing = -1.0;
     for (int i = 0; i < 12; ++i) {
@@ -30,5 +30,5 @@ vec3 football(vec3 direction) {
     float boundary = edge - 0.246 * facing;
     float outline = 1.0 - smoothstep(-0.007, 0.007, boundary);
     vec3 dark = panel == 0 ? vec3(0.05, 0.58, 0.72) : vec3(0.055, 0.08, 0.115);
-    return mix(scene.ballPaint.rgb, linearRgb(dark), outline);
+    return mix(scene.ballColor, linearRgb(dark), outline);
 }

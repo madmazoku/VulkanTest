@@ -396,8 +396,8 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
     if (!skyPreview)
         visibilityMask_.record(commands, frame.sight);
     const SceneData scene = makeSceneData(extent, frame, camera,
-                                          {.sight = visibilityMask_.parameters(),
-                                           .contact = contacts_.parameters(),
+                                          {.sight = visibilityMask_.mapping(),
+                                           .contactScale = contacts_.scale(),
                                            .linearShadows = shadows_.linear(),
                                            .altarPulses = altarPulses_.update(world, view.ambientSeconds)});
     board_ = camera.board;
@@ -456,11 +456,10 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
                             nullptr);
     const VkDeviceSize offset = 0;
     auto draw = [&](Mesh mesh, glm::vec3 position, glm::vec3 scale, glm::vec4 color, int mode,
-                    glm::quat orientation = glm::quat(1, 0, 0, 0), float surface = -1)
+                    glm::quat orientation = glm::quat(1, 0, 0, 0), int surface = -1)
     {
         const gpu::DrawData push{modelMatrix(board_, position, scale, orientation),
-                                 glm::convertSRGBToLinear(color),
-                                 {float(mode), surface, 0, 0}};
+                                 glm::convertSRGBToLinear(color), mode, surface, glm::vec2(0)};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(push), &push);
         vkCmdDraw(commands, mesh.count, 1, mesh.first, 0);
@@ -481,7 +480,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
             continue;
         const auto material = baseMaterial(static_cast<BoardSurface>(i));
         draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1},
-             gpu::drawSurface, glm::quat(1, 0, 0, 0), float(i));
+             gpu::drawSurface, glm::quat(1, 0, 0, 0), static_cast<int>(i));
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
     if (ballAboveLava(level, world))

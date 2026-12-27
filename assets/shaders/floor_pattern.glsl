@@ -12,7 +12,7 @@ float node(ivec2 p) {
 }
 
 float roughField(vec2 p) {
-    vec2 grid = clamp(p / scene.boardSize.xy + 0.5, 0.0, 1.0) * float(floorPatternSide - 1);
+    vec2 grid = clamp(p / scene.boardSize + 0.5, 0.0, 1.0) * float(floorPatternSide - 1);
     ivec2 cell = min(ivec2(grid), ivec2(floorPatternSide - 2));
     vec2 f = grid - vec2(cell);
     return mix(mix(node(cell), node(cell + ivec2(1, 0)), f.x),
@@ -24,7 +24,7 @@ float roughField(vec2 p) {
 // handles a flat patch close to zero without spreading gravel over the lawn.
 float gravelEdge(vec2 p) {
     float v = roughField(p);
-    vec2 stepX = vec2(scene.floorFinish.w, 0.0);
+    vec2 stepX = vec2(scene.gravelRadius, 0.0);
     vec4 nearby = vec4(roughField(p + stepX), roughField(p - stepX),
                        roughField(p + stepX.yx), roughField(p - stepX.yx));
     vec4 across = -sign(v) * nearby;

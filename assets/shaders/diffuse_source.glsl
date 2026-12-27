@@ -10,7 +10,7 @@ layout(std430, set = 0, binding = 8) readonly buffer LavaLights {
 } pits;
 
 uvec2 pitRange(vec2 point) {
-    ivec2 tile = clamp(ivec2(float(lavaLightSide) * (point / scene.boardSize.xy + 0.5)),
+    ivec2 tile = clamp(ivec2(float(lavaLightSide) * (point / scene.boardSize + 0.5)),
                        ivec2(0), ivec2(lavaLightSide - 1));
     return pits.ranges[tile.y * lavaLightSide + tile.x];
 }
@@ -22,7 +22,7 @@ float shaftOcclusion(vec3 p) {
     for (uint i = 0; i < range.y; ++i) {
         vec4 pit = pits.disks[range.x + i];
         if (distance(p.xy, pit.xy) <= pit.w + 0.001) {
-            float radius = pit.w * scene.contact.z;
+            float radius = pit.w * scene.throatScale;
             float depth = max(0.0, pit.z - p.z);
             return 0.82 * smoothstep(0.0, 1.5 * radius, depth);
         }
@@ -35,17 +35,17 @@ float combineOcclusion(float a, float b) {
 }
 
 vec2 boardUV(vec2 p) {
-    return p * scene.contact.x + 0.5;
+    return p * scene.contactScale + 0.5;
 }
 
 float groundHeight(vec4 field) {
-    return scene.contact.y * (field.g - field.b) / max(field.a, 0.01);
+    return scene.wallHeight * (field.g - field.b) / max(field.a, 0.01);
 }
 
 float ballContact(vec3 p, vec3 n, vec4 field) {
-    float height = abs(p.z - groundHeight(field)) / scene.ball.w;
+    float height = abs(p.z - groundHeight(field)) / scene.ballRadius;
     float foot = 1.0 - smoothstep(0.2, 1.65, height);
-    float rim = smoothstep(0.0, scene.ball.w, scene.contact.y - p.z);
+    float rim = smoothstep(0.0, scene.ballRadius, scene.wallHeight - p.z);
     float ground = field.a * max(-n.z, 0.0) * foot;
     float blocked = min(0.75, 0.85 * field.r * rim + 0.65 * ground);
     return combineOcclusion(blocked, shaftOcclusion(p));
@@ -54,12 +54,12 @@ float ballContact(vec3 p, vec3 n, vec4 field) {
 vec3 diffuseSource(vec3 p, vec3 n, vec3 albedo, float blocked) {
     mat3 board = transpose(mat3(scene.worldToBoard));
     vec3 normal = board * n;
-    vec3 light = scene.lightDirection.xyz;
+    vec3 light = scene.lightDirection;
     float nl = max(0.0, dot(normal, light));
     float direct = 0.0;
     if (nl > 0.0) {
         // Secondary patches use one comparison, with the same normal bias as the direct pass.
-        vec3 point = board * p + normal * (0.32 * scene.shadow.x);
+        vec3 point = board * p + normal * (0.32 * scene.shadowTexelSize);
         vec3 clip = (scene.lightViewProjection * vec4(point, 1.0)).xyz;
         // A shadow map fits the visible receivers. Fade the direct term at its
         // edge instead of clamping a distant patch to an unrelated shadow.

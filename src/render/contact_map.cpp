@@ -82,7 +82,8 @@ void ContactMap::setMesh(const BoardMesh& mesh)
     const auto half = mesh.halfSize();
     const float span = std::max(extent.width * standardBallRadius / 7.f,
                                 2.f * (std::max(half.x, half.y) + boardWallThickness));
-    parameters_ = {1.f / span, mesh.wallHeight()};
+    scale_ = 1.f / span;
+    wallHeight_ = mesh.wallHeight();
     ready_ = false;
 }
 
@@ -105,7 +106,7 @@ void ContactMap::record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSiz
         const auto range = ranges[static_cast<size_t>(surface)];
         if (!range.count)
             continue;
-        const gpu::ContactData push{parameters_.x, parameters_.y, surface == BoardSurface::Floor ? 0.f : 1.f};
+        const gpu::ContactData push{scale_, wallHeight_, surface == BoardSurface::Floor ? 0.f : 1.f};
         vkCmdPushConstants(commands, layout_, pushStages, 0, sizeof(push), &push);
         vkCmdDraw(commands, range.count, 1, range.first, 0);
     }

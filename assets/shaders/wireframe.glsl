@@ -5,7 +5,7 @@ vec2 wireCoverage() {
     vec3 dx = dFdx(b), dy = dFdy(b);
     vec3 altitude = inversesqrt(max(dx * dx + dy * dy, vec3(1e-16)));
     vec3 d = b * altitude;
-    float width = clamp(scene.skyOffset.w / 1250.0, 0.90, 1.60);
+    float width = clamp(scene.framebufferSize.y / 1250.0, 0.90, 1.60);
     float edge = min(d.x, min(d.y, d.z)) / width;
     // Fade subpixel slivers so dense bevels keep their texture.
     float shortest = min(altitude.x, min(altitude.y, altitude.z)) / width;

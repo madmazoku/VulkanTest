@@ -23,8 +23,8 @@ bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world);
 // What the shaders need to know about the passes that run before the scene.
 struct ScenePassInputs
 {
-    glm::vec4 sight{0};   // VisibilityMask::parameters().
-    glm::vec2 contact{0}; // ContactMap::parameters().
+    gpu::SightMapping sight{};
+    float contactScale = 0; // ContactMap::scale().
     bool linearShadows = false;
     AltarPulses::Strengths altarPulses{};
 };

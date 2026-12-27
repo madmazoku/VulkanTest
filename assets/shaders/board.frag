@@ -56,7 +56,7 @@ vec3 litColor(Fragment f, bool ball, int surface, float cracks) {
     }
     if (wall) addMasonry(finish, f, coating);
     if (shaft) addShaftRock(finish, coating, cracks);
-    vec3 n = ball ? normalize(localPosition - scene.ball.xyz) : normalize(localDirection);
+    vec3 n = ball ? normalize(localPosition - scene.ballCenter) : normalize(localDirection);
     float shaftBlocked = shaft ? shaftOcclusion(localPosition) * (1.0 - coating) : 0.0;
     vec3 color = lightFinish(finish, f, n, ball, wall, shaftBlocked);
     if (shaft && coating < 1.0) color += shaftUpwelling(coating);
@@ -69,7 +69,7 @@ vec4 opaqueColor(bool ball, int surface) {
     vec2 sight = vec2(1.0, 0.0);
     if (!ball) sight = sightAt(localPosition.xy);
     // Only draw-wide branches may precede screen derivatives. Fog can split a fragment quad.
-    bool wire = scene.wireframe > 0.0;
+    bool wire = scene.wireframe != 0;
     vec2 lines = wire ? wireCoverage() : vec2(0);
     mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
     float footprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
@@ -84,7 +84,7 @@ vec4 opaqueColor(bool ball, int surface) {
         color = lavaCrust();
     } else {
         Fragment f = Fragment(groundGrad, footprint, normalize(worldNormal),
-                              normalize(scene.eye.xyz - worldPosition), normalize(scene.lightDirection.xyz));
+                              normalize(scene.eye - worldPosition), normalize(scene.lightDirection));
         color = litColor(f, ball, surface, cracks);
     }
     if (wire) color = drawWires(color, lines);
@@ -94,9 +94,9 @@ vec4 opaqueColor(bool ball, int surface) {
 }
 
 void main() {
-    int mode = int(draw.options.x);
+    int mode = draw.mode;
     if (mode == drawSky) pixel = vec4(nightSky(), 0.0);
     else if (mode == drawLavaGlow) pixel = lavaGlow();
     else if (mode == drawBeacon) pixel = beacon();
-    else pixel = opaqueColor(mode == drawFootball, int(draw.options.y));
+    else pixel = opaqueColor(mode == drawFootball, draw.surface);
 }

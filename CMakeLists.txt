@@ -147,6 +147,8 @@ set(_shader_sources
     bloomDownFragment=bloom_down.frag
     bloomUpFragment=bloom_up.frag
     fogAgeFragment=fog_age.frag)
+file(GLOB _shader_includes CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/shaders/*.glsl" "${CMAKE_CURRENT_SOURCE_DIR}/src/shared/*.h")
 set(_shader_commands)
 set(_shader_inputs)
 set(_shader_outputs)
@@ -168,20 +170,13 @@ add_custom_command(OUTPUT "${_shader_header}"
     ${_shader_commands}
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_shaders.py"
         "${_shader_header}" ${_shader_embeds}
-    DEPENDS ${_shader_inputs} src/shared/shader_interface.h src/shared/altar_shape.h assets/shaders/board_scene.glsl assets/shaders/night_sky.glsl
-        assets/shaders/color_space.glsl assets/shaders/optical_material.glsl assets/shaders/football.glsl
-        assets/shaders/indirect_light.glsl assets/shaders/diffuse_source.glsl
-        assets/shaders/garden.glsl assets/shaders/lava_light.glsl assets/shaders/masonry.glsl
-        assets/shaders/altar.glsl assets/shaders/floor_pattern.glsl assets/shaders/shadow_filter.glsl
-        assets/shaders/lava_glow.glsl assets/shaders/fog.glsl assets/shaders/floor_paint.glsl
-        assets/shaders/wireframe.glsl assets/shaders/board_surface.glsl assets/shaders/pit_surface.glsl
-        assets/shaders/surface_light.glsl assets/shaders/beacon.glsl tools/embed_shaders.py
+    DEPENDS ${_shader_inputs} ${_shader_includes} tools/embed_shaders.py
     VERBATIM)
 set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
 add_custom_command(OUTPUT "${_turf_header}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
-    DEPENDS tools/bake_turf.py src/shared/altar_shape.h
+    DEPENDS tools/bake_turf.py src/shared/altar_shape.h src/shared/texture_layers.h
     VERBATIM)
 set(APP_SOURCES
     src/app/application.cpp

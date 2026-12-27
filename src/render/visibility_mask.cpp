@@ -72,7 +72,7 @@ void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const B
     constexpr float limit = 2 * MazeLayout::halfWidth + MazeLayout::fillet;
     // The clamp-to-edge sampler carries the inner face's visibility across the entire
     // frame without increasing the reveal distance behind interior partitions.
-    parameters_ = {.5f / mesh.halfSize(), MazeLayout::halfWidth, limit};
+    mapping_ = {.5f / mesh.halfSize(), MazeLayout::halfWidth, limit};
     // At most two angular events per edge, each with a near and a far vertex.
     const VkDeviceSize bytes = (4ull * (mesh.wallOutline().size() + 4) + 1) * sizeof(glm::vec2);
     if (bytes <= vertices_.size())
@@ -152,7 +152,7 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     }
     if (!polygon.empty())
     {
-        const MaskData push{parameters_, {sight.origin, 0, 0}};
+        const MaskData push{mapping_, sight.origin, glm::vec2(0)};
         const VkBuffer buffers[] = {vertices_, vertices_};
         const VkDeviceSize offsets[] = {0, sizeof(glm::vec2)};
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);

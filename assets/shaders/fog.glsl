@@ -2,8 +2,8 @@ layout(set = 0, binding = 3) uniform sampler2D sightMask;
 
 // Every surface in the same board-space column shares one fog transition.
 vec2 sightAt(vec2 p) {
-    vec2 field = textureLod(sightMask, p * scene.sight.xy + 0.5, 0.0).rg;
-    float direct = 1.0 - smoothstep(scene.sight.z, scene.sight.w, field.r * scene.sight.w);
+    vec2 field = textureLod(sightMask, p * scene.sight.scale + 0.5, 0.0).rg;
+    float direct = 1.0 - smoothstep(scene.sight.wallHalfWidth, scene.sight.reach, field.r * scene.sight.reach);
     // FogClock advances by 32 UNORM steps per half-life. 255 means unexplored or expired.
     float memory = field.g < 1.0 ? exp2(-field.g * (255.0 / 32.0)) : 0.0;
     // Only the part no longer in sight contributes to the dim, cool silhouette.

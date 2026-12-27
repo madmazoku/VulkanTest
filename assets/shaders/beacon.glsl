@@ -11,7 +11,7 @@ vec4 beaconBase(vec3 color, float lit) {
 // Soft-edged volumetric cone: readable in daylight and luminous in dark fog.
 vec4 beaconBeam(vec3 color, float lit) {
     vec3 n = normalize(worldNormal);
-    vec3 v = normalize(scene.eye.xyz - worldPosition);
+    vec3 v = normalize(scene.eye - worldPosition);
     vec3 axis = normalize(mat3(draw.model) * vec3(0.0, 0.0, 1.0));
     float topDown = abs(dot(axis, v));
     float edge = smoothstep(0.0, 0.55, abs(dot(n, v)));

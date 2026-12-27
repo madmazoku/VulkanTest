@@ -1,8 +1,8 @@
 #pragma once
 
 #include "render/vk/color_target.h"
+#include "shared/shader_interface.h"
 #include "view/visibility.h"
-#include <glm/vec4.hpp>
 #include <vulkan/vulkan.h>
 
 namespace vt
@@ -19,9 +19,9 @@ class VisibilityMask
     {
         return target_.descriptor();
     }
-    glm::vec4 parameters() const
+    const gpu::SightMapping& mapping() const
     {
-        return parameters_;
+        return mapping_;
     }
 
   private:
@@ -32,7 +32,7 @@ class VisibilityMask
     boardvk::Pipeline pipeline_;
     boardvk::Pipeline agePipeline_;
     boardvk::Buffer vertices_;
-    glm::vec4 parameters_{0}; // Inverse XY extent, wall half-width, distance limit.
+    gpu::SightMapping mapping_{};
     glm::vec2 lastOrigin_{0};
     FogClock lastClock_;
     bool initialized_ = false;

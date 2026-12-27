@@ -9,26 +9,27 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
     bool keepStone = false;
     vec2 center = point, soilSlope = vec2(0);
     if (detail) center = stoneCenter(point, soilSlope);
-    float finish = distance(point, scene.altars[goalSite].center) < scene.cup.x ? finishCup : finishSmooth;
-    if (finish == finishSmooth && scene.floorFinish.z > 0.5) {
+    float finish = distance(point, scene.altars[goalSite].center) < scene.cupRadius ? finishCup : finishSmooth;
+    if (finish == finishSmooth && scene.floorPattern != 0) {
         edge = gravelEdge(point);
         keepStone = detail && roughField(center) > 0.0;
     }
     for (int i = 0; i < scene.materialRegions.length(); ++i) {
-        vec4 region = scene.materialRegions[i];
-        if (region.z <= 0.0) continue;
-        vec4 paint = scene.regionAppearance[i];
-        if (finish == finishSmooth && (paint.w == finishSmooth || paint.w == finishRough)) {
+        MaterialRegion region = scene.materialRegions[i];
+        if (region.radius <= 0.0) continue;
+        bool rough = region.finish == finishRough;
+        float inside = region.radius - distance(point, region.center);
+        if (finish == finishSmooth && (rough || region.finish == finishSmooth)) {
             // Union a gravel disk or subtract a smooth disk. Last override wins.
-            float d = (region.z - distance(point, region.xy)) / scene.floorFinish.w;
-            edge = paint.w == finishRough ? max(edge, d) : min(edge, -d);
+            float d = inside / scene.gravelRadius;
+            edge = rough ? max(edge, d) : min(edge, -d);
             edge = clamp(edge, -1.0, 1.0);
-            if (detail && distance(center, region.xy) <= region.z) keepStone = paint.w == finishRough;
-        } else if (distance(point, region.xy) <= region.z) {
-            color = paint.rgb;
-            finish = paint.w == finishRough ? finishSmooth : paint.w;
-            edge = paint.w == finishRough ? 1.0 : -1.0;
-            keepStone = paint.w == finishRough;
+            if (detail && distance(center, region.center) <= region.radius) keepStone = rough;
+        } else if (inside >= 0.0) {
+            color = region.tint;
+            finish = rough ? finishSmooth : region.finish;
+            edge = rough ? 1.0 : -1.0;
+            keepStone = rough;
         }
     }
     // Build the altar on the terrain itself. A single outline governs all floor
@@ -79,6 +80,6 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
 }
 
 vec3 reliefColor(vec3 color, float z) {
-    float elevation = clamp(z / scene.boardSize.z, -1.0, 1.0);
+    float elevation = clamp(z / scene.standardBallRadius, -1.0, 1.0);
     return color * (vec3(1.0) + vec3(0.17, 0.115, 0.052) * elevation);
 }

@@ -2,7 +2,8 @@
 #define VULKANTEST_SHADER_INTERFACE_H
 
 // Included by both C++ and GLSL. Holds every constant and block layout that the two must agree on.
-// Keep vec3, vec4 and mat4 members on 16-byte offsets: C++ does not insert the GLSL padding.
+// Keep vec3, vec4, mat4 and structure members on 16-byte offsets and vec2 members on 8-byte offsets:
+// C++ does not insert the GLSL padding.
 #ifdef __cplusplus
 #include <cstddef>
 #include <glm/mat4x4.hpp>
@@ -30,14 +31,14 @@ SHARED_CONST int surfaceInnerWall = 4;
 SHARED_CONST int surfaceWallTop = 5;
 SHARED_CONST int surfaceCount = 6;
 
-// Shading modes in DrawData::options.x.
+// Shading modes in DrawData::mode.
 SHARED_CONST int drawBeacon = 0;
-SHARED_CONST int drawSurface = 1; // DrawData::options.y selects the board surface.
+SHARED_CONST int drawSurface = 1; // DrawData::surface selects the board surface.
 SHARED_CONST int drawFootball = 2;
 SHARED_CONST int drawLavaGlow = 3;
 SHARED_CONST int drawSky = 4;
 
-// Finishes in the alpha channel of SceneData::regionAppearance.
+// Finishes of MaterialRegion.
 SHARED_CONST float finishPlain = 0.0f;
 SHARED_CONST float finishSmooth = 1.0f;
 SHARED_CONST float finishRough = 2.0f;
@@ -57,6 +58,7 @@ SHARED_CONST int trailBlock = 8; // Trail segments under one bounding box.
 SHARED_CONST int ballLightSlices = 4;
 
 #include "altar_shape.h"
+#include "texture_layers.h"
 
 // Placement and state of one altar. Its carved shape is baked, see altar_shape.h.
 struct AltarData
@@ -71,58 +73,124 @@ struct AltarData
     float pulse;     // Brief surge, dip and lock on completion.
 };
 
+// A floor patch with its own finish.
+struct MaterialRegion
+{
+    vec2 center;
+    float radius; // Zero for an unused patch.
+    float finish; // One of the finish constants.
+    vec3 tint;    // Linear.
+    float reserved;
+};
+
+// How to read the visibility mask. Distances are in board units.
+struct SightMapping
+{
+    vec2 scale;          // Texture coordinates per board unit.
+    float wallHalfWidth; // Full visibility up to this distance from the visible area.
+    float reach;         // No direct visibility beyond it. The mask stores distances as fractions of it.
+};
+
+// The end of one segment of the grass trail. The segment begins at the previous point.
+struct TrailPoint
+{
+    vec2 position;
+    float age;            // In recovery periods.
+    float inverseLength2; // Reciprocal squared length. Zero starts a new stroke.
+};
+
+struct TrailBounds
+{
+    vec2 low;
+    vec2 high;
+};
+
 // Shared by every draw of the main pass. Material and marker colors are linear.
+// Flags are 0 or 1. Lengths are in board units.
 struct SceneData
 {
+    // Camera and light.
     mat4 viewProjection;
     mat4 lightViewProjection;
-    vec4 lightDirection; // World-space direction towards the light.
-    vec4 eye;
-    vec4 boardSize;   // Board extent XY, standard ball radius, lava elevation.
-    vec4 floorFinish; // Rolling resistance of smooth/rough floor, pattern enabled, blend half-width.
-    vec4 materialRegions[materialRegionCount];  // Floor patches: center XY, radius.
-    vec4 regionAppearance[materialRegionCount]; // RGB tint and finish.
-    AltarData altars[altarSiteCount];
-    vec2 cup; // Material radius and rolling resistance.
-    float wireframe;
-    float reserved;
-    vec4 lava;      // Impact XY, flash intensity, animation time.
-    vec4 skyOffset; // Displacement XY, framebuffer size ZW.
-    vec4 skyMotion; // Galaxy spin XY, cloud drift, meteor intensity.
-    vec4 meteor;    // Head XY, unit travel direction ZW.
-    vec4 sight;     // Inverse XY extent, wall half-width, distance limit.
-    vec4 shadow;    // World units per texel, receiver slope scale, linear filtering, reserved.
+    mat4 worldToBoard;
+    vec3 lightDirection;   // World-space direction towards the light.
+    float shadowTexelSize; // World units.
+    vec3 eye;
+    float shadowSlopeScale; // Receiver slope to depth offset.
     vec3 roomUp;
     float skyBrightness;
-    vec4 ball;    // Board-space center and radius. A zero radius disables the caster.
-    vec4 contact; // Inverse map span, wall height, throat scale, light reach in pit radii.
-    mat4 worldToBoard;
-    vec4 ballPaint;   // Linear albedo and panel flag.
-    vec4 ballFinish;  // Roughness, metallic, directional map width and slice height.
-    mat4 boardToBall; // Inverse of the rotation applied to the football panels.
-    vec4 masonry;     // Half frame width and inner corner radius, in board units.
-    vec4 trailParams; // Point count and inverse footprint radius.
-    vec4 trailBounds[trailCapacity / trailBlock]; // Board XY bounds for each group of segments.
-    vec4 trailPoints[trailCapacity]; // Contact XY, age in recovery periods, reciprocal squared length.
+
+    // Board and floor.
+    vec2 boardSize;
+    float standardBallRadius;
+    float lavaLevel;
+    float smoothResistance; // Rolling resistance of each finish.
+    float roughResistance;
+    float cupResistance;
+    float cupRadius;
+    float gravelRadius; // Also the half-width of the blend between grass and gravel.
+    int floorPattern;   // Flag: grass and gravel follow the pattern of the layout.
+    float frameHalfWidth;
+    float cornerRadius; // Inner corners of the frame.
+    float wallHeight;
+    float throatScale;    // Radius of the throat of a pit, in pit radii.
+    float lavaLightReach; // In pit radii.
+    float contactScale;   // Texture coordinates of the contact map per board unit.
+    MaterialRegion materialRegions[materialRegionCount];
+    AltarData altars[altarSiteCount];
+    SightMapping sight;
+
+    // Lava and sky.
+    vec2 lavaImpact;
+    float lavaFlash;
+    float seconds; // Ambient animation time.
+    vec2 skyOffset;
+    vec2 galaxySpin;
+    float cloudDrift;
+    float meteorLight;
+    vec2 meteorHead;
+    vec2 meteorDirection; // Unit length.
+    vec2 framebufferSize;
+
+    // Ball.
+    vec3 ballCenter;  // In board space.
+    float ballRadius; // Zero disables the shadow and reflections of the ball.
+    vec3 ballColor;
+    int ballPanels; // Flag: football panels.
+    float ballRoughness;
+    float ballMetallic;
+    vec2 ballLightSize; // Texels in one slice of the directional map.
+    mat4 boardToBall;   // Inverse of the rotation applied to the football panels.
+
+    int trailCount;
+    float trailScale;                                    // Inverse footprint radius.
+    int linearShadows;                                   // Flag: the shadow map supports linear filtering.
+    int wireframe;                                       // Flag.
+    TrailBounds trailBounds[trailCapacity / trailBlock]; // One for each group of segments.
+    TrailPoint trailPoints[trailCapacity];
 };
 
 struct DrawData
 {
     mat4 model;
     vec4 color;
-    vec4 options; // Shading mode and surface.
+    int mode;    // One of the draw constants.
+    int surface; // One of the surface constants, only for drawSurface.
+    vec2 reserved;
 };
 
 struct HeatData
 {
     mat4 clipToBoard;
-    vec4 sight;
-    vec4 pit;    // Mouth in board coordinates and radius. Zero radius copies the unmodified scene.
-    vec4 column; // Rise against gravity, radial spread.
+    SightMapping sight;
+    vec3 mouth;   // Center of the pit at the floor, in board space.
+    float radius; // Zero copies the unmodified scene.
+    vec3 rise;    // Column of hot air, against gravity.
+    float spread; // Growth of the radius over the column.
     float seconds;
-    float pixels;
+    float pixels; // Largest displacement.
     float flash;
-    float lavaZ;
+    float lavaLevel;
 };
 
 struct BloomData
@@ -141,20 +209,42 @@ struct ContactData
 
 struct MaskData
 {
-    vec4 parameters; // Inverse XY extent, wall half-width, distance limit.
-    vec4 origin;     // Board XY.
+    SightMapping sight;
+    vec2 origin; // The viewer, in board space.
+    vec2 reserved;
 };
 SHARED_CONST int fogAgeOffset = 32; // The fade pass writes one float after MaskData.
 
 #ifdef __cplusplus
-// Every other member is a multiple of 16 bytes, so these offsets cover the whole block.
-static_assert(offsetof(SceneData, lava) % 16 == 0 && offsetof(SceneData, roomUp) % 16 == 0 &&
-              offsetof(SceneData, ball) % 16 == 0 && sizeof(SceneData) % 16 == 0);
-static_assert(offsetof(HeatData, seconds) % 16 == 0 && sizeof(HeatData) == 128);
-static_assert(offsetof(SceneData, altars) % 16 == 0 && offsetof(AltarData, tint) == 16 &&
-              offsetof(AltarData, runes) == 32 && sizeof(AltarData) == 48);
-static_assert(sizeof(DrawData) == 96 && sizeof(BloomData) == 24 && sizeof(ContactData) == 12 &&
-              sizeof(MaskData) == fogAgeOffset);
+// The first member of each group of four scalars. The members between them fill 16 bytes each.
+#define VT_ALIGNED(type, member) static_assert(offsetof(type, member) % 16 == 0)
+VT_ALIGNED(SceneData, lightDirection);
+VT_ALIGNED(SceneData, eye);
+VT_ALIGNED(SceneData, roomUp);
+VT_ALIGNED(SceneData, boardSize);
+VT_ALIGNED(SceneData, materialRegions);
+VT_ALIGNED(SceneData, altars);
+VT_ALIGNED(SceneData, sight);
+VT_ALIGNED(SceneData, lavaImpact);
+VT_ALIGNED(SceneData, skyOffset);
+VT_ALIGNED(SceneData, ballCenter);
+VT_ALIGNED(SceneData, ballColor);
+VT_ALIGNED(SceneData, ballRoughness);
+VT_ALIGNED(SceneData, boardToBall);
+VT_ALIGNED(SceneData, trailBounds);
+VT_ALIGNED(SceneData, trailPoints);
+VT_ALIGNED(HeatData, sight);
+VT_ALIGNED(HeatData, mouth);
+VT_ALIGNED(HeatData, rise);
+VT_ALIGNED(HeatData, seconds);
+VT_ALIGNED(AltarData, tint);
+VT_ALIGNED(AltarData, runes);
+VT_ALIGNED(MaterialRegion, tint);
+#undef VT_ALIGNED
+static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialRegion) == 32 && sizeof(AltarData) == 48 &&
+              sizeof(SightMapping) == 16 && sizeof(TrailPoint) == 16 && sizeof(TrailBounds) == 16);
+static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 96 && sizeof(BloomData) == 24 &&
+              sizeof(ContactData) == 12 && sizeof(MaskData) == fogAgeOffset);
 } // namespace vt::gpu
 #endif
 

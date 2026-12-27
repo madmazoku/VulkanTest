@@ -20,7 +20,7 @@ void main() {
     // three corners leaves the distance to the nearest edge unchanged.
     int corner = gl_VertexIndex % 3;
     triangleCoord = vec2(corner == 0, corner == 1);
-    int mode = int(draw.options.x);
+    int mode = draw.mode;
     if (mode == drawSky) {
         // Clockwise in framebuffer coordinates after the projection's Vulkan Y flip.
         vec2 corners[3] = vec2[3](vec2(-1,-1), vec2(-1,3), vec2(3,-1));

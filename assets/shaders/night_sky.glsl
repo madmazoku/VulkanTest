@@ -34,9 +34,9 @@ vec3 starLayer(vec2 p, float height, float seconds, bool nearLayer) {
 }
 
 vec3 meteorTrail(vec2 p, float height) {
-    if (scene.skyMotion.w <= 0.0) return vec3(0);
-    vec2 toHead = scene.meteor.xy - p;
-    vec2 dir = scene.meteor.zw;
+    if (scene.meteorLight <= 0.0) return vec3(0);
+    vec2 toHead = scene.meteorHead - p;
+    vec2 dir = scene.meteorDirection;
     float along = dot(toHead,dir);
     float width = max(.00075, .75/height);
     float across = dot(toHead,vec2(-dir.y,dir.x))/width;
@@ -44,17 +44,17 @@ vec3 meteorTrail(vec2 p, float height) {
     float d = length(toHead)/width;
     float light = .65*exp(-.6*d*d) + .18*exp(-.06*d*d);
     light += tail*tail*(.47*exp(-across*across) + .065*exp(-.12*across*across));
-    return vec3(.62,.84,1.0) * light * scene.skyMotion.w;
+    return vec3(.62,.84,1.0) * light * scene.meteorLight;
 }
 
 vec3 nightSky() {
     if (scene.skyBrightness == 0.0) return vec3(0);
-    float height = scene.skyOffset.w;
-    float aspect = scene.skyOffset.z/height;
-    vec2 screen = (gl_FragCoord.xy - .5*scene.skyOffset.zw)/height;
-    vec2 shift = .50*scene.skyOffset.xy;
+    float height = scene.framebufferSize.y;
+    float aspect = scene.framebufferSize.x/height;
+    vec2 screen = (gl_FragCoord.xy - .5*scene.framebufferSize)/height;
+    vec2 shift = .50*scene.skyOffset;
     vec2 p = screen + .30*shift;
-    float drift = scene.skyMotion.z;
+    float drift = scene.cloudDrift;
     // Alpha is a periodic field, sampled twice at different scales and velocities.
     float mist = textureLod(skyAtlas, p*.53 + vec2(drift,.36*drift), 0.0).a;
     float veil = textureLod(skyAtlas, p.yx*.86 + vec2(.18*drift,-.51*drift), 0.0).a;
@@ -69,13 +69,13 @@ vec3 nightSky() {
     vec2 disk = screen + .15*shift - vec2(.26*aspect,-.275);
     disk = mat2(.9063,.4226,-.4226,.9063) * disk;
     disk /= vec2(.94,.50) * mix(.64,1.0,min(aspect,1.0));
-    vec2 spin = scene.skyMotion.xy;
+    vec2 spin = scene.galaxySpin;
     vec2 uv = .5 + .5 * mat2(spin.x,-spin.y,spin.y,spin.x)*disk;
     // The disk falls to zero before its rim. Clamp to its dark margin to avoid repeats.
     vec3 galaxy = textureLod(skyAtlas, clamp(uv,.002,.998), 0.0).rgb;
     color += .54*galaxy;
-    color += starLayer(p, height, scene.lava.w, false);
-    color += starLayer(screen + shift, height, scene.lava.w, true);
+    color += starLayer(p, height, scene.seconds, false);
+    color += starLayer(screen + shift, height, scene.seconds, true);
     // The sky palette and its brightness control were authored in display space.
     return linearRgb(scene.skyBrightness * (color + meteorTrail(screen + shift, height)));
 }

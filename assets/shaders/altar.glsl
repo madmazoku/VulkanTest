@@ -24,7 +24,7 @@ int altarAt(vec2 point) {
 
 // Positive inside, in pad radii. Placement always reads the unfiltered layout.
 float altarEdge(int site, vec2 p) {
-    return (textureLod(garden, vec3(p / altarSpan + 0.5, 16), 0.0)[altarKind(site)] * 255.0 - 128.0) / altarEdgeScale;
+    return (textureLod(garden, vec3(p / altarSpan + 0.5, altarOutlineLayer), 0.0)[altarKind(site)] * 255.0 - 128.0) / altarEdgeScale;
 }
 
 bool clearOfAltar(vec2 center) {
@@ -32,7 +32,7 @@ bool clearOfAltar(vec2 center) {
     if (site < 0) return true;
     float radius = scene.altars[site].radius;
     // Include the antialiased silhouette and the pebble's contact shadow.
-    return altarEdge(site, (center - scene.altars[site].center) / radius) * radius < -1.2 * scene.floorFinish.w;
+    return altarEdge(site, (center - scene.altars[site].center) / radius) * radius < -1.2 * scene.gravelRadius;
 }
 
 float altarChannelRadius(int kind) {
@@ -193,7 +193,7 @@ vec4 sampleRune(int site, vec2 p, float footprint, out vec2 rad, out vec2 tanDir
     vec2 localUV = vec2(0.5 + gx * (runeAtlasScale / 64.0), 0.5 + gy * (runeAtlasScale / 128.0));
     vec2 uv = cellOrigin + localUV * vec2(0.125, 0.25);
     float lod = clamp(log2(max(footprint * runeAtlasScale / hh, 1e-4)), 0.0, 3.0);
-    return textureLod(garden, vec3(uv, 18), lod);
+    return textureLod(garden, vec3(uv, runeLayer), lod);
 }
 
 // Dramatic ignition envelope: dim -> bright white-hot peak flare -> clear dip -> steady glow.
@@ -215,13 +215,13 @@ float altarRelief(int site, vec2 p) {
 // The foundation and approach are in the shared mesh. Sample only the baked
 // slab height inside the parallax loop; runes and jewels evaluate once after it.
 float carvingHeight(int site, vec2 p, float lod) {
-    return textureLod(garden, vec3(p / altarSpan + 0.5, 17), lod)[altarKind(site)];
+    return textureLod(garden, vec3(p / altarSpan + 0.5, altarHeightLayer), lod)[altarKind(site)];
 }
 
 vec2 carvingHit(int site, vec2 p, float relief, float footprint, out float shade) {
     vec3 n = normalize(localDirection);
     mat3 toBoard = mat3(scene.worldToBoard);
-    vec3 view = toBoard * normalize(scene.eye.xyz - worldPosition);
+    vec3 view = toBoard * normalize(scene.eye - worldPosition);
     float facing = dot(n, view);
     float depth = altarReliefDepth * relief * smoothstep(0.1, 0.52, facing) *
                   (1.0 - smoothstep(0.025, 0.085, footprint));
@@ -246,7 +246,7 @@ vec2 carvingHit(int site, vec2 p, float relief, float footprint, out float shade
     }
     vec2 hit = top + travel * ray;
     if (travel > 0.15) {
-        vec3 light = toBoard * scene.lightDirection.xyz;
+        vec3 light = toBoard * scene.lightDirection;
         float cosine = dot(n, light);
         vec2 sun = (light.xy - n.xy * cosine) * (depth * travel / max(0.35, cosine));
         for (int i=1; i<5; ++i) {
@@ -261,7 +261,7 @@ vec2 carvingHit(int site, vec2 p, float relief, float footprint, out float shade
 // The slab casts a short soft shadow onto the surrounding soil. Moving the
 // lookup towards the sun places the shadow on the opposite side of each stone.
 float altarShade(int site, vec2 p, float edge, float relief) {
-    vec3 sun = mat3(scene.worldToBoard) * scene.lightDirection.xyz;
+    vec3 sun = mat3(scene.worldToBoard) * scene.lightDirection;
     vec2 offset = 0.065 * relief * sun.xy / max(0.42, sun.z);
     float shade = smoothstep(-0.038, 0.025, altarEdge(site, p + offset));
     return (1.0 - 0.46 * smoothstep(-0.095 * relief, 0.0, edge)) * (1.0 - 0.62 * shade);
@@ -270,12 +270,12 @@ float altarShade(int site, vec2 p, float edge, float relief) {
 // Fine, close-set tesserae cover the physical braking material. Their scale
 // stays fixed as resistance changes the grain and sheen.
 void cupMosaic(inout SurfacePaint stone, vec2 p, mat2 grad) {
-    float grain = smoothstep(0.0, 0.15, scene.cup.y);
+    float grain = smoothstep(0.0, 0.15, scene.cupResistance);
     float r = length(p);
     float settle = 1.0 - smoothstep(goalSettleRadius - 0.015, goalSettleRadius + 0.012, r);
-    vec4 tile = textureGrad(garden, vec3(p / 0.73, 10), grad[0] / 0.73, grad[1] / 0.73);
+    vec4 tile = textureGrad(garden, vec3(p / 0.73, fieldstoneLayer), grad[0] / 0.73, grad[1] / 0.73);
     if (r < goalSettleRadius + 0.025) {
-        vec4 inner = textureGrad(garden, vec3(p / 0.52, 10), grad[0] / 0.52, grad[1] / 0.52);
+        vec4 inner = textureGrad(garden, vec3(p / 0.52, fieldstoneLayer), grad[0] / 0.52, grad[1] / 0.52);
         tile = mix(tile, inner, settle);
     }
     float face = smoothstep(0.015, 0.15, tile.r);
@@ -290,9 +290,9 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
                         bool detail, out vec3 emission) {
     emission = vec3(0.0);
     int kind = altarKind(site);
-    vec4 slab = textureGrad(garden, vec3(p / altarSpan + 0.5, 13 + kind),
+    vec4 slab = textureGrad(garden, vec3(p / altarSpan + 0.5, altarStoneLayer + kind),
                             grad[0] / altarSpan, grad[1] / altarSpan);
-    vec4 rock = textureGrad(garden, vec3(p * 0.77 + scene.altars[site].center, 11),
+    vec4 rock = textureGrad(garden, vec3(p * 0.77 + scene.altars[site].center, stoneGrainLayer),
                             grad[0] * 0.77, grad[1] * 0.77) - 0.5;
     vec3 granite = masonryAlbedo(true);
     vec3 sandstone = masonryAlbedo(false);
@@ -311,7 +311,7 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
     float zoneLit = clamp(captureState, 0.0, 1.0);
     bool goalComplete = site == goalSite && captureState >= 1.5;
     // Symmetrical exponential cusp (~3.6 s period): long steady glow, brief bright bloom peak, smooth return.
-    float breathPhase = fract(scene.lava.w / 3.6);
+    float breathPhase = fract(scene.seconds / 3.6);
     float goalBreath = goalComplete ? exp(-11.0 * abs(breathPhase - 0.5)) : 0.0;
     float pulse = scene.altars[site].pulse;
     vec3 sitePulseTint = site == goalSite ? scene.altars[goalSite].tint : linearRgb(vec3(0.58, 0.95, 1.00));

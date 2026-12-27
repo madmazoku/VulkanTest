@@ -10,16 +10,17 @@ import sys
 
 SIDE = 512
 LAWN_UNITS = 256  # Keep stroke count and size independent of bake resolution.
-ALTAR_SHAPE = Path(__file__).resolve().parents[1] / "src/shared/altar_shape.h"
+SHARED = Path(__file__).resolve().parents[1] / "src/shared"
 
 
 def shared_constants(path):
     """Read the numbers that C++ and the shaders also use."""
-    lines = re.findall(r"^SHARED_CONST float (\w+) = ([\d.]+)f;", path.read_text(encoding="utf-8"), re.M)
-    return {name: float(value) for name, value in lines}
+    lines = re.findall(r"^SHARED_CONST (int|float) (\w+) = ([\d.]+)f?;", path.read_text(encoding="utf-8"), re.M)
+    return {name: int(value) if kind == "int" else float(value) for kind, name, value in lines}
 
 
-SHAPE = shared_constants(ALTAR_SHAPE)
+SHAPE = shared_constants(SHARED / "altar_shape.h")
+LAYERS = shared_constants(SHARED / "texture_layers.h")
 
 
 def per_altar(size):
@@ -673,10 +674,37 @@ def mip_chain(data, side):
 def write_header(path):
     stones = pebble_layout(SIDE)
     grain = stone_grain(SIDE)
-    layers = [mip_chain(layer, SIDE) for layer in
-              (bake(SIDE), tips(), *plants(), *gravel(SIDE, stones),
-               stone_cells(SIDE, stone_sites()), grain, crushed_stone(SIDE, stones),
-               *altars(SIDE, grain), runes(SIDE))]
+    baked = [None] * LAYERS["gardenLayerCount"]
+
+    def place(name, *images):
+        """Put one or more consecutive layers where the shaders look for them."""
+        for index, image in enumerate(images, LAYERS[name]):
+            if baked[index] is not None:
+                raise ValueError(f"Texture layer {index} is taken twice")
+            baked[index] = image
+
+    clover, clover_bends, *flowers, flower_bends = plants()
+    gravel_color, gravel_relief, gravel_placement = gravel(SIDE, stones)
+    *altar_stones, altar_outlines, altar_heights = altars(SIDE, grain)
+    place("lawnLayer", bake(SIDE))
+    place("bladeTipLayer", tips())
+    place("cloverLayer", clover)
+    place("cloverBendLayer", clover_bends)
+    place("flowerLayer", *flowers)
+    place("flowerBendLayer", flower_bends)
+    place("gravelLayer", gravel_color)
+    place("gravelReliefLayer", gravel_relief)
+    place("gravelPlacementLayer", gravel_placement)
+    place("fieldstoneLayer", stone_cells(SIDE, stone_sites()))
+    place("stoneGrainLayer", grain)
+    place("crushedStoneLayer", crushed_stone(SIDE, stones))
+    place("altarStoneLayer", *altar_stones)
+    place("altarOutlineLayer", altar_outlines)
+    place("altarHeightLayer", altar_heights)
+    place("runeLayer", runes(SIDE))
+    if None in baked:
+        raise ValueError(f"Texture layer {baked.index(None)} is empty")
+    layers = [mip_chain(layer, SIDE) for layer in baked]
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:

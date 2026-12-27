@@ -24,7 +24,7 @@ BoardFinish plainFinish(Fragment f, OpticalMaterial material) {
 
 BoardFinish footballFinish(Fragment f) {
     vec3 color = football(normalize(localDirection));
-    return plainFinish(f, OpticalMaterial(color, scene.ballFinish.x, scene.ballFinish.y, vec3(0.0)));
+    return plainFinish(f, OpticalMaterial(color, scene.ballRoughness, scene.ballMetallic, vec3(0.0)));
 }
 
 // Share of the floor finish. The rounded lip of a pit starts tangent to the floor. Carry the same
@@ -42,7 +42,7 @@ void growLawn(inout BoardFinish finish, Fragment f, float lawn, float coating, b
     float pressure = press.z * lawn;
     float lift = coating * (1.0 - 0.90 * pressure);
     // Tips splay away from the track. Roots, stone boundaries and marker UVs stay fixed.
-    vec2 tips = localPosition.xy - press.xy * (0.12 * scene.boardSize.z * pressure);
+    vec2 tips = localPosition.xy - press.xy * (0.12 * scene.standardBallRadius * pressure);
     vec3 color = finish.material.baseColor;
     vec3 normal = normalize(mix(finish.normal, f.smoothNormal, 0.80 * pressure));
     mat3 toBoard = mat3(scene.worldToBoard);

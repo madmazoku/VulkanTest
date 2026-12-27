@@ -23,7 +23,8 @@ void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
 {
     const auto path = world.grassTrail.samples();
     const float width = .82f * ballRadius;
-    scene.trailParams = {float(path.size()), 1.f / width, 0, 0};
+    scene.trailCount = static_cast<int>(path.size());
+    scene.trailScale = 1.f / width;
     for (std::size_t i = 0; i < path.size(); ++i)
     {
         const auto& sample = path[i];
@@ -36,8 +37,8 @@ void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
         auto& bounds = scene.trailBounds[i / trailBlock];
         if (i % trailBlock == 0)
             bounds = {begin - width, begin + width};
-        bounds = {glm::min(glm::vec2(bounds), end - width),
-                  glm::max(glm::vec2(bounds.z, bounds.w), end + width)};
+        bounds.low = glm::min(bounds.low, end - width);
+        bounds.high = glm::max(bounds.high, end + width);
     }
 }
 
@@ -145,38 +146,63 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     SceneData scene{};
     scene.viewProjection = camera.viewProjection;
     scene.lightViewProjection = shadow.viewProjection;
-    scene.lightDirection = glm::vec4(camera.lightDirection, 0);
-    scene.eye = glm::vec4(camera.eye, 1);
-    scene.boardSize = glm::vec4(2.0f * level.halfSize, standardBallRadius, lavaHeight);
-    scene.floorFinish = {rolling(BoardMaterial::Smooth), rolling(BoardMaterial::Grip),
-                         level.floorPatternSeed ? 1.f : 0.f, GardenGrid::gravelRadius};
-    scene.cup = {level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f,
-                 rolling(BoardMaterial::Cup)};
-    scene.wireframe = view.wireframe ? 1.f : 0.f;
-    scene.skyOffset = glm::vec4(camera.skyOffset, float(extent.width), float(extent.height));
-    scene.skyMotion = {sky.spin, sky.drift, sky.meteorLight};
-    scene.meteor = {sky.meteorHead, sky.meteorDirection};
-    scene.sight = passes.sight;
-    scene.shadow = {shadow.texelSize, shadow.slopeScale, passes.linearShadows ? 1.f : 0.f, 0.f};
+    scene.worldToBoard = glm::transpose(camera.board); // Pure rotation in both cameras.
+    scene.lightDirection = camera.lightDirection;
+    scene.shadowTexelSize = shadow.texelSize;
+    scene.eye = camera.eye;
+    scene.shadowSlopeScale = shadow.slopeScale;
     scene.roomUp = camera.roomUp;
     scene.skyBrightness = view.skyBrightness;
-    scene.ball = glm::vec4(world.ball.position, ballAboveLava(level, world) ? level.ball.radius : 0.f);
-    scene.contact = glm::vec4(passes.contact, throatScale, LavaLightGrid::reach);
-    scene.worldToBoard = glm::transpose(camera.board); // Pure rotation in both cameras.
-    scene.ballPaint = {glm::convertSRGBToLinear(ball.color), ball.panels ? 1.f : 0.f};
-    scene.ballFinish = {ball.roughness, ball.metallic, float(ballLightExtent.width),
-                        float(ballLightExtent.height / gpu::ballLightSlices)};
-    scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
-    scene.masonry = {.5f * boardWallThickness, boardCornerRadius, 0, 0};
-    packTrail(scene, world, level.ball.radius);
+
+    scene.boardSize = 2.0f * level.halfSize;
+    scene.standardBallRadius = standardBallRadius;
+    scene.lavaLevel = lavaHeight;
+    scene.smoothResistance = rolling(BoardMaterial::Smooth);
+    scene.roughResistance = rolling(BoardMaterial::Grip);
+    scene.cupResistance = rolling(BoardMaterial::Cup);
+    scene.cupRadius = level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f;
+    scene.gravelRadius = GardenGrid::gravelRadius;
+    scene.floorPattern = level.floorPatternSeed.has_value();
+    scene.frameHalfWidth = .5f * boardWallThickness;
+    scene.cornerRadius = boardCornerRadius;
+    scene.wallHeight = frame.drawing.mesh->wallHeight();
+    scene.throatScale = throatScale;
+    scene.lavaLightReach = LavaLightGrid::reach;
+    scene.contactScale = passes.contactScale;
     packAltars(scene, level, world, passes.altarPulses);
-    scene.lava = {glm::vec2(world.fallOrigin), lavaFlash(world), view.ambientSeconds};
+    scene.sight = passes.sight;
+
+    scene.lavaImpact = glm::vec2(world.fallOrigin);
+    scene.lavaFlash = lavaFlash(world);
+    scene.seconds = view.ambientSeconds;
+    scene.skyOffset = camera.skyOffset;
+    scene.galaxySpin = sky.spin;
+    scene.cloudDrift = sky.drift;
+    scene.meteorLight = sky.meteorLight;
+    scene.meteorHead = sky.meteorHead;
+    scene.meteorDirection = sky.meteorDirection;
+    scene.framebufferSize = {float(extent.width), float(extent.height)};
+
+    scene.ballCenter = world.ball.position;
+    scene.ballRadius = ballAboveLava(level, world) ? level.ball.radius : 0.f;
+    scene.ballColor = glm::convertSRGBToLinear(ball.color);
+    scene.ballPanels = ball.panels;
+    scene.ballRoughness = ball.roughness;
+    scene.ballMetallic = ball.metallic;
+    scene.ballLightSize = {float(ballLightExtent.width),
+                           float(ballLightExtent.height / gpu::ballLightSlices)};
+    scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
+    packTrail(scene, world, level.ball.radius);
+    scene.linearShadows = passes.linearShadows;
+    scene.wireframe = view.wireframe;
+
     const auto regions = frame.drawing.mesh->materialRegions();
     for (std::size_t i = 0; i < regions.size(); ++i)
     {
         const auto& region = regions[i];
-        scene.materialRegions[i] = {region.center, region.radius, 0};
-        scene.regionAppearance[i] = glm::convertSRGBToLinear(appearance(region.material));
+        const auto paint = appearance(region.material);
+        scene.materialRegions[i] = {region.center, region.radius, paint.a,
+                                    glm::convertSRGBToLinear(glm::vec3(paint)), 0};
     }
     return scene;
 }

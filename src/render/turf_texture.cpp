@@ -1,5 +1,6 @@
 #include "render/turf_texture.h"
 #include "render/vk/vulkan_helpers.h"
+#include "shared/shader_interface.h"
 #include "turf_data.h"
 #include <array>
 #include <cstring>
@@ -10,6 +11,7 @@ namespace
 {
 constexpr VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, turf::levels, 0, turf::layers};
 static_assert(turf::side == (1u << (turf::levels - 1)));
+static_assert(turf::layers == static_cast<unsigned>(gpu::gardenLayerCount));
 static_assert(sizeof(turf::pixels) == turf::layers * 4 * (4 * turf::side * turf::side - 1) / 3);
 } // namespace
 

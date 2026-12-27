@@ -48,13 +48,13 @@ vec3 shaftLight(vec3 center, float radius, vec3 p, vec3 n, vec3 eye, OpticalMate
 // Seven equal-area patches, with the ring matching the disk's second moment.
 // Give each patch finite angular size so it cannot diverge at contact.
 vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
-    float radius = pit.w * scene.contact.z;
-    vec3 center = vec3(pit.xy, scene.boardSize.w);
+    float radius = pit.w * scene.throatScale;
+    vec3 center = vec3(pit.xy, scene.lavaLevel);
     vec3 delta = center - p;
     float d = length(delta.xy);
     bool inShaft = ball && p.z < pit.z && d <= radius;
     if (!inShaft && dot(delta, smoothN) + radius * length(smoothN.xy) <= 0.0) return vec3(0.0);
-    float range = scene.contact.w * pit.w;
+    float range = scene.lavaLightReach * pit.w;
     float fade = 1.0 - smoothstep(0.75 * range, range, d);
     if (fade <= 0.0) return vec3(0.0);
 
@@ -69,12 +69,12 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
 
     float patchRadius = radius * inversesqrt(7.0);
     float patchArea = patchRadius * patchRadius;
-    bool impact = scene.lava.z > 0.0 && distance(pit.xy, scene.lava.xy) <= pit.w;
+    bool impact = scene.lavaFlash > 0.0 && distance(pit.xy, scene.lavaImpact) <= pit.w;
     vec3 f0 = mix(vec3(dielectricF0), m.baseColor, m.metallic);
     vec3 result = vec3(0.0);
     if (inShaft)
         result = shaftLight(center, radius, p, n, eye, m, f0, impact)
-               * smoothstep(0.0, scene.boardSize.z, pit.z - p.z);
+               * smoothstep(0.0, scene.standardBallRadius, pit.z - p.z);
     for (int i = 0; i < 7; ++i) {
         vec3 q = center;
         if (i < 6) q.xy += ring[i] * (radius * sqrt(7.0 / 12.0));
@@ -105,7 +105,7 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
 }
 
 vec3 lavaLight(vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
-    if (p.z <= scene.boardSize.w || (!ball && smoothN.z >= 0.9999)) return vec3(0.0);
+    if (p.z <= scene.lavaLevel || (!ball && smoothN.z >= 0.9999)) return vec3(0.0);
     uvec2 range = pitRange(p.xy);
     vec3 color = vec3(0.0);
     for (uint i = 0; i < range.y; ++i)
