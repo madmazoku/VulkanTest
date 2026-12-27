@@ -1,3 +1,4 @@
+#include "level/board_error.h"
 #include "play/simulation.h"
 #include "view/visual_geometry.h"
 #include "view_checks.h"
@@ -5,7 +6,6 @@
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <memory>
-#include <stdexcept>
 #include <vector>
 
 namespace vt::checks
@@ -59,7 +59,7 @@ void boardVisualChecks()
     {
         const BoardDrawing drawing(std::make_shared<BoardMesh>(crowded));
     }
-    catch (const std::invalid_argument&)
+    catch (const BoardError&)
     {
         refused = true;
     }

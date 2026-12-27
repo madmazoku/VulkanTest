@@ -1,7 +1,7 @@
+#include "level/board_error.h"
 #include "play_checks.h"
 #include <cmath>
 #include <memory>
-#include <stdexcept>
 
 namespace vt::checks
 {
@@ -26,7 +26,7 @@ template <typename Change> bool rejects(Change change)
     {
         board.reset(invalid);
     }
-    catch (const std::invalid_argument&)
+    catch (const BoardError&)
     {
         return true;
     }

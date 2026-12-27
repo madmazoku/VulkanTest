@@ -1,9 +1,9 @@
+#include "level/board_error.h"
 #include "play_checks.h"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <glm/geometric.hpp>
-#include <stdexcept>
 
 namespace vt::checks
 {
@@ -90,7 +90,7 @@ void physicsSettingsChecks()
         board.restartWithPhysics(settings);
         expect(false, "A negative mass must be rejected");
     }
-    catch (const std::invalid_argument&)
+    catch (const BoardError&)
     {
         expect(board.level().ball.mass == nearHole.ball.mass &&
                    board.frame().ball.position == before.ball.position && board.frame().tick == before.tick,

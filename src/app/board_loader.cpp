@@ -1,7 +1,7 @@
 #include "app/board_loader.h"
+#include "level/board_error.h"
 #include <SDL3/SDL_log.h>
 #include <chrono>
-#include <stdexcept>
 #include <utility>
 
 namespace vt
@@ -20,7 +20,7 @@ void resetRandomLevel(BoardSimulation& simulation, const PhysicsSettings& settin
             simulation.reset(makeRandomLevel(seed, settings));
             return;
         }
-        catch (const std::logic_error& error)
+        catch (const BoardError& error)
         {
             SDL_Log("Layout seed %u failed (attempt %d of %d): %s", static_cast<unsigned>(seed), attempt,
                     attempts, error.what());

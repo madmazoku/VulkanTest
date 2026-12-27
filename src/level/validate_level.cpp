@@ -1,12 +1,12 @@
 #include "level/validate_level.h"
 #include "level/altar.h"
+#include "level/board_error.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
 #include <numbers>
-#include <stdexcept>
 
 namespace vt
 {
@@ -35,22 +35,22 @@ void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
 {
     const auto finiteSegment = [](const MazeSegment& s) { return finite(s.a) && finite(s.b); };
     if (!std::all_of(maze.passages.begin(), maze.passages.end(), finiteSegment))
-        throw std::invalid_argument("Invalid maze passage coordinates");
+        throw BoardError("Invalid maze passage coordinates");
     for (const auto& axis : maze.axes)
     {
         if (!finiteSegment(axis))
-            throw std::invalid_argument("Invalid maze wall coordinates");
+            throw BoardError("Invalid maze wall coordinates");
         const auto blocked = [&](glm::vec2 center, float radius)
         { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
         for (const auto& object : level.objects)
             if (blocked(object->seat().center, object->seat().socketRadius()))
-                throw std::invalid_argument("A maze wall overlaps an object");
+                throw BoardError("A maze wall overlaps an object");
         for (const auto& hole : level.holes)
             if (hole.radius > 0 && blocked(hole.center, hole.radius))
-                throw std::invalid_argument("A maze wall overlaps a hole");
+                throw BoardError("A maze wall overlaps a hole");
         const auto start = startPlace(level);
         if (blocked(start.center, std::max(start.radius, ballRadius)))
-            throw std::invalid_argument("A maze wall overlaps the start");
+            throw BoardError("A maze wall overlaps the start");
     }
 }
 
@@ -62,21 +62,21 @@ void validateObjects(const LevelLayout& level)
         const auto& object = *level.objects[i];
         const auto& seat = object.seat();
         if (!finite(seat.center) || !std::isfinite(object.outerRadius()) || object.outerRadius() <= 0)
-            throw std::invalid_argument("Invalid board object");
+            throw BoardError("Invalid board object");
         if (static_cast<std::size_t>(seat.centerMaterial) >= level.materials.size())
-            throw std::invalid_argument("An object uses an unknown material");
+            throw BoardError("An object uses an unknown material");
         const float radius = seat.socketRadius();
         if (radius <= 0)
             continue; // It leaves the floor alone.
         if (glm::any(glm::greaterThanEqual(glm::abs(seat.center) + radius, level.halfSize)))
-            throw std::invalid_argument("An object does not fit inside the frame");
+            throw BoardError("An object does not fit inside the frame");
         if (overlapsHole(level, seat.center, radius))
-            throw std::invalid_argument("An object overlaps a hole");
+            throw BoardError("An object overlaps a hole");
         for (std::size_t j = 0; j < i; ++j)
         {
             const auto& other = level.objects[j]->seat();
             if (other.radius > 0 && glm::distance(seat.center, other.center) < radius + other.socketRadius())
-                throw std::invalid_argument("Objects overlap");
+                throw BoardError("Objects overlap");
         }
     }
 }
@@ -101,19 +101,19 @@ void validateLevel(const LevelDefinition& level)
         level.materials.size() > 256 /* BoardMaterial is one byte. */ ||
         !std::all_of(level.materials.begin(), level.materials.end(), [&](const SurfaceMaterial& m)
                      { return validMaterial(m.contact) && m.grain >= 0 && m.grain <= 1; }))
-        throw std::invalid_argument("Invalid board level definition");
+        throw BoardError("Invalid board level definition");
     for (const auto& hole : level.holes)
     {
         if (!std::isfinite(hole.radius) || hole.radius < 0 || !finite(hole.center) ||
             (hole.radius > 0 &&
              glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
-            throw std::invalid_argument("Invalid board hole");
+            throw BoardError("Invalid board hole");
         // The throat is an inscribed polygon. The ball must clear its faces, not just its vertices.
         constexpr float clearance = .0001f;
         const float throatApothem =
             hole.radius * throatScale * std::cos(std::numbers::pi_v<float> / (2 * holeCircleHalfSegments));
         if (hole.radius > 0 && ballRadius + clearance >= throatApothem)
-            throw std::invalid_argument("A hole is too narrow for the ball.");
+            throw BoardError("A hole is too narrow for the ball.");
     }
     for (std::size_t i = 0; i < level.holes.size(); ++i)
     {
@@ -123,7 +123,7 @@ void validateLevel(const LevelDefinition& level)
             const auto& other = level.holes[j];
             if (hole.radius > 0 && other.radius > 0 &&
                 glm::distance(hole.center, other.center) < hole.radius + other.radius)
-                throw std::invalid_argument("Board holes overlap");
+                throw BoardError("Board holes overlap");
         }
     }
     for (const auto& region : level.materialRegions)
@@ -131,14 +131,14 @@ void validateLevel(const LevelDefinition& level)
             std::any_of(
                 region.contours.begin(), region.contours.end(), [](const auto& contour)
                 { return contour.size() < 3 || !std::all_of(contour.begin(), contour.end(), finite); }))
-            throw std::invalid_argument("Invalid board material region");
+            throw BoardError("Invalid board material region");
 }
 
 void validatePlacement(const LevelDefinition& level)
 {
     validateObjects(level);
     if (overlapsHole(level, startPlace(level).center, ballRadius))
-        throw std::invalid_argument("The start overlaps a hole");
+        throw BoardError("The start overlaps a hole");
     if (level.maze)
         validateWalls(level, *level.maze);
 }

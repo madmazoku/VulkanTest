@@ -1,12 +1,12 @@
 #include "app/game_session.h"
 #include "app_checks.h"
+#include "level/board_error.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
-#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -280,7 +280,7 @@ void boardLoadingChecks()
     {
         loader.take();
     }
-    catch (const std::invalid_argument&)
+    catch (const BoardError&)
     {
         failed = true;
     }

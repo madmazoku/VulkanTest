@@ -1,5 +1,6 @@
 #include "level/maze_layout.h"
 #include "level/altar.h"
+#include "level/board_error.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -7,7 +8,6 @@
 #include <map>
 #include <numeric>
 #include <random>
-#include <stdexcept>
 
 namespace vt
 {
@@ -398,6 +398,6 @@ void generateMaze(LevelLayout& level, unsigned seed)
             if (build(level, random))
                 return;
         }
-    throw std::logic_error("Invalid fallback maze");
+    throw BoardError("Invalid fallback maze");
 }
 } // namespace vt

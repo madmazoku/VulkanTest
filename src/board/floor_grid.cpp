@@ -1,11 +1,11 @@
 #include "board/floor_grid.h"
+#include "level/board_error.h"
 #include "level/contour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/matrix.hpp>
-#include <stdexcept>
 #include <utility>
 
 namespace vt
@@ -73,7 +73,7 @@ void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
                 break;
         }
         if (ear == points.size())
-            throw std::logic_error("Invalid floor contour");
+            throw BoardError("Invalid floor contour");
         mesh.triangle(BoardSurface::Floor, {points[(ear + points.size() - 1) % points.size()], 0},
                       {points[ear], 0}, {points[(ear + 1) % points.size()], 0});
         points.erase(points.begin() + ear);
@@ -112,7 +112,7 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
     }
     std::ranges::sort(starts, {}, along);
     if (starts.size() != ends.size())
-        throw std::logic_error("Unpaired floor cut");
+        throw BoardError("Unpaired floor cut");
     for (auto p : ends)
     {
         const double from = along(p);
@@ -137,7 +137,7 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
             loop.push_back(p);
             auto it = std::ranges::find(edges, p, &MazeSegment::a);
             if (it == edges.end())
-                throw std::logic_error("Open floor contour");
+                throw BoardError("Open floor contour");
             p = it->b;
             *it = edges.back();
             edges.pop_back();
