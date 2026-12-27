@@ -9,6 +9,7 @@
 #include "render/vk/staged_upload.h"
 #include "view/altar_pulses.h"
 #include "view/frame_scene.h"
+#include <array>
 #include <memory>
 #include <vulkan/vulkan.h>
 

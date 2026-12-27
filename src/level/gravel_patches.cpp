@@ -1,11 +1,13 @@
 #include "level/gravel_patches.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/noise.hpp>
 #include <random>
+#include <utility>
 
 namespace vt
 {

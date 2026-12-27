@@ -1,6 +1,7 @@
 #include "board/wall_mesh.h"
 #include "board/wall_footprint.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

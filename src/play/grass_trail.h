@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/level_definition.h"
+#include <array>
 #include <span>
 
 namespace vt

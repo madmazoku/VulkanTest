@@ -1,5 +1,6 @@
 #include "board/material_map.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <limits>

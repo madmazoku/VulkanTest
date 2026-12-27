@@ -1,5 +1,6 @@
 #include "render/scene_data.h"
 #include "level/altar.h"
+#include "level/altar_runes.h"
 #include "play/hold_trigger.h"
 #include "view/altar_sites.h"
 #include "view/lava_flash.h"

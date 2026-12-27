@@ -1,6 +1,7 @@
 #include "board/terrain_relief.h"
 #include "board_checks.h"
 #include "level/altar.h"
+#include "level/altar_runes.h"
 #include "play/simulation.h"
 #include <algorithm>
 #include <array>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "board/mesh.h"
+#include <array>
 
 namespace vt
 {

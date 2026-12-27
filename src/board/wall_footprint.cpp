@@ -2,6 +2,7 @@
 #include "board/terrain_relief.h"
 #include "level/level_definition.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

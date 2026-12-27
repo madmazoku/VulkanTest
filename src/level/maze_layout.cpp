@@ -2,6 +2,7 @@
 #include "level/altar.h"
 #include "level/board_error.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
