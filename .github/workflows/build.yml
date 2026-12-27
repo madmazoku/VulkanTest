@@ -25,12 +25,17 @@ env:
   VULKANTEST_STRICT: ${{ inputs.package && 'OFF' || 'ON' }}
 jobs:
   windows:
-    name: Windows x64
+    name: Windows x64 (${{ matrix.preset }})
     runs-on: windows-2025
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Pull requests build Debug and Release in parallel so MSVC optimizer warnings cannot slip through.
+        preset: ${{ inputs.package && fromJSON('["windows-release"]') || fromJSON('["windows-debug","windows-release"]') }}
     env:
       VULKANTEST_VERSION: ${{ inputs.version }}
-      PRESET: ${{ inputs.package && 'windows-release' || 'windows-debug' }}
+      PRESET: ${{ matrix.preset }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
