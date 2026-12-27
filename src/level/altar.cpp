@@ -144,7 +144,7 @@ void CheckpointAltar::onHold(RunControl& run) const
     run.respawnHere();
 }
 
-StartPlace startPlace(const LevelDefinition& level)
+StartPlace startPlace(const LevelLayout& level)
 {
     if (const auto* altar = firstOf<StartAltar>(level.objects))
         return {altar->seat().center, altar->seat().radius};

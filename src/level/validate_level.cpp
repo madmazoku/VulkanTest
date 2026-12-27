@@ -110,7 +110,7 @@ bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
 }
 
 // Every wall must leave room around the objects and holes for its rounded foot.
-void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
+void validateWalls(const LevelLayout& level, const MazeLayout& maze)
 {
     const auto finiteSegment = [](const MazeSegment& s) { return finite(s.a) && finite(s.b); };
     if (!std::all_of(maze.passages.begin(), maze.passages.end(), finiteSegment))

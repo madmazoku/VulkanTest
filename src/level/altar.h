@@ -44,5 +44,5 @@ struct StartPlace
 };
 
 // The start altar, or a circle of one ball radius around the spawn point on a board without it.
-StartPlace startPlace(const LevelDefinition& level);
+StartPlace startPlace(const LevelLayout& level);
 } // namespace vt
