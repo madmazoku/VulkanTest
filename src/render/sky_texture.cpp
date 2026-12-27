@@ -1,6 +1,6 @@
 #include "render/sky_texture.h"
 #include "board_shaders.h"
-#include "render/vk/vulkan_helpers.h"
+#include "render/vk/pipeline.h"
 
 namespace vt
 {
@@ -16,13 +16,9 @@ SkyTexture::SkyTexture(VkPhysicalDevice physical, VkDevice device)
 {
     const VkPushConstantRange scale{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float)};
     layout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&scale, 1});
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineColorBlendAttachmentState blend{};
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                           VK_COLOR_COMPONENT_A_BIT;
-    pipeline_ = createTrianglePipeline(device, target_.pass(), layout_, extent, input, blend,
-                                       shaders::fullscreenVertex, shaders::skyFragment);
+    pipeline_ =
+        makePipeline(device, target_.pass(), layout_,
+                     {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::skyFragment});
 }
 
 void SkyTexture::record(VkCommandBuffer commands)

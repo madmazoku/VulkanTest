@@ -1,7 +1,7 @@
 // All visibility queries here are in board space. Fog and the viewing camera
 // never choose which surfaces exchange light.
-layout(set = 0, binding = 6) uniform sampler2D geometryMap;
-layout(set = 0, binding = 7) uniform sampler2D ballLightMap;
+layout(set = 0, binding = geometryMapBinding) uniform sampler2D geometryMap;
+layout(set = 0, binding = ballLightBinding) uniform sampler2D ballLightMap;
 
 vec4 geometry(vec2 point) {
     return textureLod(geometryMap, boardUV(point), 0.0);

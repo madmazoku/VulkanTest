@@ -202,7 +202,9 @@ set(APP_SOURCES
     src/render/turf_texture.cpp
     src/render/visibility_mask.cpp
     src/render/vk/color_target.cpp
+    src/render/vk/descriptors.cpp
     src/render/vk/graphics_device.cpp
+    src/render/vk/pipeline.cpp
     src/render/vk/resources.cpp
     src/ui/diagnostics.cpp
     src/ui/display_location.cpp

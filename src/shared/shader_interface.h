@@ -60,6 +60,27 @@ SHARED_CONST int ballLightSlices = 4;
 #include "altar_shape.h"
 #include "texture_layers.h"
 
+// Descriptor bindings of the board shaders.
+SHARED_CONST int sceneBinding = 0;
+SHARED_CONST int shadowMapBinding = 1;
+SHARED_CONST int floorPatternBinding = 2;
+SHARED_CONST int sightMaskBinding = 3;
+SHARED_CONST int skyBinding = 4;
+SHARED_CONST int contactMapBinding = 5;  // Blurred contact field.
+SHARED_CONST int geometryMapBinding = 6; // The same field before blurring.
+SHARED_CONST int ballLightBinding = 7;
+SHARED_CONST int lavaLightsBinding = 8;
+SHARED_CONST int gardenBinding = 9;
+
+// Descriptor bindings of the final composition.
+SHARED_CONST int presentSceneBinding = 0;
+SHARED_CONST int presentDepthBinding = 1;
+SHARED_CONST int presentSightBinding = 2;
+SHARED_CONST int presentBloomBinding = 3;
+
+// The only image read by a blur or bloom pass.
+SHARED_CONST int sourceBinding = 0;
+
 // Placement and state of one altar. Its carved shape is baked, see altar_shape.h.
 struct AltarData
 {

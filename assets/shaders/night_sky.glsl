@@ -1,4 +1,4 @@
-layout(set = 0, binding = 4) uniform sampler2D skyAtlas;
+layout(set = 0, binding = skyBinding) uniform sampler2D skyAtlas;
 
 // Coordinates are in viewport heights. Hidden fragments, the fog transition
 // and pixels beyond the rim all see the same sky at a given screen position.

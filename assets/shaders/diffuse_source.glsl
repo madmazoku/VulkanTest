@@ -1,10 +1,10 @@
 // Evaluate only incoming light at a secondary point. Never read the receiver's
 // bounce here: this is a single diffuse reflection, with no temporal feedback.
-layout(set = 0, binding = 1) uniform sampler2DShadow shadowMap;
-layout(set = 0, binding = 5) uniform sampler2D contactMap;
+layout(set = 0, binding = shadowMapBinding) uniform sampler2DShadow shadowMap;
+layout(set = 0, binding = contactMapBinding) uniform sampler2D contactMap;
 
 // Shared by the main and sphere-radiance passes. LavaLightGrid fills it.
-layout(std430, set = 0, binding = 8) readonly buffer LavaLights {
+layout(std430, set = 0, binding = lavaLightsBinding) readonly buffer LavaLights {
     uvec2 ranges[lavaLightSide * lavaLightSide];
     vec4 disks[];
 } pits;

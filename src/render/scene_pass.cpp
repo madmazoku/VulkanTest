@@ -1,6 +1,8 @@
 #include "render/scene_pass.h"
 #include "board_shaders.h"
 #include "render/swapchain_plan.h"
+#include "render/vk/descriptors.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
 #include "view/lava_flash.h"
@@ -109,58 +111,29 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
                                VkDescriptorImageInfo sight)
 {
     sampler_ = makeSampler(device, samplerInfo(VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
-    const VkDescriptorImageInfo images[] = {
-        {sampler_, color_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-        {sampler_, depth_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL},
-        sight,
-        bloom_.descriptor()};
-    constexpr uint32_t count = std::size(images);
-    constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    VkDescriptorSetLayoutBinding bindings[count]{};
-    for (uint32_t i = 0; i < count; ++i)
-        bindings[i] = {i, type, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-    VkDescriptorSetLayoutCreateInfo setLayout{};
-    setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    setLayout.bindingCount = count;
-    setLayout.pBindings = bindings;
-    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, setLayout_.receive(device)));
-    const VkDescriptorPoolSize size{type, count};
-    VkDescriptorPoolCreateInfo pool{};
-    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool.maxSets = pool.poolSizeCount = 1;
-    pool.pPoolSizes = &size;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, pool_.receive(device)));
-    VkDescriptorSetAllocateInfo alloc{};
-    alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    alloc.descriptorPool = pool_;
-    alloc.descriptorSetCount = 1;
-    alloc.pSetLayouts = &setLayout_.get();
-    check(vkAllocateDescriptorSets(device, &alloc, &set_));
-    VkWriteDescriptorSet writes[count]{};
-    for (uint32_t i = 0; i < count; ++i)
-    {
-        writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        writes[i].dstSet = set_;
-        writes[i].dstBinding = i;
-        writes[i].descriptorCount = 1;
-        writes[i].descriptorType = type;
-        writes[i].pImageInfo = &images[i];
-    }
-    vkUpdateDescriptorSets(device, count, writes, 0, nullptr);
+    constexpr DescriptorSlot slots[] = {{gpu::presentSceneBinding},
+                                        {gpu::presentDepthBinding},
+                                        {gpu::presentSightBinding},
+                                        {gpu::presentBloomBinding}};
+    setLayout_ = makeDescriptorLayout(device, slots);
+    pool_ = makeDescriptorPool(device, slots);
+    set_ = allocateDescriptors(device, pool_, setLayout_);
+    bindImage(device, set_, gpu::presentSceneBinding,
+              {sampler_, color_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+    bindImage(device, set_, gpu::presentDepthBinding,
+              {sampler_, depth_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL});
+    bindImage(device, set_, gpu::presentSightBinding, sight);
+    bindImage(device, set_, gpu::presentBloomBinding, bloom_.descriptor());
 
     const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(HeatData)};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineColorBlendAttachmentState blend{};
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                           VK_COLOR_COMPONENT_A_BIT;
     const VkBool32 hardwareSrgb = encodesSrgb(outputFormat);
     const VkSpecializationMapEntry entry{0, 0, sizeof(hardwareSrgb)};
     const VkSpecializationInfo constants{1, &entry, sizeof(hardwareSrgb), &hardwareSrgb};
-    pipeline_ =
-        createTrianglePipeline(device, output, layout_, extent_, input, blend, shaders::fullscreenVertex,
-                               shaders::heatHazeFragment, true, &constants);
+    pipeline_ = makePipeline(device, output, layout_,
+                             {.vertexShader = shaders::fullscreenVertex,
+                              .fragmentShader = shaders::heatHazeFragment,
+                              .fragmentConstants = &constants});
 }
 
 void ScenePass::begin(VkCommandBuffer commands) const
@@ -183,6 +156,7 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     const auto& world = frame.world;
     const auto& view = frame.view;
     const auto& sources = frame.drawing.heatSources;
+    coverTarget(commands, extent_);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     HeatData push{};

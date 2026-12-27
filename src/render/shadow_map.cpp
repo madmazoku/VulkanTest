@@ -1,5 +1,6 @@
 #include "render/shadow_map.h"
 #include "board_shaders.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include "view/camera.h"
 #include <cstddef>
@@ -83,61 +84,17 @@ void ShadowMap::createPipeline(VkDevice device)
 {
     const VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4)};
     layout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&range, 1});
-    const VkVertexInputBindingDescription vertex{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
-    const VkVertexInputAttributeDescription position{0, 0, VK_FORMAT_R32G32B32_SFLOAT,
-                                                     offsetof(BoardVertex, position)};
-    const auto vertexShader = shader(device, shaders::shadowVertex, sizeof(shaders::shadowVertex));
-    VkPipelineShaderStageCreateInfo stage{};
-    stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stage.stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stage.module = vertexShader;
-    stage.pName = "main";
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &vertex;
-    input.vertexAttributeDescriptionCount = 1;
-    input.pVertexAttributeDescriptions = &position;
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = viewport.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_NONE;
-    raster.depthBiasEnable = VK_TRUE;
-    raster.depthBiasConstantFactor = 0.6f;
-    raster.depthBiasSlopeFactor = 1.45f; // Bound the bilinear taps around each corrected sample.
-    raster.lineWidth = 1;
-    VkPipelineMultisampleStateCreateInfo samples{};
-    samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineDepthStencilStateCreateInfo depth{};
-    depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth.depthTestEnable = depth.depthWriteEnable = VK_TRUE;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS;
-    const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 2;
-    dynamic.pDynamicStates = states;
-    VkGraphicsPipelineCreateInfo config{};
-    config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    config.stageCount = 1;
-    config.pStages = &stage;
-    config.pVertexInputState = &input;
-    config.pInputAssemblyState = &assembly;
-    config.pViewportState = &viewport;
-    config.pRasterizationState = &raster;
-    config.pMultisampleState = &samples;
-    config.pDepthStencilState = &depth;
-    config.pDynamicState = &dynamic;
-    config.layout = layout_;
-    config.renderPass = pass_;
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, pipeline_.receive(device)));
+    const VkVertexInputBindingDescription vertices[] = {
+        {0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX}};
+    const VkVertexInputAttributeDescription position[] = {
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)}};
+    // The slope bias bounds the bilinear taps around each corrected sample.
+    pipeline_ = makePipeline(device, pass_, layout_,
+                             {.vertexShader = shaders::shadowVertex,
+                              .vertexBuffers = vertices,
+                              .vertexAttributes = position,
+                              .depth = DepthTest{},
+                              .depthBias = DepthBias{.constant = 0.6f, .slope = 1.45f}});
 }
 
 void ShadowMap::begin(VkCommandBuffer commands) const
@@ -152,10 +109,7 @@ void ShadowMap::begin(VkCommandBuffer commands) const
     begin.clearValueCount = 1;
     begin.pClearValues = &clear;
     vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
-    const VkViewport viewport{0, 0, float(shadowSize), float(shadowSize), 0, 1};
-    const VkRect2D scissor{{0, 0}, extent};
-    vkCmdSetViewport(commands, 0, 1, &viewport);
-    vkCmdSetScissor(commands, 0, 1, &scissor);
+    coverTarget(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
 }
 

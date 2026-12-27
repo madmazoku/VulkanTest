@@ -58,7 +58,7 @@ level, input ─────► только GLM и стандартная би�
 | `src/play/` | Игра на поле: шар, контакты, захват площадок, потери, таймер, след, события | `board_simulation`, `ball_contacts`, `grass_trail` |
 | `src/view/` | Что показать, без Vulkan: камера, видимость, вершины, растения, источники жара | `board_camera`, `visibility`, `board_visual_geometry` |
 | `src/render/` | Vulkan: устройство, swapchain, проходы | `renderer`, `board_renderer`, `scene_pass`, `contact_map`, `visibility_mask`, `turf_texture`, `swapchain_plan` |
-| `src/render/vk/` | Владение объектами Vulkan, сборка пайплайнов | `board_vulkan.h`, `color_target` |
+| `src/render/vk/` | Владение объектами Vulkan, сборка пайплайнов | `pipeline`, `descriptors`, `color_target` |
 | `src/input/` | Источники управления | Добавляются `input`, `motion`, `pinch_zoom` |
 | `src/ui/` | Меню, HUD, диагностика | `game_menu`, `menu_data`, `settings_panel`, `physics_panel`, `run_hud`, `diagnostics`, `ui_input`, `frame_timings`, `display_location` |
 | `src/app/` | Запуск, цикл, сеанс, фоновая загрузка, вибрация, сценарии проверок | `main`, `ball_haptics` |

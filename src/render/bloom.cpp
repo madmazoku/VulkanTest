@@ -1,5 +1,7 @@
 #include "render/bloom.h"
 #include "board_shaders.h"
+#include "render/vk/descriptors.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
@@ -82,43 +84,16 @@ void Bloom::createPasses(VkDevice device, VkFormat format)
 
 void Bloom::createDescriptorPool(VkDevice device)
 {
-    constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorSetLayoutBinding binding{0, type, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-    VkDescriptorSetLayoutCreateInfo setLayout{};
-    setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    setLayout.bindingCount = 1;
-    setLayout.pBindings = &binding;
-    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, setLayout_.receive(device)));
-
-    constexpr uint32_t setCount = 1 + static_cast<uint32_t>(levelCount);
-    const VkDescriptorPoolSize poolSize{type, setCount};
-    VkDescriptorPoolCreateInfo pool{};
-    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool.maxSets = setCount;
-    pool.poolSizeCount = 1;
-    pool.pPoolSizes = &poolSize;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, pool_.receive(device)));
+    constexpr DescriptorSlot slots[] = {{gpu::sourceBinding}};
+    setLayout_ = makeDescriptorLayout(device, slots);
+    pool_ = makeDescriptorPool(device, slots, 1 + static_cast<uint32_t>(levelCount)); // The scene and levels.
 }
 
 VkDescriptorSet Bloom::makeReadSet(VkDevice device, VkImageView view) const
 {
-    VkDescriptorSetAllocateInfo alloc{};
-    alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    alloc.descriptorPool = pool_;
-    alloc.descriptorSetCount = 1;
-    alloc.pSetLayouts = &setLayout_.get();
-    VkDescriptorSet result = VK_NULL_HANDLE;
-    check(vkAllocateDescriptorSets(device, &alloc, &result));
-    const VkDescriptorImageInfo image{sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    VkWriteDescriptorSet write{};
-    write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    write.dstSet = result;
-    write.dstBinding = 0;
-    write.descriptorCount = 1;
-    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    write.pImageInfo = &image;
-    vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
-    return result;
+    const auto set = allocateDescriptors(device, pool_, setLayout_);
+    bindImage(device, set, gpu::sourceBinding, {sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+    return set;
 }
 
 void Bloom::createLevels(VkPhysicalDevice physical, VkDevice device, VkFormat format)
@@ -145,26 +120,13 @@ void Bloom::createPipelines(VkDevice device)
     const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomData)};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineColorBlendAttachmentState replace{};
-    replace.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                             VK_COLOR_COMPONENT_A_BIT;
-    downPipeline_ =
-        createTrianglePipeline(device, downPass_, layout_, sceneExtent_, input, replace,
-                               shaders::fullscreenVertex, shaders::bloomDownFragment, true, nullptr, true);
-
-    VkPipelineColorBlendAttachmentState additive = replace;
-    additive.blendEnable = VK_TRUE;
-    additive.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.colorBlendOp = VK_BLEND_OP_ADD;
-    additive.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    additive.alphaBlendOp = VK_BLEND_OP_ADD;
-    upPipeline_ =
-        createTrianglePipeline(device, upPass_, layout_, sceneExtent_, input, additive,
-                               shaders::fullscreenVertex, shaders::bloomUpFragment, true, nullptr, true);
+    downPipeline_ = makePipeline(
+        device, downPass_, layout_,
+        {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::bloomDownFragment});
+    upPipeline_ = makePipeline(device, upPass_, layout_,
+                               {.vertexShader = shaders::fullscreenVertex,
+                                .fragmentShader = shaders::bloomUpFragment,
+                                .blend = combineColor(VK_BLEND_OP_ADD)});
 }
 
 void Bloom::record(VkCommandBuffer commands) const
@@ -178,10 +140,7 @@ void Bloom::record(VkCommandBuffer commands) const
         info.framebuffer = fb;
         info.renderArea.extent = dst;
         vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
-        const VkViewport viewport{0, 0, float(dst.width), float(dst.height), 0, 1};
-        const VkRect2D scissor{{0, 0}, dst};
-        vkCmdSetViewport(commands, 0, 1, &viewport);
-        vkCmdSetScissor(commands, 0, 1, &scissor);
+        coverTarget(commands, dst);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &srcSet, 0,
                                 nullptr);

@@ -1,4 +1,5 @@
 #include "render/vk/color_target.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 
 namespace vt::boardvk
@@ -57,5 +58,6 @@ void ColorTarget::begin(VkCommandBuffer commands) const
     begin.framebuffer = framebuffer_;
     begin.renderArea.extent = extent_;
     vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
+    coverTarget(commands, extent_);
 }
 } // namespace vt::boardvk

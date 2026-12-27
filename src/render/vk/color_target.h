@@ -5,6 +5,7 @@
 namespace vt::boardvk
 {
 // Filterable color attachment sampled by the board after a graphics pass.
+// begin() starts the pass and sets the viewport to the whole image.
 class ColorTarget
 {
   public:

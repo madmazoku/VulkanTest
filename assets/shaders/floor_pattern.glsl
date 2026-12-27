@@ -1,6 +1,6 @@
 // The CPU bakes this field once per layout. BoardMesh::materialAt samples the same
 // signed lattice, using the same coordinates, bilinear interpolation and zero contour.
-layout(std430, set = 0, binding = 2) readonly buffer FloorPattern {
+layout(std430, set = 0, binding = floorPatternBinding) readonly buffer FloorPattern {
     float samples[floorPatternSide * floorPatternSide];
     vec4 gardenTransform;
     ivec4 gardenBounds;

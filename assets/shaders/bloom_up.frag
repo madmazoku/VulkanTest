@@ -3,7 +3,7 @@
 #include "../../src/shared/shader_interface.h"
 
 layout(location = 0) out vec4 pixel;
-layout(set = 0, binding = 0) uniform sampler2D source;
+layout(set = 0, binding = sourceBinding) uniform sampler2D source;
 layout(push_constant) uniform ParamsBlock { BloomData params; };
 
 void main() {

@@ -1,4 +1,4 @@
-layout(set = 0, binding = 3) uniform sampler2D sightMask;
+layout(set = 0, binding = sightMaskBinding) uniform sampler2D sightMask;
 
 // Every surface in the same board-space column shares one fog transition.
 vec2 sightAt(vec2 p) {

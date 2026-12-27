@@ -1,5 +1,5 @@
 // See src/shared/texture_layers.h for the layers.
-layout(set = 0, binding = 9) uniform sampler2DArray garden;
+layout(set = 0, binding = gardenBinding) uniform sampler2DArray garden;
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
 

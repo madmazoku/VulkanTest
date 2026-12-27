@@ -1,8 +1,11 @@
 #include "render/contact_map.h"
 #include "board_shaders.h"
-#include "render/vk/vulkan_helpers.h"
+#include "render/vk/descriptors.h"
+#include "render/vk/pipeline.h"
+#include "shared/shader_interface.h"
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 
 namespace vt
 {
@@ -22,58 +25,30 @@ ColorTarget makeImage(VkPhysicalDevice physical, VkDevice device)
 ContactMap::ContactMap(VkPhysicalDevice physical, VkDevice device)
     : images_{makeImage(physical, device), makeImage(physical, device), makeImage(physical, device)}
 {
-    constexpr auto type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    const VkDescriptorSetLayoutBinding binding{0, type, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
-    VkDescriptorSetLayoutCreateInfo set{};
-    set.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    set.bindingCount = 1;
-    set.pBindings = &binding;
-    check(vkCreateDescriptorSetLayout(device, &set, nullptr, setLayout_.receive(device)));
-    const VkDescriptorPoolSize size{type, 2};
-    VkDescriptorPoolCreateInfo pool{};
-    pool.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    pool.poolSizeCount = 1;
-    pool.pPoolSizes = &size;
-    pool.maxSets = 2;
-    check(vkCreateDescriptorPool(device, &pool, nullptr, pool_.receive(device)));
-    const VkDescriptorSetLayout layouts[]{setLayout_, setLayout_};
-    VkDescriptorSetAllocateInfo alloc{};
-    alloc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    alloc.descriptorPool = pool_;
-    alloc.descriptorSetCount = 2;
-    alloc.pSetLayouts = layouts;
-    check(vkAllocateDescriptorSets(device, &alloc, sets_));
-    for (int i = 0; i < 2; ++i)
+    constexpr DescriptorSlot slots[] = {{gpu::sourceBinding}};
+    setLayout_ = makeDescriptorLayout(device, slots);
+    pool_ = makeDescriptorPool(device, slots, static_cast<uint32_t>(std::size(sets_)));
+    for (std::size_t i = 0; i < std::size(sets_); ++i)
     {
-        const auto info = images_[i].descriptor();
-        VkWriteDescriptorSet write{};
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = sets_[i];
-        write.descriptorType = type;
-        write.descriptorCount = 1;
-        write.pImageInfo = &info;
-        vkUpdateDescriptorSets(device, 1, &write, 0, nullptr);
+        sets_[i] = allocateDescriptors(device, pool_, setLayout_);
+        bindImage(device, sets_[i], gpu::sourceBinding, images_[i].descriptor());
     }
 
     const VkPushConstantRange range{pushStages, 0, sizeof(glm::vec4)};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
-    const VkVertexInputBindingDescription vertex{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
-    const VkVertexInputAttributeDescription position{0, 0, VK_FORMAT_R32G32B32_SFLOAT,
-                                                     offsetof(BoardVertex, position)};
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &vertex;
-    input.pVertexAttributeDescriptions = &position;
-    VkPipelineColorBlendAttachmentState blend{};
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                           VK_COLOR_COMPONENT_A_BIT;
-    project_ = createTrianglePipeline(device, images_[0].pass(), layout_, extent, input, blend,
-                                      shaders::contactVertex, shaders::contactFragment);
-    input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 0;
-    blur_ = createTrianglePipeline(device, images_[0].pass(), layout_, extent, input, blend,
-                                   shaders::fullscreenVertex, shaders::contactBlurFragment);
+    const VkVertexInputBindingDescription vertices[] = {
+        {0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX}};
+    const VkVertexInputAttributeDescription position[] = {
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)}};
+    project_ = makePipeline(device, images_[0].pass(), layout_,
+                            {.vertexShader = shaders::contactVertex,
+                             .fragmentShader = shaders::contactFragment,
+                             .vertexBuffers = vertices,
+                             .vertexAttributes = position});
+    blur_ = makePipeline(
+        device, images_[0].pass(), layout_,
+        {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::contactBlurFragment});
 }
 
 void ContactMap::setMesh(const BoardMesh& mesh)

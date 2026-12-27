@@ -1,6 +1,8 @@
 #include "render/board_renderer.h"
 #include "board_shaders.h"
 #include "render/scene_data.h"
+#include "render/vk/descriptors.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include <algorithm>
 #include <array>
@@ -27,7 +29,8 @@ using gpu::SceneData;
 static_assert(sizeof(FloorPattern::Samples) % 16 == 0 && sizeof(LavaLightGrid::ranges) % 16 == 0 &&
               sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
-constexpr VkVertexInputBindingDescription vertexBinding{0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX};
+constexpr VkVertexInputBindingDescription vertexBuffers[] = {
+    {0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX}};
 constexpr VkVertexInputAttributeDescription vertexAttributes[] = {
     {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)},
     {1, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, normal)},
@@ -119,67 +122,30 @@ void BoardRenderer::createGeometry(VkPhysicalDevice physicalDevice, VkDevice dev
 
 void BoardRenderer::createDescriptors(VkDevice device)
 {
-    // The floor pattern is bound when the level is uploaded.
-    const VkDescriptorSetLayoutBinding bindings[] = {
-        {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-         nullptr},
-        {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {7, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {8, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-        {9, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
-    VkDescriptorSetLayoutCreateInfo setLayout{};
-    setLayout.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    setLayout.bindingCount = std::size(bindings);
-    setLayout.pBindings = bindings;
-    check(vkCreateDescriptorSetLayout(device, &setLayout, nullptr, descriptorLayout_.receive(device)));
-    const VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1},
-                                          {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 7},
-                                          {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2}};
-    VkDescriptorPoolCreateInfo poolInfo{};
-    poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-    poolInfo.maxSets = 1;
-    poolInfo.poolSizeCount = std::size(sizes);
-    poolInfo.pPoolSizes = sizes;
-    check(vkCreateDescriptorPool(device, &poolInfo, nullptr, descriptorPool_.receive(device)));
-    VkDescriptorSetAllocateInfo setInfo{};
-    setInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-    setInfo.descriptorPool = descriptorPool_;
-    setInfo.descriptorSetCount = 1;
-    setInfo.pSetLayouts = &descriptorLayout_.get();
-    check(vkAllocateDescriptorSets(device, &setInfo, &descriptors_));
-
-    const VkDescriptorBufferInfo sceneInfo{scene_, 0, sizeof(SceneData)};
-    struct ImageBinding
-    {
-        uint32_t binding;
-        VkDescriptorImageInfo image;
-    };
-    const ImageBinding images[] = {{1, shadows_.descriptor()}, {3, visibilityMask_.descriptor()},
-                                   {4, sky_.descriptor()},     {5, contacts_.descriptor()},
-                                   {6, contacts_.geometry()},  {7, ballLight_.descriptor()},
-                                   {9, turf_.descriptor()}};
-    std::array<VkWriteDescriptorSet, 1 + std::size(images)> writes{};
-    for (auto& write : writes)
-    {
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = descriptors_;
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    }
-    writes[0].dstBinding = 0;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-    writes[0].pBufferInfo = &sceneInfo;
-    for (std::size_t i = 0; i < std::size(images); ++i)
-    {
-        writes[1 + i].dstBinding = images[i].binding;
-        writes[1 + i].pImageInfo = &images[i].image;
-    }
-    vkUpdateDescriptorSets(device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
+    constexpr auto storage = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+    constexpr DescriptorSlot slots[] = {{gpu::sceneBinding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
+                                         VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
+                                        {gpu::shadowMapBinding},
+                                        {gpu::floorPatternBinding, storage},
+                                        {gpu::sightMaskBinding},
+                                        {gpu::skyBinding},
+                                        {gpu::contactMapBinding},
+                                        {gpu::geometryMapBinding},
+                                        {gpu::ballLightBinding},
+                                        {gpu::lavaLightsBinding, storage},
+                                        {gpu::gardenBinding}};
+    descriptorLayout_ = makeDescriptorLayout(device, slots);
+    descriptorPool_ = makeDescriptorPool(device, slots);
+    descriptors_ = allocateDescriptors(device, descriptorPool_, descriptorLayout_);
+    // setMesh() binds the storage buffers.
+    bindUniforms(device, descriptors_, gpu::sceneBinding, {scene_, 0, sizeof(SceneData)});
+    bindImage(device, descriptors_, gpu::shadowMapBinding, shadows_.descriptor());
+    bindImage(device, descriptors_, gpu::sightMaskBinding, visibilityMask_.descriptor());
+    bindImage(device, descriptors_, gpu::skyBinding, sky_.descriptor());
+    bindImage(device, descriptors_, gpu::contactMapBinding, contacts_.descriptor());
+    bindImage(device, descriptors_, gpu::geometryMapBinding, contacts_.geometry());
+    bindImage(device, descriptors_, gpu::ballLightBinding, ballLight_.descriptor());
+    bindImage(device, descriptors_, gpu::gardenBinding, turf_.descriptor());
 
     const VkPushConstantRange drawRange{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                                         sizeof(gpu::DrawData)};
@@ -188,13 +154,10 @@ void BoardRenderer::createDescriptors(VkDevice device)
 
 void BoardRenderer::createBallLightPipeline(VkDevice device)
 {
-    VkPipelineVertexInputStateCreateInfo fullscreen{};
-    fullscreen.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineColorBlendAttachmentState rgb{};
-    rgb.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
-    ballLightPipeline_ =
-        createTrianglePipeline(device, ballLight_.pass(), layout_, ballLightExtent, fullscreen, rgb,
-                               shaders::fullscreenVertex, shaders::ballLightFragment);
+    ballLightPipeline_ = makePipeline(device, ballLight_.pass(), layout_,
+                                      {.vertexShader = shaders::fullscreenVertex,
+                                       .fragmentShader = shaders::ballLightFragment,
+                                       .blend = replaceColor(rgbChannels)});
 }
 
 void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing)
@@ -238,22 +201,8 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     if (surfaceVertices_)
         check(vkDeviceWaitIdle(device));
     visibilityMask_.setMesh(physicalDevice, device, *mesh);
-    const VkDescriptorBufferInfo patternInfo{buffer, 0, patternBytes};
-    const VkDescriptorBufferInfo gridInfo{buffer, gridOffset, gridBytes};
-    VkWriteDescriptorSet writes[2]{};
-    for (auto& write : writes)
-    {
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = descriptors_;
-        write.descriptorCount = 1;
-    }
-    writes[0].dstBinding = 2;
-    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    writes[0].pBufferInfo = &patternInfo;
-    writes[1].dstBinding = 8;
-    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-    writes[1].pBufferInfo = &gridInfo;
-    vkUpdateDescriptorSets(device, std::size(writes), writes, 0, nullptr);
+    bindStorage(device, descriptors_, gpu::floorPatternBinding, {buffer, 0, patternBytes});
+    bindStorage(device, descriptors_, gpu::lavaLightsBinding, {buffer, gridOffset, gridBytes});
     surfaceVertexOffset_ = vertexOffset;
     surfaceVertices_ = std::move(buffer);
     levelUpload_ = std::move(upload);
@@ -266,91 +215,33 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
 void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
 {
     destroyPipelines();
-    const auto vertexShader = shader(device, shaders::boardVertex, sizeof(shaders::boardVertex));
-    const auto fragmentShader = shader(device, shaders::boardFragment, sizeof(shaders::boardFragment));
-    std::array<VkPipelineShaderStageCreateInfo, 2> stages{};
-    stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-    stages[0].module = vertexShader;
-    stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = fragmentShader;
-    stages[0].pName = stages[1].pName = "main";
+    PipelineDesc desc{.vertexShader = shaders::boardVertex,
+                      .fragmentShader = shaders::boardFragment,
+                      .vertexBuffers = vertexBuffers,
+                      .vertexAttributes = vertexAttributes,
+                      .cull = VK_CULL_MODE_BACK_BIT,
+                      .depth = DepthTest{}};
+    opaquePipeline_ = makePipeline(device, renderPass, layout_, desc);
 
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = 1;
-    input.pVertexBindingDescriptions = &vertexBinding;
-    input.vertexAttributeDescriptionCount = std::size(vertexAttributes);
-    input.pVertexAttributeDescriptions = vertexAttributes;
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = viewport.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.polygonMode = VK_POLYGON_MODE_FILL;
-    raster.cullMode = VK_CULL_MODE_BACK_BIT;
-    // The projection flips Y for Vulkan, so counter-clockwise mesh faces stay counter-clockwise on
-    // screen.
-    raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    raster.lineWidth = 1;
-    VkPipelineMultisampleStateCreateInfo samples{};
-    samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineDepthStencilStateCreateInfo depth{};
-    depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth.depthTestEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_TRUE;
-    depth.depthCompareOp = VK_COMPARE_OP_LESS;
-    VkPipelineColorBlendAttachmentState blend{};
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT |
-                           VK_COLOR_COMPONENT_A_BIT;
-    blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
-    blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    blend.colorBlendOp = VK_BLEND_OP_ADD;
+    // Blended geometry tests against the opaque depth without writing.
+    desc.cull = VK_CULL_MODE_NONE;
+    desc.depth = DepthTest{.write = false};
+    desc.blend.blendEnable = VK_TRUE;
+    desc.blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    desc.blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    desc.blend.colorBlendOp = VK_BLEND_OP_ADD;
     // Scene alpha holds direct visibility. Beacons attenuate refraction behind them.
-    blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
-    blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    blend.alphaBlendOp = VK_BLEND_OP_ADD;
-    VkPipelineColorBlendStateCreateInfo colors{};
-    colors.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colors.attachmentCount = 1;
-    colors.pAttachments = &blend;
-    const VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 2;
-    dynamic.pDynamicStates = states;
-    VkGraphicsPipelineCreateInfo config{};
-    config.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    config.stageCount = static_cast<uint32_t>(stages.size());
-    config.pStages = stages.data();
-    config.pVertexInputState = &input;
-    config.pInputAssemblyState = &assembly;
-    config.pViewportState = &viewport;
-    config.pRasterizationState = &raster;
-    config.pMultisampleState = &samples;
-    config.pDepthStencilState = &depth;
-    config.pColorBlendState = &colors;
-    config.pDynamicState = &dynamic;
-    config.layout = layout_;
-    config.renderPass = renderPass;
-    // Opaque geometry writes depth; blended decals and beacons test against it without writing.
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr,
-                                    opaquePipeline_.receive(device)));
-    blend.blendEnable = VK_TRUE;
-    depth.depthWriteEnable = VK_FALSE;
-    raster.cullMode = VK_CULL_MODE_NONE;
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr,
-                                    overlayPipeline_.receive(device)));
-    depth.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL; // Resolve the thin halo even at 16-bit depth.
-    blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    desc.blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    desc.blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    desc.blend.alphaBlendOp = VK_BLEND_OP_ADD;
+    overlayPipeline_ = makePipeline(device, renderPass, layout_, desc);
+
+    // Resolve the thin halo even at 16-bit depth.
+    desc.depth->compare = VK_COMPARE_OP_LESS_OR_EQUAL;
     // Add light from the cracks without changing the underlying heat mask.
-    blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr,
-                                    glowPipeline_.receive(device)));
+    desc.blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    desc.blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    glowPipeline_ = makePipeline(device, renderPass, layout_, desc);
 }
 
 void BoardRenderer::destroyPipelines() noexcept
@@ -448,10 +339,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         return;
     const auto& level = frame.level;
     const auto& world = frame.world;
-    const VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, 1};
-    const VkRect2D scissor{{0, 0}, extent};
-    vkCmdSetViewport(commands, 0, 1, &viewport);
-    vkCmdSetScissor(commands, 0, 1, &scissor);
+    coverTarget(commands, extent);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
                             nullptr);
     const VkDeviceSize offset = 0;

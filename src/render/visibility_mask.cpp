@@ -1,6 +1,7 @@
 #include "render/visibility_mask.h"
 #include "board/mesh.h"
 #include "board_shaders.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include <algorithm>
 
@@ -45,25 +46,18 @@ void VisibilityMask::createPipelines(VkDevice device)
         {1, sizeof(glm::vec2), VK_VERTEX_INPUT_RATE_INSTANCE}};
     const VkVertexInputAttributeDescription attributes[] = {{0, 0, VK_FORMAT_R32G32_SFLOAT, 0},
                                                             {1, 1, VK_FORMAT_R32G32_SFLOAT, 0}};
-    VkPipelineVertexInputStateCreateInfo input{};
-    input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    input.vertexBindingDescriptionCount = std::size(bindings);
-    input.vertexAttributeDescriptionCount = std::size(attributes);
-    input.pVertexBindingDescriptions = bindings;
-    input.pVertexAttributeDescriptions = attributes;
     // First ADD age to the loaded mask, then MIN the new distance and age into it.
-    VkPipelineColorBlendAttachmentState blend{};
-    blend.blendEnable = VK_TRUE;
-    blend.srcColorBlendFactor = blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    blend.srcAlphaBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_MIN;
-    blend.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
-    pipeline_ = createTrianglePipeline(device, target_.pass(), layout_, {side, side}, input, blend,
-                                       shaders::visibilityVertex, shaders::visibilityFragment);
-    input.vertexBindingDescriptionCount = input.vertexAttributeDescriptionCount = 0;
-    blend.colorBlendOp = blend.alphaBlendOp = VK_BLEND_OP_ADD;
-    agePipeline_ = createTrianglePipeline(device, target_.pass(), layout_, {side, side}, input, blend,
-                                          shaders::fullscreenVertex, shaders::fogAgeFragment);
+    constexpr VkColorComponentFlags channels = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
+    pipeline_ = makePipeline(device, target_.pass(), layout_,
+                             {.vertexShader = shaders::visibilityVertex,
+                              .fragmentShader = shaders::visibilityFragment,
+                              .vertexBuffers = bindings,
+                              .vertexAttributes = attributes,
+                              .blend = combineColor(VK_BLEND_OP_MIN, channels)});
+    agePipeline_ = makePipeline(device, target_.pass(), layout_,
+                                {.vertexShader = shaders::fullscreenVertex,
+                                 .fragmentShader = shaders::fogAgeFragment,
+                                 .blend = combineColor(VK_BLEND_OP_ADD, channels)});
 }
 
 void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh)
