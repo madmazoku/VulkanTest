@@ -1,10 +1,10 @@
 #include "render/board_renderer.h"
 #include "board_shaders.h"
-#include "level/altar.h"
 #include "render/scene_data.h"
 #include "render/vk/descriptors.h"
 #include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
+#include "view/altar_sites.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -286,11 +286,12 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
     const bool skyPreview = view.skyOnly && lightingTargetsReady_;
     if (!skyPreview)
         visibilityMask_.record(commands, frame.sight);
-    const SceneData scene = makeSceneData(extent, frame, camera,
-                                          {.sight = visibilityMask_.mapping(),
-                                           .contactScale = contacts_.scale(),
-                                           .linearShadows = shadows_.linear(),
-                                           .altarPulses = altarPulses_.update(world, view.ambientSeconds)});
+    const SceneData scene =
+        makeSceneData(extent, frame, camera,
+                      {.sight = visibilityMask_.mapping(),
+                       .contactScale = contacts_.scale(),
+                       .linearShadows = shadows_.linear(),
+                       .altarPulses = altarPulses_.update(frame.level.objects, world, view.ambientSeconds)});
     board_ = camera.board;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.
@@ -397,10 +398,14 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         draw(beacon_, {p, base}, {radius * .27f, radius * .27f, height},
              {tint, glm::mix(.36f, .60f, progress)}, gpu::drawBeacon);
     };
-    if (const auto* goal = firstOf<GoalAltar>(level.objects))
-        beacon(*goal, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));
-    const auto checkpoints = objectsOf<CheckpointAltar>(level.objects);
-    for (std::size_t i = 0; i < checkpoints.size(); ++i)
-        beacon(*checkpoints[i], checkpointProgress(world, i), checkpointTint(world.activeCheckpoint == i));
+    for (const auto& [site, object] : altarSites(level.objects))
+    {
+        const auto& altar = *level.objects[object];
+        if (site == gpu::goalSite)
+            beacon(altar, world.finished || world.objects[object].occupied ? 1.f : 0.f,
+                   goalTint(world.finished));
+        else if (site != gpu::startSite)
+            beacon(altar, checkpointProgress(world, object), checkpointTint(world.respawnObject == object));
+    }
 }
 } // namespace vt

@@ -50,37 +50,31 @@ class BoardSimulation
     }
 
   private:
-    // An object that the ball activates by staying in its zone.
+    // Carries out what one object asks for.
+    class ObjectRun;
+
+    // An object with a hold rule.
     struct HeldObject
     {
-        std::shared_ptr<const BoardObject> object;
+        std::size_t index;
         HoldZone zone;
         HoldTrigger trigger;
-        std::optional<std::size_t> checkpoint; // Its number, for a checkpoint.
     };
 
-    void spawnBall(glm::vec2 spawn);
+    // Puts a new ball at the current respawn point.
+    void spawnBall();
     void updateRunStart();
     void updateSupport();
     void detectLavaContact(glm::vec3 previous, StepEvents& events);
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);
     void updateObjects(StepEvents& events);
-    // An active checkpoint is not charged again.
-    bool canActivate(const HeldObject& held) const;
-    void activate(const HeldObject& held, StepEvents& events);
-    void captureCheckpoint(std::size_t index, glm::vec2 center, StepEvents& events);
-    void finishRun(StepEvents& events);
-    // Copies the progress of the triggers to the frame.
-    void showHolds();
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
     float lastSupportZ_ = 0;
     StartPlace start_;
-    glm::vec2 respawnPoint_{0}; // The start, then the last captured checkpoint.
-    HoldZone goalZone_;         // Empty on a board without a goal.
     std::vector<HeldObject> heldObjects_;
     unsigned lossTicks_ = 0;
 };

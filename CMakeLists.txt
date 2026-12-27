@@ -98,6 +98,7 @@ add_module(vulkantest_play SOURCES
     LIBRARIES vulkantest_board)
 add_module(vulkantest_view SOURCES
     src/view/altar_pulses.cpp
+    src/view/altar_sites.cpp
     src/view/camera.cpp
     src/view/lava_flash.cpp
     src/view/visibility.cpp

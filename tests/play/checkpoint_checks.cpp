@@ -16,9 +16,9 @@ void checkpointTimingChecks()
     {
         const auto pad = level.objects[target]->holdRule()->zone;
         const auto& frame = board.frame();
-        const auto previous = frame.activeCheckpoint;
+        const auto previous = frame.respawnObject;
         unsigned held = 0;
-        for (int tick = 0; tick < 600 && frame.activeCheckpoint != target; ++tick)
+        for (int tick = 0; tick < 600 && frame.respawnObject != target; ++tick)
         {
             // Interrupt the first attempt at exactly 75% and land back on the same pad.
             const bool jump = !interrupted && held == 3 * captureDurationTicks / 4;
@@ -34,17 +34,16 @@ void checkpointTimingChecks()
             held = inside && frame.floorContact ? held + 1 : 0;
             if (held == captureDurationTicks)
             {
-                expect(frame.activeCheckpoint == target && !frame.chargingCheckpoint &&
-                           frame.checkpointHold == 0,
+                expect(frame.respawnObject == target && !heldObject(frame),
                        "Only the final consecutive tick activates the checkpoint and clears the timer");
                 break;
             }
-            expect(frame.activeCheckpoint == previous &&
-                       (held ? frame.chargingCheckpoint == target : !frame.chargingCheckpoint) &&
-                       std::abs(frame.checkpointHold - float(held) / captureDurationTicks) < 1e-6f,
+            expect(frame.respawnObject == previous &&
+                       (held ? heldObject(frame) == target : !heldObject(frame)) &&
+                       std::abs(frame.objects[target].hold - float(held) / captureDurationTicks) < 1e-6f,
                    "Every capture starts at one tick, advances linearly and resets on loss of contact");
         }
-        expect(held == captureDurationTicks && frame.activeCheckpoint == target,
+        expect(held == captureDurationTicks && frame.respawnObject == target,
                "A first capture and a later return both require the full hold");
     }
     expect(interrupted, "The route exercises an interrupted attempt");
@@ -61,16 +60,15 @@ void checkpointPassingChecks()
     for (int i = 0; i < 260 && board.frame().ball.position.x < 1.f; ++i)
     {
         board.step({{1, 0}, 25, {-5, 0, 0}});
-        chargedOnPass |= board.frame().checkpointHold > 0;
+        chargedOnPass |= heldObject(board.frame()).has_value();
     }
-    expect(chargedOnPass && !board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
-               board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0 &&
-               board.level().checkpointCount() == 1,
+    expect(chargedOnPass && !board.frame().respawnObject && !heldObject(board.frame()) &&
+               board.frame().visitedCheckpointCount() == 0 && board.level().checkpointCount() == 1,
            "Leaving a checkpoint before the hold completes clears its progress");
-    for (int i = 0; i < 480 && !board.frame().chargingCheckpoint; ++i)
+    for (int i = 0; i < 480 && !heldObject(board.frame()); ++i)
         board.step({{-1, 0}, 25});
-    expect(board.frame().chargingCheckpoint == 0 && !board.frame().activeCheckpoint &&
-               std::abs(board.frame().checkpointHold - 1.f / captureDurationTicks) < 1e-6f,
+    expect(heldObject(board.frame()) == 0 && !board.frame().respawnObject &&
+               std::abs(board.frame().objects[0].hold - 1.f / captureDurationTicks) < 1e-6f,
            "Returning after a fast pass starts with exactly one tick of progress");
 }
 
@@ -85,21 +83,19 @@ void checkpointSwitchingChecks()
     const glm::vec2 first = level.objects[0]->seat().center, second = level.objects[1]->seat().center;
     BoardSimulation board(level);
     bool showedProgress = false;
-    for (int i = 0; i < 1200 && board.frame().activeCheckpoint != 0; ++i)
+    for (int i = 0; i < 1200 && board.frame().respawnObject != 0; ++i)
     {
         steerTo(board, first);
         const auto& frame = board.frame();
-        showedProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
-                          frame.checkpointHold < 1 && !frame.activeCheckpoint;
+        showedProgress |= heldObject(frame) == 0 && frame.objects[0].hold < 1 && !frame.respawnObject;
     }
-    const bool firstActive = board.frame().activeCheckpoint == 0 &&
-                             board.frame().visitedCheckpointCount() == 1 &&
-                             board.frame().visitedCheckpoints[0];
-    for (int i = 0; i < 1200 && board.frame().activeCheckpoint != 1; ++i)
+    const bool firstActive = board.frame().respawnObject == 0 &&
+                             board.frame().visitedCheckpointCount() == 1 && board.frame().objects[0].visited;
+    for (int i = 0; i < 1200 && board.frame().respawnObject != 1; ++i)
         steerTo(board, second);
     for (int i = 0; i < 640 && !board.frame().falling; ++i)
         board.step({{1, 0}, 16});
-    expect(showedProgress && firstActive && board.frame().activeCheckpoint == 1 && board.frame().falling,
+    expect(showedProgress && firstActive && board.frame().respawnObject == 1 && board.frame().falling,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
     expect(board.frame().visitedCheckpointCount() == 2 && board.level().checkpointCount() == 2,
            "Switching checkpoints remembers both captured points and counts only distinct visits");
@@ -108,7 +104,7 @@ void checkpointSwitchingChecks()
            "A death after a checkpoint counts immediately too");
     for (int i = 0; i < 145 && !board.frame().respawns; ++i)
         board.step({{}, 25});
-    expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
+    expect(board.frame().respawns == 1 && board.frame().respawnObject == 1 &&
                board.frame().ball.position ==
                    glm::vec3(second, board.mesh()->floorHeight(second) + ballRadius),
            "After the fall, the ball respawns at the most recently activated checkpoint");
@@ -117,20 +113,19 @@ void checkpointSwitchingChecks()
     expect(board.frame().visitedCheckpointCount() == 2,
            "Checkpoint respawn preserves the visited checkpoints");
     bool reactivationProgress = false;
-    for (int i = 0; i < 1200 && board.frame().activeCheckpoint != 0; ++i)
+    for (int i = 0; i < 1200 && board.frame().respawnObject != 0; ++i)
     {
         steerTo(board, first);
         const auto& frame = board.frame();
-        reactivationProgress |= frame.chargingCheckpoint == 0 && frame.checkpointHold > 0 &&
-                                frame.checkpointHold < 1 && frame.activeCheckpoint == 1 &&
-                                frame.visitedCheckpointCount() == 2;
+        reactivationProgress |= heldObject(frame) == 0 && frame.objects[0].hold < 1 &&
+                                frame.respawnObject == 1 && frame.visitedCheckpointCount() == 2;
     }
-    expect(reactivationProgress && board.frame().activeCheckpoint == 0 &&
+    expect(reactivationProgress && board.frame().respawnObject == 0 &&
                board.frame().visitedCheckpointCount() == 2,
            "Reactivating a previously visited checkpoint changes the spawn without counting it twice");
     board.reset(level);
-    expect(!board.frame().activeCheckpoint && !board.frame().chargingCheckpoint &&
-               board.frame().checkpointHold == 0 && board.frame().visitedCheckpointCount() == 0,
+    expect(!board.frame().respawnObject && !heldObject(board.frame()) &&
+               board.frame().visitedCheckpointCount() == 0,
            "A new run clears checkpoint selection and progress");
     expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
            "Restart clears both run counters");

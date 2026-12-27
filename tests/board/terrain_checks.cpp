@@ -145,21 +145,20 @@ void reliefRouteChecks()
         route.terrain = {relief, 3.2f};
         BoardSimulation board(route);
         bool visited = true;
-        const auto checkpoints = objectsOf<CheckpointAltar>(route.objects);
         const auto steer = [&](const BoardObject& altar)
         {
             const auto& ball = board.frame().ball;
             board.step({(altar.seat().center - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35});
         };
-        for (std::size_t i = 0; i < checkpoints.size(); ++i)
+        for (const auto checkpoint : indicesOf<CheckpointAltar>(route.objects))
         {
-            for (int tick = 0; tick < 1200 && board.frame().activeCheckpoint != i; ++tick)
-                steer(*checkpoints[i]);
-            visited &= board.frame().activeCheckpoint == i;
+            for (int tick = 0; tick < 1200 && board.frame().respawnObject != checkpoint; ++tick)
+                steer(*route.objects[checkpoint]);
+            visited &= board.frame().respawnObject == checkpoint;
         }
-        for (int tick = 0; tick < 1800 && board.frame().goal != GoalState::Complete; ++tick)
+        for (int tick = 0; tick < 1800 && !board.frame().finished; ++tick)
             steer(*firstOf<GoalAltar>(route.objects));
-        expect(visited && board.frame().goal == GoalState::Complete && board.frame().respawns == 0,
+        expect(visited && board.frame().finished && board.frame().respawns == 0,
                "Normal tilt can visit both checkpoints and settle in the authored cup on flat and maximum "
                "terrain");
     }

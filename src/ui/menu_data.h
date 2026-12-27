@@ -51,7 +51,7 @@ struct ControlsView
     float scale = 1; // Of the whole interface.
     std::optional<InputSelection> requestedSource;
     float maxAngleDegrees = 0;
-    GoalState goal{};
+    bool finished = false;
     PhysicsSettings physics, defaultPhysics;
     float appliedMaxSlope = 0; // Degrees.
     std::optional<std::uint32_t> seed;
@@ -66,6 +66,7 @@ struct StatusView
     const WorldFrame& world;
     const FrameStats& stats;
     std::size_t checkpointCount = 0;
+    bool ballInGoal = false; // It rolls on the pad of the goal.
     CameraMode camera{};
     DisplayLocation display{};
     bool hasTouch = false;

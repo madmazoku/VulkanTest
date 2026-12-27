@@ -2,6 +2,7 @@
 #include "app/touch_routing.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
+#include "level/altar.h"
 #include "render/renderer.h"
 #include "ui/diagnostics.h"
 #include "ui/display_location.h"
@@ -444,7 +445,7 @@ MenuCommands Application::beginControls()
     return menu_.controls({.scale = rendererHost_.interfaceScale(),
                            .requestedSource = input_.requestedSource(),
                            .maxAngleDegrees = input_.maxAngleDegrees,
-                           .goal = simulation.frame().goal,
+                           .finished = simulation.frame().finished,
                            .physics = level.physicsSettings(),
                            .defaultPhysics = defaultPhysics_,
                            .appliedMaxSlope = simulation.mesh()->maxTerrainSlope(),
@@ -517,11 +518,14 @@ void Application::updateDisplay(const InputFrame& input, Uint64 now)
 
 void Application::endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera)
 {
+    const auto& world = options_.previewMarkers ? visible : session_.simulation().frame();
+    const auto goals = indicesOf<GoalAltar>(session_.level().objects);
     menu_.status({.input = input,
                   .diagnostics = input_.diagnostics(),
-                  .world = options_.previewMarkers ? visible : session_.simulation().frame(),
+                  .world = world,
                   .stats = frameTimings_.stats(),
                   .checkpointCount = session_.level().checkpointCount(),
+                  .ballInGoal = !goals.empty() && world.objects[goals.front()].occupied,
                   .camera = camera,
                   .display = display_,
                   .hasTouch = touchPresent_,

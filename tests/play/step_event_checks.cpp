@@ -23,7 +23,7 @@ void captureEventChecks()
         events.each<CheckpointCaptured>(
             [&](const CheckpointCaptured& capture)
             {
-                expect(capture.index == 1 && board.frame().activeCheckpoint == 1,
+                expect(capture.object == 1 && board.frame().respawnObject == 1,
                        "A capture names the checkpoint that has just become active");
             });
     }
@@ -43,7 +43,7 @@ void finishEventChecks()
         const auto events = board.step({});
         all.append(events);
         if (events.has<RunFinished>())
-            expect(board.frame().goal == GoalState::Complete, "The finish is reported on the final tick");
+            expect(board.frame().finished, "The finish is reported on the final tick");
     }
     expect(all.count<RunFinished>() == 1, "A completed run reports the finish once");
 }

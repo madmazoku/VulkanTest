@@ -33,13 +33,13 @@ struct BallLanded : GameEvent
 
 struct CheckpointCaptured : GameEvent
 {
-    explicit CheckpointCaptured(std::size_t checkpoint) : index(checkpoint) {}
+    explicit CheckpointCaptured(std::size_t checkpoint) : object(checkpoint) {}
     EventType type() const override
     {
         return EventType::CheckpointCaptured;
     }
 
-    std::size_t index; // Among the checkpoints of the level.
+    std::size_t object; // Its place in LevelLayout::objects.
 };
 
 struct BallLost : GameEvent

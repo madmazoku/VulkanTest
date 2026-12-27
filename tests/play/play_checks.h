@@ -1,6 +1,7 @@
 #pragma once
 #include "check.h"
 #include "simulation_steps.h"
+#include <optional>
 namespace vt::checks
 {
 constexpr unsigned captureDurationTicks = 3 * BoardSimulation::ticksPerSecond / 10; // 0.3 seconds.
@@ -10,6 +11,15 @@ inline StepEvents steerTo(BoardSimulation& board, glm::vec2 target)
 {
     const auto& ball = board.frame().ball;
     return board.step({(target - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35});
+}
+
+// The object that the ball is activating, if any.
+inline std::optional<std::size_t> heldObject(const WorldFrame& frame)
+{
+    for (std::size_t i = 0; i < frame.objects.size(); ++i)
+        if (frame.objects[i].hold > 0)
+            return i;
+    return {};
 }
 
 // checkpoint_checks.cpp
@@ -52,6 +62,11 @@ void runClockChecks();
 void coastingChecks();
 void frameBounceChecks();
 void boardAccelerationChecks();
+
+// object_event_checks.cpp
+void respawnPointChecks();
+void customObjectChecks();
+void runCopyChecks();
 
 // settings_checks.cpp
 void physicsSettingsChecks();

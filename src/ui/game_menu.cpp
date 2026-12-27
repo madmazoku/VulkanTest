@@ -58,7 +58,7 @@ void GameMenu::drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuC
     commands.calibrate = hudButton(widgets, "Neutral");
     if (open_)
         return;
-    if (view.goal == GoalState::Complete)
+    if (view.finished)
     {
         widgets.continueRowIfWider(150);
         commands.newLayout = hudButton(widgets, "Next layout");
@@ -125,6 +125,6 @@ void GameMenu::status(const StatusView& view) const
         ImGui::TextDisabled("Marker preview");
         return;
     }
-    drawGoalHint(view.world, view.input.source);
+    drawGoalHint(view);
 }
 } // namespace vt

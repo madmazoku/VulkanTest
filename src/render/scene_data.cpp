@@ -1,6 +1,7 @@
 #include "render/scene_data.h"
 #include "level/altar.h"
 #include "play/hold_trigger.h"
+#include "view/altar_sites.h"
 #include "view/lava_flash.h"
 #include <cstdint>
 #include <glm/common.hpp>
@@ -56,35 +57,33 @@ glm::uvec2 packRunes(const AltarRunePhrase& phrase)
 void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame& world,
                 const AltarPulses::Strengths& pulses)
 {
-    const auto place = [&scene](std::size_t site, const BoardObject* object) -> gpu::AltarData&
+    scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(startTint);
+    scene.altars[gpu::startSite].highlight = 1;
+    scene.altars[gpu::goalSite].tint = glm::convertSRGBToLinear(goalTint(world.finished));
+    // A site without an altar keeps a zero radius.
+    for (const auto& [site, object] : altarSites(level.objects))
     {
+        const auto& source = *level.objects[object];
+        const auto& state = world.objects[object];
+        const bool respawnsHere = world.respawnObject == object;
         auto& altar = scene.altars[site];
-        if (object) // A site without an altar keeps a zero radius.
+        altar.center = source.seat().center;
+        altar.radius = source.seat().radius;
+        if (site == gpu::startSite)
+            altar.highlight = respawnsHere ? 1.f : 0.f;
+        else if (site == gpu::goalSite)
         {
-            altar.center = object->seat().center;
-            altar.radius = object->seat().radius;
+            altar.progress = state.hold;
+            altar.capture = world.finished ? 2.f : state.occupied ? 1.f : 0.f;
         }
-        return altar;
-    };
-    auto& start = place(gpu::startSite, firstOf<StartAltar>(level.objects));
-    start.tint = glm::convertSRGBToLinear(startTint);
-    start.highlight = world.activeCheckpoint ? 0.f : 1.f;
-
-    auto& goal = place(gpu::goalSite, firstOf<GoalAltar>(level.objects));
-    goal.progress = world.goalHold;
-    goal.tint = glm::convertSRGBToLinear(goalTint(world.goal));
-    goal.capture = world.goal == GoalState::Complete ? 2.f : world.goal == GoalState::InGoal ? 1.f : 0.f;
-
-    const auto checkpoints = objectsOf<CheckpointAltar>(level.objects);
-    for (std::size_t i = 0; i < checkpoints.size(); ++i)
-    {
-        const bool inZone =
-            world.chargingCheckpoint == i || ballInZone(checkpoints[i]->holdRule()->zone, world);
-        auto& checkpoint = place(gpu::firstCheckpointSite + i, checkpoints[i]);
-        checkpoint.progress = checkpointProgress(world, i);
-        checkpoint.tint = glm::convertSRGBToLinear(checkpointTint(world.activeCheckpoint == i));
-        checkpoint.highlight = world.visitedCheckpoints[i] ? 1.f : 0.f;
-        checkpoint.capture = inZone ? 1.f : 0.f;
+        else
+        {
+            const bool inZone = state.hold > 0 || ballInZone(source.holdRule()->zone, world);
+            altar.progress = checkpointProgress(world, object);
+            altar.tint = glm::convertSRGBToLinear(checkpointTint(respawnsHere));
+            altar.highlight = state.visited ? 1.f : 0.f;
+            altar.capture = inZone ? 1.f : 0.f;
+        }
     }
 
     const auto phrases = altarRunePhrases(level.floorPatternSeed);
@@ -103,9 +102,9 @@ float cupRadius(const BoardObjects& objects)
 }
 } // namespace
 
-glm::vec3 goalTint(GoalState goal)
+glm::vec3 goalTint(bool finished)
 {
-    return goal == GoalState::Complete ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
+    return finished ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
 }
 
 glm::vec3 checkpointTint(bool active)
@@ -113,11 +112,9 @@ glm::vec3 checkpointTint(bool active)
     return active ? respawnTint : inactiveCheckpointTint;
 }
 
-float checkpointProgress(const WorldFrame& world, std::size_t index)
+float checkpointProgress(const WorldFrame& world, std::size_t object)
 {
-    if (world.activeCheckpoint == index)
-        return 1.f;
-    return world.chargingCheckpoint == index ? world.checkpointHold : 0.f;
+    return world.respawnObject == object ? 1.f : world.objects[object].hold;
 }
 
 bool ballAboveLava(const WorldFrame& world)

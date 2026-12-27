@@ -113,7 +113,7 @@ void drawMeasurements(const StatusView& view)
                     glm::degrees(view.input.physicalTilt.forward));
     const glm::vec2 tilt = glm::degrees(view.world.tiltRadians);
     ImGui::Text("Board tilt %+.1f / %+.1f deg", tilt.x, tilt.y);
-    ImGui::Text("Speed %.2f u/s | Spin %.2f rad/s", glm::length(view.world.ball.velocity),
+    ImGui::Text("Speed %.2f m/s | Spin %.2f rad/s", glm::length(view.world.ball.velocity),
                 glm::length(view.world.ball.angularVelocity));
     ImGui::Text("Spin Z %+.2f rad/s", view.world.ball.angularVelocity.z);
     if (!view.world.floorContact && !view.world.falling)
@@ -126,19 +126,20 @@ void drawMeasurements(const StatusView& view)
                                                   IM_COL32(8, 15, 24, 150), gap.y);
 }
 
-void drawGoalHint(const WorldFrame& world, InputSource source)
+void drawGoalHint(const StatusView& view)
 {
-    if (world.goal == GoalState::Complete)
+    const auto& world = view.world;
+    if (world.finished)
         ImGui::TextColored(winText, "Goal reached!");
     else if (world.falling)
         ImGui::TextColored(lossText, "Ball lost");
-    else if (world.goal == GoalState::InGoal)
+    else if (view.ballInGoal)
         ImGui::TextColored(goldText, "Level the board to settle");
     else
     {
         ImGui::TextColored(goldText, "Roll to the gold ring");
         if (world.tick < 180 || glm::length(world.ball.velocity) < 0.03f)
-            drawTiltHint(source);
+            drawTiltHint(view.input.source);
     }
 }
 } // namespace vt

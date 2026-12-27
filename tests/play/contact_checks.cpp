@@ -274,7 +274,7 @@ void airborneCheckpointChecks()
         const auto& frame = run.frame();
         if (glm::distance(glm::vec2(frame.ball.position), zone.center) < zone.radius && !frame.floorContact)
             ++airborneCheckpointTicks;
-        expect(frame.checkpointHold == 0 && !frame.chargingCheckpoint && !frame.activeCheckpoint,
+        expect(!heldObject(frame) && !frame.respawnObject,
                "Crossing a checkpoint in the air never charges it");
     }
     expect(airborneCheckpointTicks >= captureDurationTicks && run.frame().ball.position.x >= 2.5f &&

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/floor_seat.h"
+#include <cstddef>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -24,9 +25,24 @@ struct HoldRule
     unsigned ticks = 1;
 };
 
+// What an object may change in the current run. The simulation implements it for each object in turn.
+class RunControl
+{
+  public:
+    // From now on a lost ball returns to the centre of the object.
+    virtual void respawnHere() = 0;
+    // Remembers that the object was visited and reports it.
+    virtual void captureCheckpoint() = 0;
+    // Stops the ball and the clock.
+    virtual void finish() = 0;
+
+  protected:
+    ~RunControl() = default;
+};
+
 // Something fixed to the board. The seat tells the mesh builder how to join it to the terrain.
-// A derived class brings its own seat, trigger and data. Drawing belongs to the view and the renderer,
-// the consequences of activation belong to the simulation.
+// A derived class brings its own seat, trigger, data and behaviour. Drawing belongs to the view and the
+// renderer. The object itself never changes: its state in a run is an ObjectState of the simulation.
 class BoardObject
 {
   public:
@@ -50,6 +66,12 @@ class BoardObject
         return {};
     }
 
+    // The events of a run. By default an object ignores them.
+    // The run starts. The ball is not on the board yet.
+    virtual void onRunStart(RunControl&) const {}
+    // The ball has met the hold rule. Not sent while the ball already respawns here.
+    virtual void onHold(RunControl&) const {}
+
   protected:
     BoardObject(FloorSeat seat, float outerRadius) : seat_(std::move(seat)), outerRadius_(outerRadius) {}
 
@@ -67,6 +89,16 @@ template <typename Object> std::vector<const Object*> objectsOf(const BoardObjec
     for (const auto& object : objects)
         if (const auto* match = dynamic_cast<const Object*>(object.get()))
             result.push_back(match);
+    return result;
+}
+
+// The places of these objects in the list. They number the object states of a run.
+template <typename Object> std::vector<std::size_t> indicesOf(const BoardObjects& objects)
+{
+    std::vector<std::size_t> result;
+    for (std::size_t i = 0; i < objects.size(); ++i)
+        if (dynamic_cast<const Object*>(objects[i].get()))
+            result.push_back(i);
     return result;
 }
 

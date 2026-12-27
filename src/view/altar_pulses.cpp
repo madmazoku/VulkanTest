@@ -1,4 +1,5 @@
 #include "view/altar_pulses.h"
+#include "view/altar_sites.h"
 #include <algorithm>
 #include <glm/common.hpp>
 
@@ -25,15 +26,17 @@ float completionPulse(float age)
 }
 } // namespace
 
-AltarPulses::Strengths AltarPulses::update(const WorldFrame& world, float seconds)
+AltarPulses::Strengths AltarPulses::update(const BoardObjects& objects, const WorldFrame& world,
+                                           float seconds)
 {
-    const bool goalComplete = world.goal == GoalState::Complete;
-    if (goalComplete && !goalComplete_)
-        startSeconds_[gpu::goalSite] = seconds;
-    if (world.activeCheckpoint && world.activeCheckpoint != activeCheckpoint_)
-        startSeconds_[gpu::firstCheckpointSite + *world.activeCheckpoint] = seconds;
-    goalComplete_ = goalComplete;
-    activeCheckpoint_ = world.activeCheckpoint;
+    const bool finishing = world.finished && !finished_;
+    const bool moved = world.respawnObject != respawnObject_;
+    for (const auto& [site, object] : altarSites(objects))
+        if (site == gpu::goalSite ? finishing
+                                  : site != gpu::startSite && moved && world.respawnObject == object)
+            startSeconds_[site] = seconds;
+    finished_ = world.finished;
+    respawnObject_ = world.respawnObject;
 
     Strengths strengths{};
     for (std::size_t i = 0; i < strengths.size(); ++i)

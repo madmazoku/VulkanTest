@@ -108,6 +108,11 @@ StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
 {
 }
 
+void StartAltar::onRunStart(RunControl& run) const
+{
+    run.respawnHere();
+}
+
 GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
     : BoardObject(goalSeat(center, radius, cupDepth), gpu::goalArrowReach * radius)
 {
@@ -118,6 +123,11 @@ std::optional<HoldRule> GoalAltar::holdRule() const
     return HoldRule{{seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed}, goalSettleTicks};
 }
 
+void GoalAltar::onHold(RunControl& run) const
+{
+    run.finish();
+}
+
 CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
     : BoardObject(checkpointSeat(center, radius), gpu::checkpointArrowReach * radius)
 {
@@ -126,6 +136,12 @@ CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
 std::optional<HoldRule> CheckpointAltar::holdRule() const
 {
     return HoldRule{{seat().center, seat().radius * gpu::checkpointChannelRadius}, checkpointTicks};
+}
+
+void CheckpointAltar::onHold(RunControl& run) const
+{
+    run.captureCheckpoint();
+    run.respawnHere();
 }
 
 StartPlace startPlace(const LevelDefinition& level)

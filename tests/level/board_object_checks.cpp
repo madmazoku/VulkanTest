@@ -1,6 +1,7 @@
 #include "level/altar.h"
 #include "level_checks.h"
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace vt::checks
@@ -12,6 +13,40 @@ class Decoration : public BoardObject
   public:
     Decoration() : BoardObject({}, 1) {}
 };
+
+// Writes down what an object asks for: r(espawn), c(apture) or f(inish).
+class RequestLog final : public RunControl
+{
+  public:
+    void respawnHere() override
+    {
+        requests += 'r';
+    }
+    void captureCheckpoint() override
+    {
+        requests += 'c';
+    }
+    void finish() override
+    {
+        requests += 'f';
+    }
+
+    std::string requests;
+};
+
+std::string onRunStart(const BoardObject& object)
+{
+    RequestLog log;
+    object.onRunStart(log);
+    return log.requests;
+}
+
+std::string onHold(const BoardObject& object)
+{
+    RequestLog log;
+    object.onHold(log);
+    return log.requests;
+}
 } // namespace
 
 void boardObjectChecks()
@@ -38,6 +73,13 @@ void boardObjectChecks()
 
     expect(!Decoration().holdRule(), "An object needs no trigger");
 
+    expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
+           "Only the start decides where a run begins");
+    expect(onHold(goal) == "f" && onHold(checkpoint) == "cr",
+           "The goal finishes the run, a checkpoint is captured and takes the ball back");
+    expect(onRunStart(Decoration()).empty() && onHold(Decoration()).empty(),
+           "An object ignores the events of a run by default");
+
     const auto first = std::make_shared<CheckpointAltar>(glm::vec2(0, 1)),
                second = std::make_shared<CheckpointAltar>(glm::vec2(0, -1)),
                third = std::make_shared<CheckpointAltar>(glm::vec2(2, -1));
@@ -45,7 +87,8 @@ void boardObjectChecks()
                      std::make_shared<StartAltar>(glm::vec2(3, 1)), third};
     expect(objectsOf<CheckpointAltar>(level.objects) ==
                    std::vector<const CheckpointAltar*>{first.get(), second.get(), third.get()} &&
-               level.checkpointCount() == 3,
+               level.checkpointCount() == 3 &&
+               indicesOf<CheckpointAltar>(level.objects) == std::vector<std::size_t>{0, 2, 4},
            "A board takes any number of checkpoints and keeps their order");
     expect(firstOf<StartAltar>(level.objects) && !firstOf<GoalAltar>(level.objects),
            "An altar is found by its class");

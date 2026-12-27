@@ -50,6 +50,39 @@ bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
 }
 } // namespace
 
+class BoardSimulation::ObjectRun final : public RunControl
+{
+  public:
+    ObjectRun(WorldFrame& frame, std::size_t object, StepEvents& events)
+        : frame_(frame), object_(object), events_(events)
+    {
+    }
+
+    void respawnHere() override
+    {
+        frame_.respawnObject = object_;
+    }
+    void captureCheckpoint() override
+    {
+        frame_.objects[object_].visited = true;
+        events_.add(CheckpointCaptured(object_));
+    }
+    void finish() override
+    {
+        frame_.finished = true;
+        frame_.ball.velocity = {};
+        frame_.ball.angularVelocity = glm::vec3(0);
+        if (frame_.floorContact)
+            frame_.floorContact->tangentialSpeed = 0;
+        events_.add(RunFinished());
+    }
+
+  private:
+    WorldFrame& frame_;
+    std::size_t object_;
+    StepEvents& events_;
+};
+
 BoardSimulation::BoardSimulation(LevelDefinition level)
 {
     reset(level);
@@ -66,29 +99,25 @@ void BoardSimulation::reset(LevelDefinition level)
     level_ = level;
     frame_ = {};
     start_ = startPlace(level_);
-    respawnPoint_ = start_.center;
-    spawnBall(respawnPoint_);
-
-    goalZone_ = {};
-    if (const auto* goal = firstOf<GoalAltar>(level_.objects))
-        goalZone_ = {goal->seat().center, goal->seat().radius};
+    frame_.objects.resize(level_.objects.size());
     heldObjects_.clear();
-    for (const auto& object : level_.objects)
+    StepEvents events; // Nothing is reported before the first step.
+    for (std::size_t i = 0; i < level_.objects.size(); ++i)
     {
-        std::optional<std::size_t> checkpoint;
-        if (dynamic_cast<const CheckpointAltar*>(object.get()))
-        {
-            checkpoint = frame_.visitedCheckpoints.size();
-            frame_.visitedCheckpoints.push_back(false);
-        }
-        if (const auto rule = object->holdRule())
-            heldObjects_.push_back({object, rule->zone, HoldTrigger(rule->ticks), checkpoint});
+        const auto& object = *level_.objects[i];
+        ObjectRun run(frame_, i, events);
+        object.onRunStart(run);
+        if (const auto rule = object.holdRule())
+            heldObjects_.push_back({i, rule->zone, HoldTrigger(rule->ticks)});
     }
+    spawnBall();
     lossTicks_ = 0;
 }
 
-void BoardSimulation::spawnBall(glm::vec2 spawn)
+void BoardSimulation::spawnBall()
 {
+    const glm::vec2 spawn =
+        frame_.respawnObject ? level_.objects[*frame_.respawnObject]->seat().center : level_.spawn;
     frame_.ball = {};
     frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + ballRadius);
     frame_.lavaContactTick.reset();
@@ -113,9 +142,9 @@ float BoardSimulation::hopSpeed() const
 
 StepEvents BoardSimulation::step(const StepInput& input)
 {
-    // The board keeps following the controller after the goal is complete; only the ball stays settled.
+    // The board keeps following the controller after the run is finished; only the ball stays settled.
     frame_.tiltRadians = finiteTilt(input.tilt, input.maxAngleDegrees);
-    if (frame_.goal == GoalState::Complete)
+    if (frame_.finished)
         return {};
     ++frame_.tick;
     if (input.liftSpeed > 0 && frame_.floorContact && !frame_.falling)
@@ -182,7 +211,7 @@ bool BoardSimulation::advanceFall(StepEvents& events)
     ++lossTicks_;
     if (lossTicks_ < lossPresentationTicks)
         return false;
-    spawnBall(respawnPoint_);
+    spawnBall();
     frame_.falling = false;
     ++frame_.respawns;
     lossTicks_ = 0;
@@ -192,60 +221,18 @@ bool BoardSimulation::advanceFall(StepEvents& events)
 
 void BoardSimulation::updateObjects(StepEvents& events)
 {
-    frame_.goal = ballInZone(goalZone_, frame_) ? GoalState::InGoal : GoalState::Outside;
-    for (auto& held : heldObjects_)
-        if (held.trigger.advance(canActivate(held) && ballInZone(held.zone, frame_)))
-            activate(held, events);
-    showHolds();
-}
-
-bool BoardSimulation::canActivate(const HeldObject& held) const
-{
-    return !held.checkpoint || frame_.activeCheckpoint != held.checkpoint;
-}
-
-void BoardSimulation::activate(const HeldObject& held, StepEvents& events)
-{
-    if (held.checkpoint)
-        captureCheckpoint(*held.checkpoint, held.object->seat().center, events);
-    else if (dynamic_cast<const GoalAltar*>(held.object.get()))
-        finishRun(events);
-}
-
-void BoardSimulation::captureCheckpoint(std::size_t index, glm::vec2 center, StepEvents& events)
-{
-    frame_.activeCheckpoint = index;
-    frame_.visitedCheckpoints[index] = true;
-    respawnPoint_ = center;
-    events.add(CheckpointCaptured(index));
-}
-
-void BoardSimulation::finishRun(StepEvents& events)
-{
-    frame_.goal = GoalState::Complete;
-    frame_.ball.velocity = {};
-    frame_.ball.angularVelocity = glm::vec3(0);
-    frame_.floorContact->tangentialSpeed = 0;
-    events.add(RunFinished());
-}
-
-void BoardSimulation::showHolds()
-{
-    frame_.chargingCheckpoint.reset();
-    frame_.checkpointHold = 0;
-    for (const auto& held : heldObjects_)
+    for (std::size_t i = 0; i < level_.objects.size(); ++i)
     {
-        const float progress = held.trigger.progress();
-        if (held.checkpoint)
-        {
-            if (!canActivate(held) || progress <= 0)
-                continue;
-            frame_.chargingCheckpoint = held.checkpoint;
-            frame_.checkpointHold = progress;
-        }
-        else if (dynamic_cast<const GoalAltar*>(held.object.get()))
-            frame_.goalHold = progress;
+        const auto& seat = level_.objects[i]->seat();
+        frame_.objects[i].occupied = ballInZone({seat.center, seat.radius}, frame_);
     }
+    for (auto& held : heldObjects_)
+        if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
+        {
+            ObjectRun run(frame_, held.index, events);
+            level_.objects[held.index]->onHold(run);
+        }
+    for (const auto& held : heldObjects_)
+        frame_.objects[held.index].hold = frame_.respawnObject == held.index ? 0.f : held.trigger.progress();
 }
-
 } // namespace vt

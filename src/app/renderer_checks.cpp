@@ -1,4 +1,5 @@
 #include "app/renderer_checks.h"
+#include "level/altar.h"
 #include "view/lava_flash.h"
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
@@ -71,24 +72,21 @@ bool hopScene(unsigned frame)
 }
 
 // Fill, activate, revisit: the progress of both checkpoints during the marker sweeps.
-void poseCheckpointCapture(unsigned frame, WorldFrame& visible)
+void poseCheckpointCapture(unsigned frame, const BoardObjects& objects, WorldFrame& visible)
 {
+    const auto checkpoints = indicesOf<CheckpointAltar>(objects);
+    auto &first = visible.objects[checkpoints[0]], &second = visible.objects[checkpoints[1]];
     if (frame < markerSweepFrames)
     {
-        visible.checkpointHold = float(frame) / float(markerSweepFrames);
+        second.hold = float(frame) / float(markerSweepFrames);
         return;
     }
     constexpr unsigned firstRevisitFrame = 50, activationFrame = 76;
-    visible.activeCheckpoint = frame < activationFrame ? 1 : 0;
-    visible.visitedCheckpoints[1] = true;
-    visible.chargingCheckpoint.reset();
-    visible.checkpointHold = 0;
+    visible.respawnObject = checkpoints[frame < activationFrame ? 1 : 0];
+    second.visited = true;
+    second.hold = 0;
     if (within(frame, firstRevisitFrame, activationFrame))
-    {
-        visible.chargingCheckpoint = 0;
-        visible.checkpointHold =
-            float(frame - firstRevisitFrame) / float(activationFrame - firstRevisitFrame);
-    }
+        first.hold = float(frame - firstRevisitFrame) / float(activationFrame - firstRevisitFrame);
 }
 
 // Seed 913: a beacon, a partly hidden shaft, a view along a rounded wall and a separate wall
@@ -291,13 +289,18 @@ LevelDefinition partitionLevel(float wallY)
 void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec2 point)
 {
     visible.grassTrail = {}; // The pose does not follow the simulated contact path.
-    visible.visitedCheckpoints = {true, false};
-    visible.activeCheckpoint = 0;
-    visible.chargingCheckpoint = 1;
-    visible.checkpointHold = .56f;
+    // Boards without altars take the rest of the pose only.
+    const auto& objects = session.level().objects;
+    visible.objects.assign(objects.size(), {});
+    for (const auto goal : indicesOf<GoalAltar>(objects))
+        visible.objects[goal] = {.occupied = true, .hold = .64f};
+    if (const auto checkpoints = indicesOf<CheckpointAltar>(objects); checkpoints.size() >= 2)
+    {
+        visible.respawnObject = checkpoints[0];
+        visible.objects[checkpoints[0]].visited = true;
+        visible.objects[checkpoints[1]].hold = .56f;
+    }
     visible.ball.position = {point, session.simulation().mesh()->floorHeight(point) + ballRadius};
-    visible.goal = GoalState::InGoal;
-    visible.goalHold = .64f;
     visible.falling = false;
 }
 
@@ -343,7 +346,7 @@ void RendererChecks::poseMarkers(WorldFrame& visible, const GameSession& session
     if (frame_ < firstBeaconFrame)
     {
         poseMarkerPreview(visible, session);
-        poseCheckpointCapture(frame_, visible);
+        poseCheckpointCapture(frame_, session.level().objects, visible);
         return;
     }
     poseMarkerPreview(visible, session, sightPoint(frame_));
