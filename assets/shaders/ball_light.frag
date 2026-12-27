@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-#include "board_scene.glsl"
+#include "board_bindings.glsl"
 #include "color_space.glsl"
 #include "optical_material.glsl"
 #include "diffuse_source.glsl"

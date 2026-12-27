@@ -1,4 +1,8 @@
-#include "../../src/shared/shader_interface.h"
+#ifndef VULKANTEST_BOARD_SCENE_GLSL
+#define VULKANTEST_BOARD_SCENE_GLSL
 
-layout(set = 0, binding = sceneBinding) uniform SceneBlock { SceneData scene; };
+#include "board_bindings.glsl"
+
 layout(push_constant) uniform DrawBlock { DrawData draw; };
+
+#endif

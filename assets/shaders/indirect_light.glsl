@@ -1,8 +1,5 @@
 // All visibility queries here are in board space. Fog and the viewing camera
 // never choose which surfaces exchange light.
-layout(set = 0, binding = geometryMapBinding) uniform sampler2D geometryMap;
-layout(set = 0, binding = ballLightBinding) uniform sampler2D ballLightMap;
-
 vec4 geometry(vec2 point) {
     return textureLod(geometryMap, boardUV(point), 0.0);
 }
@@ -111,7 +108,7 @@ vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
         open *= smoothstep(0.0, 0.2, dot(normal, -direction));
         if (open <= 0.0) continue;
         vec3 markerEmission;
-        vec3 color = floorPaint(xy, true, mat2(dx, dy), false, markerEmission).color;
+        vec3 color = floorPaint(xy, true, mat2(dx, dy), false, normal, vec3(0.0, 0.0, 1.0), markerEmission).color;
         color = reliefColor(color, q.z);
         float blocked = textureLod(contactMap, boardUV(xy), 0.0).r;
         sum += open * vec4(diffuseSource(q, normal, color, blocked) + markerEmission, 1.0);

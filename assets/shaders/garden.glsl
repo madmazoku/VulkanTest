@@ -1,12 +1,4 @@
-// See src/shared/texture_layers.h for the layers.
-layout(set = 0, binding = gardenBinding) uniform sampler2DArray garden;
-
-// Shared layouts live in src/shared/shader_interface.h.
-layout(std430, set = 0, binding = gardenGridBinding) readonly buffer GardenGrid {
-    GardenHeader header;
-    GardenGroup groups[];
-} gardenGrid;
-
+// See src/shared/texture_layers.h and src/shared/shader_interface.h for layouts.
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
 
 // Direct and reflected light share the slow patch color. The two scales and

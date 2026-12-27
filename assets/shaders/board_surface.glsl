@@ -69,7 +69,7 @@ BoardFinish groundFinish(Fragment f, int surface, float coating) {
     vec3 markerEmission = vec3(0.0);
     if (coating > 0.0) {
         paint = floorPaint(openFloor ? materialPoint : localPosition.xy, openFloor, f.groundGrad, true,
-                           markerEmission);
+                           localDirection, f.eye, markerEmission);
         if (wall) bankPaint(paint, f.footprint);
     }
     float roughness = shaft ? mix(0.88, paint.roughness, coating) : paint.roughness;

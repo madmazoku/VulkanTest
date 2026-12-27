@@ -1,5 +1,3 @@
-layout(set = 0, binding = sightMaskBinding) uniform sampler2D sightMask;
-
 // Every surface in the same board-space column shares one fog transition.
 vec2 sightAt(vec2 p) {
     vec2 field = textureLod(sightMask, p * scene.sight.scale + 0.5, 0.0).rg;

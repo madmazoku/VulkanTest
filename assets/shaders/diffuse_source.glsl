@@ -1,14 +1,5 @@
 // Evaluate only incoming light at a secondary point. Never read the receiver's
 // bounce here: this is a single diffuse reflection, with no temporal feedback.
-layout(set = 0, binding = shadowMapBinding) uniform sampler2DShadow shadowMap;
-layout(set = 0, binding = contactMapBinding) uniform sampler2D contactMap;
-
-// Shared by the main and sphere-radiance passes. Layout in src/shared/shader_interface.h.
-layout(std430, set = 0, binding = lavaLightsBinding) readonly buffer LavaLights {
-    uvec2 ranges[lavaLightSide * lavaLightSide];
-    LavaLightDisk disks[];
-} pits;
-
 uvec2 pitRange(vec2 point) {
     ivec2 tile = clamp(ivec2(float(lavaLightSide) * (point / scene.boardSize + 0.5)),
                        ivec2(0), ivec2(lavaLightSide - 1));

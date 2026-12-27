@@ -218,10 +218,11 @@ float carvingHeight(int site, vec2 p, float lod) {
     return textureLod(garden, vec3(p / altarSpan + 0.5, altarHeightLayer), lod)[altarKind(site)];
 }
 
-vec2 carvingHit(int site, vec2 p, float relief, float footprint, out float shade) {
-    vec3 n = normalize(localDirection);
+vec2 carvingHit(int site, vec2 p, float relief, float footprint, vec3 surfaceNormal, vec3 viewDir,
+                 out float shade) {
     mat3 toBoard = mat3(scene.worldToBoard);
-    vec3 view = toBoard * normalize(scene.eye - worldPosition);
+    vec3 n = normalize(surfaceNormal);
+    vec3 view = toBoard * viewDir;
     float facing = dot(n, view);
     float depth = altarReliefDepth * relief * smoothstep(0.1, 0.52, facing) *
                   (1.0 - smoothstep(0.025, 0.085, footprint));

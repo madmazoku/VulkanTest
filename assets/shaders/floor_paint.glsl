@@ -33,7 +33,8 @@ FloorBlend floorBlend(vec2 point) {
 
 // Finish of the floor, also carried over the lip of a pit and up the bank at the foot of a wall.
 // Apply the same priorities as BoardMesh::materialAt. Altars are drawn on the open floor only.
-SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out vec3 emission) {
+SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3 surfaceNormal,
+                        vec3 viewDir, out vec3 emission) {
     emission = vec3(0.0);
     bool cup = distance(point, scene.altars[goalSite].center) < scene.cupRadius;
     FloorBlend blend = floorBlend(point);
@@ -60,7 +61,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
         float aa = clamp(footprint, 0.006, 0.08);
         float jointShade = 1.0;
         if (detail && d > -0.10) {
-            p = carvingHit(site, p, relief, footprint, jointShade);
+            p = carvingHit(site, p, relief, footprint, surfaceNormal, viewDir, jointShade);
             d = altarEdge(site, p);
         }
         coverage = smoothstep(-aa, aa, d);

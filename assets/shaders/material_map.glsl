@@ -1,13 +1,4 @@
 // Materials of the floor. Read the nodes in the same way as MaterialMap::at.
-layout(std430, set = 0, binding = materialMapBinding) readonly buffer MaterialMap {
-    uint nodes[];
-} materialMap;
-
-// The whole table of the board, by the number of the material.
-layout(std430, set = 0, binding = materialLooksBinding) readonly buffer MaterialLooks {
-    MaterialLook looks[];
-} materials;
-
 struct FloorMaterial {
     int id;
     int neighbor; // Behind the nearest border, or the same material when it is far away.
