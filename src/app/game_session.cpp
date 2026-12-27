@@ -53,9 +53,11 @@ void GameSession::dropPendingInput()
     pendingLift_ = 0;
 }
 
-void GameSession::restart()
+void GameSession::restart(FogReset fog)
 {
     simulation_.reset(simulation_.level());
+    if (fog == FogReset::Clear)
+        fog_.restart();
     hold();
 }
 

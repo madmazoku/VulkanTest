@@ -6,6 +6,12 @@
 
 namespace vt
 {
+enum class FogReset
+{
+    Clear,
+    Keep
+};
+
 // One run on one board, together with everything derived from that board.
 class GameSession
 {
@@ -38,8 +44,8 @@ class GameSession
     void hold();
     void dropPendingInput();
 
-    // Starts the same board again. The explored area is kept.
-    void restart();
+    // Starts the same board again. By default, explored memory is cleared for the new attempt.
+    void restart(FogReset fog = FogReset::Clear);
     void adopt(LoadedBoard next);
     // Builds the level at once. Used by scripted scenes.
     void show(const LevelDefinition& level, bool wallsBlockView = true);

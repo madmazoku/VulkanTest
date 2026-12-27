@@ -481,7 +481,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
         break;
     }
     case firstHopFrame:
-        session.restart();
+        session.restart(FogReset::Keep);
         break;
     // Show both sides of the partition only here so fog cannot hide a lighting leak.
     case firstPartitionFrame:

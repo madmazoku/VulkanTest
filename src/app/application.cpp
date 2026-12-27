@@ -480,7 +480,6 @@ void Application::applyBoardCommands(const MenuCommands& commands)
         session_.restart();
     if (commands.restart)
     {
-        session_.fog().restart();
         resetZoom();
         pinch_.reset();
         menu_.close();

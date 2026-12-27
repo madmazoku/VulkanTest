@@ -170,13 +170,18 @@ void restartChecks()
     GameSession session(LevelDefinition{});
     const auto mesh = session.simulation().mesh();
     const glm::vec3 home = ball(session).position;
-    const FogClock fog = session.fog();
+    FogClock fog = session.fog();
     session.advance(tiltedInput(), maxAngle, 60.5f * step, true);
-    session.restart();
+    session.restart(FogReset::Keep);
     expect(tick(session) == 0 && shownPosition(session) == home, "A restart shows the ball at the start");
     expect(session.simulation().mesh() == mesh && session.drawing().mesh == mesh,
            "A restart keeps the board");
-    expect(session.fog().sameAttempt(fog), "A restart keeps the explored area");
+    expect(session.fog().sameAttempt(fog), "A restart can keep the explored area when requested");
+    fog = session.fog();
+    session.advance(tiltedInput(), maxAngle, 10.5f * step, true);
+    session.restart();
+    expect(tick(session) == 0 && !session.fog().sameAttempt(fog),
+           "A default restart clears the explored area for a new attempt");
 }
 
 std::vector<glm::vec2> visibleArea(GameSession& session)
