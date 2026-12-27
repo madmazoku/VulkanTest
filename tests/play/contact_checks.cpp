@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <glm/geometric.hpp>
 #include <optional>
+#include <vector>
 
 namespace vt::checks
 {
@@ -120,6 +121,21 @@ void floorMaterialChecks()
                pair.slidingFriction == reverse.slidingFriction && pair.restitution == reverse.restitution &&
                pair.rollingResistance == reverse.rollingResistance,
            "Contact material mixing is symmetric and preserves the baseline wall restitution");
+
+    // Roll through a blob with a clearing in the middle.
+    const auto mixed = makeMaterialLevel();
+    BoardSimulation ride(mixed);
+    std::vector<BoardMaterial> crossed;
+    for (int i = 0; i < 600 && ride.frame().ball.position.x < 4; ++i)
+    {
+        steps(ride, 1, {1, 0});
+        const auto& contact = ride.frame().floorContact;
+        if (contact && (crossed.empty() || crossed.back() != contact->material))
+            crossed.push_back(contact->material);
+    }
+    const auto lawn = BoardMaterial::Smooth, basalt = mixed.materialRegions[0].material;
+    expect(basalt > BoardMaterial::Cup && crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
+           "The ball feels an added material exactly inside its contours");
 }
 
 void wallImpactChecks()

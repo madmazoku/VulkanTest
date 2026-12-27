@@ -40,7 +40,7 @@ struct SurfaceMaterial
     float grain = 0;         // How strongly rolling over it is felt, from 0 to 1.
     bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
     FloorCover cover = FloorCover::Plain;
-    glm::vec3 color{1}; // In sRGB. Only a plain cover and the sides of a pit use it.
+    glm::vec3 color{1}; // In sRGB. Paints a plain cover and the sides of a pit, tints the stones of gravel.
     bool operator==(const SurfaceMaterial&) const = default;
 };
 

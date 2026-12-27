@@ -66,6 +66,23 @@ void regionShapeChecks()
            "Both sides of a border know the other material and the distance to it");
     expect(open.neighbor == open.material && std::abs(open.depth - gpu::materialReach) < .001f,
            "Far from a border there is no neighbour");
+
+    const std::vector<glm::vec2> left{{-2, -2}, {0, -2}, {0, 2}, {-2, 2}};
+    const std::vector<glm::vec2> right{{0, -2}, {2, -2}, {2, 2}, {0, 2}};
+    level.materialRegions = {{BoardMaterial::Grip, {left}}, {added, {right}}};
+    const MaterialMap touching(level);
+    expect(touching.at({-.2f, 0}).neighbor == added && touching.at({.2f, 0}).neighbor == BoardMaterial::Grip,
+           "Regions with a common side are neighbours without the ground between them");
+    // The side runs through the nodes of the map, where the distance to it is zero.
+    bool covered = true;
+    for (int i = -30; i <= 30; ++i)
+        for (const float x : {-.01f, 0.f, .01f})
+            covered &= touching.at({x, .06f * float(i)}).material != BoardMaterial::Smooth;
+    expect(covered, "The ground does not show between regions with a common side");
+    level.materialRegions[1].material = BoardMaterial::Grip;
+    const MaterialMap joined(level);
+    expect(joined.at({0, 0}).material == BoardMaterial::Grip && joined.at({0, 0}).depth > .4f,
+           "A common side inside one material is not a border");
 }
 } // namespace
 

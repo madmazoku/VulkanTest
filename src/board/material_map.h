@@ -51,8 +51,9 @@ class MaterialMap
     }
 
   private:
-    // Signed distance from every node to the border of a region, positive inside.
+    // Signed distance from every node to the border of a region, never zero outside.
     std::vector<float> distancesTo(const MaterialRegion& region) const;
+    Place findNeighbor(std::span<const Place> places, glm::ivec2 node) const;
     static Place unpack(std::uint32_t node);
     glm::vec2 toGrid(glm::vec2 point) const; // Clamped to the board.
     glm::vec2 position(glm::ivec2 node) const;

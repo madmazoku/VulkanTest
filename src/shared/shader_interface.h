@@ -101,7 +101,7 @@ struct AltarData
 // How to draw one material of the board.
 struct MaterialLook
 {
-    vec3 color; // Linear. Only for a plain cover.
+    vec3 color; // Linear. The color of a plain cover or the tint of gravel.
     int cover;  // One of the cover constants.
 };
 

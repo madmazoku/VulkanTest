@@ -1,5 +1,6 @@
 #include "app/renderer_checks.h"
 #include "level/altar.h"
+#include "level/builtin_levels.h"
 #include "view/lava_flash.h"
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_timer.h>
@@ -53,7 +54,8 @@ constexpr unsigned firstMaterialFrame = firstHopFrame + 60;
 constexpr unsigned firstBounceFrame = firstMaterialFrame + std::size(materialChecks);
 constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounceMaterials);
 constexpr unsigned firstLavaLightFrame = firstPartitionFrame + 2;
-constexpr unsigned endFrame = firstLavaLightFrame + 10;
+constexpr unsigned firstFloorMaterialFrame = firstLavaLightFrame + 10;
+constexpr unsigned endFrame = firstFloorMaterialFrame + 3;
 
 constexpr bool within(unsigned frame, unsigned first, unsigned end)
 {
@@ -252,6 +254,17 @@ void poseLavaLight(unsigned index, WorldFrame& visible, BoardView& view)
     view.heatHaze = false;
 }
 
+void poseFloorMaterials(unsigned index, WorldFrame& visible, BoardView& view)
+{
+    // The whole set from above, the same tilted, then the point where basalt meets both kinds of gravel.
+    visible.ball.position = {glm::vec2(0, index == 2 ? .4f : 0.f), ballRadius};
+    visible.ball.orientation = {1, 0, 0, 0};
+    visible.tiltRadians = {};
+    view.mode = index == 1 ? CameraMode::BehindGlass : CameraMode::TiltBoard;
+    view.viewingTilt = index == 1 ? glm::vec2(.30f, -.25f) : glm::vec2(0);
+    view.zoom = index == 2 ? 1.9f : 1.f;
+}
+
 // Slide past the short leg of an L. The sight cut should travel continuously across the
 // straight, long leg.
 LevelDefinition cornerLevel()
@@ -360,7 +373,9 @@ void RendererChecks::poseScene(WorldFrame& visible, BoardView& view, const Level
     else
         poseSightView(frame_, view);
 
-    if (frame_ >= firstLavaLightFrame)
+    if (frame_ >= firstFloorMaterialFrame)
+        poseFloorMaterials(frame_ - firstFloorMaterialFrame, visible, view);
+    else if (frame_ >= firstLavaLightFrame)
         poseLavaLight(frame_ - firstLavaLightFrame, visible, view);
     else if (frame_ >= firstPartitionFrame)
         posePartition(frame_ - firstPartitionFrame, visible, view);
@@ -479,6 +494,9 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
         session.show(level, false);
         break;
     }
+    case firstFloorMaterialFrame:
+        session.show(makeMaterialLevel(), false);
+        break;
     }
     return Lifecycle::Keep;
 }

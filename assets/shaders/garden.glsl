@@ -86,7 +86,7 @@ vec2 stoneCenter(vec2 point, out vec2 soilSlope) {
 // Direct light reads the fine relief. Bounce light only needs the broad
 // reflected color, filtered over many stones rather than a single glint.
 SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detail,
-                         bool keepStone, vec2 soilSlope) {
+                         bool keepStone, vec3 stoneTint, vec2 soilSlope) {
     SurfacePaint paint = SurfacePaint(vec3(0), vec2(0), 0.0, 0.0, 0.0);
     if (edge < 1.0) {
         float grain = smoothstep(0.0, 0.15, cup ? scene.cupResistance : scene.smoothResistance);
@@ -112,6 +112,7 @@ SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detai
             vec4 relief = textureGrad(garden, vec3(uv, gravelReliefLayer), footprint[0], footprint[1]);
             if (keepStone) {
                 stones = textureGrad(garden, vec3(uv, gravelLayer), footprint[0], footprint[1]);
+                stones.rgb *= mix(vec3(1.0), stoneTint, relief.b);
                 // An opaque pebble masks the lawn completely, including raised tips.
                 weight = mix(weight, 1.0, relief.b);
                 paint.pebble = relief.b;
@@ -124,6 +125,7 @@ SurfacePaint gardenPaint(vec2 point, float edge, bool cup, mat2 grad, bool detai
             slope = transpose(patchTurn) * slope / 104.0;
         } else {
             stones = textureLod(garden, vec3(uv, gravelLayer), 6.0);
+            stones.rgb *= stoneTint;
         }
         float grain = smoothstep(0.0, 0.15, scene.roughResistance);
         // The glass is a smoother dielectric under the same light and shadows.

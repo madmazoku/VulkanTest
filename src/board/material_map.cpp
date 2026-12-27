@@ -1,6 +1,9 @@
 #include "board/material_map.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/constants.hpp>
+#include <limits>
+#include <utility>
 
 namespace vt
 {
@@ -31,18 +34,46 @@ MaterialMap::MaterialMap(const LevelLayout& level)
             const float inside = distances[i];
             if (place.material == region.material)
                 place.depth = std::max(place.depth, inside); // Both areas grow into one.
-            else if (inside > 0)
-                place = {region.material, inside < materialReach ? place.material : region.material, inside};
-            else if (-inside < place.depth)
-            {
-                place.neighbor = region.material;
-                place.depth = -inside;
-            }
+            else if (inside >= 0)
+                place = {region.material, region.material, inside};
+            else
+                place.depth = std::min(place.depth, -inside);
         }
     }
     nodes_.reserve(places.size());
-    for (const auto& place : places)
-        nodes_.push_back(pack(place));
+    for (int y = 0; y < size_.y; ++y)
+        for (int x = 0; x < size_.x; ++x)
+            nodes_.push_back(pack(findNeighbor(places, {x, y})));
+}
+
+// Regions can share a side. Only the finished floor shows what lies behind it: another region,
+// or the same material without any border.
+MaterialMap::Place MaterialMap::findNeighbor(std::span<const Place> places, glm::ivec2 node) const
+{
+    auto place = places[std::size_t(node.y) * size_.x + node.x];
+    if (place.depth >= materialReach)
+        return place;
+    constexpr int window = int(materialReach / spacing) + 2;
+    const auto low = glm::max(node - window, 0), high = glm::min(node + window, size_ - 1);
+    const auto center = position(node);
+    float nearest = std::numeric_limits<float>::infinity();
+    place.neighbor = place.material;
+    for (int y = low.y; y <= high.y; ++y)
+        for (int x = low.x; x <= high.x; ++x)
+        {
+            const auto material = places[std::size_t(y) * size_.x + x].material;
+            if (material == place.material)
+                continue;
+            const float distance = glm::distance(center, position({x, y}));
+            if (distance < nearest)
+            {
+                nearest = distance;
+                place.neighbor = material;
+            }
+        }
+    // A real border has a node of the other material within the diagonal of a cell.
+    place.depth = std::clamp(nearest - glm::root_two<float>() * spacing, place.depth, materialReach);
+    return place;
 }
 
 std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
@@ -64,8 +95,10 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
                 const float height = position({0, y}).y;
                 if ((side.a.y > height) == (side.b.y > height))
                     continue;
-                const float cut =
-                    side.a.x + (height - side.a.y) * (side.b.x - side.a.x) / (side.b.y - side.a.y);
+                // Regions with this side in common get exactly the same point.
+                const auto [below, above] =
+                    side.a.y < side.b.y ? std::pair(side.a, side.b) : std::pair(side.b, side.a);
+                const float cut = below.x + (height - below.y) * (above.x - below.x) / (above.y - below.y);
                 const float first = std::max(std::ceil((cut + halfSize_.x) / step.x), 0.f);
                 if (first < float(size_.x))
                 {
@@ -82,8 +115,9 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
             const std::size_t i = std::size_t(y) * size_.x + x;
             if (crossed[i])
                 inside = !inside;
+            // A node right on a side is inside one of the two regions that share it.
             if (!inside)
-                distances[i] = -distances[i];
+                distances[i] = std::min(-distances[i], -std::numeric_limits<float>::min());
         }
     }
     return distances;
