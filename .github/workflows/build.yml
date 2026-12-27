@@ -21,6 +21,8 @@ permissions:
   contents: read
 env:
   VULKANTEST_VERSION_CODE: ${{ vars.ANDROID_VERSION_CODE }}
+  # A compiler update must not block a release, so packages accept warnings.
+  VULKANTEST_STRICT: ${{ inputs.package && 'OFF' || 'ON' }}
 jobs:
   windows:
     name: Windows x64
@@ -81,7 +83,8 @@ jobs:
       options: --user 0
     env:
       VULKANTEST_VERSION: ${{ inputs.version }}
-      PRESET: ${{ inputs.package && 'linux-release' || 'linux-debug' }}
+      # Pull requests also build Release: its optimizer and NDEBUG expose errors that Debug hides.
+      PRESETS: ${{ inputs.package && 'linux-release' || 'linux-debug linux-release' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -99,9 +102,11 @@ jobs:
         run: |
           set -euo pipefail
           version="${VULKANTEST_VERSION:-$(cat VERSION)}"
-          cmake --preset "$PRESET" -DVULKANTEST_VERSION="$version"
-          cmake --build --preset "$PRESET" --parallel 4
-          ctest --preset "$PRESET"
+          for preset in $PRESETS; do
+            cmake --preset "$preset" -DVULKANTEST_VERSION="$version"
+            cmake --build --preset "$preset" --parallel 4
+            ctest --preset "$preset"
+          done
       - name: Package
         if: inputs.package
         shell: bash

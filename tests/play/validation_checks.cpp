@@ -1,0 +1,209 @@
+#include "level/board_error.h"
+#include "play_checks.h"
+#include <cmath>
+#include <memory>
+#include <string>
+
+namespace vt::checks
+{
+namespace
+{
+// Room for a hole in the middle, a start and a goal in opposite corners.
+LevelDefinition smallLevel()
+{
+    LevelDefinition level;
+    level.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
+                     std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f))};
+    return level;
+}
+
+// True when the simulation refuses a small level with this change.
+template <typename Change> bool rejects(Change change)
+{
+    auto invalid = smallLevel();
+    BoardSimulation board(invalid);
+    change(invalid);
+    try
+    {
+        board.reset(invalid);
+    }
+    catch (const BoardError&)
+    {
+        return true;
+    }
+    return false;
+}
+
+void wallAt(LevelDefinition& level, glm::vec2 p)
+{
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes.push_back({p, p + glm::vec2(.25f, 0)});
+    level.maze = maze;
+}
+} // namespace
+
+void wallPlacementChecks()
+{
+    expect(rejects([](auto& l) { wallAt(l, {std::nanf(""), 0}); }),
+           "Non-finite wall coordinates are rejected");
+    expect(rejects([](auto& l) { wallAt(l, l.objects[0]->seat().center); }),
+           "The start must clear the wall foot");
+    expect(rejects([](auto& l) { wallAt(l, l.objects[1]->seat().center); }),
+           "The finish must clear the wall foot");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(1, -2), .5f));
+                   wallAt(l, {1, -2});
+               }),
+           "A checkpoint must clear the wall foot");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.holes = {{{0, 1}, .8f}};
+                   wallAt(l, {0, 1});
+               }),
+           "The mouth of a shaft must clear the wall foot");
+}
+
+void throatChecks()
+{
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, .45f}); }),
+           "A throat narrower than the ball must be rejected");
+    // The ball would fit through a round throat of this radius.
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, .4765f}); }),
+           "The sphere must clear the inscribed faces of the throat");
+    expect(!rejects([](auto& l) { l.holes.push_back({{0, 0}, .48f}); }),
+           "A throat slightly wider than the ball is valid");
+}
+
+void levelValueChecks()
+{
+    expect(rejects([](auto& l) { l.terrain.scale = 0; }), "Zero terrain wavelength is invalid");
+    expect(rejects([](auto& l) { l.terrain.relief = 1.05f * TerrainSettings::maxRelief; }),
+           "Out-of-range relief is rejected");
+    expect(rejects([](auto& l) { l.ball.mass = -1; }), "A ball without mass must be rejected");
+    expect(rejects([](auto& l) { l.ball.inertiaRatio = 0; }), "Zero inertia must be rejected");
+    expect(rejects([](auto& l) { l.materials[0].contact.restitution = 1.1f; }),
+           "Unbounded restitution must be rejected");
+    expect(rejects([](auto& l) { l.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
+    expect(rejects([](auto& l) { l.materials[0].coarseness = -.1f; }), "Coarseness is a share");
+    expect(rejects([](auto& l) { l.materials[0].color.y = std::nanf(""); }), "A color must be valid");
+    expect(rejects([](auto& l) { l.materials.pop_back(); }), "A board needs all built-in materials");
+    const auto paveWith = [](std::size_t material)
+    {
+        return rejects(
+            [&](auto& l)
+            {
+                l.materials.push_back(l.materials[0]);
+                l.materialRegions = {circleRegion({0, 0}, 1, static_cast<BoardMaterial>(material))};
+            });
+    };
+    expect(!paveWith(defaultMaterials().size()), "A board can add materials of its own");
+    expect(paveWith(defaultMaterials().size() + 1), "A region must use a material of the board");
+    expect(rejects([](auto& l) { l.materials.resize(257); }),
+           "The number of a material must fit in one byte");
+    expect(rejects(
+               [](auto& l)
+               {
+                   auto& contour = l.materialRegions.emplace_back().contours.emplace_back();
+                   contour.assign(2, glm::vec2(0));
+               }),
+           "A contour needs three corners");
+    expect(rejects([](auto& l)
+                   { l.materialRegions = {circleRegion({0, 0}, std::nanf(""), BoardMaterial::Grip)}; }),
+           "Non-finite contours are rejected");
+    expect(rejects([](auto& l) { l.ball.material.slidingFriction = 1.0f; }),
+           "Sliding friction above static friction must be rejected");
+    expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
+    expect(rejects([](auto& l) { l.halfSize.x = ballRadius; }),
+           "A board narrower than the ball must be rejected");
+    expect(
+        rejects([](auto& l) { l.objects[0] = std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f), 0.f); }),
+        "A start radius must be positive");
+    expect(rejects([](auto& l)
+                   { l.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f), std::nanf("")); }),
+           "A non-finite goal must be rejected");
+    expect(rejects([](auto& l) { l.ball.material.rollingResistance = -.1f; }),
+           "Negative resistance must be rejected");
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, -1}); }),
+           "Negative hole radius must be rejected");
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, 0}); }), "A hole must have a size");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.holes.push_back({{0, 0}, .6f});
+                   l.holes.push_back({{.5f, 0}, .6f});
+               }),
+           "Overlapping openings must be rejected");
+    expect(rejects([](auto& l) { l.holes.push_back({l.objects[0]->seat().center, .5f}); }),
+           "A hole cannot contain the start altar");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.objects.clear();
+                   l.holes.push_back({l.spawn, .5f});
+               }),
+           "A hole cannot contain the spawn");
+    expect(rejects([](auto& l) { l.objects[1] = std::make_shared<GoalAltar>(glm::vec2(l.halfSize.x, 0)); }),
+           "A goal outside the board bounds must be rejected");
+    expect(rejects(
+               [](auto& l)
+               { l.objects.push_back(std::make_shared<CheckpointAltar>(l.objects[1]->seat().center, .5f)); }),
+           "A checkpoint overlapping the goal must be rejected");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-1, 0), .6f));
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-.5f, 0), .6f));
+               }),
+           "Overlapping checkpoints must be rejected");
+    expect(rejects([](auto& l) { l.objects.push_back(std::make_shared<StartAltar>(glm::vec2(0, 0), .5f)); }),
+           "A second start altar must be rejected");
+    expect(rejects([](auto& l) { l.objects.push_back(std::make_shared<GoalAltar>(glm::vec2(0, 0), .5f)); }),
+           "A second goal altar must be rejected");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-2.5f, 3.5f), .5f));
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f), .5f));
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .5f));
+               }),
+           "More checkpoints than altar slots must be rejected");
+}
+
+void problemReportChecks()
+{
+    const auto problem = [](auto change) -> std::string
+    {
+        auto level = smallLevel();
+        change(level);
+        try
+        {
+            BoardSimulation board(level);
+        }
+        catch (const BoardError& error)
+        {
+            return error.what();
+        }
+        return {};
+    };
+    expect(problem([](auto& l) { l.materials[3].contact.restitution = 2; }) ==
+               "Material 3: restitution must be between 0 and 1",
+           "The report names the material and its wrong property");
+    expect(problem([](auto& l) { l.holes = {{{0, 0}, .6f}, {{.5f, 0}, .6f}}; }) == "Hole 1 overlaps hole 0",
+           "The report names both holes");
+}
+
+void startClampChecks()
+{
+    LevelDefinition level;
+    level.spawn = {100, -100};
+    BoardSimulation board(level);
+    const auto limits = level.halfSize - ballRadius;
+    expect(board.frame().ball.position.x == limits.x && board.frame().ball.position.y == -limits.y,
+           "A start outside the board must be clamped to the playable area");
+    expect(board.level().spawn == glm::vec2(limits.x, -limits.y),
+           "The stored level must match the clamped start");
+}
+} // namespace vt::checks

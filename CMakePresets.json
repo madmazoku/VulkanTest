@@ -60,14 +60,7 @@
       "configurePreset": "windows-debug",
       "targets": [
         "VulkanTest",
-        "InputChecks",
-        "InputContractChecks",
-        "UiInputChecks",
-        "FrameTimingChecks",
-        "SwapchainChecks",
-        "BoardChecks",
-        "CameraChecks",
-        "VisibilityChecks"
+        "checks"
       ]
     },
     {
@@ -75,14 +68,7 @@
       "configurePreset": "windows-release",
       "targets": [
         "VulkanTest",
-        "InputChecks",
-        "InputContractChecks",
-        "UiInputChecks",
-        "FrameTimingChecks",
-        "SwapchainChecks",
-        "BoardChecks",
-        "CameraChecks",
-        "VisibilityChecks"
+        "checks"
       ]
     },
     {
@@ -90,14 +76,7 @@
       "configurePreset": "linux-debug",
       "targets": [
         "VulkanTest",
-        "InputChecks",
-        "InputContractChecks",
-        "UiInputChecks",
-        "FrameTimingChecks",
-        "SwapchainChecks",
-        "BoardChecks",
-        "CameraChecks",
-        "VisibilityChecks"
+        "checks"
       ]
     },
     {
@@ -105,14 +84,7 @@
       "configurePreset": "linux-release",
       "targets": [
         "VulkanTest",
-        "InputChecks",
-        "InputContractChecks",
-        "UiInputChecks",
-        "FrameTimingChecks",
-        "SwapchainChecks",
-        "BoardChecks",
-        "CameraChecks",
-        "VisibilityChecks"
+        "checks"
       ]
     }
   ],

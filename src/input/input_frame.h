@@ -1,6 +1,6 @@
 #pragma once
 
-#include "motion.h"
+#include "input/motion.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -37,7 +37,6 @@ enum class Action
     Settings,
     Calibrate,
     Hop,
-    Map,
     Quit,
     Count
 };
@@ -48,13 +47,6 @@ constexpr std::size_t actionIndex(Action action)
     return static_cast<std::size_t>(action);
 }
 
-struct ButtonState
-{
-    bool pressed = false;
-    bool down = false;
-    bool released = false;
-};
-using ActionStates = std::array<ButtonState, actionCount>;
 using ActionFlags = std::array<bool, actionCount>;
 
 // The complete consumer contract. No SDL types, physical buttons or platform checks.
@@ -66,15 +58,16 @@ struct InputFrame
     bool available = false;
     bool builtInMotion = false; // Active IMU belongs to the host chassis.
     Vec3 boardAcceleration{};   // Linear acceleration (m/s^2) in calibrated board axes: right, forward, up.
-    float liftSpeed = 0;        // One-shot upward release speed (board units/s) from a vertical flick.
+    float liftSpeed = 0;        // One-shot upward release speed (m/s) from a vertical flick.
     Angles physicalTilt{};      // Filtered angle relative to calibration, before gameplay sensitivity.
     std::uint32_t deviceId = 0;
     InputSource source = InputSource::Keyboard;
-    ActionStates actions{};
+    // Buttons pressed since the previous frame. A button held across a focus change is not a new press.
+    ActionFlags presses{};
 
     [[nodiscard]] bool pressed(Action action) const
     {
-        return actions[actionIndex(action)].pressed;
+        return presses[actionIndex(action)];
     }
 };
 
@@ -110,5 +103,10 @@ struct MotionDiagnostics
 };
 
 const char* sourceName(InputSource source);
+// The board follows the attitude of a held device.
+constexpr bool usesMotion(InputSource source)
+{
+    return source == InputSource::DeviceMotion || source == InputSource::GamepadMotion;
+}
 
 } // namespace vt

@@ -1,6 +1,8 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../../src/shared/shader_interface.h"
 
-layout(set = 0, binding = 0) uniform sampler2D source;
+layout(set = 0, binding = sourceBinding) uniform sampler2D source;
 layout(push_constant) uniform Blur { vec2 axis; } blur;
 layout(location = 0) out vec4 filtered;
 

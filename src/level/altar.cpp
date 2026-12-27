@@ -1,0 +1,158 @@
+#include "level/altar.h"
+#include <glm/common.hpp>
+#include <glm/geometric.hpp>
+
+namespace vt
+{
+namespace
+{
+constexpr float summitRadius = .42f; // In pad radii.
+constexpr float goalSettleSpeed = 0.16f;
+constexpr unsigned goalSettleTicks = 48; // 0.4 seconds at 120 Hz.
+constexpr unsigned checkpointTicks = 36; // 0.3 seconds at 120 Hz.
+
+// Both altar shapes end inside the level stone rim, so their edges are flat.
+class Hill : public SeatShape
+{
+  public:
+    Hill(float radius, float rise) : radius_(radius), rise_(rise) {}
+    float height(glm::vec2 offset) const override
+    {
+        return rise_ * (1 - glm::smoothstep(summitRadius, 1.f, glm::length(offset) / radius_));
+    }
+    SeatEdge edge(glm::vec2) const override
+    {
+        return {};
+    }
+    HeightRange heights() const override
+    {
+        return {0, rise_};
+    }
+    // Keep an extra station near the outer lip where the slope flattens out.
+    std::span<const float> rings() const override
+    {
+        static constexpr float radii[] = {summitRadius, .50f, .64f, .80f, .94f, 1.f};
+        return radii;
+    }
+
+  private:
+    float radius_, rise_;
+};
+
+class Cup : public SeatShape
+{
+  public:
+    Cup(float radius, float depth) : radius_(radius), depth_(depth) {}
+    float height(glm::vec2 offset) const override
+    {
+        const float distance = glm::length(offset) / radius_;
+        const float bowl = glm::max(0.f, 1.f - distance * distance);
+        return -(depth_ * bowl * bowl);
+    }
+    SeatEdge edge(glm::vec2) const override
+    {
+        return {};
+    }
+    HeightRange heights() const override
+    {
+        return {-depth_, 0};
+    }
+    std::span<const float> rings() const override
+    {
+        static constexpr float radii[] = {.16f, .35f, .55f, .74f, .90f, .97f, 1.f};
+        return radii;
+    }
+
+  private:
+    float radius_, depth_;
+};
+
+FloorSeat startSeat(glm::vec2 center, float radius, float hillHeight)
+{
+    FloorSeat seat;
+    seat.center = center;
+    seat.radius = radius;
+    seat.rim = gpu::startRimRadius;
+    if (hillHeight > 0)
+        seat.shape = std::make_shared<Hill>(radius, hillHeight);
+    return seat;
+}
+
+FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
+{
+    FloorSeat seat;
+    seat.center = center;
+    seat.radius = radius;
+    seat.rim = gpu::goalRimRadius;
+    if (cupDepth > 0)
+    {
+        seat.shape = std::make_shared<Cup>(radius, cupDepth);
+        seat.centerMaterial = BoardMaterial::Cup;
+        seat.centerMaterialRadius = cupMaterialRadiusFactor;
+    }
+    return seat;
+}
+
+FloorSeat checkpointSeat(glm::vec2 center, float radius)
+{
+    FloorSeat seat;
+    seat.center = center;
+    seat.radius = radius;
+    seat.rim = gpu::checkpointRimRadius;
+    return seat;
+}
+} // namespace
+
+StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
+    : BoardObject(startSeat(center, radius, hillHeight), gpu::startArrowReach * radius)
+{
+}
+
+void StartAltar::onRunStart(RunControl& run) const
+{
+    run.respawnHere();
+}
+
+GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
+    : BoardObject(goalSeat(center, radius, cupDepth), gpu::goalArrowReach * radius)
+{
+}
+
+std::optional<HoldRule> GoalAltar::holdRule() const
+{
+    return HoldRule{{seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed}, goalSettleTicks};
+}
+
+void GoalAltar::onHold(RunControl& run) const
+{
+    run.finish();
+}
+
+CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
+    : BoardObject(checkpointSeat(center, radius), gpu::checkpointArrowReach * radius)
+{
+}
+
+std::optional<HoldRule> CheckpointAltar::holdRule() const
+{
+    return HoldRule{{seat().center, seat().radius * gpu::checkpointChannelRadius}, checkpointTicks};
+}
+
+void CheckpointAltar::onHold(RunControl& run) const
+{
+    run.captureCheckpoint();
+    run.respawnHere();
+}
+
+StartPlace startPlace(const LevelDefinition& level)
+{
+    if (const auto* altar = firstOf<StartAltar>(level.objects))
+        return {altar->seat().center, altar->seat().radius};
+    return {level.spawn, ballRadius};
+}
+
+std::size_t LevelLayout::checkpointCount() const
+{
+    return objectsOf<CheckpointAltar>(objects).size();
+}
+} // namespace vt

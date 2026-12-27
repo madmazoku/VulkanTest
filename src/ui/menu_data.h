@@ -1,0 +1,75 @@
+#pragma once
+
+#include "input/input_frame.h"
+#include "level/level_definition.h"
+#include "play/world_frame.h"
+#include "ui/menu_widgets.h"
+#include "view/camera.h"
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+
+namespace vt
+{
+struct FrameStats;
+
+// What the player chose in the menu. The application reads these on every frame.
+struct MenuSettings
+{
+    CameraChoice camera = CameraChoice::Auto;
+    bool vibration = true;
+    float forgetRate = 1.f / 3; // Half-lives of the fog memory per second of play.
+    int skyPercent = 100;
+    bool showVisibility = false;
+    bool showMeasurements = false;
+    bool heatHaze = true;
+    bool wireframe = false;
+
+    float skyBrightness() const
+    {
+        return skyPercent / 100.f;
+    }
+};
+
+// What the application must do after the controls are drawn, and who owns the pointer.
+struct MenuCommands
+{
+    std::optional<std::optional<InputSelection>> chooseSource;
+    std::optional<float> maxAngleDegrees;
+    std::optional<PhysicsSettings> restartWithPhysics;
+    bool calibrate = false;
+    bool hop = false;
+    bool toggle = false;
+    bool restart = false;
+    bool newLayout = false;
+    ControlsUse controls;
+};
+
+// State shown by the controls, before input is polled.
+struct ControlsView
+{
+    float scale = 1; // Of the whole interface.
+    std::optional<InputSelection> requestedSource;
+    float maxAngleDegrees = 0;
+    bool finished = false;
+    PhysicsSettings physics, defaultPhysics;
+    float appliedMaxSlope = 0; // Degrees.
+    std::optional<std::uint32_t> seed;
+    bool hasTouch = false;
+};
+
+// State shown by the HUD and diagnostics, after input is polled. Lives for one call.
+struct StatusView
+{
+    const InputFrame& input;
+    const MotionDiagnostics& diagnostics;
+    const WorldFrame& world;
+    const FrameStats& stats;
+    std::size_t checkpointCount = 0;
+    bool ballInGoal = false; // It rolls on the pad of the goal.
+    CameraMode camera{};
+    DisplayLocation display{};
+    bool hasTouch = false;
+    bool markerPreview = false;
+};
+} // namespace vt

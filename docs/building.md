@@ -22,6 +22,7 @@ VulkanTest.exe. F5 запускает отладчик, Ctrl+F5 — без от�
 Режим --renderer-checks меняет размер окна, дважды вызывает shutdown и восстанавливает Vulkan.
 Он меняет геометрию ямы во время работы и пробует обе камеры. Для проверки нужны Debug-сборка
 и слой Vulkan validation. Без них сценарий проигрывается целиком, но завершается с кодом 3.
+С параметром `--capture-frames папка` он сохраняет [кадры для сравнения двух сборок](testing.md#сравнение-кадров-двух-сборок).
 Для ручного просмотра чекпоинтов и круглого участка другого покрытия запусти игру с `--preview-markers`. На Android передай параметр при запуске через ADB.
 
 ```powershell
@@ -81,13 +82,14 @@ CI собирает Linux/Steam Deck в закреплённом официал�
 .\tools\format-code.ps1 -Check
 python tools/check_project.py
 python -B -m unittest discover -s tests -p "test_*.py" -v
-.\out\build\windows-debug\InputChecks.exe
-.\out\build\windows-debug\InputContractChecks.exe
-.\out\build\windows-debug\UiInputChecks.exe
-.\out\build\windows-debug\SwapchainChecks.exe
+.\out\build\windows-debug\LevelChecks.exe
 .\out\build\windows-debug\BoardChecks.exe
-.\out\build\windows-debug\CameraChecks.exe
-.\out\build\windows-debug\VisibilityChecks.exe
+.\out\build\windows-debug\PlayChecks.exe
+.\out\build\windows-debug\ViewChecks.exe
+.\out\build\windows-debug\InputChecks.exe
+.\out\build\windows-debug\UiChecks.exe
+.\out\build\windows-debug\AppChecks.exe
+.\out\build\windows-debug\RenderChecks.exe
 ```
 
 CTest также доступен через preset соответствующей сборки. C++-проверки не требуют настоящих датчиков:
@@ -96,4 +98,4 @@ CTest также доступен через preset соответствующе
 Получение всех исходников после клонирования: `git submodule update --init --recursive`.
 Нужные DLL/so и лицензии включаются в пакет, исходники third_party не копируются в историю VulkanTest.
 
-Форматтер для локальных проверок и CI — ровно clang-format 22.1.3. UiInputChecks запускается через CTest без окна/GPU и проверяет захват мыши настоящим ImGui.
+Форматтер для локальных проверок и CI — ровно clang-format 22.1.3. UiChecks запускается через CTest без окна/GPU и проверяет захват мыши настоящим ImGui.

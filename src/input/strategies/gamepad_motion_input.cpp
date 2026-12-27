@@ -1,4 +1,5 @@
-#include "gamepad_motion_input.h"
+#include "input/strategies/gamepad_motion_input.h"
+#include <utility>
 #if defined(__linux__) && !defined(__ANDROID__)
 #include <filesystem>
 #include <fstream>
@@ -49,9 +50,9 @@ SDL_SensorType GamepadMotionInput::accelerometerFor(SDL_Gamepad* pad)
     return SDL_SENSOR_INVALID;
 }
 
-GamepadMotionInput::GamepadMotionInput(SDL_Gamepad* pad)
-    : GamepadInput(pad), accelType_(accelerometerFor(pad)), gyroType_(SDL_SENSOR_GYRO),
-      builtIn_(isBuiltInDeckPad(pad))
+GamepadMotionInput::GamepadMotionInput(GamepadHandle handle)
+    : GamepadInput(std::move(handle)), accelType_(accelerometerFor(pad())), gyroType_(SDL_SENSOR_GYRO),
+      builtIn_(isBuiltInDeckPad(pad()))
 {
     if (accelType_ == SDL_SENSOR_ACCEL_R)
         gyroType_ = SDL_SENSOR_GYRO_R;
@@ -60,7 +61,7 @@ GamepadMotionInput::GamepadMotionInput(SDL_Gamepad* pad)
     auto& info = motion_.deviceInfo();
     info.name = deviceInfo_.name;
     info.hasAccel = accelType_ != SDL_SENSOR_INVALID;
-    info.hasGyro = SDL_GamepadHasSensor(pad_, gyroType_);
+    info.hasGyro = SDL_GamepadHasSensor(pad(), gyroType_);
 }
 
 GamepadMotionInput::~GamepadMotionInput()
@@ -68,9 +69,9 @@ GamepadMotionInput::~GamepadMotionInput()
     if (!active_)
         return;
     if (motion_.diagnostics().hasAccel)
-        SDL_SetGamepadSensorEnabled(pad_, accelType_, false);
+        SDL_SetGamepadSensorEnabled(pad(), accelType_, false);
     if (motion_.diagnostics().hasGyro)
-        SDL_SetGamepadSensorEnabled(pad_, gyroType_, false);
+        SDL_SetGamepadSensorEnabled(pad(), gyroType_, false);
 }
 
 void GamepadMotionInput::activate()
@@ -79,15 +80,15 @@ void GamepadMotionInput::activate()
         return;
     active_ = true;
     auto& info = motion_.deviceInfo();
-    info.hasAccel = info.hasAccel && SDL_SetGamepadSensorEnabled(pad_, accelType_, true);
-    info.hasGyro = info.hasGyro && SDL_SetGamepadSensorEnabled(pad_, gyroType_, true);
+    info.hasAccel = info.hasAccel && SDL_SetGamepadSensorEnabled(pad(), accelType_, true);
+    info.hasGyro = info.hasGyro && SDL_SetGamepadSensorEnabled(pad(), gyroType_, true);
     SDL_Log("Motion sensors: accel=%d gyro=%d", info.hasAccel, info.hasGyro);
 }
 
 void GamepadMotionInput::onEvent(const SDL_Event& event)
 {
     GamepadInput::onEvent(event);
-    if (event.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE || event.gsensor.which != SDL_GetGamepadID(pad_))
+    if (event.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE || event.gsensor.which != SDL_GetGamepadID(pad()))
     {
         return;
     }

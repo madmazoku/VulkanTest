@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.19.0] - Unreleased (AI-19)
+
+- Keep the vertices of the board in video memory. On a desktop graphics card the shadow pass of a large board no longer reads them over the bus.
+- Flash the lava only when the ball lands in a pit, not when it leaves the board over the outer frame.
+- Holding the left mouse button on the field no longer levels the board for keyboard players or blocks the wheel.
+- Say why a new board could not be built under the game buttons instead of inside the Physics section.
+- Stop with an error on an unknown or incomplete launch option.
+- Fail `--renderer-checks` when its maze cannot be built instead of drawing the previous board.
+- Save the frames of `--renderer-checks` with `--capture-frames DIR` and compare two sets with `tools/compare_frames.py`.
+- Rearrange the sources into modules with checked boundaries. Split the main loop, simulation step, board builder, renderer, board shader and menu into smaller parts. Levels, physics and the picture stay the same.
+- Do not recreate the swapchain on every frame when a driver keeps calling it suboptimal.
+- Remove the ball radius slider. The ball always has a radius of 0.40 m, the size every pit, wall and altar is built for.
+- Remove the materials of the board from the Physics section. The material of the ball stays.
+- Show terrain relief and feature size in metres. The available range stays the same.
+
 ## [0.18.0] - Unreleased (AI-18)
 
 - Retry random layout generation with another seed when a floor mesh cannot be built, and log the failing seed. If every attempt fails, keep the current board instead of closing the game.

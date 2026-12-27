@@ -7,8 +7,8 @@ struct Stone {
 };
 
 float frameDistance(vec2 p) {
-    vec2 v = abs(p) - (0.5 * scene.boardSize.xy - scene.masonry.y);
-    return length(max(v, vec2(0))) + min(max(v.x, v.y), 0.0) - scene.masonry.y;
+    vec2 v = abs(p) - (0.5 * scene.boardSize - scene.cornerRadius);
+    return length(max(v, vec2(0))) + min(max(v.x, v.y), 0.0) - scene.cornerRadius;
 }
 
 vec3 masonryAlbedo(bool granite) {
@@ -18,7 +18,7 @@ vec3 masonryAlbedo(bool granite) {
 // Fit a whole number of pitches to each half-run. Stagger alternate courses
 // without putting a joint through the inside of the rounded corner.
 vec4 graniteSection(vec2 p, float row) {
-    vec2 halfSpan = 0.5 * scene.boardSize.xy + scene.masonry.x;
+    vec2 halfSpan = 0.5 * scene.boardSize + scene.frameHalfWidth;
     vec2 pitch = halfSpan / max(round(halfSpan / 1.24), vec2(1.0));
     vec2 grid = p / pitch + vec2(0.2, -0.2) * (2.0 * mod(row, 2.0) - 1.0);
     vec2 delta = fract(grid + 0.5) - 0.5;
@@ -31,7 +31,7 @@ vec4 graniteSection(vec2 p, float row) {
 vec4 fieldstoneSection(vec2 p, float row, float lod) {
     const float width = 0.60;
     vec2 uv = p / (8.0 * width) + row * vec2(0.375, 0.618);
-    vec4 cell = textureLod(garden, vec3(uv, 10), lod);
+    vec4 cell = textureLod(garden, vec3(uv, fieldstoneLayer), lod);
     return vec4(cell.r * width, (cell.gb * 255.0 - 128.0) / 127.0, cell.a);
 }
 
@@ -39,7 +39,7 @@ Stone stoneAt(vec3 p, bool granite, vec3 irregularity, float lod) {
     float height = granite ? 0.52 : 0.39;
     // Keep the last bed joint below the shoulder so the cap belongs to the top course.
     p += irregularity * (granite ? vec3(0.013, 0.013, 0.017) : vec3(0.046, 0.046, 0.068));
-    float grid = (p.z - scene.contact.y) / height + 0.68;
+    float grid = (p.z - scene.wallHeight) / height + 0.68;
     float row = floor(grid);
     vec4 side = granite ? graniteSection(p.xy, row) : fieldstoneSection(p.xy, row, lod);
     float dz = fract(grid) - 0.5;
@@ -75,7 +75,7 @@ Stone wallStone(vec3 p, bool granite, vec3 warp, float lod) {
     Stone block = stoneAt(p, granite, warp, lod);
     float joint = frameDistance(p.xy) + 0.09;
     if (abs(joint) < block.edge) {
-        vec2 v = abs(p.xy) - (0.5 * scene.boardSize.xy - scene.masonry.y);
+        vec2 v = abs(p.xy) - (0.5 * scene.boardSize - scene.cornerRadius);
         vec2 outside = max(v, vec2(0.0));
         vec2 across = length(outside) > 0.0 ? normalize(outside) :
                       (v.x > v.y ? vec2(1, 0) : vec2(0, 1));
@@ -136,8 +136,8 @@ void masonry(vec3 p, vec3 n, vec3 view, vec3 light, float footprint, inout float
     // continuous around a bend without stretching them up a vertical face.
     float lod = log2(max(footprint * float(textureSize(garden, 0).x) / 4.8, 0.001));
     vec2 uv = p.xy + vec2(0.73, -1.13) * p.z;
-    vec4 rock = textureLod(garden, vec3(uv / 3.1, 11), lod + 0.63) - 0.5;
-    vec4 mineral = textureLod(garden, vec3((p.yz + vec2(0.61, 0.87) * p.x) / 2.1, 11), lod + 1.2) - 0.5;
+    vec4 rock = textureLod(garden, vec3(uv / 3.1, stoneGrainLayer), lod + 0.63) - 0.5;
+    vec4 mineral = textureLod(garden, vec3((p.yz + vec2(0.61, 0.87) * p.x) / 2.1, stoneGrainLayer), lod + 1.2) - 0.5;
     vec3 warp = vec3(rock.g, mineral.g, rock.r + 0.55 * mineral.r + 0.22 * rock.g);
     float detail = 1.0 - smoothstep(0.035, 0.14, footprint);
     float depth = granite ? 0.035 : 0.070;

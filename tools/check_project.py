@@ -1,4 +1,5 @@
 """Check release metadata, documentation links and files prepared for Git."""
+import posixpath
 import re
 from pathlib import Path
 import subprocess
@@ -14,6 +15,42 @@ TOKEN_RULES = [
     re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b"),
     re.compile(r"\bAIza[A-Za-z0-9_-]{30,}\b"),
 ]
+
+# Folders of src/ that each folder may include. See docs/structure.md.
+WORLD = {"level", "board", "play", "view"}
+MODULES = {
+    "level": set(),
+    "board": {"level"},
+    "play": {"level", "board"},
+    "view": {"level", "board", "play"},
+    "input": set(),
+    "render": WORLD,
+    "ui": WORLD | {"input"},
+    "app": WORLD | {"input", "render", "ui"},
+}
+
+
+def forbidden_includes(relative, text):
+    """Return the quoted includes that cross a module boundary in the wrong direction."""
+    parts = relative.split("/")
+    if len(parts) < 3 or parts[0] != "src" or parts[1] not in MODULES:
+        return []
+    allowed = MODULES[parts[1]] | {parts[1], "shared"}
+    directory = posixpath.dirname(relative)
+    includes = re.findall(r'^\s*#\s*include\s+"([^"]+)"', text, re.MULTILINE)
+    forbidden = []
+    for name in includes:
+        candidates = [name]
+        resolved = posixpath.normpath(posixpath.join(directory, name))
+        if resolved.startswith("src/"):
+            candidates.append(resolved[4:])
+        for candidate in candidates:
+            if "/" in candidate:
+                target = candidate.split("/")[0]
+                if target in MODULES and target not in allowed:
+                    forbidden.append(name)
+                    break
+    return forbidden
 
 
 def run():
@@ -36,6 +73,8 @@ def run():
         for rule in TOKEN_RULES:
             if rule.search(text):
                 errors.append(f"Possible credential in {relative}; value redacted")
+        for name in forbidden_includes(relative, text):
+            errors.append(f"{relative} must not include {name}")
         if path.suffix == ".md":
             for link in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
                 target = unquote(link.split("#", 1)[0]).strip("<>")

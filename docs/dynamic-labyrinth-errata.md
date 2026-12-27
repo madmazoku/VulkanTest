@@ -24,11 +24,13 @@ needs manual verification and what comes next. Keep implementation, owner accept
 and merge status distinct. A label such as 1A.2 identifies stage 1, PR A within
 that stage, and its second planned commit.
 
-**Current PR · [1F](#pr-1f)** · Test small rendering changes against `v0.15.0`.
+**Current work** · [Refactoring](refactoring-plan.md) without behavior changes.
+
+**Next · [1F](#pr-1f)** · Test small rendering changes against `v0.15.0`.
 Start with opaque draw order. Review each change separately and keep only measured
 wins at unchanged image quality. No performance change has been accepted yet.
 
-**Next** · Continue with [2A](#pr-2a) through [6A](#pr-6a). Football detail
+**Then** · Continue with [2A](#pr-2a) through [6A](#pr-6a). Football detail
 moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
 8A sound are now [8A](#pr-8a) and [9A](#pr-9a). Completed work keeps its labels.
 
@@ -50,7 +52,7 @@ moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted, merged in #14 (`ff83839`) |
 | 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass`, altar cusp pulse and warm lava walls | Accepted, merged in #15 (`4d8af13`) |
 | 1 | [1E.2](#pr-1e) | Quarter-res bloom optimization and soft-edged beacon cores | Accepted, merged in #15 (`8f2dab0`) |
-| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Current · A/B pending |
+| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Planned, after the refactoring |
 | 1 | [1F.2](#pr-1f) | Skip masonry self-shadow tracing in full shadow | Planned |
 | 1 | [1F.3](#pr-1f) | Reject distant grass trail queries with one bounds test | Conditional on a live-trail comparison |
 | 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
@@ -289,7 +291,7 @@ target determines what happens to the board.
 | Existing molten pool | Floor strike | Extend or reheat the pool, counting overlap once |
 | Interior stone wall or junction | Obstacle strike | Subtract the footprint, leave traversable scorched rubble |
 | Raised basalt mass | Obstacle strike | Apply the same subtraction, leave solid basalt crust or debris |
-| Outer frame, start, goal, any checkpoint | Protected | Reject damaging candidates, including their edge effects |
+| Outer frame, start, goal, any checkpoint, any other object embedded in the floor | Protected | Reject damaging candidates, including their edge effects. A scripted command may still raise or lower a whole embedded button |
 
 A strike never both breaches an obstacle and opens a pit. A later floor strike may hit
 the exposed rubble. A wide obstacle can retain part of its thickness. Avoid enlarging
@@ -374,7 +376,7 @@ subsystems. Keep platform input names out of physics and Vulkan objects out of g
 **Hop, run clock and loss HUD.** Keep existing static levels and the physics of IMU flicks.
 
 1. **Input and launch.** Route a one-shot `Action::Hop` through the existing supported
-   release in [BoardSimulation](../src/board_simulation.cpp). Space hops, C remains
+   release in [BoardSimulation](../src/play/simulation.cpp). Space hops, C remains
    Neutral. Use left click on the field and West on both gamepad strategies (Square
    or X). Keep right drag, zoom, neutral, menu navigation and motion flicks. The touch
    HUD includes a Hop button. Handle UI capture, held buttons,
@@ -385,7 +387,7 @@ subsystems. Keep platform input names out of physics and Vulkan objects out of g
    `respawns` increases at respawn, so count the death when it occurs. Make the
    distinction observable during the death animation.
 
-**Check.** Extend `InputContractChecks`, `UiInputChecks` and `BoardChecks`. Verify one
+**Check.** Extend `InputChecks`, `UiChecks` and `PlayChecks`. Verify one
 launch per press, no midair relaunch, no accidental launch over Menu or Neutral, and
 equal timing at different frame rates. Leave and re-enter the start, die before and
 after a checkpoint, pause, finish and restart. Review the HUD at phone size.
@@ -420,7 +422,7 @@ stage 6 as living greens give way to ash and glowing rock.
    respawn location without increasing the count. Checkpoints remain optional for victory.
 4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
-   Use [FloorPattern](../src/floor_pattern.cpp) and explicit overrides for the
+   Use the [material map](../src/board/material_map.h) for the
    physical boundary, with a narrow visual transition. Keep the whole-group clearance
    check from 1B.2. Allow for the width of the transition when placing flowers.
    Keep placement independent of camera tilt and the blended colour of an edge pixel.
@@ -572,7 +574,7 @@ and a few large details. Reuse the stone finish established in 1C.
    | Site | Inner construction | Channel and gameplay meaning |
    |---|---|---|
    | Start | Round summit cap with a joint at 36% and four sloping shoulder stones | Turquoise stones at 55.5%. Decorative only. |
-   | Checkpoint | One flat centre slab | Amethyst at 56%, matching `BoardCheckpoint::captureRadiusFactor`. Capture requires floor contact inside this channel. |
+   | Checkpoint | One flat centre slab | Amethyst at 56%, matching `CheckpointAltar::holdRule()`. Capture requires floor contact inside this channel. |
    | Goal | Descending courses at 59% and 37% with a darker centre | Amber at the 80% braking boundary (`cupMaterialRadiusFactor`). Settle within 28% at speed ≤ 0.16 board units/s. |
 
    **Implementation.** [Baked stonework](../tools/bake_turf.py) and
@@ -620,7 +622,7 @@ At close range, each carving should be legible.
 
 ### PR 1E
 
-**HDR bloom (accepted in #15).** [ScenePass](../src/scene_pass.cpp) renders
+**HDR bloom (accepted in #15).** [ScenePass](../src/render/scene_pass.cpp) renders
 linear HDR colour to `RGBA16F` with an sRGB fallback. Rune strokes, gems, lava
 cracks and soft beacon cores contribute emission. The lower shaft receives warm
 light from the lava pool.
@@ -637,13 +639,13 @@ limits. Check glow on stone and the ball, beacon occlusion and lava in fog.
 
 ### PR 1F
 
-**Current scope · small rendering optimizations.** Keep the same native image,
+**Scope · small rendering optimizations.** Keep the same native image,
 physics, renderer architecture and Android gameplay cap. The detailed
 [`v0.15.0` GPU capture](frame-budget.md) attributes about 78% of the Samsung
 work to floor and inner walls. Treat the following as separate experiments.
 Hardware and scene coverage determine whether each one pays off.
 
-1. **Opaque draw order.** In [BoardRenderer::draw](../src/board_renderer.cpp)
+1. **Opaque draw order.** In [BoardRenderer::draw](../src/render/board_renderer.cpp)
    submit the visible ball, inner walls, frame and wall tops before the floor.
    Use the existing opaque depth test so covered floor fragments can be rejected
    early. Keep all surface ranges exactly once, including pit walls and lava.
@@ -651,7 +653,7 @@ Hardware and scene coverage determine whether each one pays off.
    Leave shadow casters and reflected lighting alone. Compare both cameras at
    both zoom limits, wall contacts, a fall, coplanar seams, wireframe and fog.
    Reject the change if equal-depth ties become visible or GPU cost regresses.
-2. **Fully shadowed masonry.** In [board.frag](../assets/shaders/board.frag)
+2. **Fully shadowed masonry.** In [lightFinish](../assets/shaders/surface_light.glsl)
    evaluate direct visibility once at the final receiver position, after plant
    displacement. In [masonry.glsl](../assets/shaders/masonry.glsl) skip only
    the `reliefLight` trace when that direct contribution is exactly zero.
@@ -666,7 +668,7 @@ Hardware and scene coverage determine whether each one pays off.
    and GLSL `Scene` layouts in sync. A short trail can make the extra test
    slower. Skip this change if the benefit is within noise or needs a larger
    redesign. Test no trail, a long roll, a sharp turn, a landing and recovery.
-   Scripted marker views clear the trail in [main.cpp](../src/main.cpp).
+   Scripted marker views clear the trail in [renderer_checks.cpp](../src/app/renderer_checks.cpp).
    Use actual moving contacts for the decision.
 
 **Review per change.** Compare before and after with seed 913, the same viewport,
@@ -691,14 +693,14 @@ introducing real-time swaps. Retain explicit circular fixtures and Classic cover
 1. **Shape and simulation.** A proposed 2D signed distance field (SDF) combines a few
    seeded lobes into one footprint. Extract a shared opening, rounded lip, throat,
    shaft and lava surface. Keep sphere contacts on the real triangle mesh. Replace
-   circular assumptions in [BoardMesh](../src/board_mesh.cpp), validation and the
+   circular assumptions in [BoardMesh](../src/board/mesh.cpp), validation and the
    lava-contact test. A fast ball may still cross an existing pit. Only direct meteor
    hits use the instant death rule.
 2. **Geometry checks.** Validate shared edges, normals, winding, clearance at the
    narrowest throat and safe transitions through concave joins. Recheck each inset
    contour when a neck splits or disappears. Remove unusable floor islands and thin
    bridges without cutting protected ground. An SDF alone gives no mesh guarantee.
-3. **Light and heat.** Update [cracks and heat sources](../src/board_visual_geometry.cpp),
+3. **Light and heat.** Update [cracks and heat sources](../src/view/visual_geometry.cpp),
    [lava light](../assets/shaders/lava_light.glsl), shaft occlusion and
    [refraction](../assets/shaders/heat_haze.frag). Clip to the union. Approximate
    lighting with weighted sources if useful. Prevent bright double illumination,
@@ -708,7 +710,7 @@ introducing real-time swaps. Retain explicit circular fixtures and Classic cover
    from the surrounding burned ground.
 
 **Check.** Use a circle, tangent pair, figure eight, concave chain, narrow neck and
-near-wall cut. Sweep supported radii, relief and approach speeds. Compare the collision
+near-wall cut. Sweep relief and approach speeds. Compare the collision
 boundary, shadows, lava contact and visible outline. Keep the existing seeded maze
 tests meaningful. Inspect a merged pool in a grazing view and during a fall.
 
@@ -722,13 +724,13 @@ Keep random strikes out of normal play until warnings and safety checks are read
    and wall data where valid. Publish on a simulation tick. Discard obsolete work
    after restart or a newer revision. Preserve motion, spin, capture state, timer,
    checkpoint, trail on surviving grass and fog on the same board.
-2. **GPU lifetime.** The existing [mesh upload](../src/board_renderer.cpp) waits for
+2. **GPU lifetime.** The existing [mesh upload](../src/render/board_renderer.cpp) waits for
    device idle. Avoid that wait on each impact. Account for vertex data, descriptor
    bindings and in-flight readers. Retire replaced resources after completion. Update
    contact shading, lava sources and shadows with the same revision. Check that
    a visual collapse never shows support that collision has already removed.
-3. **Visibility.** [VisibilitySystem](../src/visibility.cpp) caches the polygon by
-   origin. [VisibilityMask](../src/visibility_mask.cpp) currently clears both channels
+3. **Visibility.** [VisibilitySystem](../src/view/visibility.cpp) caches the polygon by
+   origin. [VisibilityMask](../src/render/visibility_mask.cpp) currently clears both channels
    after `setMesh`. Refresh the polygon and GPU vertices when the occluding contour
    changes even if the ball stays still. Recompute direct sight in R, retain age in G
    and continue normal decay. Render current geometry with remembered brightness.
@@ -752,7 +754,7 @@ random events in normal play. Review candidate acceptance before adding the spec
    event. Allow multiple warnings, impacts and animations to coexist. The original
    single `lastImpact` cannot represent a wave. Honor pause, grace and restart.
 2. **Route validation.** Apply the [route rules](#a-route-through-a-changing-board).
-   Start from [maze generation](../src/maze_layout.cpp). Preserve initial reachability
+   Start from [maze generation](../src/level/maze_layout.cpp). Preserve initial reachability
    and the existing 1,000-seed sweep. Move the 12–16 static hazard assertion to Classic
    when modes ship. Test the actual ball radius, wall feet and clearance along edges,
    including a ball resting against a wall. Validate a checkpoint before making it
@@ -815,7 +817,7 @@ and sight checks. The minimum area for masonry shards applies only to masonry.
    the result with the remnant to prevent growth. Smooth exposed ends and wall feet.
    Check fragments again and avoid ball-wedging slits. Permit a partial notch in a
    thick obstacle. A genuine passage needs rolling clearance including both fillets.
-3. **Rebuild the outline.** Derive collision, visible stone, [wall footprints](../src/wall_footprint.cpp)
+3. **Rebuild the outline.** Derive collision, visible stone, [wall footprints](../src/board/wall_footprint.cpp)
    and the clipped XY occlusion segments from the same surviving solid. Remove buried
    edges where obstacles meet. The sight algorithm expects segments without crossings.
    Update shadow casters, contact shading and sight, including on stationary frames.
@@ -859,11 +861,11 @@ the same spot and confirm old lights, cracks, heat sources and collision disappe
 1. **Raised outcome.** Some hot, large or merged pools may grow into a mass following
    the former pool footprint. Vary the heights of individual hexagonal columns slightly.
    Keep the top below the actual virtual glass and high enough to block the supported
-   jump and shock envelope over adjacent terrain. Check the variable ball radius,
+   jump and shock envelope over adjacent terrain. Check
    tilt and local relief. Choose a walkable bowl if growth traps the ball, intersects
    it, exceeds the height budget or invalidates a required route.
 2. **Obstacle behavior.** Use a shared hex grid fixed to the board. Try 0.50–0.60
-   board units across flats, independent of the selected ball radius. Remove whole
+   metres across flats. Remove whole
    columns on a hit, regroup and reuse 4A for clearance, routes, collision and sight
    along the new exterior. Preserve intact single columns unless they create traps.
    Keep direct damage inside the warning. Extra cleanup leaves safe crust or debris.
@@ -902,7 +904,7 @@ event backlog or excessive shortcutting even when the surviving wall area is lar
    color in scorched vegetation while keeping the football, ritual colors, warnings,
    molten reds and safe basalt distinct. Preserve the established fog curve. Apply
    any final color transform once across ordinary and refracted pixels. The existing
-   [HeatPush](../src/scene_pass.cpp) uses the full 128-byte budget. Review data layout
+   [HeatPush](../src/render/scene_pass.cpp) uses the full 128-byte budget. Review data layout
    before extending it. [presentColor](../assets/shaders/heat_haze.frag) sees RGB
    only. Perform material-specific treatment while material identity is available.
 
@@ -954,7 +956,7 @@ On the CPU side, `VisibilitySystem` takes `3.4–4.6 ms` when moving over
 `1,818` outline segments, so stages 2–4 must keep the outline count bounded.
 
 **Later experiments.** Use the [1F](#pr-1f) results to avoid repeating
-completed tests. Keep these higher-risk changes separate from the current PR.
+completed tests. Keep these higher-risk changes separate from 1F.
 
 1. **Masonry.** Benchmark a separate height texture for cache locality. Compare
    the current 16 view steps and up to five light samples with 6–8 coarse
@@ -995,12 +997,12 @@ They are **proposals for measurement**. Record results before treating them as d
 | Warning and grace | 1.6 s small, 2.4 s big, about 3.5 s after respawn | Escape at normal speed, visibility in both cameras and no hidden deadline |
 | Shock | Strongest just outside the outline, fade over several ball radii | A clear hop with no repeated airborne lift, wall escape or constant rumble |
 | Pit geometry | 2–4 lobes, smooth union near 0.40 board units, 8 lip bands | Usable throats, stable normals, continuous contacts and render cost |
-| Breach | Existing wall width 0.36 units, aim for a clear 1.90-unit lane when feasible | Check full swept clearance. The original 1.35 leaves just 0.075 per side at radius 0.60 |
+| Breach | Existing wall width 0.36 units, aim for a clear 1.90-unit lane when feasible | Check full swept clearance. The original 1.35 leaves 0.275 per side |
 | Masonry cleanup | Try minimum thickness 0.36–0.45 units and area 0.25–0.50 square units | Preserve substantial pieces, remove thin shards and avoid unplayable slots. Whole basalt columns use the 5B rule |
 | Maze complexity | Compare the original 30% per-hit shortcut and 55% remaining wall area ideas | Track cumulative start/save-to-goal routes as well. Neither heuristic guarantees playability |
 | Thermal lifetime | Try 0.55–1.45 times an independent nominal lifetime | Test localized reheating, long chains and pool count at several intervals |
 | Cooling and motion | 2 s warning surge, 0.8 s quench, 0.28 s collapse, 0.35 s growth | One clear gameplay transition with consistent support, shadows, effects and lethal state |
-| Basalt profile | Explore 4.5–5.5 standard radii for tops, starting from a standard radius of 0.40 units | Verify actual glass clearance and reachable height. A 20° basin is unsafe to assume climbable at 5° maximum tilt |
+| Basalt profile | Explore 1.8–2.2 m for tops | Verify actual glass clearance and reachable height. A 20° basin is unsafe to assume climbable at 5° maximum tilt |
 | Atmosphere | Try 128–192 nearby agents, subtle warm fill and selective loss of saturation | Measure overdraw, movement, visual noise and signal clarity on the phone |
 
 **Resolve at the relevant review.** Choose the safe fallback for a late route conflict

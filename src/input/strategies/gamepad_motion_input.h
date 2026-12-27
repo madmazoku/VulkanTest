@@ -1,7 +1,7 @@
 #pragma once
 
-#include "gamepad_input.h"
 #include "input/motion_state.h"
+#include "input/strategies/gamepad_input.h"
 
 namespace vt
 {
@@ -11,7 +11,7 @@ class GamepadMotionInput final : public GamepadInput
 {
   public:
     static SDL_SensorType accelerometerFor(SDL_Gamepad* pad);
-    explicit GamepadMotionInput(SDL_Gamepad* pad);
+    explicit GamepadMotionInput(GamepadHandle handle);
     ~GamepadMotionInput() override;
     void activate() override;
     InputSource source() const override
