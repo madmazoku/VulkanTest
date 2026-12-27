@@ -25,10 +25,8 @@ class AltarPulses
     }
 
   private:
-    static constexpr float longAgo = -10;
-
     std::optional<std::size_t> respawnObject_;
     bool finished_ = false;
-    Strengths startSeconds_{longAgo, longAgo, longAgo, longAgo};
+    std::array<std::optional<float>, gpu::altarSiteCount> startSeconds_; // Of the latest pulse.
 };
 } // namespace vt
