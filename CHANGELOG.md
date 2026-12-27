@@ -6,6 +6,8 @@
 - Drive `--renderer-checks` from a declarative scene table without changing frame numbering or captures.
 - Consolidate board descriptor bindings into `assets/shaders/board_bindings.glsl` (keeping `push_constant DrawData` out of `ball_light.frag`) and pass carving normal/view vectors explicitly into `carvingHit()`.
 - Narrow `startPlace()` and `validateWalls()` to take `const LevelLayout&`.
+- Compose `LevelDefinition` from `LevelLayout layout` and `PhysicsSettings physics` instead of multiple inheritance, enabling defaulted `operator==`, and narrow `makeBoardCamera()`, `makeShadowProjection()` and `boardGlassHeight()` to take `const LevelLayout&` and `const TerrainSettings&`.
+- Build both `windows-debug` and `windows-release` in parallel on pull requests in CI.
 
 ## [0.19.0] - Unreleased (AI-19)
 
