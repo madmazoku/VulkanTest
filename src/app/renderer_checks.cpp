@@ -31,9 +31,103 @@ constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
 
 constexpr std::uint32_t mazeSeed = 913;
 
-// First frame of every scene, in playback order.
-constexpr unsigned markerSweepFrames = 40; // The sweep repeats after changing the active checkpoint.
-constexpr unsigned firstBeaconFrame = 2 * markerSweepFrames; // The generated maze from here.
+// First frame of the sky brightness sweep inside the grazing-ray scene (global frame 237).
+constexpr unsigned firstSkyFrame = 237;
+constexpr unsigned markerSweepFrames = 40;   // The sweep repeats after changing the active checkpoint.
+constexpr unsigned northWallViewFrames = 64; // For each of the two cameras.
+
+enum class SceneKind
+{
+    Markers,
+    Sight,
+    NorthWall,
+    Heat,
+    GlassHeat,
+    Fall,
+    Lighting,
+    Hop,
+    Material,
+    Bounce,
+    Partition,
+    LavaLight,
+    FloorMaterials
+};
+
+enum class SceneEntry
+{
+    None,
+    LoadMaze,
+    Shutdown,
+    CornerLevel,
+    Suspend,
+    FlatLevel,
+    FallLevel,
+    RestartKeepFog,
+    PartitionLevel,
+    LavaLightLevel,
+    MaterialLevel
+};
+
+struct CheckScene
+{
+    SceneKind kind;
+    unsigned frames;
+    SceneEntry entry = SceneEntry::None;
+    std::uint32_t minimumImages = 2;
+};
+
+constexpr CheckScene scenes[] = {
+    {SceneKind::Markers, 2 * markerSweepFrames},
+    {SceneKind::Sight, 80, SceneEntry::LoadMaze, 4}, // Beacon on generated maze (seed 913).
+    {SceneKind::Sight, 64, SceneEntry::Shutdown},    // Partly hidden shaft after shutdown.
+    {SceneKind::Sight, 8},                           // Rounded wall.
+    {SceneKind::Sight, 8},                           // Grazing ray and sky brightness sweep.
+    {SceneKind::Sight, 8},                           // Rounded tip and three-way joint.
+    {SceneKind::Sight, 8},                           // Opposite tip and joint with the frame.
+    {SceneKind::Sight, 65},                          // Moving sight cut.
+    {SceneKind::Sight, 97, SceneEntry::CornerLevel}, // L-shaped corner wall.
+    {SceneKind::Sight, 7},                           // Retreat behind corner before suspend.
+    {SceneKind::Sight, 68, SceneEntry::Suspend},     // Hold view through suspend and fog decay.
+    {SceneKind::NorthWall, 2 * northWallViewFrames, SceneEntry::FlatLevel},
+    {SceneKind::Heat, 120},
+    {SceneKind::GlassHeat, 120},
+    {SceneKind::Fall, 170, SceneEntry::FallLevel},
+    {SceneKind::Lighting, roomViews + 2 * static_cast<unsigned>(std::size(lifts))},
+    {SceneKind::Hop, 60, SceneEntry::RestartKeepFog},
+    {SceneKind::Material, static_cast<unsigned>(std::size(materialChecks))},
+    {SceneKind::Bounce, 3 * static_cast<unsigned>(std::size(bounceMaterials))},
+    {SceneKind::Partition, 2, SceneEntry::PartitionLevel},
+    {SceneKind::LavaLight, 10, SceneEntry::LavaLightLevel},
+    {SceneKind::FloorMaterials, 3, SceneEntry::MaterialLevel},
+};
+
+struct ActiveScene
+{
+    const CheckScene* scene;
+    unsigned local;
+};
+
+constexpr unsigned sceneStart(SceneKind kind)
+{
+    unsigned offset = 0;
+    for (const auto& scene : scenes)
+    {
+        if (scene.kind == kind)
+            return offset;
+        offset += scene.frames;
+    }
+    return offset;
+}
+
+constexpr unsigned totalFrames()
+{
+    unsigned total = 0;
+    for (const auto& scene : scenes)
+        total += scene.frames;
+    return total;
+}
+
+constexpr unsigned firstBeaconFrame = sceneStart(SceneKind::Sight);
 constexpr unsigned firstHiddenShaftFrame = 160;
 constexpr unsigned firstRoundedWallFrame = 224;
 constexpr unsigned firstGrazingRayFrame = 232;
@@ -42,34 +136,28 @@ constexpr unsigned firstOppositeTipFrame = 248;
 constexpr unsigned firstSightCutFrame = 256;
 constexpr unsigned firstCornerFrame = 321;
 constexpr unsigned firstMemoryFrame = 418; // The view stays behind the corner and forgets the pit.
-constexpr unsigned suspendFrame = 425;
-constexpr unsigned firstNorthWallFrame = 493;
-constexpr unsigned northWallViewFrames = 64; // For each of the two cameras.
-constexpr unsigned firstHeatFrame = firstNorthWallFrame + 2 * northWallViewFrames;
-constexpr unsigned firstGlassHeatFrame = 741;
-constexpr unsigned firstFallFrame = 861;
-constexpr unsigned firstLightingFrame = 1031;
-constexpr unsigned firstHopFrame = firstLightingFrame + roomViews + 2 * std::size(lifts);
-constexpr unsigned firstMaterialFrame = firstHopFrame + 60;
-constexpr unsigned firstBounceFrame = firstMaterialFrame + std::size(materialChecks);
-constexpr unsigned firstPartitionFrame = firstBounceFrame + 3 * std::size(bounceMaterials);
-constexpr unsigned firstLavaLightFrame = firstPartitionFrame + 2;
-constexpr unsigned firstFloorMaterialFrame = firstLavaLightFrame + 10;
-constexpr unsigned endFrame = firstFloorMaterialFrame + 3;
+constexpr unsigned firstLightingFrame = sceneStart(SceneKind::Lighting);
+constexpr unsigned firstLavaLightFrame = sceneStart(SceneKind::LavaLight);
+constexpr unsigned endFrame = totalFrames();
+
+static_assert(firstBeaconFrame == 80 && firstLightingFrame == 1031 && firstLavaLightFrame == 1131 &&
+              endFrame == 1144);
+
+ActiveScene sceneAt(unsigned frame)
+{
+    unsigned offset = 0;
+    for (const auto& scene : scenes)
+    {
+        if (frame < offset + scene.frames)
+            return {&scene, frame - offset};
+        offset += scene.frames;
+    }
+    return {&scenes[std::size(scenes) - 1], 0};
+}
 
 constexpr bool within(unsigned frame, unsigned first, unsigned end)
 {
     return frame >= first && frame < end;
-}
-
-bool fallScene(unsigned frame)
-{
-    return within(frame, firstFallFrame, firstLightingFrame);
-}
-
-bool hopScene(unsigned frame)
-{
-    return within(frame, firstHopFrame, firstMaterialFrame);
 }
 
 // Fill, activate, revisit: the progress of both checkpoints during the marker sweeps.
@@ -320,18 +408,19 @@ RendererChecks::RendererChecks(std::string captureDirectory) : captureDirectory_
 
 std::uint32_t RendererChecks::minimumImages() const
 {
-    return within(frame_, firstBeaconFrame, firstHiddenShaftFrame) ? 4 : 2;
+    return sceneAt(frame_).scene->minimumImages;
 }
 
 void RendererChecks::simulate(GameSession& session)
 {
-    if (hopScene(frame_))
+    const auto active = sceneAt(frame_);
+    if (active.scene->kind == SceneKind::Hop)
     {
         // Launch once after six resting frames. Let the usual contact solver land the ball.
-        session.step({.liftSpeed = frame_ == firstHopFrame + 6 ? 4.f : 0.f});
+        session.step({.liftSpeed = active.local == 6 ? 4.f : 0.f});
         session.step({});
     }
-    else if (fallScene(frame_))
+    else if (active.scene->kind == SceneKind::Fall)
     {
         // Two 120 Hz ticks per captured frame, independent of controller input and focus.
         const StepInput push{{1, 0}, 14.f};
@@ -346,14 +435,15 @@ void RendererChecks::simulate(GameSession& session)
 
 void RendererChecks::poseMarkers(WorldFrame& visible, const GameSession& session) const
 {
-    if (fallScene(frame_))
+    const auto kind = sceneAt(frame_).scene->kind;
+    if (kind == SceneKind::Fall)
         return;
-    if (frame_ >= firstLightingFrame)
+    if (kind != SceneKind::Markers && kind != SceneKind::Sight)
     {
         visible.grassTrail = {}; // These poses do not follow the simulated contact path either.
         return;
     }
-    if (frame_ < firstBeaconFrame)
+    if (kind == SceneKind::Markers)
     {
         poseMarkerPreview(visible, session);
         poseCheckpointCapture(frame_, session.level().objects, visible);
@@ -366,38 +456,57 @@ void RendererChecks::poseMarkers(WorldFrame& visible, const GameSession& session
 
 void RendererChecks::poseScene(WorldFrame& visible, BoardView& view, const LevelDefinition& level) const
 {
+    const auto active = sceneAt(frame_);
     if (frame_ < firstHiddenShaftFrame)
         view.mode = CameraMode::BehindGlass;
-    if (frame_ < firstBeaconFrame)
+    if (active.scene->kind == SceneKind::Markers)
         poseMarkerView(frame_, view);
     else
         poseSightView(frame_, view);
 
-    if (frame_ >= firstFloorMaterialFrame)
-        poseFloorMaterials(frame_ - firstFloorMaterialFrame, visible, view);
-    else if (frame_ >= firstLavaLightFrame)
-        poseLavaLight(frame_ - firstLavaLightFrame, visible, view);
-    else if (frame_ >= firstPartitionFrame)
-        posePartition(frame_ - firstPartitionFrame, visible, view);
-    else if (frame_ >= firstBounceFrame)
-        poseBouncedLight(frame_ - firstBounceFrame, level, visible, view);
-    else if (frame_ >= firstMaterialFrame)
-        poseMaterial(frame_ - firstMaterialFrame, level, visible, view);
-    else if (frame_ >= firstHopFrame)
-        poseHop(visible, view);
-    else if (frame_ >= firstLightingFrame)
-        poseLighting(frame_ - firstLightingFrame, level, visible, view);
-    else if (frame_ >= firstFallFrame)
+    switch (active.scene->kind)
+    {
+    case SceneKind::Markers:
+    case SceneKind::Sight:
+        break;
+    case SceneKind::NorthWall:
+        poseNorthWall(active.local, visible, view);
+        break;
+    case SceneKind::Heat:
+        poseHeat(false, visible, view);
+        break;
+    case SceneKind::GlassHeat:
+        poseHeat(true, visible, view);
+        break;
+    case SceneKind::Fall:
         poseFall(view);
-    else if (frame_ >= firstHeatFrame)
-        poseHeat(frame_ >= firstGlassHeatFrame, visible, view);
-    else if (frame_ >= firstNorthWallFrame)
-        poseNorthWall(frame_ - firstNorthWallFrame, visible, view);
+        break;
+    case SceneKind::Lighting:
+        poseLighting(active.local, level, visible, view);
+        break;
+    case SceneKind::Hop:
+        poseHop(visible, view);
+        break;
+    case SceneKind::Material:
+        poseMaterial(active.local, level, visible, view);
+        break;
+    case SceneKind::Bounce:
+        poseBouncedLight(active.local, level, visible, view);
+        break;
+    case SceneKind::Partition:
+        posePartition(active.local, visible, view);
+        break;
+    case SceneKind::LavaLight:
+        poseLavaLight(active.local, visible, view);
+        break;
+    case SceneKind::FloorMaterials:
+        poseFloorMaterials(active.local, visible, view);
+        break;
+    }
 
     // Make lava and stars reproducible across GPU captures at different frame rates.
     view.ambientSeconds = float(std::min(frame_, firstLavaLightFrame)) / 60.f;
     // Keep the same grazing view and sky time at the two slider limits and default.
-    constexpr unsigned firstSkyFrame = 237;
     if (within(frame_, firstSkyFrame, firstSkyFrame + 3))
     {
         view.ambientSeconds = float(firstSkyFrame + 1) / 60.f;
@@ -426,7 +535,8 @@ std::string RendererChecks::capturePath() const
 {
     // Sample the long camera and fog scenes. Later scenes change with every frame, apart from the hop.
     constexpr unsigned sampling = 10;
-    const bool saved = frame_ % sampling == 0 || (frame_ >= firstLightingFrame && !hopScene(frame_));
+    const auto kind = sceneAt(frame_).scene->kind;
+    const bool saved = frame_ % sampling == 0 || (frame_ >= firstLightingFrame && kind != SceneKind::Hop);
     if (captureDirectory_.empty() || !saved)
         return {};
     char name[32];
@@ -452,9 +562,18 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
                 double(SDL_GetTicksNS() - loadStartNs_) / 1.e6, loadingFrames_);
         loadStartNs_ = 0;
     }
-    switch (++frame_)
+    const unsigned nextFrame = ++frame_;
+    if (nextFrame >= endFrame)
+        return Lifecycle::Keep;
+    const auto active = sceneAt(nextFrame);
+    if (active.local != 0)
+        return Lifecycle::Keep;
+
+    switch (active.scene->entry)
     {
-    case firstBeaconFrame:
+    case SceneEntry::None:
+        break;
+    case SceneEntry::LoadMaze:
     {
         auto settings = session.level().physicsSettings();
         settings.terrain = {.8f, 3.2f};
@@ -463,38 +582,38 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
         SDL_SetWindowSize(window, 900, 700);
         break;
     }
-    case firstHiddenShaftFrame:
+    case SceneEntry::Shutdown:
         return Lifecycle::Shutdown;
-    case firstCornerFrame:
+    case SceneEntry::CornerLevel:
         session.show(cornerLevel());
         break;
-    case suspendFrame:
+    case SceneEntry::Suspend:
         return Lifecycle::Suspend;
-    case firstNorthWallFrame:
+    case SceneEntry::FlatLevel:
         session.show(flatLevel());
         break;
-    case firstFallFrame:
+    case SceneEntry::FallLevel:
     {
         auto level = flatLevel();
         level.spawn = {-7.5f, 0};
         session.show(level);
         break;
     }
-    case firstHopFrame:
+    case SceneEntry::RestartKeepFog:
         session.restart(FogReset::Keep);
         break;
     // Show both sides of the partition only here so fog cannot hide a lighting leak.
-    case firstPartitionFrame:
+    case SceneEntry::PartitionLevel:
         session.show(partitionLevel(0), false);
         break;
-    case firstLavaLightFrame:
+    case SceneEntry::LavaLightLevel:
     {
         auto level = partitionLevel(1.72f);
         level.holes = {{{0.f, 0.f}, 1.18f}};
         session.show(level, false);
         break;
     }
-    case firstFloorMaterialFrame:
+    case SceneEntry::MaterialLevel:
         session.show(makeMaterialLevel(), false);
         break;
     }
