@@ -233,7 +233,9 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
 
 void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
 {
-    destroyPipelines();
+    opaquePipeline_ = {};
+    overlayPipeline_ = {};
+    glowPipeline_ = {};
     PipelineDesc desc{.vertexShader = shaders::boardVertex,
                       .fragmentShader = shaders::boardFragment,
                       .vertexBuffers = vertexBuffers,
@@ -263,14 +265,11 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
     glowPipeline_ = makePipeline(device, renderPass, layout_, desc);
 }
 
-void BoardRenderer::destroyPipelines() noexcept
+void BoardRenderer::releaseCompletedUploads() noexcept
 {
     // A retired swapchain cannot recycle the frame that submitted the upload.
     turf_.releaseCompletedUpload();
     levelUpload_.releaseCompleted();
-    opaquePipeline_ = {};
-    overlayPipeline_ = {};
-    glowPipeline_ = {};
 }
 
 void BoardRenderer::uploadLevel(VkCommandBuffer commands)

@@ -26,9 +26,10 @@ class BoardRenderer
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
     void setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing);
-    // Swapchain-lifetime resources: pipelines compatible with the main render pass.
+    // Device-lifetime resources: pipelines compatible with the main render pass.
     void createPipelines(VkDevice device, VkRenderPass renderPass);
-    void destroyPipelines() noexcept;
+    // Call after the device goes idle when retiring a swapchain.
+    void releaseCompletedUploads() noexcept;
     const VisibilityMask& visibilityMask() const
     {
         return visibilityMask_;

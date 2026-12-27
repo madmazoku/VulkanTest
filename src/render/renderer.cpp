@@ -85,6 +85,8 @@ bool Renderer::createDevice(SDL_Window* window)
     gpu_.emplace(instance_->get(), surface_->get());
     interfaceDescriptors_ = InterfaceRenderer::makeDescriptors(gpu_->device());
     board_.emplace(gpu_->physical(), gpu_->device());
+    scene_.emplace(gpu_->physical(), gpu_->device());
+    board_->createPipelines(gpu_->device(), scene_->renderPass());
     return true;
 }
 
@@ -150,13 +152,10 @@ void Renderer::createSwapchain(const SwapchainPlan& plan)
 {
     swapchain_.emplace(*gpu_, surface_->get(), plan, captureEnabled_);
     const auto started = SDL_GetTicksNS();
-    scene_.emplace(gpu_->physical(), gpu_->device(), swapchain_->extent(), swapchain_->outputPass(),
-                   swapchain_->format(), board_->visibilityMask().descriptor());
-    const auto sceneReady = SDL_GetTicksNS();
-    board_->createPipelines(gpu_->device(), scene_->renderPass());
+    scene_->setOutput(gpu_->physical(), gpu_->device(), swapchain_->extent(), swapchain_->outputPass(),
+                      swapchain_->format(), board_->visibilityMask().descriptor());
     const auto milliseconds = [](Uint64 begin, Uint64 end) { return double(end - begin) / 1.e6; };
-    SDL_Log("Frame passes ready: scene %.1f ms, board pipelines %.1f ms", milliseconds(started, sceneReady),
-            milliseconds(sceneReady, SDL_GetTicksNS()));
+    SDL_Log("Frame passes ready: scene %.1f ms", milliseconds(started, SDL_GetTicksNS()));
     plan_ = plan;
     interfaceRenderer_.emplace(instance_->get(), *gpu_, interfaceDescriptors_, *swapchain_,
                                plan.minimumImages);
@@ -167,8 +166,9 @@ void Renderer::releaseSwapchain() noexcept
 {
     interfaceRenderer_.reset();
     if (board_)
-        board_->destroyPipelines();
-    scene_.reset();
+        board_->releaseCompletedUploads();
+    if (scene_)
+        scene_->releaseOutput();
     swapchain_.reset();
 }
 
@@ -263,6 +263,7 @@ void Renderer::shutdown() noexcept
 {
     suspend();
     board_.reset();
+    scene_.reset();
     capture_ = {};
     interfaceDescriptors_ = {};
     gpu_.reset();

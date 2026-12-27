@@ -73,6 +73,7 @@ class Renderer
     std::optional<boardvk::GraphicsDevice> gpu_;
     boardvk::DescriptorPool interfaceDescriptors_;
     boardvk::FrameCapture capture_;
+    std::optional<ScenePass> scene_;
     std::optional<BoardRenderer> board_;
 
     // Until the window surface is lost.
@@ -82,7 +83,6 @@ class Renderer
     // Until the window size changes.
     SwapchainPlan plan_;
     std::optional<Swapchain> swapchain_;
-    std::optional<ScenePass> scene_;
     std::optional<InterfaceRenderer> interfaceRenderer_;
 
     bool rebuild_ = false;

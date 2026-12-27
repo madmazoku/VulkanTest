@@ -39,23 +39,14 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 
 } // namespace
 
-ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
-                     VkFormat outputFormat, VkDescriptorImageInfo sight)
-    : extent_(extent), color_(physical, device,
-                              imageInfo(extent, sceneColorFormat(physical),
-                                        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-                              VK_IMAGE_ASPECT_COLOR_BIT),
-      depth_(physical, device,
-             imageInfo(extent, sampledDepthFormat(physical),
-                       VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-             VK_IMAGE_ASPECT_DEPTH_BIT),
-      bloom_(physical, device, extent, color_.view())
+ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device)
+    : colorFormat_(sceneColorFormat(physical)), depthFormat_(sampledDepthFormat(physical))
 {
     createPass(physical, device);
-    createPipeline(device, output, outputFormat, sight);
+    createDescriptors(device);
 }
 
-void ScenePass::createPass(VkPhysicalDevice physical, VkDevice device)
+void ScenePass::createPass(VkPhysicalDevice, VkDevice device)
 {
     VkAttachmentDescription attachments[2]{};
     for (auto& attachment : attachments)
@@ -66,10 +57,10 @@ void ScenePass::createPass(VkPhysicalDevice physical, VkDevice device)
         attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     }
-    attachments[0].format = sceneColorFormat(physical);
+    attachments[0].format = colorFormat_;
     attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    attachments[1].format = sampledDepthFormat(physical);
+    attachments[1].format = depthFormat_;
     attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 
@@ -103,12 +94,9 @@ void ScenePass::createPass(VkPhysicalDevice physical, VkDevice device)
     pass.dependencyCount = std::size(dependencies);
     pass.pDependencies = dependencies;
     check(vkCreateRenderPass(device, &pass, nullptr, pass_.receive(device)));
-    const VkImageView views[] = {color_.view(), depth_.view()};
-    framebuffer_ = makeFramebuffer(device, pass_, views, extent_);
 }
 
-void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat outputFormat,
-                               VkDescriptorImageInfo sight)
+void ScenePass::createDescriptors(VkDevice device)
 {
     sampler_ = makeSampler(device, samplerInfo(VK_FILTER_NEAREST, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE));
     constexpr DescriptorSlot slots[] = {{gpu::presentSceneBinding},
@@ -118,22 +106,46 @@ void ScenePass::createPipeline(VkDevice device, VkRenderPass output, VkFormat ou
     setLayout_ = makeDescriptorLayout(device, slots);
     pool_ = makeDescriptorPool(device, slots);
     set_ = allocateDescriptors(device, pool_, setLayout_);
-    bindImage(device, set_, gpu::presentSceneBinding,
-              {sampler_, color_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
-    bindImage(device, set_, gpu::presentDepthBinding,
-              {sampler_, depth_.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL});
-    bindImage(device, set_, gpu::presentSightBinding, sight);
-    bindImage(device, set_, gpu::presentBloomBinding, bloom_.descriptor());
-
     const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(HeatData)};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
+}
+
+void ScenePass::setOutput(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
+                          VkFormat outputFormat, VkDescriptorImageInfo sight)
+{
+    releaseOutput();
+    Image color(
+        physical, device,
+        imageInfo(extent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+        VK_IMAGE_ASPECT_COLOR_BIT);
+    Image depth(physical, device,
+                imageInfo(extent, depthFormat_,
+                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+                VK_IMAGE_ASPECT_DEPTH_BIT);
+    Bloom bloom(physical, device, extent, color.view());
+    const VkImageView views[] = {color.view(), depth.view()};
+    Framebuffer framebuffer = makeFramebuffer(device, pass_, views, extent);
+    bindImage(device, set_, gpu::presentSceneBinding,
+              {sampler_, color.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+    bindImage(device, set_, gpu::presentDepthBinding,
+              {sampler_, depth.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL});
+    bindImage(device, set_, gpu::presentSightBinding, sight);
+    bindImage(device, set_, gpu::presentBloomBinding, bloom.descriptor());
+
     const VkBool32 hardwareSrgb = encodesSrgb(outputFormat);
     const VkSpecializationMapEntry entry{0, 0, sizeof(hardwareSrgb)};
     const VkSpecializationInfo constants{1, &entry, sizeof(hardwareSrgb), &hardwareSrgb};
-    pipeline_ = makePipeline(device, output, layout_,
-                             {.vertexShader = shaders::fullscreenVertex,
-                              .fragmentShader = shaders::heatHazeFragment,
-                              .fragmentConstants = &constants});
+    Pipeline pipeline = makePipeline(device, output, layout_,
+                                     {.vertexShader = shaders::fullscreenVertex,
+                                      .fragmentShader = shaders::heatHazeFragment,
+                                      .fragmentConstants = &constants});
+    targets_.emplace(Targets{extent, std::move(color), std::move(depth), std::move(bloom),
+                             std::move(framebuffer), std::move(pipeline)});
+}
+
+void ScenePass::releaseOutput() noexcept
+{
+    targets_.reset();
 }
 
 void ScenePass::begin(VkCommandBuffer commands) const
@@ -143,8 +155,8 @@ void ScenePass::begin(VkCommandBuffer commands) const
     VkRenderPassBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     begin.renderPass = pass_;
-    begin.framebuffer = framebuffer_;
-    begin.renderArea.extent = extent_;
+    begin.framebuffer = targets_->framebuffer;
+    begin.renderArea.extent = targets_->extent;
     begin.clearValueCount = std::size(clear);
     begin.pClearValues = clear;
     vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
@@ -156,8 +168,9 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     const auto& world = frame.world;
     const auto& view = frame.view;
     const auto& sources = frame.drawing.heatSources;
-    coverTarget(commands, extent_);
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    const auto extent = targets_->extent;
+    coverTarget(commands, extent);
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, targets_->pipeline);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     HeatData push{};
     const auto draw = [&](VkRect2D rect)
@@ -166,7 +179,7 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDraw(commands, 3, 1, 0, 0);
     };
-    draw({{0, 0}, extent_});
+    draw({{0, 0}, extent});
     if (!view.heatHaze || sources.empty())
         return;
 
@@ -179,11 +192,11 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     push.spread = column.spread;
     push.seconds = view.ambientSeconds;
     push.lavaLevel = lavaHeight;
-    push.pixels = .0035f * std::min(extent_.width, extent_.height) * view.zoom;
+    push.pixels = .0035f * std::min(extent.width, extent.height) * view.zoom;
     for (const auto& source : sources)
     {
         const auto bounds = heatBounds(boardToClip, source.mouth, source.radius, column);
-        const auto rect = scissorFor(bounds, extent_);
+        const auto rect = scissorFor(bounds, extent);
         if (!rect.extent.width || !rect.extent.height)
             continue;
         push.mouth = source.mouth;
