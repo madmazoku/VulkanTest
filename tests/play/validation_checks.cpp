@@ -2,6 +2,7 @@
 #include "play_checks.h"
 #include <cmath>
 #include <memory>
+#include <string>
 
 namespace vt::checks
 {
@@ -86,6 +87,8 @@ void levelValueChecks()
     expect(rejects([](auto& l) { l.materials[0].contact.restitution = 1.1f; }),
            "Unbounded restitution must be rejected");
     expect(rejects([](auto& l) { l.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
+    expect(rejects([](auto& l) { l.materials[0].coarseness = -.1f; }), "Coarseness is a share");
+    expect(rejects([](auto& l) { l.materials[0].color.y = std::nanf(""); }), "A color must be valid");
     expect(rejects([](auto& l) { l.materials.pop_back(); }), "A board needs all built-in materials");
     const auto paveWith = [](std::size_t material)
     {
@@ -125,6 +128,7 @@ void levelValueChecks()
            "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, -1}); }),
            "Negative hole radius must be rejected");
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, 0}); }), "A hole must have a size");
     expect(rejects(
                [](auto& l)
                {
@@ -154,6 +158,29 @@ void levelValueChecks()
                    l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-.5f, 0), .6f));
                }),
            "Overlapping checkpoints must be rejected");
+}
+
+void problemReportChecks()
+{
+    const auto problem = [](auto change) -> std::string
+    {
+        auto level = smallLevel();
+        change(level);
+        try
+        {
+            BoardSimulation board(level);
+        }
+        catch (const BoardError& error)
+        {
+            return error.what();
+        }
+        return {};
+    };
+    expect(problem([](auto& l) { l.materials[3].contact.restitution = 2; }) ==
+               "Material 3: restitution must be between 0 and 1",
+           "The report names the material and its wrong property");
+    expect(problem([](auto& l) { l.holes = {{{0, 0}, .6f}, {{.5f, 0}, .6f}}; }) == "Hole 1 overlaps hole 0",
+           "The report names both holes");
 }
 
 void startClampChecks()

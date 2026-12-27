@@ -67,10 +67,10 @@ void boardVisualChecks()
 
     LevelDefinition uneven;
     uneven.terrain = {TerrainSettings::maxRelief, 3.2f};
-    uneven.holes = {{{1.f, .5f}, .9f}, {{-2, 0}, 0}};
+    uneven.holes = {{{1.f, .5f}, .9f}};
     const BoardDrawing drawing(std::make_shared<BoardMesh>(uneven));
     const auto& hole = uneven.holes.front();
-    expect(drawing.heatSources.size() == 1, "Only open pits produce hot air");
+    expect(drawing.heatSources.size() == 1, "Every pit produces hot air");
     if (!drawing.heatSources.empty())
     {
         const auto& source = drawing.heatSources.front();

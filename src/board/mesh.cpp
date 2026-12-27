@@ -123,7 +123,7 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
     if (glm::any(glm::greaterThanEqual(glm::abs(center) + reach, layout_.halfSize)))
         return false;
     for (const auto& hole : layout_.holes)
-        if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
+        if (glm::distance(center, hole.center) <= hole.radius + radius)
             return false;
     for (const auto& object : layout_.objects)
         if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)

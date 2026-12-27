@@ -102,8 +102,6 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::
     // There is no floor at the center. Average the rim once when the terrain changes.
     for (const auto& hole : mesh->holes())
     {
-        if (hole.radius <= 0)
-            continue;
         float height = 0;
         for (glm::vec2 direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
             height += mesh->floorHeight(hole.center + direction * (hole.radius + .001f));
@@ -205,8 +203,6 @@ void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const BoardHol
     const glm::vec2 stride(3 * cellUnit, 2 * rowUnit);
     for (const auto& hole : holes)
     {
-        if (hole.radius <= 0)
-            continue;
         const float radius = hole.radius * throatScale;
         const auto first = glm::ivec2(glm::floor((hole.center - radius) / stride)) - 1;
         const auto last = glm::ivec2(glm::ceil((hole.center + radius) / stride)) + 1;

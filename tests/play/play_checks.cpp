@@ -39,6 +39,7 @@ constexpr Topic topics[] = {
     {"wall-placement", wallPlacementChecks},
     {"throats", throatChecks},
     {"level-values", levelValueChecks},
+    {"problem-report", problemReportChecks},
     {"start-clamp", startClampChecks},
 };
 } // namespace

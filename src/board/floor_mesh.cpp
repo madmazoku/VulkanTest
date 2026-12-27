@@ -62,8 +62,6 @@ void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettin
     // hole. This is only needed for small custom openings on a coarse flat floor.
     const auto split = [&](glm::vec2 p, float r)
     {
-        if (r <= 0)
-            return;
         auto contains = [](const std::vector<float>& lines, float center, float radius)
         {
             auto it = std::upper_bound(lines.begin(), lines.end(), center - radius + 1.e-5f);
@@ -82,8 +80,6 @@ void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettin
     for (std::uint32_t i = 0; i < level.holes.size(); ++i)
     {
         const auto& hole = level.holes[i];
-        if (hole.radius <= 0)
-            continue;
         mesh.owner = {BoardPart::Pit, i};
         buildHole(mesh, hole.center, grid.cut(circleContour(hole.center, hole.radius, rim)).boundary);
     }

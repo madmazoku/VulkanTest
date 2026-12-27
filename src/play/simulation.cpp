@@ -44,9 +44,8 @@ float fallPlayback(std::uint64_t ticks)
 
 bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
 {
-    return std::any_of(
-        holes.begin(), holes.end(), [&](const BoardHole& hole)
-        { return hole.radius > 0 && glm::distance(hole.center, point) <= hole.radius * throatScale; });
+    return std::any_of(holes.begin(), holes.end(), [&](const BoardHole& hole)
+                       { return glm::distance(hole.center, point) <= hole.radius * throatScale; });
 }
 } // namespace
 

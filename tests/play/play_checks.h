@@ -78,5 +78,6 @@ void stepEventChecks();
 void wallPlacementChecks();
 void throatChecks();
 void levelValueChecks();
+void problemReportChecks();
 void startClampChecks();
 } // namespace vt::checks

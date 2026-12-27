@@ -39,9 +39,9 @@ struct SurfaceMaterial
     ContactMaterial contact;
     float grain = 0;         // How strongly rolling over it is felt, from 0 to 1.
     bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
-    float coarseness = 1.f / 3; // From 0, smooth and glossy, to 1, coarse and matte. Only for the look.
     FloorCover cover = FloorCover::Plain;
     glm::vec3 color{1}; // In sRGB. Paints a plain cover and the sides of a pit, tints the stones of gravel.
+    float coarseness = 1.f / 3; // From 0, smooth and glossy, to 1, coarse and matte. Only for the look.
     bool operator==(const SurfaceMaterial&) const = default;
 };
 
@@ -139,7 +139,7 @@ inline constexpr float boardCornerRadius = .24f;
 struct BoardHole
 {
     glm::vec2 center{0};
-    float radius = 0; // A zero radius disables this slot.
+    float radius = 0; // Must be positive.
     bool operator==(const BoardHole&) const = default;
 };
 

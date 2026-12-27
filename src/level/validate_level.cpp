@@ -7,27 +7,106 @@
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
 #include <numbers>
+#include <string>
 
 namespace vt
 {
 namespace
 {
-bool validTerrain(const TerrainSettings& terrain)
-{
-    return terrain.relief >= 0 && terrain.relief <= TerrainSettings::maxRelief &&
-           terrain.scale >= TerrainSettings::minScale && terrain.scale <= TerrainSettings::maxScale;
-}
-
 bool finite(glm::vec2 v)
 {
     return std::isfinite(v.x) && std::isfinite(v.y);
 }
 
+bool within(float value, float low, float high)
+{
+    return value >= low && value <= high;
+}
+
+void require(bool valid, const std::string& problem)
+{
+    if (!valid)
+        throw BoardError(problem);
+}
+
+// Items are numbered by their places in the lists of the layout, from zero.
+std::string numbered(const char* item, std::size_t place)
+{
+    return item + (' ' + std::to_string(place));
+}
+
+void validateContact(const ContactMaterial& contact, const std::string& owner)
+{
+    require(std::isfinite(contact.staticFriction) && contact.slidingFriction >= 0 &&
+                contact.staticFriction >= contact.slidingFriction,
+            owner + ": sliding friction must be between zero and static friction");
+    require(std::isfinite(contact.rollingResistance) && contact.rollingResistance >= 0,
+            owner + ": rolling resistance must not be negative");
+    require(within(contact.restitution, 0, 1), owner + ": restitution must be between 0 and 1");
+}
+
+void validateTerrain(const TerrainSettings& terrain)
+{
+    require(within(terrain.relief, 0, TerrainSettings::maxRelief), "The terrain relief is out of range");
+    require(within(terrain.scale, TerrainSettings::minScale, TerrainSettings::maxScale),
+            "The size of the terrain features is out of range");
+}
+
+void validateMaterials(const SurfaceMaterials& materials)
+{
+    require(materials.size() > static_cast<std::size_t>(BoardMaterial::Cup),
+            "The board lacks some of the built-in materials");
+    require(materials.size() <= 256, "The board has more than 256 materials"); // BoardMaterial is one byte.
+    for (std::size_t i = 0; i < materials.size(); ++i)
+    {
+        const auto& material = materials[i];
+        const auto name = numbered("Material", i);
+        validateContact(material.contact, name);
+        require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");
+        require(within(material.coarseness, 0, 1), name + ": coarseness must be between 0 and 1");
+        for (int channel = 0; channel < 3; ++channel)
+            require(within(material.color[channel], 0, 1), name + ": color must be between 0 and 1");
+    }
+}
+
+void validateHoles(const LevelLayout& level)
+{
+    // The throat is an inscribed polygon. The ball must clear its faces, not just its vertices.
+    constexpr float clearance = .0001f;
+    const float apothem = throatScale * std::cos(std::numbers::pi_v<float> / (2 * holeCircleHalfSegments));
+    for (std::size_t i = 0; i < level.holes.size(); ++i)
+    {
+        const auto& hole = level.holes[i];
+        const auto name = numbered("Hole", i);
+        require(finite(hole.center) && std::isfinite(hole.radius) && hole.radius > 0,
+                name + " needs a position and a positive radius");
+        require(glm::all(glm::lessThan(glm::abs(hole.center) + hole.radius, level.halfSize)),
+                name + " does not fit inside the frame");
+        require(hole.radius * apothem > ballRadius + clearance, name + " is too narrow for the ball");
+        for (std::size_t j = 0; j < i; ++j)
+            require(glm::distance(hole.center, level.holes[j].center) >= hole.radius + level.holes[j].radius,
+                    name + " overlaps hole " + std::to_string(j));
+    }
+}
+
+void validateRegions(const LevelLayout& level)
+{
+    for (std::size_t i = 0; i < level.materialRegions.size(); ++i)
+    {
+        const auto& region = level.materialRegions[i];
+        const auto name = numbered("Material region", i);
+        require(static_cast<std::size_t>(region.material) < level.materials.size(),
+                name + " uses an unknown material");
+        for (const auto& contour : region.contours)
+            require(contour.size() >= 3 && std::all_of(contour.begin(), contour.end(), finite),
+                    name + " has a contour without three valid corners");
+    }
+}
+
 bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
 {
-    return std::any_of(
-        level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
-        { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
+    return std::any_of(level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
+                       { return glm::distance(hole.center, center) < hole.radius + margin; });
 }
 
 // Every wall must leave room around the objects and holes for its rounded foot.
@@ -46,7 +125,7 @@ void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
             if (blocked(object->seat().center, object->seat().socketRadius()))
                 throw BoardError("A maze wall overlaps an object");
         for (const auto& hole : level.holes)
-            if (hole.radius > 0 && blocked(hole.center, hole.radius))
+            if (blocked(hole.center, hole.radius))
                 throw BoardError("A maze wall overlaps a hole");
         const auto start = startPlace(level);
         if (blocked(start.center, std::max(start.radius, ballRadius)))
@@ -84,54 +163,19 @@ void validateObjects(const LevelLayout& level)
 
 void validateLevel(const LevelDefinition& level)
 {
-    const bool valid = finite(level.halfSize) && finite(level.spawn) && level.ball.mass > 0 &&
-                       std::isfinite(level.ball.mass) && level.ball.inertiaRatio > 0 &&
-                       std::isfinite(level.ball.inertiaRatio) && level.halfSize.x > ballRadius &&
-                       level.halfSize.y > ballRadius && level.wallHeight > ballRadius &&
-                       std::isfinite(level.wallHeight);
-    const auto validMaterial = [](const ContactMaterial& m)
-    {
-        return std::isfinite(m.staticFriction) && std::isfinite(m.slidingFriction) &&
-               m.slidingFriction >= 0 && m.staticFriction >= m.slidingFriction &&
-               std::isfinite(m.rollingResistance) && m.rollingResistance >= 0 && m.restitution >= 0 &&
-               m.restitution <= 1;
-    };
-    if (!valid || !validTerrain(level.terrain) || !validMaterial(level.ball.material) ||
-        level.materials.size() <= static_cast<std::size_t>(BoardMaterial::Cup) ||
-        level.materials.size() > 256 /* BoardMaterial is one byte. */ ||
-        !std::all_of(level.materials.begin(), level.materials.end(), [&](const SurfaceMaterial& m)
-                     { return validMaterial(m.contact) && m.grain >= 0 && m.grain <= 1; }))
-        throw BoardError("Invalid board level definition");
-    for (const auto& hole : level.holes)
-    {
-        if (!std::isfinite(hole.radius) || hole.radius < 0 || !finite(hole.center) ||
-            (hole.radius > 0 &&
-             glm::any(glm::greaterThanEqual(glm::abs(hole.center) + hole.radius, level.halfSize))))
-            throw BoardError("Invalid board hole");
-        // The throat is an inscribed polygon. The ball must clear its faces, not just its vertices.
-        constexpr float clearance = .0001f;
-        const float throatApothem =
-            hole.radius * throatScale * std::cos(std::numbers::pi_v<float> / (2 * holeCircleHalfSegments));
-        if (hole.radius > 0 && ballRadius + clearance >= throatApothem)
-            throw BoardError("A hole is too narrow for the ball.");
-    }
-    for (std::size_t i = 0; i < level.holes.size(); ++i)
-    {
-        const auto& hole = level.holes[i];
-        for (std::size_t j = i + 1; j < level.holes.size(); ++j)
-        {
-            const auto& other = level.holes[j];
-            if (hole.radius > 0 && other.radius > 0 &&
-                glm::distance(hole.center, other.center) < hole.radius + other.radius)
-                throw BoardError("Board holes overlap");
-        }
-    }
-    for (const auto& region : level.materialRegions)
-        if (static_cast<std::size_t>(region.material) >= level.materials.size() ||
-            std::any_of(
-                region.contours.begin(), region.contours.end(), [](const auto& contour)
-                { return contour.size() < 3 || !std::all_of(contour.begin(), contour.end(), finite); }))
-            throw BoardError("Invalid board material region");
+    require(finite(level.halfSize) && level.halfSize.x > ballRadius && level.halfSize.y > ballRadius,
+            "The board is smaller than the ball");
+    require(finite(level.spawn), "The start has no valid position");
+    require(std::isfinite(level.wallHeight) && level.wallHeight > ballRadius,
+            "The walls are lower than the radius of the ball");
+    require(std::isfinite(level.ball.mass) && level.ball.mass > 0, "The mass of the ball must be positive");
+    require(std::isfinite(level.ball.inertiaRatio) && level.ball.inertiaRatio > 0,
+            "The inertia of the ball must be positive");
+    validateContact(level.ball.material, "The ball");
+    validateTerrain(level.terrain);
+    validateMaterials(level.materials);
+    validateHoles(level);
+    validateRegions(level);
 }
 
 void validatePlacement(const LevelDefinition& level)
