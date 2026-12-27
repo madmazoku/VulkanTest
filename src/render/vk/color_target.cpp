@@ -5,8 +5,10 @@
 namespace vt::boardvk
 {
 ColorTarget::ColorTarget(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkFormat format,
-                         VkAttachmentLoadOp load, VkSamplerAddressMode address)
+                         VkAttachmentLoadOp load, VkSamplerAddressMode address,
+                         std::optional<VkClearColorValue> clear)
     : extent_(extent),
+      clear_(load == VK_ATTACHMENT_LOAD_OP_CLEAR ? clear.value_or(VkClearColorValue{}) : clear),
       image_(physical, device,
              imageInfo(extent, format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
              VK_IMAGE_ASPECT_COLOR_BIT),
@@ -50,14 +52,22 @@ ColorTarget::ColorTarget(VkPhysicalDevice physical, VkDevice device, VkExtent2D 
     framebuffer_ = makeFramebuffer(device, pass_, views, extent);
 }
 
-void ColorTarget::begin(VkCommandBuffer commands) const
+ScopedRenderPass ColorTarget::begin(VkCommandBuffer commands) const
 {
+    VkClearValue clear{};
     VkRenderPassBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     begin.renderPass = pass_;
     begin.framebuffer = framebuffer_;
     begin.renderArea.extent = extent_;
-    vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
+    if (clear_)
+    {
+        clear.color = *clear_;
+        begin.clearValueCount = 1;
+        begin.pClearValues = &clear;
+    }
+    ScopedRenderPass scope(commands, begin);
     coverTarget(commands, extent_);
+    return scope;
 }
 } // namespace vt::boardvk

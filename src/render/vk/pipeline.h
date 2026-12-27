@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 
 namespace vt::boardvk
 {
@@ -49,4 +50,26 @@ Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layou
 
 // Sets the viewport and scissor to the whole target.
 void coverTarget(VkCommandBuffer commands, VkExtent2D extent);
+
+// Begins a render pass and ends it when the scope exits.
+class ScopedRenderPass
+{
+  public:
+    ScopedRenderPass(VkCommandBuffer commands, const VkRenderPassBeginInfo& info) : commands_(commands)
+    {
+        vkCmdBeginRenderPass(commands_, &info, VK_SUBPASS_CONTENTS_INLINE);
+    }
+    ~ScopedRenderPass()
+    {
+        if (commands_)
+            vkCmdEndRenderPass(commands_);
+    }
+    ScopedRenderPass(const ScopedRenderPass&) = delete;
+    ScopedRenderPass& operator=(const ScopedRenderPass&) = delete;
+    ScopedRenderPass(ScopedRenderPass&& other) noexcept : commands_(std::exchange(other.commands_, {})) {}
+    ScopedRenderPass& operator=(ScopedRenderPass&&) = delete;
+
+  private:
+    VkCommandBuffer commands_;
+};
 } // namespace vt::boardvk

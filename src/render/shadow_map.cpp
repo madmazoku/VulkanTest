@@ -97,7 +97,7 @@ void ShadowMap::createPipeline(VkDevice device)
                               .depthBias = DepthBias{.constant = 0.6f, .slope = 1.45f}});
 }
 
-void ShadowMap::begin(VkCommandBuffer commands) const
+ScopedRenderPass ShadowMap::begin(VkCommandBuffer commands) const
 {
     VkClearValue clear{};
     clear.depthStencil = {1.0f, 0};
@@ -108,9 +108,10 @@ void ShadowMap::begin(VkCommandBuffer commands) const
     begin.renderArea.extent = extent;
     begin.clearValueCount = 1;
     begin.pClearValues = &clear;
-    vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
+    ScopedRenderPass scope(commands, begin);
     coverTarget(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    return scope;
 }
 
 void ShadowMap::cast(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& modelToLight) const

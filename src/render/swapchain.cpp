@@ -173,14 +173,14 @@ VkCommandBuffer Swapchain::beginCommands()
     return frame.commands;
 }
 
-void Swapchain::beginOutput(VkCommandBuffer commands) const
+boardvk::ScopedRenderPass Swapchain::beginOutput(VkCommandBuffer commands) const
 {
     VkRenderPassBeginInfo info{};
     info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     info.renderPass = outputPass_;
     info.framebuffer = frames_[frame_].framebuffer;
     info.renderArea.extent = extent_;
-    vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
+    return boardvk::ScopedRenderPass(commands, info);
 }
 
 void Swapchain::submit()

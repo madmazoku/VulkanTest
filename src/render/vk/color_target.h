@@ -1,6 +1,8 @@
 #pragma once
 
+#include "render/vk/pipeline.h"
 #include "render/vk/resources.h"
+#include <optional>
 #include <utility>
 
 namespace vt::boardvk
@@ -11,7 +13,8 @@ class ColorTarget
 {
   public:
     ColorTarget(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkFormat format,
-                VkAttachmentLoadOp load, VkSamplerAddressMode address);
+                VkAttachmentLoadOp load, VkSamplerAddressMode address,
+                std::optional<VkClearColorValue> clear = std::nullopt);
     ColorTarget(ColorTarget&&) noexcept = default;
     ColorTarget& operator=(ColorTarget&& other) noexcept
     {
@@ -19,6 +22,7 @@ class ColorTarget
         {
             ColorTarget moved(std::move(other));
             std::swap(extent_, moved.extent_);
+            std::swap(clear_, moved.clear_);
             std::swap(image_, moved.image_);
             std::swap(sampler_, moved.sampler_);
             std::swap(pass_, moved.pass_);
@@ -26,7 +30,7 @@ class ColorTarget
         }
         return *this;
     }
-    void begin(VkCommandBuffer commands) const;
+    [[nodiscard]] ScopedRenderPass begin(VkCommandBuffer commands) const;
     VkDescriptorImageInfo descriptor() const
     {
         return {sampler_, image_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -42,6 +46,7 @@ class ColorTarget
 
   private:
     VkExtent2D extent_;
+    std::optional<VkClearColorValue> clear_;
     Image image_;
     Sampler sampler_;
     RenderPass pass_;

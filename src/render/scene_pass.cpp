@@ -148,7 +148,7 @@ void ScenePass::releaseOutput() noexcept
     targets_.reset();
 }
 
-void ScenePass::begin(VkCommandBuffer commands) const
+ScopedRenderPass ScenePass::begin(VkCommandBuffer commands) const
 {
     VkClearValue clear[2]{};
     clear[1].depthStencil = {1.f, 0};
@@ -159,7 +159,7 @@ void ScenePass::begin(VkCommandBuffer commands) const
     begin.renderArea.extent = targets_->extent;
     begin.clearValueCount = std::size(clear);
     begin.pClearValues = clear;
-    vkCmdBeginRenderPass(commands, &begin, VK_SUBPASS_CONTENTS_INLINE);
+    return ScopedRenderPass(commands, begin);
 }
 
 void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,

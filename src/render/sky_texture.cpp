@@ -26,12 +26,11 @@ void SkyTexture::record(VkCommandBuffer commands)
     if (ready_)
         return;
 
-    target_.begin(commands);
+    const auto pass = target_.begin(commands);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     constexpr float inverseSide = 1.f / extent.width;
     vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(inverseSide), &inverseSide);
     vkCmdDraw(commands, 3, 1, 0, 0);
-    vkCmdEndRenderPass(commands);
     ready_ = true;
 }
 } // namespace vt

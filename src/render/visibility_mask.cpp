@@ -127,34 +127,35 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
                              &initial);
         initialized_ = true;
     }
-    target_.begin(commands);
-    if (!ready_ || elapsed == FogClock::expired)
     {
-        VkClearAttachment clear{};
-        clear.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        clear.clearValue.color.float32[0] = clear.clearValue.color.float32[1] = 1.f;
-        const VkClearRect rect{{{0, 0}, {side, side}}, 0, 1};
-        vkCmdClearAttachments(commands, 1, &clear, 1, &rect);
+        const auto pass = target_.begin(commands);
+        if (!ready_ || elapsed == FogClock::expired)
+        {
+            VkClearAttachment clear{};
+            clear.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+            clear.clearValue.color.float32[0] = clear.clearValue.color.float32[1] = 1.f;
+            const VkClearRect rect{{{0, 0}, {side, side}}, 0, 1};
+            vkCmdClearAttachments(commands, 1, &clear, 1, &rect);
+        }
+        else
+        {
+            const float increment = float(elapsed) / FogClock::expired;
+            vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, agePipeline_);
+            vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset,
+                               sizeof(increment), &increment);
+            vkCmdDraw(commands, 3, 1, 0, 0);
+        }
+        if (!polygon.empty())
+        {
+            const MaskData push{mapping_, sight.origin, glm::vec2(0)};
+            const VkBuffer buffers[] = {vertices_, vertices_};
+            const VkDeviceSize offsets[] = {0, sizeof(glm::vec2)};
+            vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+            vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
+            vkCmdBindVertexBuffers(commands, 0, 2, buffers, offsets);
+            vkCmdDraw(commands, 9, static_cast<uint32_t>(polygon.size()), 0, 0);
+        }
     }
-    else
-    {
-        const float increment = float(elapsed) / FogClock::expired;
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, agePipeline_);
-        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset,
-                           sizeof(increment), &increment);
-        vkCmdDraw(commands, 3, 1, 0, 0);
-    }
-    if (!polygon.empty())
-    {
-        const MaskData push{mapping_, sight.origin, glm::vec2(0)};
-        const VkBuffer buffers[] = {vertices_, vertices_};
-        const VkDeviceSize offsets[] = {0, sizeof(glm::vec2)};
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
-        vkCmdBindVertexBuffers(commands, 0, 2, buffers, offsets);
-        vkCmdDraw(commands, 9, static_cast<uint32_t>(polygon.size()), 0, 0);
-    }
-    vkCmdEndRenderPass(commands);
     lastOrigin_ = sight.origin;
     lastClock_ = sight.clock;
     ready_ = !polygon.empty();

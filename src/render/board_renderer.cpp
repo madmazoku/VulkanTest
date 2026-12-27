@@ -328,26 +328,28 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
     if (skyPreview)
         return;
 
-    shadows_.begin(commands);
-    const VkDeviceSize offset = 0;
-    vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_.get(), &surfaceVertexOffset_);
-    for (const Mesh range : surfaceRanges_)
-        if (range.count)
-            shadows_.cast(commands, range, scene.lightViewProjection * board_);
-    vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
-    if (ballAboveLava(world))
-        shadows_.cast(commands, ball_,
-                      scene.lightViewProjection *
-                          modelMatrix(board_, world.ball.position, glm::vec3(ballRadius)));
-    vkCmdEndRenderPass(commands);
+    {
+        const auto pass = shadows_.begin(commands);
+        const VkDeviceSize offset = 0;
+        vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_.get(), &surfaceVertexOffset_);
+        for (const Mesh range : surfaceRanges_)
+            if (range.count)
+                shadows_.cast(commands, range, scene.lightViewProjection * board_);
+        vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
+        if (ballAboveLava(world))
+            shadows_.cast(commands, ball_,
+                          scene.lightViewProjection *
+                              modelMatrix(board_, world.ball.position, glm::vec3(ballRadius)));
+    }
 
     // Only the main pass samples this target. The producer uses the current shadow map.
-    ballLight_.begin(commands);
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ballLightPipeline_);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
-                            nullptr);
-    vkCmdDraw(commands, 3, 1, 0, 0);
-    vkCmdEndRenderPass(commands);
+    {
+        const auto pass = ballLight_.begin(commands);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, ballLightPipeline_);
+        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
+                                nullptr);
+        vkCmdDraw(commands, 3, 1, 0, 0);
+    }
     lightingTargetsReady_ = true;
 }
 

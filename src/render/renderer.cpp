@@ -221,16 +221,18 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool ca
     const auto camera =
         makeBoardCamera(float(extent.width) / extent.height, frame.level, frame.world, frame.view);
     board_->prepare(commands, extent, frame, camera);
-    scene_->begin(commands);
-    board_->draw(commands, extent, frame);
-    vkCmdEndRenderPass(commands);
+    {
+        const auto pass = scene_->begin(commands);
+        board_->draw(commands, extent, frame);
+    }
     scene_->bloom(commands);
 
-    swapchain_->beginOutput(commands);
-    scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
-    if (!capture)
-        interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
-    vkCmdEndRenderPass(commands);
+    {
+        const auto pass = swapchain_->beginOutput(commands);
+        scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
+        if (!capture)
+            interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
+    }
     if (capture)
         capture_.record(gpu_->physical(), gpu_->device(), commands, swapchain_->image(), extent,
                         swapchain_->format());

@@ -139,7 +139,7 @@ void Bloom::record(VkCommandBuffer commands) const
         info.renderPass = pass;
         info.framebuffer = fb;
         info.renderArea.extent = dst;
-        vkCmdBeginRenderPass(commands, &info, VK_SUBPASS_CONTENTS_INLINE);
+        const ScopedRenderPass renderPass(commands, info);
         coverTarget(commands, dst);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &srcSet, 0,
@@ -149,7 +149,6 @@ void Bloom::record(VkCommandBuffer commands) const
                              {a, b}};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDraw(commands, 3, 1, 0, 0);
-        vkCmdEndRenderPass(commands);
     };
 
     // Downsample from HDR scene into the pyramid (soft threshold only on mip 0).

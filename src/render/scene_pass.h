@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/bloom.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/resources.h"
 #include "shared/shader_interface.h"
 #include "view/frame_scene.h"
@@ -24,7 +25,7 @@ class ScenePass
                    VkFormat outputFormat, VkDescriptorImageInfo sight);
     void releaseOutput() noexcept;
 
-    void begin(VkCommandBuffer commands) const;
+    [[nodiscard]] boardvk::ScopedRenderPass begin(VkCommandBuffer commands) const;
     void bloom(VkCommandBuffer commands) const
     {
         targets_->bloom.record(commands);
