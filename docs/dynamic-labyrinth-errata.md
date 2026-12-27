@@ -422,7 +422,7 @@ stage 6 as living greens give way to ash and glowing rock.
    respawn location without increasing the count. Checkpoints remain optional for victory.
 4. **Gravel.** Replace the temporary rough finish with rounded pebbles in warm
    soil. Try 2–4% colored glass pebbles with subtle highlights and no emission.
-   Use [FloorPattern](../src/board/floor_pattern.cpp) and explicit overrides for the
+   Use the [material map](../src/board/material_map.h) for the
    physical boundary, with a narrow visual transition. Keep the whole-group clearance
    check from 1B.2. Allow for the width of the transition when placing flowers.
    Keep placement independent of camera tilt and the blended colour of an edge pixel.

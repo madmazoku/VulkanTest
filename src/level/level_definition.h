@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level/board_object.h"
+#include "level/contour.h"
 #include "level/maze_layout.h"
 #include "shared/shader_interface.h"
 #include <array>
@@ -24,12 +25,22 @@ struct ContactMaterial
     bool operator==(const ContactMaterial&) const = default;
 };
 
+// The drawing of a surface. The shader has its own code for each cover.
+enum class FloorCover : std::uint8_t
+{
+    Plain = gpu::coverPlain,
+    Lawn = gpu::coverLawn,
+    Gravel = gpu::coverGravel
+};
+
 // What a surface of the board is made of. Two kinds of the same covering are two of these.
 struct SurfaceMaterial
 {
     ContactMaterial contact;
     float grain = 0;         // How strongly rolling over it is felt, from 0 to 1.
     bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
+    FloorCover cover = FloorCover::Plain;
+    glm::vec3 color{1}; // In sRGB. Only a plain cover and the sides of a pit use it.
     bool operator==(const SurfaceMaterial&) const = default;
 };
 
@@ -76,12 +87,13 @@ enum class BoardMaterial : std::uint8_t
 using SurfaceMaterials = std::vector<SurfaceMaterial>;
 inline SurfaceMaterials defaultMaterials()
 {
+    using enum FloorCover;
     return {
-        {{.65f, .45f, .020f, .25f}, .133f, true}, // Smooth: the lawn.
-        {{.10f, .07f, .010f, .475f}, .067f},      // Border
-        {{.46f, .30f, .014f, .30f}, .093f},       // Hole
-        {{.95f, .75f, .075f, .20f}, .5f},         // Grip: gravel.
-        {{.85f, .65f, .11f, .12f}, .733f},        // Cup bottom
+        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn},                        // Smooth
+        {{.10f, .07f, .010f, .475f}, .067f, false, Plain, {.23f, .38f, .45f}}, // Border
+        {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},  // Hole
+        {{.95f, .75f, .075f, .20f}, .5f, false, Gravel},                       // Grip
+        {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}},   // Cup bottom
     };
 }
 
@@ -106,16 +118,20 @@ struct PhysicsSettings
     TerrainSettings terrain;
 };
 
-// A round patch of the floor. A wall has one material all over.
-struct BoardMaterialRegion
+// Parts of the floor with a material of their own. A point is inside when it is inside an odd number
+// of the contours, so a contour within another one leaves an opening.
+struct MaterialRegion
 {
-    glm::vec2 center{0};
-    float radius = 0;
     BoardMaterial material = BoardMaterial::Grip;
-    bool operator==(const BoardMaterialRegion&) const = default;
+    std::vector<std::vector<glm::vec2>> contours;
+    bool operator==(const MaterialRegion&) const = default;
 };
 
-inline constexpr std::size_t maxBoardMaterialRegions = gpu::materialRegionCount;
+inline MaterialRegion circleRegion(glm::vec2 center, float radius, BoardMaterial material)
+{
+    return {material, {circleContour(center, radius, circleDirections(64))}};
+}
+
 inline constexpr float boardWallThickness = .48f;
 inline constexpr float boardCornerRadius = .24f;
 
@@ -183,7 +199,7 @@ struct LevelLayout
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
     SurfaceMaterials materials = defaultMaterials();
-    std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
+    std::vector<MaterialRegion> materialRegions; // Later ones cover earlier ones. The rest is Smooth.
 
     std::size_t checkpointCount() const;
 

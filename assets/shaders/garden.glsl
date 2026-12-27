@@ -1,12 +1,19 @@
 // See src/shared/texture_layers.h for the layers.
 layout(set = 0, binding = gardenBinding) uniform sampler2DArray garden;
 
+// See GardenGrid in src/view/visual_geometry.h.
+layout(std430, set = 0, binding = gardenGridBinding) readonly buffer GardenGrid {
+    vec4 transform;
+    ivec4 bounds;
+    vec4 groups[];
+} gardenGrid;
+
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
 
 // Direct and reflected light share the slow patch color. The two scales and
 // different axes keep the grass from repeating at every blade tile.
 vec3 turfColor(vec2 point) {
-    vec2 p = point + pattern.gardenTransform.xy;
+    vec2 p = point + gardenGrid.transform.xy;
     float broad = textureLod(garden, vec3(patchTurn * p / 10.7, lawnLayer), 4.0).g;
     float tufts = textureLod(garden, vec3(p / 4.7, lawnLayer), 3.0).g;
     float warmth = clamp(broad + 0.36 * (tufts - 0.5), 0.0, 1.0);
@@ -15,7 +22,7 @@ vec3 turfColor(vec2 point) {
 
 vec4 grassBlades(vec2 point, vec2 dx, vec2 dy) {
     const float tile = 3.2;
-    vec2 uv = (point + pattern.gardenTransform.xy) / tile;
+    vec2 uv = (point + gardenGrid.transform.xy) / tile;
     return textureGrad(garden, vec3(uv, lawnLayer), dx / tile, dy / tile);
 }
 
@@ -32,7 +39,7 @@ struct SurfacePaint {
 void bankPaint(inout SurfacePaint paint, float footprint) {
     float rise = 1.0 - vertexOpacity;
     // Continue the texture around the curve where the XY projection flattens.
-    vec2 p = localPosition.xy + pattern.gardenTransform.xy - 0.065 * rise * localDirection.xy;
+    vec2 p = localPosition.xy + gardenGrid.transform.xy - 0.065 * rise * localDirection.xy;
     float texels = float(textureSize(garden, 0).x);
     float lod = log2(max(footprint * texels, 0.001));
     vec4 chips = textureLod(garden, vec3(patchTurn * p, crushedStoneLayer), lod);
@@ -61,7 +68,7 @@ float gravelScale() {
 }
 
 vec2 gravelUV(vec2 point) {
-    return patchTurn * (point + pattern.gardenTransform.xy) * gravelScale();
+    return patchTurn * (point + gardenGrid.transform.xy) * gravelScale();
 }
 
 // Addressing is independent of the camera footprint. Only the colour, relief
@@ -73,7 +80,7 @@ vec2 stoneCenter(vec2 point, out vec2 soilSlope) {
     vec4 data = round(texelFetch(garden, ivec3(wrapped, gravelPlacementLayer), 0) * 255.0) - 128.0;
     soilSlope = data.ba;
     vec2 center = vec2(texel) + 0.5 + 0.25 * data.rg;
-    return transpose(patchTurn) * center / (float(side) * gravelScale()) - pattern.gardenTransform.xy;
+    return transpose(patchTurn) * center / (float(side) * gravelScale()) - gardenGrid.transform.xy;
 }
 
 // Direct light reads the fine relief. Bounce light only needs the broad
@@ -175,7 +182,7 @@ void bladeTips(inout vec3 color, inout vec3 normal, inout GardenLight field,
                vec2 point, mat2 pixelSize, vec2 viewRay, vec2 sunRay, float lift, float lawn) {
     const float tile = 4.2;
     float height = 0.036 * lift;
-    vec2 base = point + pattern.gardenTransform.xy;
+    vec2 base = point + gardenGrid.transform.xy;
     mat2 grad = pixelSize / tile;
     vec4 blade = textureGrad(garden, vec3((base + height * viewRay) / tile, bladeTipLayer), grad[0], grad[1]);
     float shadow = textureGrad(garden, vec3((base + height * sunRay) / tile, bladeTipLayer),
@@ -204,13 +211,13 @@ float skyCover(int layer, vec3 slot, vec2 receiver, float height, float footprin
 void plantGroups(inout vec3 color, inout vec3 normal, inout GardenLight field,
                   vec2 point, mat2 pixelSize, vec3 ground, vec2 viewRay, vec2 sunRay, float lift) {
     // GardenGrid has already rejected whole groups near walls and material edges.
-    vec2 axis = pattern.gardenTransform.zw;
+    vec2 axis = gardenGrid.transform.zw;
     mat2 grid = mat2(axis, vec2(-axis.y, axis.x));
-    vec2 cell = floor(grid * (point + pattern.gardenTransform.xy));
-    ivec2 index = ivec2(cell) - pattern.gardenBounds.xy;
-    ivec2 count = pattern.gardenBounds.zw;
+    vec2 cell = floor(grid * (point + gardenGrid.transform.xy));
+    ivec2 index = ivec2(cell) - gardenGrid.bounds.xy;
+    ivec2 count = gardenGrid.bounds.zw;
     if (any(lessThan(index, ivec2(0))) || any(greaterThanEqual(index, count))) return;
-    vec4 group = pattern.groups[index.y * count.x + index.x];
+    vec4 group = gardenGrid.groups[index.y * count.x + index.x];
     float width = group.z;
     if (width <= 0.0) return;
     vec2 relative = (point - group.xy) / width;

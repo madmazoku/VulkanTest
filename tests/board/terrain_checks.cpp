@@ -50,7 +50,7 @@ void reliefChecks()
     board.restartWithPhysics(settings);
     const auto strong = board.mesh();
     expect(medium != strong && medium->vertices().size() == strong->vertices().size() &&
-               flat->floorPattern().samples() == strong->floorPattern().samples() &&
+               std::ranges::equal(flat->materialMap().nodes(), strong->materialMap().nodes()) &&
                board.level().objects == level.objects,
            "Changing relief preserves layout, surface materials and sampling positions");
     float low = 0, high = 0, scalingError = 0;
@@ -119,7 +119,8 @@ void reliefChecks()
         for (int x = -6; x <= 6; ++x)
             different += std::abs(strong->floorHeight({x + .13f, y + .23f}) -
                                   board.mesh()->floorHeight({x + .13f, y + .23f}));
-    expect(different > 1 && board.mesh()->floorPattern().samples() == strong->floorPattern().samples(),
+    expect(different > 1 &&
+               std::ranges::equal(board.mesh()->materialMap().nodes(), strong->materialMap().nodes()),
            "Feature size changes the terrain while keeping the floor finish map");
     board.reset(level);
     settings.terrain.scale = 3.2f;

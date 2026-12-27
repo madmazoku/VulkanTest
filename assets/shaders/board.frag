@@ -15,7 +15,7 @@ layout(location = 0) out vec4 pixel;
 // Each file uses the inputs above and the functions of the files before it.
 #include "optical_material.glsl"
 #include "diffuse_source.glsl"
-#include "floor_pattern.glsl"
+#include "material_map.glsl"
 #include "football.glsl"
 #include "garden.glsl"
 #include "masonry.glsl"

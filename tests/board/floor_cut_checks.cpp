@@ -1,6 +1,6 @@
-#include "board/contour.h"
 #include "board/floor_grid.h"
 #include "board_checks.h"
+#include "level/contour.h"
 #include <cmath>
 #include <glm/geometric.hpp>
 

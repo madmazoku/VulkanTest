@@ -122,24 +122,6 @@ bool ballAboveLava(const WorldFrame& world)
     return world.ball.position.z + ballRadius > lavaHeight;
 }
 
-glm::vec4 appearance(BoardMaterial material)
-{
-    switch (material)
-    {
-    case BoardMaterial::Smooth:
-        return {1, 1, 1, gpu::finishSmooth};
-    case BoardMaterial::Hole:
-        return {.26f, .22f, .20f, gpu::finishPlain};
-    case BoardMaterial::Grip:
-        return {1, 1, 1, gpu::finishRough}; // Both floor finishes share one physical scale.
-    case BoardMaterial::Cup:
-        return {.40f, .34f, .19f, gpu::finishCup};
-    case BoardMaterial::Border:
-        return {.23f, .38f, .45f, gpu::finishPlain};
-    }
-    return glm::vec4(1);
-}
-
 SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardCamera& camera,
                         const ScenePassInputs& passes)
 {
@@ -169,7 +151,6 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.cupResistance = rolling(BoardMaterial::Cup);
     scene.cupRadius = cupRadius(level.objects);
     scene.gravelRadius = GardenGrid::gravelRadius;
-    scene.floorPattern = level.floorPatternSeed.has_value();
     scene.frameHalfWidth = .5f * boardWallThickness;
     scene.cornerRadius = boardCornerRadius;
     scene.wallHeight = frame.drawing.mesh->wallHeight();
@@ -204,14 +185,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.linearShadows = passes.linearShadows;
     scene.wireframe = view.wireframe;
 
-    const auto regions = frame.drawing.mesh->materialRegions();
-    for (std::size_t i = 0; i < regions.size(); ++i)
-    {
-        const auto& region = regions[i];
-        const auto paint = appearance(region.material);
-        scene.materialRegions[i] = {region.center, region.radius, paint.a,
-                                    glm::convertSRGBToLinear(glm::vec3(paint)), 0};
-    }
+    scene.materialMapSize = frame.drawing.mesh->materialMap().size();
     return scene;
 }
 } // namespace vt

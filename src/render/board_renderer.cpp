@@ -26,9 +26,8 @@ using namespace boardvk;
 
 using gpu::SceneData;
 
-// Level buffer order: floor lattice and garden, std430 light grid, vertices.
-static_assert(sizeof(FloorPattern::Samples) % 16 == 0 && sizeof(LavaLightGrid::ranges) % 16 == 0 &&
-              sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
+// Level buffer order: material map and table, garden, light grid, vertices. The blocks use the std430 layout.
+static_assert(sizeof(LavaLightGrid::ranges) % 16 == 0 && sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
 constexpr VkVertexInputBindingDescription vertexBuffers[] = {
     {0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX}};
@@ -127,14 +126,16 @@ void BoardRenderer::createDescriptors(VkDevice device)
     constexpr DescriptorSlot slots[] = {{gpu::sceneBinding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
                                          VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT},
                                         {gpu::shadowMapBinding},
-                                        {gpu::floorPatternBinding, storage},
+                                        {gpu::materialMapBinding, storage},
                                         {gpu::sightMaskBinding},
                                         {gpu::skyBinding},
                                         {gpu::contactMapBinding},
                                         {gpu::geometryMapBinding},
                                         {gpu::ballLightBinding},
                                         {gpu::lavaLightsBinding, storage},
-                                        {gpu::gardenBinding}};
+                                        {gpu::gardenBinding},
+                                        {gpu::gardenGridBinding, storage},
+                                        {gpu::materialLooksBinding, storage}};
     descriptorLayout_ = makeDescriptorLayout(device, slots);
     descriptorPool_ = makeDescriptorPool(device, slots);
     descriptors_ = allocateDescriptors(device, descriptorPool_, descriptorLayout_);
@@ -168,12 +169,22 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         return;
     const auto& vertices = drawing.vertices;
     const auto& garden = drawing.garden;
-    const auto& samples = mesh->floorPattern().samples();
+    const auto nodes = mesh->materialMap().nodes();
     const auto groupBytes = garden.groups.size() * sizeof(glm::vec4);
-    const VkDeviceSize patternBytes =
-        sizeof(samples) + sizeof(garden.transform) + sizeof(garden.bounds) + groupBytes;
-    constexpr VkDeviceSize alignment = 256; // Maximum Vulkan storage buffer offset alignment.
-    const VkDeviceSize gridOffset = (patternBytes + alignment - 1) / alignment * alignment;
+    const auto aligned = [](VkDeviceSize offset)
+    {
+        constexpr VkDeviceSize alignment = 256; // Maximum Vulkan storage buffer offset alignment.
+        return (offset + alignment - 1) / alignment * alignment;
+    };
+    const VkDeviceSize mapBytes = nodes.size_bytes();
+    std::vector<gpu::MaterialLook> looks;
+    for (const auto& material : mesh->materials())
+        looks.push_back({glm::convertSRGBToLinear(material.color), static_cast<int>(material.cover)});
+    const VkDeviceSize looksOffset = aligned(mapBytes);
+    const VkDeviceSize looksBytes = looks.size() * sizeof(gpu::MaterialLook);
+    const VkDeviceSize gardenOffset = aligned(looksOffset + looksBytes);
+    const VkDeviceSize gardenBytes = sizeof(garden.transform) + sizeof(garden.bounds) + groupBytes;
+    const VkDeviceSize gridOffset = aligned(gardenOffset + gardenBytes);
     const LavaLightGrid grid(mesh->halfSize(), drawing.heatSources);
     const VkDeviceSize diskBytes = grid.disks.size() * sizeof(glm::vec4);
     const VkDeviceSize gridBytes = sizeof(grid.ranges) + diskBytes;
@@ -188,11 +199,12 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     {
         const auto mapped = upload.map();
         auto* base = mapped.data();
-        std::memcpy(base, samples.data(), sizeof(samples));
-        auto* layout = base + sizeof(samples);
-        std::memcpy(layout, &garden.transform, sizeof(garden.transform));
-        std::memcpy(layout + sizeof(garden.transform), &garden.bounds, sizeof(garden.bounds));
-        std::memcpy(base + patternBytes - groupBytes, garden.groups.data(), groupBytes);
+        std::memcpy(base, nodes.data(), mapBytes);
+        std::memcpy(base + looksOffset, looks.data(), looksBytes);
+        auto* plants = base + gardenOffset;
+        std::memcpy(plants, &garden.transform, sizeof(garden.transform));
+        std::memcpy(plants + sizeof(garden.transform), &garden.bounds, sizeof(garden.bounds));
+        std::memcpy(plants + gardenBytes - groupBytes, garden.groups.data(), groupBytes);
         std::memcpy(base + gridOffset, grid.ranges.data(), sizeof(grid.ranges));
         if (diskBytes)
             std::memcpy(base + gridOffset + sizeof(grid.ranges), grid.disks.data(), diskBytes);
@@ -202,7 +214,9 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     if (surfaceVertices_)
         check(vkDeviceWaitIdle(device));
     visibilityMask_.setMesh(physicalDevice, device, *mesh);
-    bindStorage(device, descriptors_, gpu::floorPatternBinding, {buffer, 0, patternBytes});
+    bindStorage(device, descriptors_, gpu::materialMapBinding, {buffer, 0, mapBytes});
+    bindStorage(device, descriptors_, gpu::materialLooksBinding, {buffer, looksOffset, looksBytes});
+    bindStorage(device, descriptors_, gpu::gardenGridBinding, {buffer, gardenOffset, gardenBytes});
     bindStorage(device, descriptors_, gpu::lavaLightsBinding, {buffer, gridOffset, gridBytes});
     surfaceVertexOffset_ = vertexOffset;
     surfaceVertices_ = std::move(buffer);
@@ -368,8 +382,9 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         if (!surfaceRanges_[i].count)
             continue;
         const auto material = baseMaterial(static_cast<BoardSurface>(i));
-        draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1), {glm::vec3(appearance(material)), 1},
-             gpu::drawSurface, glm::quat(1, 0, 0, 0), static_cast<int>(i));
+        draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1),
+             {frame.drawing.mesh->properties(material).color, 1}, gpu::drawSurface, glm::quat(1, 0, 0, 0),
+             static_cast<int>(i));
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
     if (ballAboveLava(world))

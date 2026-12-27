@@ -98,6 +98,7 @@ void validateLevel(const LevelDefinition& level)
     };
     if (!valid || !validTerrain(level.terrain) || !validMaterial(level.ball.material) ||
         level.materials.size() <= static_cast<std::size_t>(BoardMaterial::Cup) ||
+        level.materials.size() > 256 /* BoardMaterial is one byte. */ ||
         !std::all_of(level.materials.begin(), level.materials.end(), [&](const SurfaceMaterial& m)
                      { return validMaterial(m.contact) && m.grain >= 0 && m.grain <= 1; }))
         throw std::invalid_argument("Invalid board level definition");
@@ -126,8 +127,10 @@ void validateLevel(const LevelDefinition& level)
         }
     }
     for (const auto& region : level.materialRegions)
-        if (!finite(region.center) || !std::isfinite(region.radius) || region.radius < 0 ||
-            static_cast<std::size_t>(region.material) >= level.materials.size())
+        if (static_cast<std::size_t>(region.material) >= level.materials.size() ||
+            std::any_of(
+                region.contours.begin(), region.contours.end(), [](const auto& contour)
+                { return contour.size() < 3 || !std::all_of(contour.begin(), contour.end(), finite); }))
             throw std::invalid_argument("Invalid board material region");
 }
 

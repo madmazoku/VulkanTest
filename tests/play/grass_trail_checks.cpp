@@ -74,7 +74,7 @@ void grassTrailChecks()
            "After the approach has recovered only the footprint under the resting ball remains");
 
     // The trail belongs to the material, not to its number.
-    level.materialRegions[0] = {level.spawn, 20, BoardMaterial::Grip};
+    level.materialRegions = {circleRegion(level.spawn, 20, BoardMaterial::Grip)};
     ride.reset(level);
     steps(ride, 48, {1, 0});
     expect(ride.frame().grassTrail.samples().empty(), "Gravel keeps no trail");

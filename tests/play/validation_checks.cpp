@@ -93,11 +93,23 @@ void levelValueChecks()
             [&](auto& l)
             {
                 l.materials.push_back(l.materials[0]);
-                l.materialRegions[0] = {{0, 0}, 1, static_cast<BoardMaterial>(material)};
+                l.materialRegions = {circleRegion({0, 0}, 1, static_cast<BoardMaterial>(material))};
             });
     };
     expect(!paveWith(defaultMaterials().size()), "A board can add materials of its own");
     expect(paveWith(defaultMaterials().size() + 1), "A region must use a material of the board");
+    expect(rejects([](auto& l) { l.materials.resize(257); }),
+           "The number of a material must fit in one byte");
+    expect(rejects(
+               [](auto& l)
+               {
+                   auto& contour = l.materialRegions.emplace_back().contours.emplace_back();
+                   contour.assign(2, glm::vec2(0));
+               }),
+           "A contour needs three corners");
+    expect(rejects([](auto& l)
+                   { l.materialRegions = {circleRegion({0, 0}, std::nanf(""), BoardMaterial::Grip)}; }),
+           "Non-finite contours are rejected");
     expect(rejects([](auto& l) { l.ball.material.slidingFriction = 1.0f; }),
            "Sliding friction above static friction must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");

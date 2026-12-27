@@ -15,7 +15,7 @@ void gardenChecks()
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{0, -2}, {0, 1}}};
     level.maze = maze;
-    level.materialRegions[0] = {{-2, 0}, .6f, BoardMaterial::Grip};
+    level.materialRegions = {circleRegion({-2, 0}, .6f, BoardMaterial::Grip)};
     level.holes.push_back({{2, 0}, .7f});
     const BoardMesh mesh(level);
     constexpr float radius = .5f;
@@ -69,7 +69,11 @@ void gardenChecks()
         valid &= glm::all(glm::lessThan(glm::abs(center) + reach + MazeLayout::fillet, generated.halfSize()));
         for (int y = -4; y <= 4; ++y)
             for (int x = -4; x <= 4; ++x)
-                valid &= !generated.floorPattern().roughAt(center + glm::vec2(x, y) * ((reach + margin) / 4));
+            {
+                const auto offset = glm::vec2(x, y) * ((reach + margin) / 4);
+                if (glm::length(offset) < reach + margin - .01f)
+                    valid &= generated.materialMap().at(center + offset).material != BoardMaterial::Grip;
+            }
     }
     expect(valid && flowers > 0, "Generated flowers keep their entire projected footprint on the lawn");
     expect(garden.groups == GardenGrid(generated).groups,

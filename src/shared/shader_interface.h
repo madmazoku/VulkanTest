@@ -13,6 +13,7 @@
 #define SHARED_CONST inline constexpr
 namespace vt::gpu
 {
+using glm::ivec2;
 using glm::mat4;
 using glm::uvec2;
 using glm::vec2;
@@ -41,11 +42,10 @@ SHARED_CONST int drawFootball = 2;
 SHARED_CONST int drawLavaGlow = 3;
 SHARED_CONST int drawSky = 4;
 
-// Finishes of MaterialRegion.
-SHARED_CONST float finishPlain = 0.0f;
-SHARED_CONST float finishSmooth = 1.0f;
-SHARED_CONST float finishRough = 2.0f;
-SHARED_CONST float finishCup = 3.0f;
+// Covers of the materials. The values index FloorCover.
+SHARED_CONST int coverPlain = 0; // One color.
+SHARED_CONST int coverLawn = 1;
+SHARED_CONST int coverGravel = 2;
 
 // Places of the altars in SceneData::altars. Checkpoint i takes firstCheckpointSite + i.
 SHARED_CONST int startSite = 0;
@@ -53,9 +53,8 @@ SHARED_CONST int goalSite = 1;
 SHARED_CONST int firstCheckpointSite = 2;
 SHARED_CONST int altarSiteCount = 4;
 
-SHARED_CONST int materialRegionCount = 4;
-SHARED_CONST int floorPatternSide = 32; // Nodes of the gravel lattice along each axis.
-SHARED_CONST int lavaLightSide = 16;    // Tiles of the pit light grid along each axis.
+SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
+SHARED_CONST int lavaLightSide = 16;     // Tiles of the pit light grid along each axis.
 SHARED_CONST int trailCapacity = 32;
 SHARED_CONST int trailBlock = 8; // Trail segments under one bounding box.
 SHARED_CONST int ballLightSlices = 4;
@@ -66,7 +65,7 @@ SHARED_CONST int ballLightSlices = 4;
 // Descriptor bindings of the board shaders.
 SHARED_CONST int sceneBinding = 0;
 SHARED_CONST int shadowMapBinding = 1;
-SHARED_CONST int floorPatternBinding = 2;
+SHARED_CONST int materialMapBinding = 2;
 SHARED_CONST int sightMaskBinding = 3;
 SHARED_CONST int skyBinding = 4;
 SHARED_CONST int contactMapBinding = 5;  // Blurred contact field.
@@ -74,6 +73,8 @@ SHARED_CONST int geometryMapBinding = 6; // The same field before blurring.
 SHARED_CONST int ballLightBinding = 7;
 SHARED_CONST int lavaLightsBinding = 8;
 SHARED_CONST int gardenBinding = 9;
+SHARED_CONST int gardenGridBinding = 10;
+SHARED_CONST int materialLooksBinding = 11;
 
 // Descriptor bindings of the final composition.
 SHARED_CONST int presentSceneBinding = 0;
@@ -97,14 +98,11 @@ struct AltarData
     float pulse;     // Brief surge, dip and lock on completion.
 };
 
-// A floor patch with its own finish.
-struct MaterialRegion
+// How to draw one material of the board.
+struct MaterialLook
 {
-    vec2 center;
-    float radius; // Zero for an unused patch.
-    float finish; // One of the finish constants.
-    vec3 tint;    // Linear.
-    float reserved;
+    vec3 color; // Linear. Only for a plain cover.
+    int cover;  // One of the cover constants.
 };
 
 // How to read the visibility mask. Distances are in metres.
@@ -151,16 +149,14 @@ struct SceneData
     float roughResistance;
     float cupResistance;
     float cupRadius;
-    float gravelRadius; // Also the half-width of the blend between grass and gravel.
-    int floorPattern;   // Flag: grass and gravel follow the pattern of the layout.
+    float gravelRadius; // Also the half-width of the blend between two materials.
     float frameHalfWidth;
     float cornerRadius; // Inner corners of the frame.
     float wallHeight;
-    float throatScale;    // Radius of the throat of a pit, in pit radii.
-    float lavaLightReach; // In pit radii.
-    float contactScale;   // Texture coordinates of the contact map per metre.
-    float reserved;
-    MaterialRegion materialRegions[materialRegionCount];
+    float throatScale;     // Radius of the throat of a pit, in pit radii.
+    float lavaLightReach;  // In pit radii.
+    float contactScale;    // Texture coordinates of the contact map per metre.
+    ivec2 materialMapSize; // Nodes along each axis.
     AltarData altars[altarSiteCount];
     SightMapping sight;
 
@@ -246,7 +242,6 @@ VT_ALIGNED(SceneData, lightDirection);
 VT_ALIGNED(SceneData, eye);
 VT_ALIGNED(SceneData, roomUp);
 VT_ALIGNED(SceneData, boardSize);
-VT_ALIGNED(SceneData, materialRegions);
 VT_ALIGNED(SceneData, altars);
 VT_ALIGNED(SceneData, sight);
 VT_ALIGNED(SceneData, lavaImpact);
@@ -263,9 +258,8 @@ VT_ALIGNED(HeatData, rise);
 VT_ALIGNED(HeatData, seconds);
 VT_ALIGNED(AltarData, tint);
 VT_ALIGNED(AltarData, runes);
-VT_ALIGNED(MaterialRegion, tint);
 #undef VT_ALIGNED
-static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialRegion) == 32 && sizeof(AltarData) == 48 &&
+static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialLook) == 16 && sizeof(AltarData) == 48 &&
               sizeof(SightMapping) == 16 && sizeof(TrailPoint) == 16 && sizeof(TrailBounds) == 16);
 static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 96 && sizeof(BloomData) == 24 &&
               sizeof(ContactData) == 12 && sizeof(MaskData) == fogAgeOffset);

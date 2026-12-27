@@ -6,7 +6,7 @@
 
 namespace vt
 {
-// Closed outlines on the board: corners in counterclockwise order, without repeating the first one.
+// Closed outlines on the board, without repeating the first corner. Shapes built here run counterclockwise.
 
 // Unit vectors from the centre to the corners of a regular polygon. The number of sides is a multiple of 4,
 // and the four axis directions are exact.

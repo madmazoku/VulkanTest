@@ -51,7 +51,7 @@ BoardMaterial baseMaterial(BoardSurface surface)
 }
 
 BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
-    : layout_(layout), terrain_(terrain), floorPattern_(layout), grid_(layout.halfSize + boardWallThickness)
+    : layout_(layout), terrain_(terrain), materialMap_(layout), grid_(layout.halfSize + boardWallThickness)
 {
     const auto seats = placeSeats(layout_.objects);
     MeshBuilder floor{vertices_, triangles_, {}};
@@ -104,20 +104,17 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     if (surface != BoardSurface::Floor)
         return baseMaterial(surface);
     const glm::vec2 point(position);
-    for (auto region = layout_.materialRegions.rbegin(); region != layout_.materialRegions.rend(); ++region)
-        if (region->radius > 0 && glm::distance(region->center, point) <= region->radius)
-            return region->material;
+    // The altar slab hides the ground. floor_paint.glsl draws the same priority.
     for (const auto& object : layout_.objects)
-        if (const auto& seat = object->seat();
-            glm::distance(point, seat.center) < seat.radius * seat.centerMaterialRadius)
+    {
+        const auto& seat = object->seat();
+        const float distance = glm::distance(point, seat.center);
+        if (distance < seat.radius * seat.centerMaterialRadius)
             return seat.centerMaterial;
-    // The altar slab covers generated gravel. floor_paint.glsl draws the same priority.
-    for (const auto& object : layout_.objects)
-        if (const auto& seat = object->seat(); glm::distance(point, seat.center) < seat.rim * seat.radius)
+        if (distance < seat.rim * seat.radius)
             return BoardMaterial::Smooth;
-    if (layout_.floorPatternSeed && floorPattern_.roughAt(point))
-        return BoardMaterial::Grip;
-    return baseMaterial(surface);
+    }
+    return materialMap_.at(point).material;
 }
 
 bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin) const
@@ -131,13 +128,12 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
     for (const auto& object : layout_.objects)
         if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)
             return false;
-    for (const auto& region : layout_.materialRegions)
-        if (region.radius > 0 && region.material != BoardMaterial::Smooth &&
-            glm::distance(center, region.center) <=
-                region.radius + radius + (region.material == BoardMaterial::Grip ? gravelMargin : 0.f))
-            return false;
-    const float gravelReach = radius + gravelMargin;
-    if (layout_.floorPatternSeed && floorPattern_.roughInBox(center - gravelReach, center + gravelReach))
+    const auto keepAway = [&](BoardMaterial material)
+    {
+        const auto cover = properties(material).cover;
+        return cover == FloorCover::Lawn ? -1.f : radius + (cover == FloorCover::Gravel ? gravelMargin : 0.f);
+    };
+    if (materialMap_.within(center, radius + gravelMargin, keepAway))
         return false;
     // The outline follows the upright face, including the curved ends. The foot
     // reaches a further fillet radius into the lawn.

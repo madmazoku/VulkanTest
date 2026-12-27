@@ -1,8 +1,8 @@
 #include "board/floor_mesh.h"
-#include "board/contour.h"
 #include "board/floor_grid.h"
 #include "board/hole_mesh.h"
 #include "board/terrain_relief.h"
+#include "level/contour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>

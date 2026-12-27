@@ -15,8 +15,8 @@ void baselineChecks();
 // floor_cut_checks.cpp
 void floorCutChecks();
 
-// floor_pattern_checks.cpp
-void floorPatternChecks();
+// floor_material_checks.cpp
+void floorMaterialMapChecks();
 
 // layout_mesh_checks.cpp
 void layoutMeshChecks();

@@ -121,8 +121,8 @@ void meshChecks()
                "A query under the board can reach the open throat walls without hitting the floor");
     }
 
-    level.materialRegions[0] = {{0, 0}, .9f, BoardMaterial::Grip};
-    level.materialRegions[1] = {{.6f, 0}, .10f, BoardMaterial::Border};
+    level.materialRegions = {circleRegion({0, 0}, .9f, BoardMaterial::Grip),
+                             circleRegion({.6f, 0}, .10f, BoardMaterial::Border)};
     BoardSimulation board(level);
     const auto surface = board.mesh();
     expect(surface->materialAt(BoardSurface::Floor, {0, -.25f, 0}) == BoardMaterial::Grip &&

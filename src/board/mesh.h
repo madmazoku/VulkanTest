@@ -1,6 +1,6 @@
 #pragma once
 
-#include "board/floor_pattern.h"
+#include "board/material_map.h"
 #include "board/triangle_grid.h"
 #include <span>
 #include <vector>
@@ -48,9 +48,9 @@ class BoardMesh
     {
         return triangles_;
     }
-    std::span<const BoardMaterialRegion> materialRegions() const
+    const SurfaceMaterials& materials() const
     {
-        return layout_.materialRegions;
+        return layout_.materials;
     }
 
     std::span<const BoardHole> holes() const
@@ -63,9 +63,9 @@ class BoardMesh
         return layout_.objects;
     }
 
-    const FloorPattern& floorPattern() const
+    const MaterialMap& materialMap() const
     {
-        return floorPattern_;
+        return materialMap_;
     }
     std::optional<std::uint32_t> floorPatternSeed() const
     {
@@ -74,7 +74,7 @@ class BoardMesh
     // Conservative clearance for an entire group of plants, including altar arrows.
     bool clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin = 0) const;
 
-    // Walls and holes have one material all over. On the floor later regions override earlier ones.
+    // Walls and holes have one material all over. On the floor objects cover the regions.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
     const SurfaceMaterial& properties(BoardMaterial material) const
     {
@@ -89,7 +89,7 @@ class BoardMesh
   private:
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
-    FloorPattern floorPattern_;
+    MaterialMap materialMap_;
     float maxTerrainSlope_ = 0;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;

@@ -5,15 +5,76 @@
 #include <cstdint>
 #include <cstdio>
 #include <glm/geometric.hpp>
+#include <vector>
 
 namespace vt::checks
 {
-void floorPatternChecks()
+namespace
 {
+void regionShapeChecks()
+{
+    LevelDefinition level;
+    // An L-shaped patch with a square opening, a plain stripe over it and a lawn over both.
+    const std::vector<glm::vec2> corner{{-3, -4}, {2, -4}, {2, -1}, {-1, -1}, {-1, 3}, {-3, 3}};
+    const std::vector<glm::vec2> opening{{-2.6f, -3}, {-2.6f, -2}, {-1.6f, -2}, {-1.6f, -3}};
+    const std::vector<glm::vec2> stripe{{-4, 1}, {4, 2}, {4, 2.6f}, {-4, 1.6f}};
+    const std::vector<glm::vec2> top{{-2.4f, 1}, {-1.8f, 1}, {-1.8f, 2.8f}, {-2.4f, 2.8f}};
+    level.materials.push_back({{}, .2f});
+    const auto added = static_cast<BoardMaterial>(level.materials.size() - 1);
+    level.materialRegions = {
+        {BoardMaterial::Grip, {corner, opening}}, {added, {stripe}}, {BoardMaterial::Smooth, {top}}};
+    for (int i = 0; i < 6; ++i)
+        level.materialRegions.push_back(circleRegion({3, -3.5f + .8f * i}, .3f, added));
+    const MaterialMap map(level);
+    bool same = true, measured = true;
+    int compared = 0;
+    for (int y = 0; y < 100; ++y)
+        for (int x = 0; x < 80; ++x)
+        {
+            const auto p = (glm::vec2(x + .37f, y + .63f) / glm::vec2(80, 100) * 2.f - 1.f) * level.halfSize;
+            auto expected = BoardMaterial::Smooth;
+            float border = gpu::materialReach;
+            for (const auto& region : level.materialRegions)
+            {
+                bool inside = false;
+                for (const auto& contour : region.contours)
+                {
+                    inside = inside != contourContains(contour, p);
+                    for (std::size_t i = 0; i < contour.size(); ++i)
+                        border =
+                            std::min(border, distanceTo(p, {contour[i], contour[(i + 1) % contour.size()]}));
+                }
+                if (inside)
+                    expected = region.material;
+            }
+            const auto place = map.at(p);
+            // The grid rounds the corners off by less than its step.
+            if (border > MaterialMap::spacing)
+            {
+                ++compared;
+                same &= place.material == expected;
+            }
+            // A covered border still limits the brute force distance, so the map may only exceed it.
+            measured &= place.depth >= border - MaterialMap::spacing;
+        }
+    expect(compared > 3000 && same, "Regions of any shape and number cover the floor in their order");
+    expect(measured, "The map measures the distance to the nearest border");
+    const auto gravel = map.at({1.8f, -2.5f}), lawn = map.at({2.2f, -2.5f}), open = map.at({3.8f, 4.5f});
+    expect(gravel.material == BoardMaterial::Grip && gravel.neighbor == BoardMaterial::Smooth &&
+               lawn.material == BoardMaterial::Smooth && lawn.neighbor == BoardMaterial::Grip &&
+               std::abs(gravel.depth - .2f) < .001f && std::abs(lawn.depth - .2f) < .001f,
+           "Both sides of a border know the other material and the distance to it");
+    expect(open.neighbor == open.material && std::abs(open.depth - gpu::materialReach) < .001f,
+           "Far from a border there is no neighbour");
+}
+} // namespace
+
+void floorMaterialMapChecks()
+{
+    regionShapeChecks();
     auto prototype = makePrototypeLevel();
     BoardSimulation board(prototype);
-    const auto& patch = prototype.materialRegions.front();
-    expect(board.mesh()->materialAt(BoardSurface::Floor, {patch.center, 0}) == BoardMaterial::Grip &&
+    expect(board.mesh()->materialAt(BoardSurface::Floor, {-1.4f, -1, 0}) == BoardMaterial::Grip &&
                board.mesh()->materialAt(BoardSurface::Floor, {startPlace(prototype).center, 0}) ==
                    BoardMaterial::Smooth,
            "The starting layout has a repeatable comparison patch");
@@ -31,7 +92,7 @@ void floorPatternChecks()
                 const float angle = .4f * float(i);
                 const float distance = altar.radius * altar.rim * (float(i) + .5f) / 65;
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
-                coveredGravel += generated.floorPattern().roughAt(p);
+                coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Grip;
                 smoothStone &= generated.materialAt(BoardSurface::Floor, {p, 0}) != BoardMaterial::Grip;
             }
     }
@@ -83,11 +144,13 @@ void floorPatternChecks()
     }
     const auto layout = makeRandomLevel(0);
     const BoardMesh original(layout), replay(makeRandomLevel(0)), another(makeRandomLevel(1));
-    expect(original.floorPattern().samples() == replay.floorPattern().samples() &&
-               original.floorPattern().samples() != another.floorPattern().samples(),
-           "Equal seeds reconstruct the field and different seeds change the surface pattern");
+    const auto nodes = original.materialMap().nodes();
+    expect(makeRandomLevel(0).materialRegions == layout.materialRegions &&
+               std::ranges::equal(nodes, replay.materialMap().nodes()) &&
+               !std::ranges::equal(nodes, another.materialMap().nodes()),
+           "Equal seeds outline the same patches and different seeds change them");
     auto overridden = layout;
-    overridden.materialRegions[0] = {{0, 0}, 40, BoardMaterial::Smooth};
+    overridden.materialRegions.push_back(circleRegion({0, 0}, 40, BoardMaterial::Smooth));
     const BoardMesh overrideMesh(overridden);
     bool found = false;
     for (auto vertex : original.vertices())
@@ -95,7 +158,7 @@ void floorPatternChecks()
         {
             found = true;
             expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Smooth,
-                   "Authored regions override generated patches");
+                   "Later regions cover generated patches");
             break;
         }
     expect(found, "The override test must actually find generated rough floor");

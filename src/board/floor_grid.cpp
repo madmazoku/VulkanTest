@@ -1,5 +1,5 @@
 #include "board/floor_grid.h"
-#include "board/contour.h"
+#include "level/contour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>

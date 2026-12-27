@@ -1,5 +1,6 @@
 #include "level/builtin_levels.h"
 #include "level/altar.h"
+#include "level/gravel_patches.h"
 #include "level/maze_layout.h"
 
 namespace vt
@@ -14,7 +15,7 @@ LevelDefinition makePrototypeLevel()
                      std::make_shared<CheckpointAltar>(glm::vec2(.55f, 3.55f))};
     level.holes = {
         {{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}};
-    level.materialRegions.front() = {{-1.4f, -1.0f}, .9f, BoardMaterial::Grip};
+    level.materialRegions = {circleRegion({-1.4f, -1.0f}, .9f, BoardMaterial::Grip)};
     return level;
 }
 
@@ -22,9 +23,9 @@ LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& setti
 {
     auto level = makePrototypeLevel();
     level.setPhysicsSettings(settings);
-    level.materialRegions = {};
     level.floorPatternSeed = seed;
     generateMaze(level, seed);
+    level.materialRegions = {gravelPatches(level, seed)};
     return level;
 }
 } // namespace vt
