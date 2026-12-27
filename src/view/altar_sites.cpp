@@ -13,7 +13,11 @@ std::vector<AltarSite> altarSites(const BoardObjects& objects)
         result.push_back({gpu::goalSite, goals.front()});
     std::size_t site = gpu::firstCheckpointSite;
     for (const auto object : indicesOf<CheckpointAltar>(objects))
+    {
+        if (site >= gpu::altarSiteCount)
+            break;
         result.push_back({site++, object});
+    }
     return result;
 }
 } // namespace vt

@@ -159,7 +159,7 @@ void BoardRenderer::createBallLightPipeline(VkDevice device)
     ballLightPipeline_ = makePipeline(device, ballLight_.pass(), layout_,
                                       {.vertexShader = shaders::fullscreenVertex,
                                        .fragmentShader = shaders::ballLightFragment,
-                                       .blend = replaceColor(rgbChannels)});
+                                       .blend = replaceColor()});
 }
 
 void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing)
@@ -207,7 +207,8 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         auto* plants = base + gardenOffset;
         std::memcpy(plants, &garden.transform, sizeof(garden.transform));
         std::memcpy(plants + sizeof(garden.transform), &garden.bounds, sizeof(garden.bounds));
-        std::memcpy(plants + gardenBytes - groupBytes, garden.groups.data(), groupBytes);
+        if (groupBytes)
+            std::memcpy(plants + gardenBytes - groupBytes, garden.groups.data(), groupBytes);
         std::memcpy(base + gridOffset, grid.ranges.data(), sizeof(grid.ranges));
         if (diskBytes)
             std::memcpy(base + gridOffset + sizeof(grid.ranges), grid.disks.data(), diskBytes);

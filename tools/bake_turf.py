@@ -15,8 +15,17 @@ SHARED = Path(__file__).resolve().parents[1] / "src/shared"
 
 def shared_constants(path):
     """Read the numbers that C++ and the shaders also use."""
-    lines = re.findall(r"^SHARED_CONST (int|float) (\w+) = ([\d.]+)f?;", path.read_text(encoding="utf-8"), re.M)
-    return {name: int(value) if kind == "int" else float(value) for kind, name, value in lines}
+    values = {}
+    pattern = re.compile(r"^SHARED_CONST (int|float) (\w+) = ([\d.]+)f?;(?:\s*//.*)?$")
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.startswith("SHARED_CONST "):
+            continue
+        match = pattern.match(line)
+        if not match:
+            raise ValueError(f"{path}:{lineno}: unsupported SHARED_CONST declaration: {line}")
+        kind, name, value = match.groups()
+        values[name] = int(value) if kind == "int" else float(value)
+    return values
 
 
 SHAPE = shared_constants(SHARED / "altar_shape.h")

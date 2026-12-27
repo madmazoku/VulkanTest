@@ -18,6 +18,11 @@ void altarPulseChecks()
            "Altars find their drawing sites in any order of the list");
     expect(altarSites({objects[3]}).size() == 1 && altarSites({objects[3]})[0].site == 2,
            "Missing altars leave their sites empty");
+    const BoardObjects extraCheckpoints = {std::make_shared<CheckpointAltar>(glm::vec2(-2, 0)),
+                                           std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
+                                           std::make_shared<CheckpointAltar>(glm::vec2(2, 0))};
+    expect(altarSites(extraCheckpoints).size() == 2,
+           "Extra checkpoints cannot exceed the available altar sites");
 
     WorldFrame world;
     constexpr AltarPulses::Strengths rest{};

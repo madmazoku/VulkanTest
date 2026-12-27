@@ -1,4 +1,5 @@
 """Check release metadata, documentation links and files prepared for Git."""
+import posixpath
 import re
 from pathlib import Path
 import subprocess
@@ -35,9 +36,21 @@ def forbidden_includes(relative, text):
     if len(parts) < 3 or parts[0] != "src" or parts[1] not in MODULES:
         return []
     allowed = MODULES[parts[1]] | {parts[1], "shared"}
+    directory = posixpath.dirname(relative)
     includes = re.findall(r'^\s*#\s*include\s+"([^"]+)"', text, re.MULTILINE)
-    return [name for name in includes
-            if "/" in name and name.split("/")[0] in MODULES and name.split("/")[0] not in allowed]
+    forbidden = []
+    for name in includes:
+        candidates = [name]
+        resolved = posixpath.normpath(posixpath.join(directory, name))
+        if resolved.startswith("src/"):
+            candidates.append(resolved[4:])
+        for candidate in candidates:
+            if "/" in candidate:
+                target = candidate.split("/")[0]
+                if target in MODULES and target not in allowed:
+                    forbidden.append(name)
+                    break
+    return forbidden
 
 
 def run():

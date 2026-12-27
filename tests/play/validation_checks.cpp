@@ -158,6 +158,18 @@ void levelValueChecks()
                    l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-.5f, 0), .6f));
                }),
            "Overlapping checkpoints must be rejected");
+    expect(rejects([](auto& l) { l.objects.push_back(std::make_shared<StartAltar>(glm::vec2(0, 0), .5f)); }),
+           "A second start altar must be rejected");
+    expect(rejects([](auto& l) { l.objects.push_back(std::make_shared<GoalAltar>(glm::vec2(0, 0), .5f)); }),
+           "A second goal altar must be rejected");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-2.5f, 3.5f), .5f));
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f), .5f));
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .5f));
+               }),
+           "More checkpoints than altar slots must be rejected");
 }
 
 void problemReportChecks()

@@ -3,6 +3,7 @@
 #include "render/vk/handles.h"
 #include <cstddef>
 #include <span>
+#include <utility>
 
 namespace vt::boardvk
 {
@@ -33,6 +34,22 @@ class Buffer
     Buffer() = default;
     Buffer(VkPhysicalDevice physical, VkDevice device, VkDeviceSize bytes, VkBufferUsageFlags usage,
            VkMemoryPropertyFlags properties);
+    Buffer(Buffer&& other) noexcept
+        : memory_(std::move(other.memory_)), buffer_(std::move(other.buffer_)),
+          size_(std::exchange(other.size_, 0))
+    {
+    }
+    Buffer& operator=(Buffer&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Buffer moved(std::move(other));
+            std::swap(memory_, moved.memory_);
+            std::swap(buffer_, moved.buffer_);
+            std::swap(size_, moved.size_);
+        }
+        return *this;
+    }
 
     // Requires host-visible memory.
     MappedMemory map() const;
@@ -62,6 +79,18 @@ class Image
     Image() = default;
     Image(VkPhysicalDevice physical, VkDevice device, const VkImageCreateInfo& info,
           VkImageAspectFlags aspect, VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D);
+    Image(Image&&) noexcept = default;
+    Image& operator=(Image&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Image moved(std::move(other));
+            std::swap(memory_, moved.memory_);
+            std::swap(image_, moved.image_);
+            std::swap(view_, moved.view_);
+        }
+        return *this;
+    }
 
     VkImageView view() const
     {

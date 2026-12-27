@@ -25,7 +25,8 @@ LaunchOptions parseLaunchOptions(int argc, char** argv)
             options.previewSky = true;
         else if (is("--preview-markers"))
             options.previewMarkers = true;
-        else if (is("--capture-frames") && i + 1 < argc)
+        else if (is("--capture-frames") && i + 1 < argc && argv[i + 1][0] != '\0' &&
+                 std::strncmp(argv[i + 1], "--", 2) != 0)
             options.captureDirectory = argv[++i];
         else if (options.invalidArgument.empty())
             options.invalidArgument = argv[i];

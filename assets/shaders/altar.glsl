@@ -282,7 +282,7 @@ void cupMosaic(inout SurfacePaint stone, vec2 p, mat2 grad) {
     stone.color *= (0.52 + 0.48 * face) * (0.78 + 0.44 * tile.a);
     // Distinguish the capture zone by deeper warm tone and finer tesserae.
     stone.color *= mix(vec3(1.0), vec3(0.84, 0.68, 0.46), settle);
-    stone.slope += mix(0.06, 0.36, coarseness) * (1.0 - face) * (tile.gb * 2.0 - 1.0);
+    stone.slope += mix(0.06, 0.36, coarseness) * (1.0 - face) * (tile.gb * 255.0 - 128.0) / 127.0;
     stone.roughness = mix(0.52, 0.96, coarseness);
 }
 

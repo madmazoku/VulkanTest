@@ -136,6 +136,12 @@ void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
 // The floor is cut along the socket of every object, so sockets need free floor around them.
 void validateObjects(const LevelLayout& level)
 {
+    if (indicesOf<StartAltar>(level.objects).size() > 1)
+        throw BoardError("The board has more than one start altar");
+    if (indicesOf<GoalAltar>(level.objects).size() > 1)
+        throw BoardError("The board has more than one goal altar");
+    if (indicesOf<CheckpointAltar>(level.objects).size() > gpu::altarSiteCount - gpu::firstCheckpointSite)
+        throw BoardError("Too many checkpoints to draw");
     for (std::size_t i = 0; i < level.objects.size(); ++i)
     {
         const auto& object = *level.objects[i];

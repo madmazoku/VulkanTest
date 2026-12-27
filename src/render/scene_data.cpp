@@ -64,6 +64,8 @@ void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame
     // A site without an altar keeps a zero radius.
     for (const auto& [site, object] : altarSites(level.objects))
     {
+        if (object >= world.objects.size())
+            continue;
         const auto& source = *level.objects[object];
         const auto& state = world.objects[object];
         const bool respawnsHere = world.respawnObject == object;

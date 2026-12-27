@@ -54,7 +54,7 @@ void BoardLoader::start(BoardSimulation current, const PhysicsSettings& settings
 
 bool BoardLoader::ready() const
 {
-    return pending_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    return pending_.valid() && pending_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
 
 LoadedBoard BoardLoader::take()

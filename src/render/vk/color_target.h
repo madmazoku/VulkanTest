@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/vk/resources.h"
+#include <utility>
 
 namespace vt::boardvk
 {
@@ -11,6 +12,20 @@ class ColorTarget
   public:
     ColorTarget(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkFormat format,
                 VkAttachmentLoadOp load, VkSamplerAddressMode address);
+    ColorTarget(ColorTarget&&) noexcept = default;
+    ColorTarget& operator=(ColorTarget&& other) noexcept
+    {
+        if (this != &other)
+        {
+            ColorTarget moved(std::move(other));
+            std::swap(extent_, moved.extent_);
+            std::swap(image_, moved.image_);
+            std::swap(sampler_, moved.sampler_);
+            std::swap(pass_, moved.pass_);
+            std::swap(framebuffer_, moved.framebuffer_);
+        }
+        return *this;
+    }
     void begin(VkCommandBuffer commands) const;
     VkDescriptorImageInfo descriptor() const
     {

@@ -31,5 +31,11 @@ void launchOptionChecks()
            "the first unknown option is reported");
     expect(parse({"--renderer-checks", "--capture-frames"}).invalidArgument == "--capture-frames",
            "a missing capture folder is reported");
+    const auto swallowed = parse({"--renderer-checks", "--capture-frames", "--no-heat-haze"});
+    expect(swallowed.invalidArgument == "--capture-frames" && swallowed.captureDirectory.empty(),
+           "a following option is not consumed as a capture folder");
+    const auto emptyFolder = parse({"--capture-frames", ""});
+    expect(emptyFolder.invalidArgument == "--capture-frames" && emptyFolder.captureDirectory.empty(),
+           "an empty capture folder is rejected");
 }
 } // namespace vt::checks

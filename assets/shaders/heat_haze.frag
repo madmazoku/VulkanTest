@@ -85,7 +85,7 @@ void main() {
     vec4 base = texelFetch(scene, p, 0);
     ivec2 size = textureSize(scene, 0);
     if (heat.radius == 0.0) {
-        vec3 glow = texture(bloomTex, gl_FragCoord.xy / vec2(size)).rgb;
+        vec3 glow = textureLod(bloomTex, gl_FragCoord.xy / vec2(size), 0.0).rgb;
         pixel = presentColor(compressHighlight(base.rgb + bloomStrength * glow));
         return;
     }
@@ -118,6 +118,6 @@ void main() {
     vec3 a = mix(sampleScene(q, size, base.rgb), sampleScene(q + ivec2(1, 0), size, base.rgb), f.x);
     vec3 b = mix(sampleScene(q + ivec2(0, 1), size, base.rgb), sampleScene(q + ivec2(1), size, base.rgb), f.x);
     vec2 bloomUv = clamp((vec2(q) + f + 0.5) / vec2(size), 0.0, 1.0);
-    vec3 glow = texture(bloomTex, bloomUv).rgb;
+    vec3 glow = textureLod(bloomTex, bloomUv, 0.0).rgb;
     pixel = presentColor(compressHighlight(mix(a, b, f.y) + bloomStrength * glow));
 }

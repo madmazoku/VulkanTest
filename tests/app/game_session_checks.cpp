@@ -237,7 +237,7 @@ void boardLoadingChecks()
 {
     GameSession session(LevelDefinition{});
     BoardLoader loader;
-    expect(!loader.loading(), "A new loader has nothing to load");
+    expect(!loader.loading() && !loader.ready(), "A new loader has nothing to load or take");
     const auto firstMesh = session.simulation().mesh();
     session.advance(tiltedInput(), maxAngle, 60.5f * step, true);
     FogClock fog = session.fog();

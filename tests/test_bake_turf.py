@@ -1,6 +1,8 @@
 """Checks for the generated material consumed by TurfTexture."""
 
 import math
+from pathlib import Path
+import tempfile
 import unittest
 
 from tools import bake_turf
@@ -335,3 +337,10 @@ class TurfChecks(unittest.TestCase):
         for side, size in [(0, 0), (3, 36), (4, 63)]:
             with self.assertRaises(ValueError):
                 list(bake_turf.mip_chain(bytes(size), side))
+
+    def test_unsupported_shared_const_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            header = Path(folder) / "bad.h"
+            header.write_text("SHARED_CONST float neg = -1.0f;\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                bake_turf.shared_constants(header)

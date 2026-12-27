@@ -60,7 +60,7 @@ class Renderer
 
   private:
     bool attachSurface(SDL_Window* window);
-    void createDevice(SDL_Window* window);
+    bool createDevice(SDL_Window* window);
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
     bool surfaceUsable(VkResult result);

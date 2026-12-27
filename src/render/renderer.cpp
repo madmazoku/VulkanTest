@@ -33,8 +33,13 @@ bool Renderer::start(SDL_Window* window)
             if (!gpu_->presentsTo(surface_->get()))
                 shutdown(); // Re-select a compatible GPU and queue.
         }
-        if (!gpu_)
-            createDevice(window);
+        if (!gpu_ && !createDevice(window))
+        {
+            const std::string reason = SDL_GetError();
+            shutdown();
+            SDL_SetError("%s", reason.c_str());
+            return false;
+        }
         interface_.emplace(window);
         SDL_Log("Vulkan ready: %s", gpu_->name().c_str());
         return true;
@@ -68,7 +73,7 @@ bool Renderer::attachSurface(SDL_Window* window)
     return true;
 }
 
-void Renderer::createDevice(SDL_Window* window)
+bool Renderer::createDevice(SDL_Window* window)
 {
     Uint32 count = 0;
     const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&count);
@@ -76,10 +81,11 @@ void Renderer::createDevice(SDL_Window* window)
         throw std::runtime_error(SDL_GetError());
     instance_.emplace(std::span(extensions, count), validationErrors_);
     if (!attachSurface(window))
-        throw std::runtime_error(SDL_GetError());
+        return false;
     gpu_.emplace(instance_->get(), surface_->get());
     interfaceDescriptors_ = InterfaceRenderer::makeDescriptors(gpu_->device());
     board_.emplace(gpu_->physical(), gpu_->device());
+    return true;
 }
 
 bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
@@ -186,8 +192,7 @@ bool Renderer::surfaceUsable(VkResult result)
 
 bool Renderer::drawFrame(const FrameScene& frame)
 {
-    const std::string capturePath = std::exchange(capturePath_, {});
-    const bool capture = !capturePath.empty();
+    const bool capture = !capturePath_.empty();
     ImGui::Render();
     auto& interfaceData = *ImGui::GetDrawData();
     if (interfaceData.DisplaySize.x <= 0 || interfaceData.DisplaySize.y <= 0)
@@ -199,6 +204,7 @@ bool Renderer::drawFrame(const FrameScene& frame)
     board_->setMesh(gpu_->physical(), gpu_->device(), frame.drawing);
     if (!surfaceUsable(swapchain_->acquire()))
         return false;
+    const std::string capturePath = std::exchange(capturePath_, {});
     record(swapchain_->beginCommands(), frame, capture);
     swapchain_->submit();
     if (capture)
