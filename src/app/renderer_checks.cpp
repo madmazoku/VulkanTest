@@ -462,7 +462,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
     case firstFallFrame:
     {
         auto level = flatLevel();
-        level.start = {-7.5f, 0};
+        level.spawn = {-7.5f, 0};
         session.show(level);
         break;
     }

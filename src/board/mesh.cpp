@@ -51,10 +51,10 @@ BoardMaterial baseMaterial(BoardSurface surface)
 }
 
 BoardMesh::BoardMesh(const LevelDefinition& level)
-    : layout_(level), terrain_(level.terrain), objects_(level.objects()), floorPattern_(level),
+    : layout_(level), terrain_(level.terrain), floorPattern_(level),
       grid_(level.halfSize + boardWallThickness)
 {
-    const auto seats = placeSeats(layout_, objects_);
+    const auto seats = placeSeats(layout_.objects);
     MeshBuilder floor{vertices_, triangles_, {}};
     buildFloor(floor, level, seats);
 
@@ -62,7 +62,7 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     // the walls are removed afterwards.
     TriangleGrid floorGrid(level.halfSize + boardWallThickness);
     FloorHeight wallFoot;
-    if (layout_.raisedAltars || level.startHeight > 0 || level.goalDepth > 0 || terrain_.relief > 0)
+    if (!seats.empty() || terrain_.relief > 0)
     {
         maxTerrainSlope_ = shapeFloor(level, seats, vertices_, triangles_);
         // The wall foot samples the same piecewise-linear floor as the ball.
@@ -109,12 +109,12 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     for (auto region = layout_.materialRegions.rbegin(); region != layout_.materialRegions.rend(); ++region)
         if (region->radius > 0 && glm::distance(region->center, point) <= region->radius)
             return region->material;
-    for (const auto& object : objects_)
+    for (const auto& object : layout_.objects)
         if (const auto& seat = object->seat();
             glm::distance(point, seat.center) < seat.radius * seat.centerMaterialRadius)
             return seat.centerMaterial;
     // The altar slab covers generated gravel. floor_paint.glsl draws the same priority.
-    for (const auto& object : objects_)
+    for (const auto& object : layout_.objects)
         if (const auto& seat = object->seat(); glm::distance(point, seat.center) < seat.rim * seat.radius)
             return BoardMaterial::Smooth;
     if (layout_.floorPatternSeed && floorPattern_.roughAt(point))
@@ -130,7 +130,7 @@ bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMar
     for (const auto& hole : layout_.holes)
         if (hole.radius > 0 && glm::distance(center, hole.center) <= hole.radius + radius)
             return false;
-    for (const auto& object : objects_)
+    for (const auto& object : layout_.objects)
         if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)
             return false;
     for (const auto& region : layout_.materialRegions)

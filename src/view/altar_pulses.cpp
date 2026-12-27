@@ -30,8 +30,7 @@ AltarPulses::Strengths AltarPulses::update(const WorldFrame& world, float second
     const bool goalComplete = world.goal == GoalState::Complete;
     if (goalComplete && !goalComplete_)
         startSeconds_[gpu::goalSite] = seconds;
-    if (world.activeCheckpoint && world.activeCheckpoint != activeCheckpoint_ &&
-        *world.activeCheckpoint < maxBoardCheckpoints)
+    if (world.activeCheckpoint && world.activeCheckpoint != activeCheckpoint_)
         startSeconds_[gpu::firstCheckpointSite + *world.activeCheckpoint] = seconds;
     goalComplete_ = goalComplete;
     activeCheckpoint_ = world.activeCheckpoint;

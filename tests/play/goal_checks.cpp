@@ -9,8 +9,8 @@ namespace vt::checks
 void goalSettlingChecks()
 {
     LevelDefinition level;
-    level.goalDepth = .6f * standardBallRadius;
-    level.start = level.goal + glm::vec2(-.58f, 0);
+    level.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
+    level.spawn = {1.42f, 3};
     BoardSimulation board(level);
     steps(board, 1);
     expect(board.frame().ball.velocity.x > 0, "A slow ball rolls down the bowl toward its center");
@@ -38,18 +38,18 @@ void goalSettlingChecks()
 void goalCrossingChecks()
 {
     LevelDefinition level;
-    level.goalDepth = .6f * standardBallRadius;
-    level.start = {-3.5f, 0};
-    level.goal = {1, 0};
+    level.spawn = {-3.5f, 0};
+    level.objects = {std::make_shared<GoalAltar>(glm::vec2(1, 0))};
+    const auto& goal = level.objects[0]->seat();
     BoardSimulation board(level);
     bool entered = false;
     bool passedThrough = false;
     for (int i = 0; i < 330; ++i)
     {
         board.step({{1, 0}, 55});
-        entered |= glm::distance(glm::vec2(board.frame().ball.position), level.goal) < level.goalRadius;
+        entered |= glm::distance(glm::vec2(board.frame().ball.position), goal.center) < goal.radius;
         passedThrough |= entered && board.frame().goal == GoalState::Outside &&
-                         board.frame().ball.position.x > level.goal.x + level.goalRadius;
+                         board.frame().ball.position.x > goal.center.x + goal.radius;
     }
     expect(passedThrough, "A fast ball must be able to cross the goal without being awarded a win");
 }
@@ -57,16 +57,13 @@ void goalCrossingChecks()
 void completedRunChecks()
 {
     LevelDefinition level;
+    level.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
+                     std::make_shared<GoalAltar>(glm::vec2(2, 3))};
     BoardSimulation board(level);
-    for (int i = 0; i < 1500 && board.frame().goal != GoalState::Complete; ++i)
-    {
-        const auto& ball = board.frame().ball;
-        const glm::vec2 offset = level.goal - glm::vec2(ball.position);
-        const glm::vec2 steer = glm::clamp(0.40f * offset - 0.72f * glm::vec2(ball.velocity), -1.0f, 1.0f);
-        board.step({steer, 25});
-    }
+    for (int i = 0; i < 1800 && board.frame().goal != GoalState::Complete; ++i)
+        steerTo(board, level.objects[1]->seat().center);
     expect(board.frame().goal == GoalState::Complete,
-           "The authored board must be completable from spawn using ordinary tilt input");
+           "A board must be completable from the start altar using ordinary tilt input");
     expect(board.frame().runStartTick && board.frame().runTicks() > 0,
            "A completed normal run retains its elapsed time");
     const auto finishedRunTicks = board.frame().runTicks();
@@ -77,10 +74,11 @@ void completedRunChecks()
 void cupEntryChecks()
 {
     const auto level = makePrototypeLevel();
+    const auto& goal = firstOf<GoalAltar>(level.objects)->seat();
     const BoardMesh mesh(level);
     for (float speed : {1.5f, 2.f})
     {
-        const glm::vec2 approach = level.goal - glm::vec2(level.goalRadius + .12f, 0);
+        const glm::vec2 approach = goal.center - glm::vec2(goal.radius + .12f, 0);
         BallState ball;
         ball.position = {approach, mesh.floorHeight(approach) + level.ball.radius};
         ball.velocity = {speed, 0, 0};
@@ -89,19 +87,19 @@ void cupEntryChecks()
         for (int tick = 0; tick < 840; ++tick)
         {
             advanceBall(mesh, level, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
-            const float offset = glm::distance(glm::vec2(ball.position), level.goal);
-            entered |= offset < level.goalRadius;
-            exited |= entered && offset > level.goalRadius;
+            const float offset = glm::distance(glm::vec2(ball.position), goal.center);
+            entered |= offset < goal.radius;
+            exited |= entered && offset > goal.radius;
             if (exited)
                 break;
         }
         if (speed < 2.f)
             expect(entered && !exited &&
-                       glm::distance(glm::vec2(ball.position), level.goal) < .28f * level.goalRadius &&
+                       glm::distance(glm::vec2(ball.position), goal.center) < .28f * goal.radius &&
                        glm::length(ball.velocity) < .16f,
                    "The cup settles a moderate approach on a level board");
         else
-            expect(exited && ball.position.x > level.goal.x,
+            expect(exited && ball.position.x > goal.center.x,
                    "A fast approach still exits across the far lip");
     }
 }
@@ -109,8 +107,9 @@ void cupEntryChecks()
 void cupSeamChecks()
 {
     const auto level = makePrototypeLevel();
+    const auto& goal = firstOf<GoalAltar>(level.objects)->seat();
     const BoardMesh mesh(level);
-    const glm::vec2 approach = level.goal - glm::vec2(level.goalRadius + .12f, 0);
+    const glm::vec2 approach = goal.center - glm::vec2(goal.radius + .12f, 0);
     BallState ball;
     ball.position = {approach, level.ball.radius};
     ball.velocity = {2, 0, 0};
@@ -121,15 +120,15 @@ void cupSeamChecks()
     float seamImpulse = 0;
     for (int tick = 0; tick < 100 && !crossedCenter; ++tick)
     {
-        const auto distance = glm::distance(glm::vec2(ball.position), level.goal);
+        const auto distance = glm::distance(glm::vec2(ball.position), goal.center);
         const auto contacts = advanceBall(mesh, level, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
-        if (distance < .65f * level.goalRadius && supported)
+        if (distance < .65f * goal.radius && supported)
         {
             ++supportedSteps;
             seamImpulse = std::max(seamImpulse, contacts.impactImpulse);
         }
         supported = contacts.floor.has_value();
-        crossedCenter = ball.position.x >= level.goal.x;
+        crossedCenter = ball.position.x >= goal.center.x;
     }
     expect(crossedCenter && supportedSteps >= 4 && seamImpulse == 0,
            "A rolling ball crosses the supported cup faces without reporting an impact");

@@ -5,6 +5,9 @@
 namespace vt
 {
 
+// The shaders have room for this many. BoardDrawing refuses a board with more.
+inline constexpr std::size_t maxDrawnCheckpoints = gpu::altarSiteCount - gpu::firstCheckpointSite;
+
 struct BoardVertex
 {
     glm::vec3 position;

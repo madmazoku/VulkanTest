@@ -1,10 +1,12 @@
 #include "view/visual_geometry.h"
+#include "level/altar.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/mat2x2.hpp>
 #include <glm/matrix.hpp>
+#include <stdexcept>
 
 namespace vt
 {
@@ -65,6 +67,8 @@ GardenGrid::GardenGrid(const BoardMesh& mesh)
 
 BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::move(source)), garden(*mesh)
 {
+    if (objectsOf<CheckpointAltar>(mesh->objects()).size() > maxDrawnCheckpoints)
+        throw std::invalid_argument("Too many checkpoints to draw");
     for (const auto& tri : mesh->triangles())
         ranges[static_cast<size_t>(tri.surface)].count += 3;
     std::array<std::uint32_t, static_cast<size_t>(BoardSurface::Count)> cursor;

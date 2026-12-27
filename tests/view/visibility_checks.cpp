@@ -119,7 +119,7 @@ void movingCorner(float sign)
 // review scene meaningful if the layout generator or passage widths change.
 void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
 {
-    const auto beacon = level.checkpoints[1];
+    const auto& beacon = objectsOf<CheckpointAltar>(level.objects).at(1)->seat();
     const auto glass = visibility.update({-13, 6});
     const auto toward = beacon.center - glass.origin;
     expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
@@ -312,16 +312,17 @@ void generatedMazeChecks()
     for (const auto origin : {glm::vec2(11.15f, -14.32f), glm::vec2(14.1f, -14.35f), glm::vec2(13, -15),
                               glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f)})
         compare(mesh, visibility.update(origin), 512);
-    const auto start = visibility.update(level.start);
+    const glm::vec2 home = startPlace(level).center;
+    const auto start = visibility.update(home);
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());
-    for (auto p : {level.start, level.goal, level.checkpoints[0].center, level.checkpoints[1].center})
-        compare(mesh, visibility.update(p), 256);
+    for (const auto& object : level.objects)
+        compare(mesh, visibility.update(object->seat().center), 256);
     for (std::size_t i = 0; i < level.maze->passages.size(); i += 23)
     {
         const auto& path = level.maze->passages[i];
         compare(mesh, visibility.update((path.a + path.b) * .5f), 128);
     }
-    const auto again = visibility.update(level.start);
+    const auto again = visibility.update(home);
     expect(std::equal(expected.begin(), expected.end(), again.polygon.begin(), again.polygon.end()),
            "Returning to the same position restores the same polygon");
 }

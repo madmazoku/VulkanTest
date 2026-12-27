@@ -1,4 +1,5 @@
 #include "render/scene_data.h"
+#include "level/altar.h"
 #include "play/hold_trigger.h"
 #include "view/lava_flash.h"
 #include <cstdint>
@@ -55,27 +56,31 @@ glm::uvec2 packRunes(const AltarRunePhrase& phrase)
 void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame& world,
                 const AltarPulses::Strengths& pulses)
 {
-    auto& start = scene.altars[gpu::startSite];
-    start.center = level.start;
-    start.radius = level.startRadius;
+    const auto place = [&scene](std::size_t site, const BoardObject* object) -> gpu::AltarData&
+    {
+        auto& altar = scene.altars[site];
+        if (object) // A site without an altar keeps a zero radius.
+        {
+            altar.center = object->seat().center;
+            altar.radius = object->seat().radius;
+        }
+        return altar;
+    };
+    auto& start = place(gpu::startSite, firstOf<StartAltar>(level.objects));
     start.tint = glm::convertSRGBToLinear(startTint);
     start.highlight = world.activeCheckpoint ? 0.f : 1.f;
 
-    auto& goal = scene.altars[gpu::goalSite];
-    goal.center = level.goal;
-    goal.radius = level.goalRadius;
+    auto& goal = place(gpu::goalSite, firstOf<GoalAltar>(level.objects));
     goal.progress = world.goalHold;
     goal.tint = glm::convertSRGBToLinear(goalTint(world.goal));
     goal.capture = world.goal == GoalState::Complete ? 2.f : world.goal == GoalState::InGoal ? 1.f : 0.f;
 
-    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
+    const auto checkpoints = objectsOf<CheckpointAltar>(level.objects);
+    for (std::size_t i = 0; i < checkpoints.size(); ++i)
     {
-        const auto& pad = level.checkpoints[i];
         const bool inZone =
-            world.chargingCheckpoint == i || ballInZone(HoldZone{pad.center, pad.captureRadius()}, world);
-        auto& checkpoint = scene.altars[gpu::firstCheckpointSite + i];
-        checkpoint.center = pad.center;
-        checkpoint.radius = pad.radius;
+            world.chargingCheckpoint == i || ballInZone(checkpoints[i]->holdRule()->zone, world);
+        auto& checkpoint = place(gpu::firstCheckpointSite + i, checkpoints[i]);
         checkpoint.progress = checkpointProgress(world, i);
         checkpoint.tint = glm::convertSRGBToLinear(checkpointTint(world.activeCheckpoint == i));
         checkpoint.highlight = world.visitedCheckpoints[i] ? 1.f : 0.f;
@@ -90,6 +95,12 @@ void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame
     }
 }
 
+// Radius of the braking bottom of the goal cup.
+float cupRadius(const BoardObjects& objects)
+{
+    const auto* goal = firstOf<GoalAltar>(objects);
+    return goal ? goal->seat().radius * goal->seat().centerMaterialRadius : 0.f;
+}
 } // namespace
 
 glm::vec3 goalTint(GoalState goal)
@@ -160,7 +171,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.smoothResistance = rolling(BoardMaterial::Smooth);
     scene.roughResistance = rolling(BoardMaterial::Grip);
     scene.cupResistance = rolling(BoardMaterial::Cup);
-    scene.cupRadius = level.goalDepth > 0 ? level.goalRadius * cupMaterialRadiusFactor : 0.f;
+    scene.cupRadius = cupRadius(level.objects);
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.floorPattern = level.floorPatternSeed.has_value();
     scene.frameHalfWidth = .5f * boardWallThickness;

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/vec3.hpp>
+#include <vector>
 
 namespace vt
 {
@@ -40,14 +41,15 @@ struct WorldFrame
     // When the lost ball hit the lava of a pit. Empty for a ball that fell beside the board.
     std::optional<std::uint64_t> lavaContactTick;
     glm::vec3 fallOrigin{0}; // Ball center at the depth of the lava when it was lost, in board space.
+    // Checkpoints are numbered in the order of LevelLayout::objects.
     std::optional<std::size_t> activeCheckpoint;
-    std::array<bool, maxBoardCheckpoints> visitedCheckpoints{};
+    std::vector<bool> visitedCheckpoints;
     std::optional<std::size_t> chargingCheckpoint;
     float checkpointHold = 0;
 
     std::size_t visitedCheckpointCount() const
     {
-        return std::ranges::count(visitedCheckpoints, true);
+        return std::count(visitedCheckpoints.begin(), visitedCheckpoints.end(), true);
     }
 
     std::uint64_t runTicks() const

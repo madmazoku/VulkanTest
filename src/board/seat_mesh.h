@@ -8,10 +8,10 @@ namespace vt
 inline constexpr float apronEndSpan = .08f;
 inline constexpr float apronMainSpan = 1.f - 2.f * apronEndSpan;
 
-// A seat for which the board has room.
+// The seat of an object on the board.
 struct PlacedSeat : FloorSeat
 {
-    std::uint32_t object = 0; // In LevelLayout::objects().
+    std::uint32_t object = 0; // In LevelLayout::objects.
 };
 
 // Builds the slab of an object and the apron that joins it to the cut in the floor.

@@ -1,5 +1,5 @@
 #include "level/maze_layout.h"
-#include "level/level_definition.h"
+#include "level/altar.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -248,12 +248,11 @@ bool build(LevelLayout& level, std::mt19937& rng)
     }
     if (route.size() < 5)
         return false;
-    level.start = sites[route.front()];
-    level.goal = sites[route.back()];
-    level.checkpoints = {
-        {{sites[route[route.size() / 3]], .77f}, {sites[route[2 * route.size() / 3]], .77f}}};
-    const auto objects = level.objects();
-    for (const auto& object : objects)
+    level.objects = {std::make_shared<StartAltar>(sites[route.front()]),
+                     std::make_shared<GoalAltar>(sites[route.back()]),
+                     std::make_shared<CheckpointAltar>(sites[route[route.size() / 3]]),
+                     std::make_shared<CheckpointAltar>(sites[route[2 * route.size() / 3]])};
+    for (const auto& object : level.objects)
     {
         const glm::vec2 center = object->seat().center;
         const float reach = object->outerRadius() + MazeLayout::fillet;
@@ -278,7 +277,7 @@ bool build(LevelLayout& level, std::mt19937& rng)
             std::any_of(maze->passages.begin(), maze->passages.end(),
                         [&](auto e) { return distanceTo(p, e) < radius + laneRadius + .18f; }) ||
             std::any_of(
-                objects.begin(), objects.end(), [&](const auto& object)
+                level.objects.begin(), level.objects.end(), [&](const auto& object)
                 { return glm::distance(p, object->seat().center) < radius + object->outerRadius(); }) ||
             std::any_of(level.holes.begin(), level.holes.end(), [&](auto hole)
                         { return glm::distance(p, hole.center) < radius + hole.radius + 1.f; }))

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace vt::checks
@@ -49,6 +50,20 @@ void boardVisualChecks()
             upright |= vertex.materialPoint.y == 1 && vertex.position.z > lavaHeight + .25f;
         }
     expect(inside && upright, "The crack curtains have height and stay inside the shaft below its rim");
+
+    LevelDefinition crowded;
+    for (float x : {-2.5f, 0.f, 2.5f})
+        crowded.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(x, 0)));
+    bool refused = false;
+    try
+    {
+        const BoardDrawing drawing(std::make_shared<BoardMesh>(crowded));
+    }
+    catch (const std::invalid_argument&)
+    {
+        refused = true;
+    }
+    expect(refused, "A board with more checkpoints than the shaders can draw is refused, not drawn in part");
 
     LevelDefinition uneven;
     uneven.terrain = {2, 8};

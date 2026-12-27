@@ -3,7 +3,6 @@
 #include "level/board_object.h"
 #include "level/maze_layout.h"
 #include "shared/shader_interface.h"
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -111,20 +110,6 @@ struct BoardHole
     bool operator==(const BoardHole&) const = default;
 };
 
-struct BoardCheckpoint
-{
-    static constexpr float captureRadiusFactor = gpu::checkpointChannelRadius;
-    glm::vec2 center{0};
-    float radius = 0; // Full pad radius. A zero radius disables this slot.
-    float captureRadius() const
-    {
-        return radius * captureRadiusFactor;
-    }
-    bool operator==(const BoardCheckpoint&) const = default;
-};
-
-inline constexpr std::size_t maxBoardCheckpoints = gpu::altarSiteCount - gpu::firstCheckpointSite;
-
 inline constexpr std::size_t elderFutharkCount = 24;
 inline constexpr std::size_t altarRuneSlots = 12;
 using AltarRunePhrase = std::array<std::uint8_t, altarRuneSlots>;
@@ -175,29 +160,17 @@ inline AltarRunePhrases altarRunePhrases(std::optional<std::uint32_t> layoutSeed
 struct LevelLayout
 {
     glm::vec2 halfSize{4, 5};
-    glm::vec2 start{-2.5f, -3.5f};
-    glm::vec2 goal{2.5f, 3.5f};
+    glm::vec2 spawn{-2.5f, -3.5f}; // Where the ball appears on a board without a start altar.
+    BoardObjects objects;          // Everything fixed to the board. The order is stable.
     std::shared_ptr<const MazeLayout> maze;
     float wallHeight = 5 * standardBallRadius;
-    float startHeight = 0;
-    float goalDepth = 0;
-    float startRadius = 0.61f;
-    float goalRadius = 0.88f;
-    bool raisedAltars = false;
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
-    std::array<BoardCheckpoint, maxBoardCheckpoints> checkpoints{};
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 
-    // Everything fixed to the board, in a stable order: the start, the goal, the enabled checkpoints.
-    BoardObjects objects() const;
+    std::size_t checkpointCount() const;
 
-    std::size_t checkpointCount() const
-    {
-        return std::ranges::count_if(checkpoints, [](const BoardCheckpoint& pad) { return pad.radius > 0; });
-    }
-
-    // Mazes are compared by identity: every generated layout owns a new one.
+    // Mazes and objects are compared by identity: every generated layout owns new ones.
     bool operator==(const LevelLayout&) const = default;
 };
 

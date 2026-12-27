@@ -1,6 +1,7 @@
 #pragma once
 
 #include "board/mesh.h"
+#include "level/altar.h"
 #include "level/builtin_levels.h"
 #include "play/hold_trigger.h"
 #include "play/run_events.h"
@@ -55,6 +56,7 @@ class BoardSimulation
         std::shared_ptr<const BoardObject> object;
         HoldZone zone;
         HoldTrigger trigger;
+        std::optional<std::size_t> checkpoint; // Its number, for a checkpoint.
     };
 
     void spawnBall(glm::vec2 spawn);
@@ -65,9 +67,9 @@ class BoardSimulation
     bool advanceFall(StepEvents& events);
     void updateObjects(StepEvents& events);
     // An active checkpoint is not charged again.
-    bool canActivate(const BoardObject& object) const;
-    void activate(const BoardObject& object, StepEvents& events);
-    void captureCheckpoint(std::size_t index, StepEvents& events);
+    bool canActivate(const HeldObject& held) const;
+    void activate(const HeldObject& held, StepEvents& events);
+    void captureCheckpoint(std::size_t index, glm::vec2 center, StepEvents& events);
     void finishRun(StepEvents& events);
     // Copies the progress of the triggers to the frame.
     void showHolds();
@@ -76,6 +78,9 @@ class BoardSimulation
     std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
     float lastSupportZ_ = 0;
+    StartPlace start_;
+    glm::vec2 respawnPoint_{0}; // The start, then the last captured checkpoint.
+    HoldZone goalZone_;         // Empty on a board without a goal.
     std::vector<HeldObject> heldObjects_;
     unsigned lossTicks_ = 0;
 };

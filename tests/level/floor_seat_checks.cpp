@@ -1,4 +1,4 @@
-#include "level/level_definition.h"
+#include "level/altar.h"
 #include "level_checks.h"
 #include <cmath>
 #include <glm/geometric.hpp>
@@ -21,6 +21,11 @@ class Saddle : public SeatShape
     {
         const float along = bend * (direction.x * direction.x - direction.y * direction.y);
         return {along * rimRadius_ * rimRadius_, 2 * along * rimRadius_, 2 * along};
+    }
+    HeightRange heights() const override
+    {
+        const float highest = bend * rimRadius_ * rimRadius_;
+        return {-highest, highest};
     }
     std::span<const float> rings() const override
     {
@@ -72,15 +77,13 @@ void floorSeatChecks()
     expect(joins, "The apron continues a saddle without a step, a crease or a jump in curvature");
     expect(settles, "The apron of a saddle meets the ground just as smoothly");
 
-    LevelLayout layout;
-    for (const auto& object : layout.objects())
-        expect(!object->seat().shape && object->seat().shapeHeight(object->seat().center) == 0,
-               "Altars are flat until a shape is given");
-    layout.startHeight = .2f;
-    layout.goalDepth = .3f;
-    const auto altars = layout.objects();
-    expect(near(altars[0]->seat().shapeHeight(layout.start), .2f) &&
-               near(altars[1]->seat().shapeHeight(layout.goal), -.3f),
+    const StartAltar hill({-1, 2}, .6f, .2f), slab({-1, 2}, .6f, 0);
+    const GoalAltar cup({3, 1}, .9f, .3f);
+    const auto middle = [](const BoardObject& altar)
+    { return altar.seat().shapeHeight(altar.seat().center); };
+    expect(near(middle(hill), .2f) && near(hill.seat().shape->heights().high, .2f) &&
+               near(middle(cup), -.3f) && near(cup.seat().shape->heights().low, -.3f),
            "The start and the goal bring their own hill and cup");
+    expect(!slab.seat().shape && middle(slab) == 0, "An altar without a hill is a flat slab");
 }
 } // namespace vt::checks

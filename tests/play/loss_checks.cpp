@@ -7,7 +7,9 @@ namespace vt::checks
 void lavaFallChecks()
 {
     auto largeLevel = makePrototypeLevel();
-    largeLevel.start.y += .25f; // Approach the rim on a line that misses the center of the hole.
+    // Approach the rim on a line that misses the center of the hole.
+    largeLevel.holes.front().center.y -= .25f;
+    const glm::vec2 start = startPlace(largeLevel).center;
     BoardSimulation prototype(largeLevel);
     expect(largeLevel.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
     const auto firstHole = largeLevel.holes.front();
@@ -47,13 +49,12 @@ void lavaFallChecks()
     }
     expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
     const auto marks = prototype.frame().grassTrail.samples();
-    expect(marks.size() > 1 && marks.back().start && marks.back().point == largeLevel.start,
+    expect(marks.size() > 1 && marks.back().start && marks.back().point == start,
            "Surviving prints must not connect the pit to the respawn point");
     expect(!prototype.frame().falling && !prototype.frame().lavaContactTick &&
                prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
-                   glm::vec3(largeLevel.start,
-                             prototype.mesh()->floorHeight(largeLevel.start) + largeLevel.ball.radius) &&
+                   glm::vec3(start, prototype.mesh()->floorHeight(start) + largeLevel.ball.radius) &&
                glm::length(prototype.frame().ball.velocity) == 0 &&
                glm::length(prototype.frame().ball.angularVelocity) == 0,
            "The same layout respawns a stationary ball at its start");
@@ -69,7 +70,7 @@ void pitBevelChecks()
 {
     // A ball that reaches the hole bevel before the board levels must roll into the hole, not hover.
     LevelDefinition lipLevel;
-    lipLevel.start = {-1.0f, 0};
+    lipLevel.spawn = {-1.0f, 0};
     lipLevel.holes.push_back({{1.5f, 0}, 0.90f});
     BoardSimulation board(lipLevel);
     for (int i = 0; i < 300 && !board.frame().falling &&

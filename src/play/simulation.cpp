@@ -1,5 +1,4 @@
 #include "play/simulation.h"
-#include "level/altar.h"
 #include "level/validate_level.h"
 #include "play/ball_contacts.h"
 #include <algorithm>
@@ -62,17 +61,31 @@ void BoardSimulation::reset(LevelDefinition level)
 {
     validateLevel(level);
     const glm::vec2 limits = level.halfSize - level.ball.radius;
-    level.start = glm::clamp(level.start, -limits, limits);
+    level.spawn = glm::clamp(level.spawn, -limits, limits);
     validatePlacement(level);
     if (!mesh_ || !mesh_->matches(level))
         mesh_ = std::make_shared<const BoardMesh>(level);
     level_ = level;
     frame_ = {};
-    spawnBall(level_.start);
+    start_ = startPlace(level_);
+    respawnPoint_ = start_.center;
+    spawnBall(respawnPoint_);
+
+    goalZone_ = {};
+    if (const auto* goal = firstOf<GoalAltar>(level_.objects))
+        goalZone_ = {goal->seat().center, goal->seat().radius};
     heldObjects_.clear();
-    for (const auto& object : level_.objects())
+    for (const auto& object : level_.objects)
+    {
+        std::optional<std::size_t> checkpoint;
+        if (dynamic_cast<const CheckpointAltar*>(object.get()))
+        {
+            checkpoint = frame_.visitedCheckpoints.size();
+            frame_.visitedCheckpoints.push_back(false);
+        }
         if (const auto rule = object->holdRule())
-            heldObjects_.push_back({object, rule->zone, HoldTrigger(rule->ticks)});
+            heldObjects_.push_back({object, rule->zone, HoldTrigger(rule->ticks), checkpoint});
+    }
     lossTicks_ = 0;
 }
 
@@ -93,7 +106,7 @@ void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
     candidate.setPhysicsSettings(settings);
     const float radius = candidate.ball.radius;
     if (radius >= candidate.wallHeight ||
-        glm::any(glm::greaterThan(glm::abs(candidate.start) + radius, candidate.halfSize)))
+        glm::any(glm::greaterThan(glm::abs(startPlace(candidate).center) + radius, candidate.halfSize)))
         throw std::invalid_argument("The ball does not fit at the start or inside the walls.");
     reset(candidate);
 }
@@ -141,8 +154,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
 
 void BoardSimulation::updateRunStart()
 {
-    if (!frame_.runStartTick &&
-        glm::distance(glm::vec2(frame_.ball.position), level_.start) > level_.startRadius)
+    if (!frame_.runStartTick && glm::distance(glm::vec2(frame_.ball.position), start_.center) > start_.radius)
         frame_.runStartTick = frame_.tick;
 }
 
@@ -176,7 +188,7 @@ bool BoardSimulation::advanceFall(StepEvents& events)
     ++lossTicks_;
     if (lossTicks_ < lossPresentationTicks)
         return false;
-    spawnBall(frame_.activeCheckpoint ? level_.checkpoints[*frame_.activeCheckpoint].center : level_.start);
+    spawnBall(respawnPoint_);
     frame_.falling = false;
     ++frame_.respawns;
     lossTicks_ = 0;
@@ -186,32 +198,31 @@ bool BoardSimulation::advanceFall(StepEvents& events)
 
 void BoardSimulation::updateObjects(StepEvents& events)
 {
-    const HoldZone goal{level_.goal, level_.goalRadius};
-    frame_.goal = ballInZone(goal, frame_) ? GoalState::InGoal : GoalState::Outside;
-    for (auto& [object, zone, trigger] : heldObjects_)
-        if (trigger.advance(canActivate(*object) && ballInZone(zone, frame_)))
-            activate(*object, events);
+    frame_.goal = ballInZone(goalZone_, frame_) ? GoalState::InGoal : GoalState::Outside;
+    for (auto& held : heldObjects_)
+        if (held.trigger.advance(canActivate(held) && ballInZone(held.zone, frame_)))
+            activate(held, events);
     showHolds();
 }
 
-bool BoardSimulation::canActivate(const BoardObject& object) const
+bool BoardSimulation::canActivate(const HeldObject& held) const
 {
-    const auto* checkpoint = dynamic_cast<const CheckpointAltar*>(&object);
-    return !checkpoint || frame_.activeCheckpoint != checkpoint->index();
+    return !held.checkpoint || frame_.activeCheckpoint != held.checkpoint;
 }
 
-void BoardSimulation::activate(const BoardObject& object, StepEvents& events)
+void BoardSimulation::activate(const HeldObject& held, StepEvents& events)
 {
-    if (const auto* checkpoint = dynamic_cast<const CheckpointAltar*>(&object))
-        captureCheckpoint(checkpoint->index(), events);
-    else if (dynamic_cast<const GoalAltar*>(&object))
+    if (held.checkpoint)
+        captureCheckpoint(*held.checkpoint, held.object->seat().center, events);
+    else if (dynamic_cast<const GoalAltar*>(held.object.get()))
         finishRun(events);
 }
 
-void BoardSimulation::captureCheckpoint(std::size_t index, StepEvents& events)
+void BoardSimulation::captureCheckpoint(std::size_t index, glm::vec2 center, StepEvents& events)
 {
     frame_.activeCheckpoint = index;
     frame_.visitedCheckpoints[index] = true;
+    respawnPoint_ = center;
     events.add(CheckpointCaptured(index));
 }
 
@@ -228,16 +239,18 @@ void BoardSimulation::showHolds()
 {
     frame_.chargingCheckpoint.reset();
     frame_.checkpointHold = 0;
-    for (const auto& [object, zone, trigger] : heldObjects_)
+    for (const auto& held : heldObjects_)
     {
-        const auto* checkpoint = dynamic_cast<const CheckpointAltar*>(object.get());
-        if (checkpoint && canActivate(*object) && trigger.progress() > 0)
+        const float progress = held.trigger.progress();
+        if (held.checkpoint)
         {
-            frame_.chargingCheckpoint = checkpoint->index();
-            frame_.checkpointHold = trigger.progress();
+            if (!canActivate(held) || progress <= 0)
+                continue;
+            frame_.chargingCheckpoint = held.checkpoint;
+            frame_.checkpointHold = progress;
         }
-        else if (dynamic_cast<const GoalAltar*>(object.get()))
-            frame_.goalHold = trigger.progress();
+        else if (dynamic_cast<const GoalAltar*>(held.object.get()))
+            frame_.goalHold = progress;
     }
 }
 

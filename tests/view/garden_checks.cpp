@@ -1,3 +1,4 @@
+#include "level/altar.h"
 #include "play/simulation.h"
 #include "view/visual_geometry.h"
 #include "view_checks.h"
@@ -36,16 +37,16 @@ void gardenChecks()
 
     LevelDefinition pads;
     pads.halfSize = {8, 8};
-    pads.checkpoints[0] = {{0, 0}, .77f};
-    pads.checkpoints[1].center = {-2, 1};
+    pads.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
+                    std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f)),
+                    std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     const BoardMesh paved(pads);
-    expect(paved.clearSmoothFloor({-2, 1}, .1f), "Disabled checkpoints reserve no garden space");
-    for (const auto& object : pads.objects())
+    for (const auto& object : pads.objects)
     {
         const auto tip = object->seat().center + glm::vec2(object->outerRadius(), 0);
         expect(!paved.clearSmoothFloor(tip + glm::vec2(.09f, 0), .1f) &&
                    paved.clearSmoothFloor(tip + glm::vec2(.12f, 0), .1f),
-               "A whole flower cluster must clear the arrow tip, even on a flat pad");
+               "A whole flower cluster must clear the arrow tip, even beside a flat slab");
     }
 
     const auto layout = makeRandomLevel(913);
@@ -59,7 +60,7 @@ void gardenChecks()
             continue;
         const glm::vec2 center(group);
         const float reach = .48f * group.z;
-        for (const auto& object : layout.objects())
+        for (const auto& object : layout.objects)
             valid &= glm::distance(center, object->seat().center) > object->outerRadius() + reach;
         if (std::uint32_t(group.w) & 8u)
             ++flowers;

@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "level/altar.h"
 #include "play/ball_contacts.h"
 #include "play/simulation.h"
 #include "view/visual_geometry.h"
@@ -40,9 +41,8 @@ void innerWallChecks()
 void wallProfileChecks()
 {
     LevelDefinition level;
-    level.start = {-.35f, -1.5f};
-    level.startRadius = .96f;
-    level.startHeight = .32f;
+    // No playable level puts a hill under a wall. Here it makes the wall toe climb.
+    level.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{0, -level.halfSize.y - 2}, {0, 3}}, {{0, 0}, {2, 0}}, {{1, 3}, {3, level.halfSize.y}}};
     level.maze = maze;

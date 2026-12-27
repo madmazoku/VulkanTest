@@ -4,9 +4,8 @@
 
 namespace vt
 {
-// Seats of the objects built into a raised floor. Leaves out those that would run into the frame,
-// a hole or an earlier seat.
-std::vector<PlacedSeat> placeSeats(const LevelLayout& layout, const BoardObjects& objects);
+// Seats of the objects built into the floor. validatePlacement() makes sure that there is room for them.
+std::vector<PlacedSeat> placeSeats(const BoardObjects& objects);
 
 // Builds the flat floor with its holes and seats. shapeFloor() raises it to the terrain.
 void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const PlacedSeat> seats);

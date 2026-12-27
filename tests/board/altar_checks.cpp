@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "level/altar.h"
 #include "play/simulation.h"
 #include <algorithm>
 #include <array>
@@ -20,23 +21,20 @@ void altarChecks()
     level.holes.clear();
     level.floorPatternSeed = 412;
     level.halfSize = {8, 8};
-    level.start = {-4, -4};
-    level.goal = {4, -4};
-    level.checkpoints[0].center = {-4, 4};
-    level.checkpoints[1].center = {4, 4};
+    level.objects = {std::make_shared<StartAltar>(glm::vec2(-4, -4)),
+                     std::make_shared<GoalAltar>(glm::vec2(4, -4)),
+                     std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
+                     std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
     for (const float relief : {0.f, 2.f})
     {
         level.terrain = {relief, TerrainSettings::minScale};
         const BoardMesh mesh(level);
-        // Keep the reference floor's legacy start/goal grading far from all four cuts.
         LevelDefinition original;
         original.halfSize = level.halfSize;
         original.floorPatternSeed = level.floorPatternSeed;
         original.terrain = level.terrain;
-        original.start = {-1, 0};
-        original.goal = {1, 0};
         const BoardMesh uncut(original);
-        const auto objects = level.objects();
+        const auto& objects = level.objects;
         const auto& pad = objects[2]->seat();
         int padFaces = 0;
         bool local = true;

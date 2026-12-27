@@ -37,27 +37,9 @@ class LocalRelief
 
         for (const auto& seat : seats)
             pads_.push_back(fitPad(seat, level.terrain.relief));
-        if (!pads_.empty())
-        {
-            joinNearbyPads();
-            // The diagonal of one grid cell protects all triangles touching a
-            // cut, including narrow ones beside a nearly tangent grid line.
-            for (const auto& pad : pads_)
-                blend(pad, collar, fadeWidth);
-            return;
-        }
-
-        // Unraised test and custom levels keep their original hill and cup.
-        std::vector<Pad> flat;
-        for (const auto& object : level.objects())
-        {
-            const auto& seat = object->seat();
-            const float radius = seat.levelledRadius * seat.radius;
-            if (radius > 0)
-                flat.push_back({seat.center, radius, rawHeight(seat.center)});
-        }
-        for (const auto& pad : flat)
-            blend(pad, 0, 2.f * standardBallRadius);
+        joinNearbyPads();
+        for (const auto& pad : pads_)
+            blend(pad);
     }
 
     float height(glm::vec2 p) const
@@ -80,10 +62,12 @@ class LocalRelief
     {
         glm::vec2 center;
         float radius, elevation;
-        glm::vec2 slope{0};
-        float rim = 0;
+        glm::vec2 slope;
+        float rim;
     };
     std::vector<Pad> pads_;
+    // The diagonal of one grid cell protects all triangles touching a
+    // cut, including narrow ones beside a nearly tangent grid line.
     static constexpr float collar = glm::root_two<float>() * terrainSpacing;
     static constexpr float fadeWidth = 3.f * standardBallRadius;
 
@@ -166,9 +150,10 @@ class LocalRelief
         }
     }
 
-    void blend(const Pad& pad, float margin, float width)
+    // Levels the ground under the pad and fades back to the relief around it.
+    void blend(const Pad& pad)
     {
-        const float reach = pad.radius + margin + width;
+        const float reach = pad.radius + collar + fadeWidth;
         const auto lo =
             glm::max(glm::ivec2(0), glm::ivec2(glm::ceil((pad.center - reach) / terrainSpacing)) - origin_);
         const auto hi =
@@ -177,8 +162,7 @@ class LocalRelief
             for (int x = lo.x; x <= hi.x; ++x)
             {
                 const auto delta = glm::vec2(origin_ + glm::ivec2(x, y)) * terrainSpacing - pad.center;
-                const float t = (glm::length(delta) - pad.radius - margin) / width;
-                const float weight = pad.rim > 0 ? smootherStep(t) : glm::smoothstep(0.f, 1.f, t);
+                const float weight = smootherStep((glm::length(delta) - pad.radius - collar) / fadeWidth);
                 auto& z = heights_[std::size_t(y) * size_.x + x];
                 z = glm::mix(pad.elevation + glm::dot(pad.slope, delta), z, weight);
             }
@@ -210,7 +194,6 @@ float shapeFloor(const LevelDefinition& level, std::span<const PlacedSeat> seats
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
     const LocalRelief relief(level, seats);
-    const auto objects = level.objects(); // Levels without raised altars have hills and cups too.
     std::vector<float> featureHeight(vertices.size());
     for (std::size_t i = 0; i < vertices.size(); ++i)
     {
@@ -220,8 +203,8 @@ float shapeFloor(const LevelDefinition& level, std::span<const PlacedSeat> seats
         if (v.z < -holeBevelDepth)
             continue;
         float shape = 0;
-        for (const auto& object : objects)
-            shape += object->seat().shapeHeight(v);
+        for (const auto& seat : seats)
+            shape += seat.shapeHeight(v);
         featureHeight[i] = v.z > 0 ? v.z : shape;
         v.z += relief.height(v) + shape;
     }

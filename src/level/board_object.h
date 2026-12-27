@@ -59,4 +59,23 @@ class BoardObject
 };
 
 using BoardObjects = std::vector<std::shared_ptr<const BoardObject>>;
+
+// The objects of one class, in board order. They live as long as the list.
+template <typename Object> std::vector<const Object*> objectsOf(const BoardObjects& objects)
+{
+    std::vector<const Object*> result;
+    for (const auto& object : objects)
+        if (const auto* match = dynamic_cast<const Object*>(object.get()))
+            result.push_back(match);
+    return result;
+}
+
+// The first object of a class, or null.
+template <typename Object> const Object* firstOf(const BoardObjects& objects)
+{
+    for (const auto& object : objects)
+        if (const auto* match = dynamic_cast<const Object*>(object.get()))
+            return match;
+    return nullptr;
+}
 } // namespace vt

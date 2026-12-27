@@ -36,9 +36,7 @@ void physicsSettingsChecks()
 {
     LevelDefinition lane;
     lane.halfSize = {8, 5};
-    lane.start = {-5, 0};
-    lane.goal = {6, 3};
-    lane.startRadius = .001f;
+    lane.spawn = {-5, 0};
     const auto defaults = lane.physicsSettings();
     BoardSimulation board(lane);
     board.step({{1, 0}, 1.9f});
@@ -80,7 +78,7 @@ void physicsSettingsChecks()
                 reference.travelTicks * BoardSimulation::stepSeconds, reference.coastDistance);
 
     LevelDefinition nearHole;
-    nearHole.start = {-1.38f, 0};
+    nearHole.spawn = {-1.38f, 0};
     nearHole.holes.push_back({{0, 0}, .9f});
     board.reset(nearHole);
     steps(board, 12, {-1, 0});
@@ -100,16 +98,17 @@ void physicsSettingsChecks()
     }
     settings.ball.radius = .2f;
     board.restartWithPhysics(settings);
-    expect(board.level().start == nearHole.start && board.level().goal == nearHole.goal &&
-               board.frame().tick == 0 && board.frame().ball.position.z == settings.ball.radius,
+    expect(board.level().spawn == nearHole.spawn && board.frame().tick == 0 &&
+               board.frame().ball.position.z == settings.ball.radius,
            "Applying a valid edit restarts the same layout with the edited radius");
     for (std::uint32_t seed = 0; seed < 16; ++seed)
     {
         board.reset(makeRandomLevel(seed, settings));
         expect(board.level().ball.radius == settings.ball.radius, "New layouts retain the settings");
-        const auto randomizedStart = board.level().start;
+        const auto randomizedStart = startPlace(board.level()).center;
         board.restartWithPhysics(defaults);
-        expect(board.level().start == randomizedStart && board.level().ball.radius == defaults.ball.radius,
+        expect(startPlace(board.level()).center == randomizedStart &&
+                   board.level().ball.radius == defaults.ball.radius,
                "Level defaults still fit at a random spawn generated with a smaller ball");
     }
 }

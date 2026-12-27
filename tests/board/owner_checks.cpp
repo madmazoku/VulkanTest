@@ -11,7 +11,7 @@ void triangleOwnerChecks()
 {
     const auto level = makeRandomLevel(41);
     const BoardMesh mesh(level);
-    const auto objects = level.objects();
+    const auto& objects = level.objects;
     std::vector<int> objectFaces(objects.size()), pitFaces(level.holes.size());
     int wallFaces = 0, terrainFaces = 0;
     bool pits = true, seats = true, walls = true, terrain = true;

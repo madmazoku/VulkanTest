@@ -24,6 +24,10 @@ class Hill : public SeatShape
     {
         return {};
     }
+    HeightRange heights() const override
+    {
+        return {0, rise_};
+    }
     // Keep an extra station near the outer lip where the slope flattens out.
     std::span<const float> rings() const override
     {
@@ -49,6 +53,10 @@ class Cup : public SeatShape
     {
         return {};
     }
+    HeightRange heights() const override
+    {
+        return {-depth_, 0};
+    }
     std::span<const float> rings() const override
     {
         static constexpr float radii[] = {.16f, .35f, .55f, .74f, .90f, .97f, 1.f};
@@ -65,7 +73,6 @@ FloorSeat startSeat(glm::vec2 center, float radius, float hillHeight)
     seat.center = center;
     seat.radius = radius;
     seat.rim = gpu::startRimRadius;
-    seat.levelledRadius = summitRadius;
     if (hillHeight > 0)
         seat.shape = std::make_shared<Hill>(radius, hillHeight);
     return seat;
@@ -86,11 +93,11 @@ FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
     return seat;
 }
 
-FloorSeat checkpointSeat(const BoardCheckpoint& pad)
+FloorSeat checkpointSeat(glm::vec2 center, float radius)
 {
     FloorSeat seat;
-    seat.center = pad.center;
-    seat.radius = pad.radius;
+    seat.center = center;
+    seat.radius = radius;
     seat.rim = gpu::checkpointRimRadius;
     return seat;
 }
@@ -111,26 +118,25 @@ std::optional<HoldRule> GoalAltar::holdRule() const
     return HoldRule{{seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed}, goalSettleTicks};
 }
 
-CheckpointAltar::CheckpointAltar(std::size_t index, const BoardCheckpoint& pad)
-    : BoardObject(checkpointSeat(pad), gpu::checkpointArrowReach * pad.radius), index_(index), pad_(pad)
+CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
+    : BoardObject(checkpointSeat(center, radius), gpu::checkpointArrowReach * radius)
 {
 }
 
 std::optional<HoldRule> CheckpointAltar::holdRule() const
 {
-    return HoldRule{{pad_.center, pad_.captureRadius()}, checkpointTicks};
+    return HoldRule{{seat().center, seat().radius * gpu::checkpointChannelRadius}, checkpointTicks};
 }
 
-BoardObjects LevelLayout::objects() const
+StartPlace startPlace(const LevelDefinition& level)
 {
-    BoardObjects objects;
-    if (startRadius > 0)
-        objects.push_back(std::make_shared<StartAltar>(start, startRadius, startHeight));
-    if (goalRadius > 0)
-        objects.push_back(std::make_shared<GoalAltar>(goal, goalRadius, goalDepth));
-    for (std::size_t i = 0; i < checkpoints.size(); ++i)
-        if (checkpoints[i].radius > 0)
-            objects.push_back(std::make_shared<CheckpointAltar>(i, checkpoints[i]));
-    return objects;
+    if (const auto* altar = firstOf<StartAltar>(level.objects))
+        return {altar->seat().center, altar->seat().radius};
+    return {level.spawn, level.ball.radius};
+}
+
+std::size_t LevelLayout::checkpointCount() const
+{
+    return objectsOf<CheckpointAltar>(objects).size();
 }
 } // namespace vt

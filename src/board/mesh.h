@@ -56,6 +56,11 @@ class BoardMesh
         return layout_.holes;
     }
 
+    const BoardObjects& objects() const
+    {
+        return layout_.objects;
+    }
+
     const FloorPattern& floorPattern() const
     {
         return floorPattern_;
@@ -78,7 +83,6 @@ class BoardMesh
   private:
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
-    BoardObjects objects_; // layout_.objects()
     FloorPattern floorPattern_;
     float maxTerrainSlope_ = 0;
     std::vector<glm::vec3> vertices_;

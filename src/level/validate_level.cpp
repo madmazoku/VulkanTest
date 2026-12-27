@@ -1,4 +1,5 @@
 #include "level/validate_level.h"
+#include "level/altar.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -17,6 +18,11 @@ bool validTerrain(const TerrainSettings& terrain)
            terrain.scale <= TerrainSettings::maxScale;
 }
 
+bool finite(glm::vec2 v)
+{
+    return std::isfinite(v.x) && std::isfinite(v.y);
+}
+
 bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
 {
     return std::any_of(
@@ -24,11 +30,10 @@ bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
         { return hole.radius > 0 && glm::distance(hole.center, center) < hole.radius + margin; });
 }
 
-// Every wall must leave room around the pads and holes for its rounded foot.
+// Every wall must leave room around the objects and holes for its rounded foot.
 void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
 {
-    const auto validPoint = [](glm::vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); };
-    const auto finiteSegment = [&](const MazeSegment& s) { return validPoint(s.a) && validPoint(s.b); };
+    const auto finiteSegment = [](const MazeSegment& s) { return finite(s.a) && finite(s.b); };
     if (!std::all_of(maze.passages.begin(), maze.passages.end(), finiteSegment))
         throw std::invalid_argument("Invalid maze passage coordinates");
     for (const auto& axis : maze.axes)
@@ -37,29 +42,52 @@ void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
             throw std::invalid_argument("Invalid maze wall coordinates");
         const auto blocked = [&](glm::vec2 center, float radius)
         { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
-        if (blocked(level.start, std::max(level.startRadius, level.ball.radius)) ||
-            blocked(level.goal, std::max(level.goalRadius, level.ball.radius)))
-            throw std::invalid_argument("A maze wall overlaps the start or goal");
-        for (const auto& pad : level.checkpoints)
-            if (pad.radius > 0 && blocked(pad.center, std::max(pad.radius, level.ball.radius)))
-                throw std::invalid_argument("A maze wall overlaps a checkpoint");
+        for (const auto& object : level.objects)
+            if (blocked(object->seat().center, object->seat().socketRadius()))
+                throw std::invalid_argument("A maze wall overlaps an object");
         for (const auto& hole : level.holes)
             if (hole.radius > 0 && blocked(hole.center, hole.radius))
                 throw std::invalid_argument("A maze wall overlaps a hole");
+        const auto start = startPlace(level);
+        if (blocked(start.center, std::max(start.radius, level.ball.radius)))
+            throw std::invalid_argument("A maze wall overlaps the start");
+    }
+}
+
+// The floor is cut along the socket of every object, so sockets need free floor around them.
+void validateObjects(const LevelLayout& level)
+{
+    for (std::size_t i = 0; i < level.objects.size(); ++i)
+    {
+        const auto& object = *level.objects[i];
+        const auto& seat = object.seat();
+        if (!finite(seat.center) || !std::isfinite(object.outerRadius()) || object.outerRadius() <= 0)
+            throw std::invalid_argument("Invalid board object");
+        const float radius = seat.socketRadius();
+        if (radius <= 0)
+            continue; // It leaves the floor alone.
+        if (glm::any(glm::greaterThanEqual(glm::abs(seat.center) + radius, level.halfSize)))
+            throw std::invalid_argument("An object does not fit inside the frame");
+        if (overlapsHole(level, seat.center, radius))
+            throw std::invalid_argument("An object overlaps a hole");
+        for (std::size_t j = 0; j < i; ++j)
+        {
+            const auto& other = level.objects[j]->seat();
+            if (other.radius > 0 && glm::distance(seat.center, other.center) < radius + other.socketRadius())
+                throw std::invalid_argument("Objects overlap");
+        }
     }
 }
 } // namespace
 
 void validateLevel(const LevelDefinition& level)
 {
-    const auto finite = [](glm::vec2 v) { return std::isfinite(v.x) && std::isfinite(v.y); };
-    const bool valid =
-        finite(level.halfSize) && finite(level.start) && finite(level.goal) && level.ball.radius > 0 &&
-        std::isfinite(level.ball.radius) && level.ball.mass > 0 && std::isfinite(level.ball.mass) &&
-        level.ball.inertiaRatio > 0 && std::isfinite(level.ball.inertiaRatio) &&
-        level.halfSize.x > level.ball.radius && level.halfSize.y > level.ball.radius &&
-        level.wallHeight > 0 && std::isfinite(level.wallHeight) && level.startRadius > 0 &&
-        std::isfinite(level.startRadius) && level.goalRadius > 0 && std::isfinite(level.goalRadius);
+    const bool valid = finite(level.halfSize) && finite(level.spawn) && level.ball.radius > 0 &&
+                       std::isfinite(level.ball.radius) && level.ball.mass > 0 &&
+                       std::isfinite(level.ball.mass) && level.ball.inertiaRatio > 0 &&
+                       std::isfinite(level.ball.inertiaRatio) && level.halfSize.x > level.ball.radius &&
+                       level.halfSize.y > level.ball.radius && level.wallHeight > 0 &&
+                       std::isfinite(level.wallHeight);
     const auto validMaterial = [](const ContactMaterial& m)
     {
         return std::isfinite(m.staticFriction) && std::isfinite(m.slidingFriction) &&
@@ -67,13 +95,9 @@ void validateLevel(const LevelDefinition& level)
                std::isfinite(m.rollingResistance) && m.rollingResistance >= 0 && m.restitution >= 0 &&
                m.restitution <= 1;
     };
-    if (!valid || !validTerrain(level.terrain) ||
-        !(level.startHeight >= 0 && std::isfinite(level.startHeight)) ||
-        !(level.goalDepth >= 0 && std::isfinite(level.goalDepth)) || !validMaterial(level.ball.material) ||
+    if (!valid || !validTerrain(level.terrain) || !validMaterial(level.ball.material) ||
         !std::all_of(level.surfaces.begin(), level.surfaces.end(), validMaterial))
         throw std::invalid_argument("Invalid board level definition");
-    if (glm::any(glm::greaterThanEqual(glm::abs(level.goal) + level.goalRadius, level.halfSize)))
-        throw std::invalid_argument("Invalid board goal");
     for (const auto& hole : level.holes)
     {
         if (!std::isfinite(hole.radius) || hole.radius < 0 || !finite(hole.center) ||
@@ -102,35 +126,13 @@ void validateLevel(const LevelDefinition& level)
         if (!finite(region.center) || !std::isfinite(region.radius) || region.radius < 0 ||
             region.material > BoardMaterial::Cup)
             throw std::invalid_argument("Invalid board material region");
-
-    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
-    {
-        const auto& checkpoint = level.checkpoints[i];
-        const float margin = std::max(checkpoint.radius, level.ball.radius);
-        if (!std::isfinite(checkpoint.radius) || checkpoint.radius < 0 || !finite(checkpoint.center) ||
-            (checkpoint.radius > 0 &&
-             (glm::any(glm::greaterThanEqual(glm::abs(checkpoint.center) + margin, level.halfSize)) ||
-              overlapsHole(level, checkpoint.center, margin) ||
-              glm::distance(checkpoint.center, level.goal) < checkpoint.radius + level.goalRadius)))
-            throw std::invalid_argument("Invalid board checkpoint");
-        if (checkpoint.radius <= 0)
-            continue;
-        for (std::size_t j = i + 1; j < level.checkpoints.size(); ++j)
-        {
-            const auto& other = level.checkpoints[j];
-            if (other.radius > 0 &&
-                glm::distance(checkpoint.center, other.center) < checkpoint.radius + other.radius)
-                throw std::invalid_argument("Checkpoints overlap");
-        }
-    }
 }
 
 void validatePlacement(const LevelDefinition& level)
 {
-    const float startMargin =
-        level.startHeight > 0 ? std::max(level.startRadius, level.ball.radius) : level.ball.radius;
-    if (overlapsHole(level, level.start, startMargin) || overlapsHole(level, level.goal, level.goalRadius))
-        throw std::invalid_argument("Start or goal overlaps a hole");
+    validateObjects(level);
+    if (overlapsHole(level, startPlace(level).center, level.ball.radius))
+        throw std::invalid_argument("The start overlaps a hole");
     if (level.maze)
         validateWalls(level, *level.maze);
 }

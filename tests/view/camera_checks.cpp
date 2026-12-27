@@ -183,7 +183,7 @@ void hillClearanceChecks()
     hill.terrain.relief = 2.f;
     hill.wallHeight = 1.25f;
     hill.ball.radius = .60f;
-    const float summit = standardBallRadius + hill.startHeight;
+    const float summit = standardBallRadius + firstOf<StartAltar>(hill.objects)->seat().shape->heights().high;
     expect(near(boardGlassHeight(hill), summit + 3.f * hill.ball.radius),
            "Glass clears a ball on a start hill at the highest terrain elevation");
 
@@ -295,7 +295,7 @@ void ballFramingChecks()
     const auto ball = world.ball.position;
     auto larger = level;
     larger.halfSize *= 2;
-    larger.start *= 2;
+    larger.spawn *= 2;
     for (auto cameraMode : {CameraMode::BehindGlass, CameraMode::TiltBoard})
     {
         const auto base = makeBoardCamera(.45f, level, world, {cameraMode, 1.25f, {}});

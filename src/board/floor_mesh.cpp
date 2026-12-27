@@ -32,20 +32,10 @@ std::vector<float> floorAxis(const LevelDefinition& level, std::span<const Place
         sortUnique(lines);
         return lines;
     }
-    // Raised platforms carry their own profile. Only legacy hills and bowls
-    // need extra samples on the flat background grid.
-    std::vector<FloorSeat> legacy;
-    for (const auto& object : level.objects())
-        if (const auto& seat = object->seat();
-            seat.shape && std::ranges::find(seats, seat.center, &FloorSeat::center) == seats.end())
-            legacy.push_back(seat);
     for (int i = 1; i * terrainSpacing < 2 * half; ++i)
     {
         const float p = -half + i * terrainSpacing;
-        const auto crosses = [&](const FloorSeat& seat)
-        { return std::abs(p - seat.center[axis]) <= seat.radius + 2 * terrainSpacing; };
-        if (((!level.holes.empty() || level.raisedAltars) && i % 5 == 0) ||
-            std::ranges::any_of(legacy, crosses))
+        if ((!level.holes.empty() || !seats.empty()) && i % 5 == 0)
             lines.push_back(p);
     }
     sortUnique(lines);
@@ -54,29 +44,12 @@ std::vector<float> floorAxis(const LevelDefinition& level, std::span<const Place
 
 } // namespace
 
-std::vector<PlacedSeat> placeSeats(const LevelLayout& layout, const BoardObjects& objects)
+std::vector<PlacedSeat> placeSeats(const BoardObjects& objects)
 {
     std::vector<PlacedSeat> seats;
-    if (!layout.raisedAltars)
-        return seats;
     for (std::uint32_t i = 0; i < objects.size(); ++i)
-    {
-        const auto& seat = objects[i]->seat();
-        const float radius = seat.socketRadius();
-        if (radius <= 0 || glm::any(glm::greaterThanEqual(glm::abs(seat.center) + radius, layout.halfSize)))
-            continue;
-        if (std::ranges::any_of(layout.holes,
-                                [&](const auto& hole)
-                                {
-                                    return hole.radius > 0 &&
-                                           glm::distance(seat.center, hole.center) < radius + hole.radius;
-                                }) ||
-            std::ranges::any_of(
-                seats, [&](const auto& other)
-                { return glm::distance(seat.center, other.center) < radius + other.socketRadius(); }))
-            continue;
-        seats.push_back({seat, i});
-    }
+        if (const auto& seat = objects[i]->seat(); seat.radius > 0)
+            seats.push_back({seat, i});
     return seats;
 }
 

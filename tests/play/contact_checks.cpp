@@ -257,35 +257,30 @@ void openingChecks()
 
 void airborneCheckpointChecks()
 {
-    // Approach a small opening under ordinary player input, level the board at the rim,
-    // then fly through a checkpoint for longer than the capture time.
+    // Hop over a checkpoint. The ball stays above its capture zone for longer than a capture takes.
     LevelDefinition route;
     route.halfSize = {12, 6};
-    route.start = {-8, 0};
-    route.goal = {7, 3};
-    route.holes.push_back({{0, 0}, .56f});
-    route.checkpoints[0] = {{1.65f, 0}, .78f};
+    route.spawn = {-3.4f, 0};
+    route.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .9f)};
+    const auto zone = route.objects[0]->holdRule()->zone;
+    const float takeoff = -route.objects[0]->seat().socketRadius() - .05f;
     BoardSimulation run(route);
+    for (int i = 0; i < 600 && run.frame().ball.position.x < takeoff; ++i)
+        run.step({{1, 0}, 25});
+    run.step({{}, 0, {}, run.hopSpeed()});
     unsigned airborneCheckpointTicks = 0;
-    bool crossed = false;
-    for (int i = 0; i < 600 && !crossed; ++i)
+    for (int i = 0; i < 600 && run.frame().ball.position.x < 2.5f; ++i)
     {
-        const auto x = run.frame().ball.position.x;
-        run.step({x < -.65f ? glm::vec2(1, 0) : glm::vec2(0), 25});
+        run.step({});
         const auto& frame = run.frame();
-        if (glm::distance(glm::vec2(frame.ball.position), route.checkpoints[0].center) <
-                route.checkpoints[0].captureRadius() &&
-            frame.ball.position.z > route.ball.radius + .01f)
-        {
+        if (glm::distance(glm::vec2(frame.ball.position), zone.center) < zone.radius && !frame.floorContact)
             ++airborneCheckpointTicks;
-            expect(frame.checkpointHold == 0 && !frame.chargingCheckpoint && !frame.activeCheckpoint,
-                   "Crossing a checkpoint in the air never charges it");
-        }
-        crossed = frame.ball.position.x > 2.5f && frame.ball.position.z <= route.ball.radius + .001f;
+        expect(frame.checkpointHold == 0 && !frame.chargingCheckpoint && !frame.activeCheckpoint,
+               "Crossing a checkpoint in the air never charges it");
     }
-    expect(airborneCheckpointTicks >= captureDurationTicks && crossed && !run.frame().falling &&
-               !run.frame().respawns,
-           "A playable flight over a checkpoint rejoins the floor with no loss or capture");
+    expect(airborneCheckpointTicks >= captureDurationTicks && run.frame().ball.position.x >= 2.5f &&
+               !run.frame().falling && !run.frame().respawns,
+           "A hop over a checkpoint rejoins the floor with no loss or capture");
 }
 
 void floorSeamChecks()

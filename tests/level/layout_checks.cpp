@@ -1,3 +1,4 @@
+#include "level/altar.h"
 #include "level/builtin_levels.h"
 #include "level_checks.h"
 #include <cstdint>
@@ -15,12 +16,14 @@ void layoutChecks()
         expect(layout.maze && layout.halfSize == glm::vec2(16, 20) && layout.holes.size() >= 12 &&
                    layout.holes.size() <= 16,
                "Each seed includes a full maze and its hazards");
+        expect(layout.objects.size() == 4 && objectsOf<StartAltar>(layout.objects).size() == 1 &&
+                   objectsOf<GoalAltar>(layout.objects).size() == 1 && layout.checkpointCount() == 2,
+               "Each seed has one start, one goal and two checkpoints");
         for (const auto& passage : layout.maze->passages)
             for (const auto& hole : layout.holes)
                 expect(distanceTo(hole.center, passage) > hole.radius + .60f,
                        "A maximum-radius ball can cross each selected portal without jumping a pit");
-        const auto edge = layout.halfSize - layout.goalRadius;
-        for (const auto& object : layout.objects())
+        for (const auto& object : layout.objects)
         {
             const auto& site = object->seat();
             const float clearance = object->outerRadius() + MazeLayout::fillet;
@@ -32,23 +35,14 @@ void layoutChecks()
             for (const auto& hole : layout.holes)
                 expect(glm::distance(site.center, hole.center) >= object->outerRadius() + hole.radius,
                        "Altar arrows must stay clear of pit rims");
+            for (const auto& other : layout.objects)
+                expect(object == other || glm::distance(site.center, other->seat().center) >=
+                                              site.socketRadius() + other->seat().socketRadius(),
+                       "The sockets of two altars must not overlap");
         }
-        expect(glm::distance(layout.start, layout.goal) >= 3.5f && glm::abs(layout.start.x) < edge.x &&
-                   glm::abs(layout.goal.x) < edge.x && glm::abs(layout.start.y) < edge.y &&
-                   glm::abs(layout.goal.y) < edge.y,
-               "Generated markers must be separated and fit inside the board");
-        for (const auto& hole : layout.holes)
-        {
-            expect(glm::distance(layout.start, hole.center) >= hole.radius + layout.ball.radius &&
-                       glm::distance(layout.goal, hole.center) >= hole.radius + layout.goalRadius,
-                   "Generated markers must stay clear of holes");
-        }
-        for (const auto& checkpoint : layout.checkpoints)
-        {
-            expect(glm::distance(layout.start, checkpoint.center) >= checkpoint.radius + layout.ball.radius &&
-                       glm::distance(layout.goal, checkpoint.center) >= checkpoint.radius + layout.goalRadius,
-                   "Generated markers must stay clear of checkpoints");
-        }
+        if (const auto* goal = firstOf<GoalAltar>(layout.objects))
+            expect(glm::distance(startPlace(layout).center, goal->seat().center) >= 3.5f,
+                   "The start and the goal must be separated");
     }
 }
 } // namespace vt::checks

@@ -25,10 +25,23 @@ glm::mat4 tiltMatrix(glm::vec2 tilt)
     return glm::rotate(glm::mat4(1), angle, glm::vec3(-downhill.y, downhill.x, 0));
 }
 
+// Of the hills and cups that objects bring into the floor.
+HeightRange objectHeights(const BoardObjects& objects)
+{
+    HeightRange result;
+    for (const auto& object : objects)
+        if (const auto& shape = object->seat().shape)
+        {
+            const auto heights = shape->heights();
+            result = {std::min(result.low, heights.low), std::max(result.high, heights.high)};
+        }
+    return result;
+}
+
 float boardTop(const LevelDefinition& level, float clearanceAboveFloor = 0.f)
 {
     // The start hill is added to the local terrain, which may already be at its peak.
-    const float highestFloor = level.terrain.amplitude() + level.startHeight;
+    const float highestFloor = level.terrain.amplitude() + objectHeights(level.objects).high;
     return std::max(level.wallHeight, highestFloor + clearanceAboveFloor);
 }
 
@@ -116,7 +129,7 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
     // Bound the receivers in XY as seen from the light. Keep the full arena in depth:
     // a caster outside the camera projects to the same light XY as its shadow.
     const auto lightView = glm::lookAtRH(glm::vec3(0), -camera.lightDirection, camera.lightUp);
-    const float bottom = std::min(lavaHeight, -level.goalDepth - level.terrain.amplitude());
+    const float bottom = std::min(lavaHeight, objectHeights(level.objects).low - level.terrain.amplitude());
     const float top = std::max(boardTop(level), world.ball.position.z + level.ball.radius);
     const float radius = glm::length(glm::vec3(level.halfSize + boardWallThickness, std::max(top, -bottom)));
     const auto projection = [&](glm::vec2 center, float halfSpan)

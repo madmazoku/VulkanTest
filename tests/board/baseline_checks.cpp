@@ -72,10 +72,11 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
 
     const auto& walls = level.maze->axes;
     const auto& holes = level.holes;
-    const auto& pads = level.checkpoints;
     const auto areas = surfaceAreas(mesh);
     const auto area = [&](BoardSurface surface) { return areas[static_cast<std::size_t>(surface)]; };
-    const auto fromStart = [&](glm::vec2 p) { return glm::distance(level.start, p); };
+    // The generator adds the start, the goal and two checkpoints in this order.
+    const auto altar = [&](std::size_t index) { return level.objects.at(index)->seat().center; };
+    const auto fromStart = [&](glm::vec2 p) { return glm::distance(altar(0), p); };
     // The floor ends at pits and under walls, where a sample could fall on either side.
     const auto height = [&](glm::vec2 p)
     { return mesh.clearSmoothFloor(p, .1f) ? std::abs(mesh.floorHeight(p)) : 0.f; };
@@ -84,14 +85,14 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
         {"number of walls", double(walls.size()), 0},
         {"number of passages", double(level.maze->passages.size()), 0},
         {"rough floor samples", double(roughFloorSamples(mesh, samples)), 2},
-        {"start x", level.start.x},
-        {"start y", level.start.y},
-        {"goal x", level.goal.x},
-        {"goal y", level.goal.y},
-        {"checkpoint 1 x", pads[0].center.x},
-        {"checkpoint 1 y", pads[0].center.y},
-        {"checkpoint 2 x", pads[1].center.x},
-        {"checkpoint 2 y", pads[1].center.y},
+        {"start x", altar(0).x},
+        {"start y", altar(0).y},
+        {"goal x", altar(1).x},
+        {"goal y", altar(1).y},
+        {"checkpoint 1 x", altar(2).x},
+        {"checkpoint 1 y", altar(2).y},
+        {"checkpoint 2 x", altar(3).x},
+        {"checkpoint 2 y", altar(3).y},
         {"sum of wall lengths", total(walls, [](const auto& wall) { return glm::distance(wall.a, wall.b); })},
         {"sum of distances from start to walls",
          total(walls, [&](const auto& wall) { return fromStart(wall.a); })},

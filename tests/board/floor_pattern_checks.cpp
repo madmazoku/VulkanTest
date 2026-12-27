@@ -14,7 +14,8 @@ void floorPatternChecks()
     BoardSimulation board(prototype);
     const auto& patch = prototype.materialRegions.front();
     expect(board.mesh()->materialAt(BoardSurface::Floor, {patch.center, 0}) == BoardMaterial::Grip &&
-               board.mesh()->materialAt(BoardSurface::Floor, {prototype.start, 0}) == BoardMaterial::Smooth,
+               board.mesh()->materialAt(BoardSurface::Floor, {startPlace(prototype).center, 0}) ==
+                   BoardMaterial::Smooth,
            "The starting layout has a repeatable comparison patch");
 
     int coveredGravel = 0;
@@ -23,7 +24,7 @@ void floorPatternChecks()
     {
         const auto layout = makeRandomLevel(seed);
         const BoardMesh generated(layout);
-        for (const auto& object : layout.objects())
+        for (const auto& object : layout.objects)
             for (int i = 0; i < 64; ++i)
             {
                 const auto& altar = object->seat();

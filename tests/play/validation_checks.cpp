@@ -7,11 +7,20 @@ namespace vt::checks
 {
 namespace
 {
-// True when the simulation refuses a default level with this change.
+// Room for a hole in the middle, a start and a goal in opposite corners.
+LevelDefinition smallLevel()
+{
+    LevelDefinition level;
+    level.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
+                     std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f))};
+    return level;
+}
+
+// True when the simulation refuses a small level with this change.
 template <typename Change> bool rejects(Change change)
 {
-    BoardSimulation board(LevelDefinition{});
-    LevelDefinition invalid;
+    auto invalid = smallLevel();
+    BoardSimulation board(invalid);
     change(invalid);
     try
     {
@@ -36,15 +45,17 @@ void wallPlacementChecks()
 {
     expect(rejects([](auto& l) { wallAt(l, {std::nanf(""), 0}); }),
            "Non-finite wall coordinates are rejected");
-    expect(rejects([](auto& l) { wallAt(l, l.start); }), "The start must clear the wall foot");
-    expect(rejects([](auto& l) { wallAt(l, l.goal); }), "The finish must clear the wall foot");
+    expect(rejects([](auto& l) { wallAt(l, l.objects[0]->seat().center); }),
+           "The start must clear the wall foot");
+    expect(rejects([](auto& l) { wallAt(l, l.objects[1]->seat().center); }),
+           "The finish must clear the wall foot");
     expect(rejects(
                [](auto& l)
                {
-                   l.checkpoints[0] = {{1, -2}, .5f};
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(1, -2), .5f));
                    wallAt(l, {1, -2});
                }),
-           "An active checkpoint must clear the wall foot");
+           "A checkpoint must clear the wall foot");
     expect(rejects(
                [](auto& l)
                {
@@ -107,8 +118,12 @@ void levelValueChecks()
     expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
     expect(rejects([](auto& l) { l.halfSize.x = l.ball.radius; }),
            "A board narrower than the ball must be rejected");
-    expect(rejects([](auto& l) { l.startRadius = 0; }), "A start radius must be positive");
-    expect(rejects([](auto& l) { l.goalRadius = std::nanf(""); }), "A non-finite goal must be rejected");
+    expect(
+        rejects([](auto& l) { l.objects[0] = std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f), 0.f); }),
+        "A start radius must be positive");
+    expect(rejects([](auto& l)
+                   { l.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f), std::nanf("")); }),
+           "A non-finite goal must be rejected");
     expect(rejects([](auto& l) { l.ball.material.rollingResistance = -.1f; }),
            "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, -1}); }),
@@ -120,16 +135,26 @@ void levelValueChecks()
                    l.holes.push_back({{.5f, 0}, .6f});
                }),
            "Overlapping openings must be rejected");
-    expect(rejects([](auto& l) { l.holes.push_back({l.start, .5f}); }), "A hole cannot contain the spawn");
-    expect(rejects([](auto& l) { l.goal = {l.halfSize.x, 0}; }),
+    expect(rejects([](auto& l) { l.holes.push_back({l.objects[0]->seat().center, .5f}); }),
+           "A hole cannot contain the start altar");
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.objects.clear();
+                   l.holes.push_back({l.spawn, .5f});
+               }),
+           "A hole cannot contain the spawn");
+    expect(rejects([](auto& l) { l.objects[1] = std::make_shared<GoalAltar>(glm::vec2(l.halfSize.x, 0)); }),
            "A goal outside the board bounds must be rejected");
-    expect(rejects([](auto& l) { l.checkpoints[0] = {l.goal, 0.5f}; }),
+    expect(rejects(
+               [](auto& l)
+               { l.objects.push_back(std::make_shared<CheckpointAltar>(l.objects[1]->seat().center, .5f)); }),
            "A checkpoint overlapping the goal must be rejected");
     expect(rejects(
                [](auto& l)
                {
-                   l.checkpoints[0] = {{-1.0f, 0}, 0.6f};
-                   l.checkpoints[1] = {{-0.5f, 0}, 0.6f};
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-1, 0), .6f));
+                   l.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-.5f, 0), .6f));
                }),
            "Overlapping checkpoints must be rejected");
 }
@@ -137,12 +162,12 @@ void levelValueChecks()
 void startClampChecks()
 {
     LevelDefinition level;
-    level.start = {100, -100};
+    level.spawn = {100, -100};
     BoardSimulation board(level);
     const auto limits = level.halfSize - level.ball.radius;
     expect(board.frame().ball.position.x == limits.x && board.frame().ball.position.y == -limits.y,
            "A start outside the board must be clamped to the playable area");
-    expect(board.level().start == glm::vec2(limits.x, -limits.y),
+    expect(board.level().spawn == glm::vec2(limits.x, -limits.y),
            "The stored level must match the clamped start");
 }
 } // namespace vt::checks

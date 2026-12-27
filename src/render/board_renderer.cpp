@@ -1,5 +1,6 @@
 #include "render/board_renderer.h"
 #include "board_shaders.h"
+#include "level/altar.h"
 #include "render/scene_data.h"
 #include "render/vk/descriptors.h"
 #include "render/vk/pipeline.h"
@@ -386,8 +387,10 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
     // stay clearly readable in daylight and glow softly in dark fog.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline_);
     const float glassHeight = boardGlassHeight(level);
-    const auto beacon = [&](glm::vec2 p, float radius, float progress, glm::vec3 tint)
+    const auto beacon = [&](const BoardObject& altar, float progress, glm::vec3 tint)
     {
+        const glm::vec2 p = altar.seat().center;
+        const float radius = altar.seat().radius;
         const float base = mesh_->floorHeight(p) + .012f;
         const float height = beaconHeight(glassHeight - base, progress);
         if (height <= 0.f)
@@ -395,10 +398,10 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         draw(beacon_, {p, base}, {radius * .27f, radius * .27f, height},
              {tint, glm::mix(.36f, .60f, progress)}, gpu::drawBeacon);
     };
-    beacon(level.goal, level.goalRadius, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));
-    for (std::size_t i = 0; i < level.checkpoints.size(); ++i)
-        if (level.checkpoints[i].radius > 0)
-            beacon(level.checkpoints[i].center, level.checkpoints[i].radius, checkpointProgress(world, i),
-                   checkpointTint(world.activeCheckpoint == i));
+    if (const auto* goal = firstOf<GoalAltar>(level.objects))
+        beacon(*goal, world.goal == GoalState::Outside ? 0.f : 1.f, goalTint(world.goal));
+    const auto checkpoints = objectsOf<CheckpointAltar>(level.objects);
+    for (std::size_t i = 0; i < checkpoints.size(); ++i)
+        beacon(*checkpoints[i], checkpointProgress(world, i), checkpointTint(world.activeCheckpoint == i));
 }
 } // namespace vt

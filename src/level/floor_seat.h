@@ -20,6 +20,12 @@ struct SeatEdge
     float curvature = 0;
 };
 
+// The lowest and the highest point of a shape, measured from the slab.
+struct HeightRange
+{
+    float low = 0, high = 0;
+};
+
 // The surface an object brings into the floor. Any smooth shape will do: a hill, a cup or a saddle.
 // Heights are measured from the slab and offsets from the centre of the seat, in board units.
 class SeatShape
@@ -31,6 +37,7 @@ class SeatShape
     // On the rim in this unit direction. The apron continues the surface without a crease,
     // so highlights cross the joint unbroken.
     virtual SeatEdge edge(glm::vec2 direction) const = 0;
+    virtual HeightRange heights() const = 0;
     // Where the mesh needs rings of vertices to follow the shape, in seat radii, ascending.
     virtual std::span<const float> rings() const = 0;
 };
@@ -48,8 +55,6 @@ struct FloorSeat
     // A disc of its own material in the middle. It may lie deeper than the slab.
     float centerMaterialRadius = 0;
     BoardMaterial centerMaterial{};
-    // The part levelled on boards without raised altars, which have no aprons.
-    float levelledRadius = 1;
 
     // The apron starts exactly at the stone rim.
     static constexpr float apronWidth = .42f;

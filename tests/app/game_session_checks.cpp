@@ -181,7 +181,7 @@ void restartChecks()
 
 std::vector<glm::vec2> visibleArea(GameSession& session)
 {
-    const auto polygon = session.look(session.level().start).polygon;
+    const auto polygon = session.look(startPlace(session.level()).center).polygon;
     return {polygon.begin(), polygon.end()};
 }
 
@@ -189,7 +189,8 @@ std::vector<glm::vec2> visibleArea(GameSession& session)
 bool seesOwnWalls(GameSession& session)
 {
     VisibilitySystem expected(*session.simulation().mesh());
-    return std::ranges::equal(visibleArea(session), expected.update(session.level().start).polygon);
+    return std::ranges::equal(visibleArea(session),
+                              expected.update(startPlace(session.level()).center).polygon);
 }
 
 bool seesAllCorners(GameSession& session)

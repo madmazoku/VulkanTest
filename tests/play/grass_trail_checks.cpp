@@ -65,7 +65,7 @@ void grassTrailChecks()
     expect(stamped && ride.frame().floorContact, "A brief landing before rebound leaves a separate mark");
     ride.restartWithPhysics(level.physicsSettings());
     expect(ride.frame().grassTrail.samples().size() == 1 &&
-               ride.frame().grassTrail.samples().front().point == level.start,
+               ride.frame().grassTrail.samples().front().point == level.spawn,
            "Restarting with physics edits leaves only the new spawn contact");
     steps(ride, 60, {1, 0});
     steps(ride, 1600);
