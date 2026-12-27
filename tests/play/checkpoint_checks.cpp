@@ -93,9 +93,9 @@ void checkpointSwitchingChecks()
                              board.frame().visitedCheckpointCount() == 1 && board.frame().objects[0].visited;
     for (int i = 0; i < 1200 && board.frame().respawnObject != 1; ++i)
         steerTo(board, second);
-    for (int i = 0; i < 640 && !board.frame().falling; ++i)
+    for (int i = 0; i < 640 && !board.frame().fall; ++i)
         board.step({{1, 0}, 16});
-    expect(showedProgress && firstActive && board.frame().respawnObject == 1 && board.frame().falling,
+    expect(showedProgress && firstActive && board.frame().respawnObject == 1 && board.frame().fall,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
     expect(board.frame().visitedCheckpointCount() == 2 && board.level().checkpointCount() == 2,
            "Switching checkpoints remembers both captured points and counts only distinct visits");

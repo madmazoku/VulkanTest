@@ -11,7 +11,6 @@
 #include <iterator>
 #include <limits>
 #include <memory>
-#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -241,9 +240,7 @@ void poseLavaLight(unsigned index, WorldFrame& visible, BoardView& view)
 {
     // Keep the camera, heat wave and ball pose fixed within each exposure pair.
     const float r = ballRadius;
-    visible.falling = true;
-    visible.fallOrigin = {0, 0, lavaHeight + r};
-    visible.lavaContactTick = index % 2 ? std::optional(visible.tick) : std::nullopt;
+    visible.fall = Fall{{0, 0, lavaHeight + r}, visible.tick, index % 2 != 0};
     const glm::vec3 positions[] = {
         {2.5f, 0, r}, {1.f, 0, r}, {0, 0, lavaHeight + r}, {0, 0, lavaHeight - 2 * r}, {0, 0, 2.5f * r}};
     visible.ball.position = positions[index / 2];
@@ -301,7 +298,7 @@ void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec
         visible.objects[checkpoints[1]].hold = .56f;
     }
     visible.ball.position = {point, session.simulation().mesh()->floorHeight(point) + ballRadius};
-    visible.falling = false;
+    visible.fall.reset();
 }
 
 RendererChecks::RendererChecks(std::string captureDirectory) : captureDirectory_(std::move(captureDirectory))

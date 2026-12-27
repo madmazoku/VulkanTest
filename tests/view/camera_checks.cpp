@@ -311,8 +311,7 @@ void ballFramingChecks()
         if (cameraMode == CameraMode::TiltBoard)
             expect(glm::length(glm::vec2(project(atContact, live.ball.position))) < .0001f,
                    "the live ball stays centered even below the mouth of the shaft");
-        live.falling = true;
-        live.fallOrigin = live.ball.position;
+        live.fall = Fall{live.ball.position};
         live.ball.position += glm::vec3(1.0f, -.6f, -1.0f);
         expect(atContact.viewProjection == makeBoardCamera(.45f, withShaft, live, view).viewProjection,
                "the camera remains at the 3D contact pose as the lost ball sinks");

@@ -12,8 +12,8 @@ static_assert(flashTicks < BoardSimulation::lossPresentationTicks, "Leave a mome
 
 float lavaFlash(const WorldFrame& world)
 {
-    if (!world.lavaContactTick)
+    if (!world.fall || !world.fall->intoLava)
         return 0;
-    return std::max(0.f, 1.f - float(world.tick - *world.lavaContactTick) / flashTicks);
+    return std::max(0.f, 1.f - float(world.tick - world.fall->startTick) / flashTicks);
 }
 } // namespace vt

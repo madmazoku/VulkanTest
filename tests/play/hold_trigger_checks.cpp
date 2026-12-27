@@ -22,9 +22,9 @@ void holdTriggerChecks()
     expect(!ballInZone(HoldZone{{0, 0}, 1}, world), "The border of a zone is outside");
     expect(!ballInZone(HoldZone{{1, 0}, 0}, world), "An empty zone never holds the ball");
     expect(!ballInZone(HoldZone{{0, 0}, 1.5f, .4f}, world), "A zone can require a slow ball");
-    world.falling = true;
+    world.fall = Fall{};
     expect(!ballInZone(HoldZone{{0, 0}, 1.5f}, world), "A zone ignores a lost ball");
-    world.falling = false;
+    world.fall.reset();
     world.floorContact.reset();
     expect(!ballInZone(HoldZone{{0, 0}, 1.5f}, world), "A zone ignores a ball in the air");
 }

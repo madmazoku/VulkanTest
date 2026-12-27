@@ -106,9 +106,9 @@ void lossEventChecks()
     {
         const auto events = board.step({{1, 0}, 25});
         all.append(events);
-        expect(!board.frame().falling || !events.has<BallImpact>(), "A lost ball reports no impacts");
+        expect(!board.frame().fall || !events.has<BallImpact>(), "A lost ball reports no impacts");
         if (events.has<BallLost>())
-            expect(board.frame().falling, "A loss is reported as soon as the fall is confirmed");
+            expect(board.frame().fall.has_value(), "A loss is reported as soon as the fall is confirmed");
     }
     expect(all.count<BallLost>() == 1 && all.count<BallRespawned>() == 1 && board.frame().losses == 1 &&
                board.frame().respawns == 1,

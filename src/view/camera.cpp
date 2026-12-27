@@ -228,7 +228,7 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     constexpr float ballFraction = .08f;
     const float halfHeight = ballRadius / (ballFraction * view.zoom * std::min(aspect, 1.0f));
     const float distance = halfHeight / tanHalfFov;
-    const glm::vec3 focus = world.falling ? world.fallOrigin : world.ball.position;
+    const glm::vec3 focus = world.fall ? world.fall->origin : world.ball.position;
     if (view.mode == CameraMode::BehindGlass)
     {
         return makeGlassCamera(aspect, level, glm::vec2(focus), view.viewingTilt, distance, tanHalfFov,
@@ -240,7 +240,7 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     camera.lightDirection = roomLightDirection;
     // Track XY during flight, keeping the ground scale stable as the ball rises toward the viewer.
     glm::vec3 targetOnBoard = focus;
-    if (!world.falling)
+    if (!world.fall)
         targetOnBoard.z -= world.riseAboveSupport;
     const glm::vec3 target = glm::vec3(camera.board * glm::vec4(targetOnBoard, 1));
     constexpr float nearPlane = .10f;

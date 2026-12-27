@@ -87,7 +87,7 @@ void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const
 #ifdef __ANDROID__
     supportedSource |= input.source == InputSource::DeviceMotion;
 #endif
-    if (!input.available || !supportedSource || world.falling || world.finished)
+    if (!input.available || !supportedSource || world.fall || world.finished)
     {
         stop();
         return;

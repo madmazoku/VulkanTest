@@ -278,7 +278,7 @@ void airborneCheckpointChecks()
                "Crossing a checkpoint in the air never charges it");
     }
     expect(airborneCheckpointTicks >= captureDurationTicks && run.frame().ball.position.x >= 2.5f &&
-               !run.frame().falling && !run.frame().respawns,
+               !run.frame().fall && !run.frame().respawns,
            "A hop over a checkpoint rejoins the floor with no loss or capture");
 }
 

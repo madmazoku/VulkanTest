@@ -76,7 +76,6 @@ class BoardSimulation
     float lastSupportZ_ = 0;
     StartPlace start_;
     std::vector<HeldObject> heldObjects_;
-    unsigned lossTicks_ = 0;
 };
 
 } // namespace vt

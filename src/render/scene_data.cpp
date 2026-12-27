@@ -179,7 +179,8 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     packAltars(scene, level, world, passes.altarPulses);
     scene.sight = passes.sight;
 
-    scene.lavaImpact = glm::vec2(world.fallOrigin);
+    if (world.fall)
+        scene.lavaImpact = glm::vec2(world.fall->origin);
     scene.lavaFlash = lavaFlash(world);
     scene.seconds = view.ambientSeconds;
     scene.skyOffset = camera.skyOffset;

@@ -36,9 +36,9 @@ glm::vec3 boardGravity(glm::vec2 tiltRadians)
 }
 
 // The fall slows down after the first contact with lava.
-float fallPlayback(unsigned lossTicks)
+float fallPlayback(std::uint64_t ticks)
 {
-    const float seconds = float(lossTicks) * BoardSimulation::stepSeconds;
+    const float seconds = float(ticks) * BoardSimulation::stepSeconds;
     return glm::mix(1.0f, fallPlaybackRate, glm::smoothstep(0.f, fallSlowdownSeconds, seconds));
 }
 
@@ -111,7 +111,6 @@ void BoardSimulation::reset(LevelDefinition level)
             heldObjects_.push_back({i, rule->zone, HoldTrigger(rule->ticks)});
     }
     spawnBall();
-    lossTicks_ = 0;
 }
 
 void BoardSimulation::spawnBall()
@@ -120,7 +119,6 @@ void BoardSimulation::spawnBall()
         frame_.respawnObject ? level_.objects[*frame_.respawnObject]->seat().center : level_.spawn;
     frame_.ball = {};
     frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + ballRadius);
-    frame_.lavaContactTick.reset();
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = frame_.ball.position.z;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
@@ -147,7 +145,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
     if (frame_.finished)
         return {};
     ++frame_.tick;
-    if (input.liftSpeed > 0 && frame_.floorContact && !frame_.falling)
+    if (input.liftSpeed > 0 && frame_.floorContact && !frame_.fall)
     {
         // The supported ball inherits one release velocity. Measured acceleration still acts in flight.
         frame_.ball.velocity.z = std::max(frame_.ball.velocity.z, std::min(input.liftSpeed, hopSpeed()));
@@ -155,22 +153,23 @@ StepEvents BoardSimulation::step(const StepInput& input)
     // In board coordinates a translating floor accelerates a free ball in the opposite direction.
     const glm::vec3 acceleration = boardGravity(frame_.tiltRadians) - input.boardAcceleration;
     const glm::vec3 previous = frame_.ball.position;
-    const float playback = frame_.falling ? fallPlayback(lossTicks_) : 1.f;
+    // The rate follows the time that has passed before this step.
+    const float playback = frame_.fall ? fallPlayback(frame_.tick - 1 - frame_.fall->startTick) : 1.f;
     const auto contacts = advanceBall(*mesh_, level_, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     updateRunStart();
     updateSupport();
     StepEvents events;
-    if (!frame_.falling)
+    if (!frame_.fall)
         detectLavaContact(previous, events);
     else if (advanceFall(events))
         return events;
-    if (!frame_.falling && contacts.impactImpulse > 0)
+    if (!frame_.fall && contacts.impactImpulse > 0)
         events.add(BallImpact(contacts.impactImpulse, contacts.impactTarget));
-    if (!frame_.falling && contacts.landing)
+    if (!frame_.fall && contacts.landing)
         events.add(BallLanded());
-    frame_.grassTrail.update(frame_.tick, frame_.falling ? std::nullopt : contacts.floor,
-                             frame_.falling ? std::nullopt : contacts.landing);
+    frame_.grassTrail.update(frame_.tick, frame_.fall ? std::nullopt : contacts.floor,
+                             frame_.fall ? std::nullopt : contacts.landing);
     updateObjects(events);
     return events;
 }
@@ -198,23 +197,18 @@ void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
     const glm::vec3 contact = glm::mix(previous, current, fraction);
     // Only a pit or the outside of the frame leads this deep. Both lose the ball,
     // but only a pit has lava to hit.
-    frame_.falling = true;
+    frame_.fall = Fall{contact, frame_.tick, overPit(mesh_->holes(), glm::vec2(contact))};
     ++frame_.losses;
-    frame_.fallOrigin = contact;
-    if (overPit(mesh_->holes(), glm::vec2(contact)))
-        frame_.lavaContactTick = frame_.tick;
     events.add(BallLost());
 }
 
 bool BoardSimulation::advanceFall(StepEvents& events)
 {
-    ++lossTicks_;
-    if (lossTicks_ < lossPresentationTicks)
+    if (frame_.tick - frame_.fall->startTick < lossPresentationTicks)
         return false;
+    frame_.fall.reset();
     spawnBall();
-    frame_.falling = false;
     ++frame_.respawns;
-    lossTicks_ = 0;
     events.add(BallRespawned());
     return true;
 }

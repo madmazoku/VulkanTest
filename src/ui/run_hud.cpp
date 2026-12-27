@@ -85,7 +85,7 @@ void drawRunHud(const WorldFrame& world, std::size_t checkpointCount)
     const float iconGap = ImGui::GetStyle().ItemInnerSpacing.x;
     drawRunTime(world);
     ImGui::SameLine();
-    drawSkull(world.falling);
+    drawSkull(world.fall.has_value());
     ImGui::SameLine(0, iconGap);
     ImGui::Text("%u", world.losses);
     if (checkpointCount)
@@ -116,7 +116,7 @@ void drawMeasurements(const StatusView& view)
     ImGui::Text("Speed %.2f m/s | Spin %.2f rad/s", glm::length(view.world.ball.velocity),
                 glm::length(view.world.ball.angularVelocity));
     ImGui::Text("Spin Z %+.2f rad/s", view.world.ball.angularVelocity.z);
-    if (!view.world.floorContact && !view.world.falling)
+    if (!view.world.floorContact && !view.world.fall)
         ImGui::Text("Airborne | Rise %.2f m", view.world.riseAboveSupport);
     ImGui::EndGroup();
     const auto low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
@@ -131,7 +131,7 @@ void drawGoalHint(const StatusView& view)
     const auto& world = view.world;
     if (world.finished)
         ImGui::TextColored(winText, "Goal reached!");
-    else if (world.falling)
+    else if (world.fall)
         ImGui::TextColored(lossText, "Ball lost");
     else if (view.ballInGoal)
         ImGui::TextColored(goldText, "Level the board to settle");

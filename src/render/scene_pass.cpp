@@ -188,9 +188,9 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
             continue;
         push.mouth = source.mouth;
         push.radius = source.radius;
-        push.flash = glm::distance(glm::vec2(world.fallOrigin), glm::vec2(source.mouth)) <= source.radius
-                         ? lavaFlash(world)
-                         : 0.f;
+        const bool struck = world.fall && glm::distance(glm::vec2(world.fall->origin),
+                                                        glm::vec2(source.mouth)) <= source.radius;
+        push.flash = struck ? lavaFlash(world) : 0.f;
         draw(rect);
     }
 }
