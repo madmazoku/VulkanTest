@@ -74,7 +74,7 @@ void physicsSettingsChecks()
     const auto rougher = measureRolling(board);
     expect(rougher.travelTicks > reference.travelTicks && rougher.coastDistance < reference.coastDistance,
            "More rolling resistance slows acceleration and shortens the coast");
-    std::printf("Physics baseline (10 deg, 0.75 u): %.3f s, coast %.3f u\n",
+    std::printf("Physics baseline (10 deg, 0.75 m): %.3f s, coast %.3f m\n",
                 reference.travelTicks * BoardSimulation::stepSeconds, reference.coastDistance);
 
     LevelDefinition nearHole;
@@ -84,32 +84,32 @@ void physicsSettingsChecks()
     steps(board, 12, {-1, 0});
     const auto before = board.frame();
     settings = nearHole.physicsSettings();
-    settings.ball.radius = .6f;
+    settings.ball.mass = -1;
     try
     {
         board.restartWithPhysics(settings);
-        expect(false, "A radius overlapping the hole at spawn must be rejected");
+        expect(false, "A negative mass must be rejected");
     }
     catch (const std::invalid_argument&)
     {
-        expect(board.level().ball.radius == nearHole.ball.radius &&
+        expect(board.level().ball.mass == nearHole.ball.mass &&
                    board.frame().ball.position == before.ball.position && board.frame().tick == before.tick,
                "A rejected edit must retain the active level and run");
     }
-    settings.ball.radius = .2f;
+    settings.ball.mass = .2f;
     board.restartWithPhysics(settings);
     expect(board.level().spawn == nearHole.spawn && board.frame().tick == 0 &&
-               board.frame().ball.position.z == settings.ball.radius,
-           "Applying a valid edit restarts the same layout with the edited radius");
+               board.level().ball.mass == settings.ball.mass,
+           "Applying a valid edit restarts the same layout with the edited mass");
     for (std::uint32_t seed = 0; seed < 16; ++seed)
     {
         board.reset(makeRandomLevel(seed, settings));
-        expect(board.level().ball.radius == settings.ball.radius, "New layouts retain the settings");
+        expect(board.level().ball.mass == settings.ball.mass, "New layouts retain the settings");
         const auto randomizedStart = startPlace(board.level()).center;
         board.restartWithPhysics(defaults);
         expect(startPlace(board.level()).center == randomizedStart &&
-                   board.level().ball.radius == defaults.ball.radius,
-               "Level defaults still fit at a random spawn generated with a smaller ball");
+                   board.level().ball.mass == defaults.ball.mass,
+               "Applying the defaults keeps the random layout");
     }
 }
 } // namespace vt::checks

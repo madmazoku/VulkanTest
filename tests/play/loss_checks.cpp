@@ -20,20 +20,20 @@ void lavaFallChecks()
         const auto& frame = prototype.frame();
         const float inset =
             firstHole.radius - glm::distance(glm::vec2(frame.ball.position), firstHole.center);
-        rolledOverLip |= inset > .06f && !frame.falling && frame.ball.position.z < largeLevel.ball.radius;
+        rolledOverLip |= inset > .06f && !frame.falling && frame.ball.position.z < ballRadius;
     }
     const auto entry = prototype.frame().ball;
     const auto deathRunTicks = prototype.frame().runTicks();
     const auto firstDeparture = prototype.frame().runStartTick;
     expect(prototype.frame().losses == 1 && prototype.frame().respawns == 0 && firstDeparture,
            "Count the first loss immediately at lava contact");
-    expect(rolledOverLip && prototype.frame().falling && entry.position.z < -largeLevel.ball.radius &&
+    expect(rolledOverLip && prototype.frame().falling && entry.position.z < -ballRadius &&
                entry.velocity.z < 0,
            "Loss is confirmed only below the mouth after a continuous descent over the rim");
     expect(prototype.frame().lavaContactTick == prototype.frame().tick &&
-               entry.position.z - largeLevel.ball.radius <= lavaHeight &&
+               entry.position.z - ballRadius <= lavaHeight &&
                glm::distance(glm::vec2(prototype.frame().fallOrigin), firstHole.center) < firstHole.radius &&
-               std::abs(prototype.frame().fallOrigin.z - largeLevel.ball.radius - lavaHeight) < .0001f,
+               std::abs(prototype.frame().fallOrigin.z - ballRadius - lavaHeight) < .0001f,
            "The loss records when and where the ball hit the lava surface");
     steps(prototype, 8);
     expect(prototype.frame().falling && prototype.frame().ball.position.z < entry.position.z,
@@ -54,7 +54,7 @@ void lavaFallChecks()
     expect(!prototype.frame().falling && !prototype.frame().lavaContactTick &&
                prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
-                   glm::vec3(start, prototype.mesh()->floorHeight(start) + largeLevel.ball.radius) &&
+                   glm::vec3(start, prototype.mesh()->floorHeight(start) + ballRadius) &&
                glm::length(prototype.frame().ball.velocity) == 0 &&
                glm::length(prototype.frame().ball.angularVelocity) == 0,
            "The same layout respawns a stationary ball at its start");

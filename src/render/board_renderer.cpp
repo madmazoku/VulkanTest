@@ -275,7 +275,6 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
 {
     if (!extent.width || !extent.height)
         return;
-    const auto& level = frame.level;
     const auto& world = frame.world;
     const auto& view = frame.view;
     turf_.prepare(commands);
@@ -318,10 +317,10 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
         if (range.count)
             shadows_.cast(commands, range, scene.lightViewProjection * board_);
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
-    if (ballAboveLava(level, world))
+    if (ballAboveLava(world))
         shadows_.cast(commands, ball_,
                       scene.lightViewProjection *
-                          modelMatrix(board_, world.ball.position, glm::vec3(level.ball.radius)));
+                          modelMatrix(board_, world.ball.position, glm::vec3(ballRadius)));
     vkCmdEndRenderPass(commands);
 
     // Only the main pass samples this target. The producer uses the current shadow map.
@@ -372,8 +371,8 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
              gpu::drawSurface, glm::quat(1, 0, 0, 0), static_cast<int>(i));
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &vertices_.get(), &offset);
-    if (ballAboveLava(level, world))
-        draw(ball_, world.ball.position, glm::vec3(level.ball.radius), {1, 1, 1, 1}, gpu::drawFootball,
+    if (ballAboveLava(world))
+        draw(ball_, world.ball.position, glm::vec3(ballRadius), {1, 1, 1, 1}, gpu::drawFootball,
              world.ball.orientation);
     draw({0, 3}, glm::vec3(0), glm::vec3(1), glm::vec4(1), gpu::drawSky);
     if (glow_.count)

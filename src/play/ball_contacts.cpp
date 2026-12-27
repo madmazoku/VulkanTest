@@ -145,7 +145,7 @@ float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactM
         return 0;
     const float normalImpulse = approach * (impact ? 1 + contact.restitution : 1);
     ball.velocity += normalImpulse * n;
-    const glm::vec3 arm = -spec.radius * n;
+    const glm::vec3 arm = -ballRadius * n;
     const glm::vec3 atContact = ball.velocity + glm::cross(ball.angularVelocity, arm);
     const glm::vec3 slip = atContact - glm::dot(atContact, n) * n;
     const float slipSpeed = glm::length(slip);
@@ -156,14 +156,14 @@ float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactM
         const float magnitude = sticks ? stickImpulse : contact.slidingFriction * normalImpulse;
         const glm::vec3 impulse = -(magnitude / slipSpeed) * slip;
         ball.velocity += impulse;
-        ball.angularVelocity += glm::cross(arm, impulse) / (spec.inertiaRatio * spec.radius * spec.radius);
+        ball.angularVelocity += glm::cross(arm, impulse) / (spec.inertiaRatio * ballRadius * ballRadius);
     }
     // Model a finite contact patch. The normal component of spin causes no slip at its
     // center, but the patch exerts a torque proportional to the normal load.
     constexpr float effectivePatchRadiusRatio = .10f;
     const float spinResistance =
         effectivePatchRadiusRatio * contact.slidingFriction + contact.rollingResistance;
-    const float maxSpinDrop = spinResistance * normalImpulse / (spec.inertiaRatio * spec.radius);
+    const float maxSpinDrop = spinResistance * normalImpulse / (spec.inertiaRatio * ballRadius);
     const float normalSpin = glm::dot(ball.angularVelocity, n);
     ball.angularVelocity -= std::clamp(normalSpin, -maxSpinDrop, maxSpinDrop) * n;
     if (impact)
@@ -178,7 +178,7 @@ float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactM
     {
         const auto change = -std::min(1.0f, loss / speed) * tangent;
         ball.velocity += change;
-        ball.angularVelocity += glm::cross(n, change) / spec.radius;
+        ball.angularVelocity += glm::cross(n, change) / ballRadius;
     }
     if (glm::length(ball.angularVelocity) < 1e-6f)
         ball.angularVelocity = {};
@@ -201,7 +201,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, 
     float remaining = seconds;
     for (int iteration = 0; iteration < 12 && remaining > 0; ++iteration)
     {
-        const auto hit = sweep(mesh, ball.position, remaining * ball.velocity, physics.ball.radius);
+        const auto hit = sweep(mesh, ball.position, remaining * ball.velocity, ballRadius);
         if (hit.time > 1)
         {
             advancePose(ball, remaining);
@@ -217,8 +217,8 @@ BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, 
         {
             // A concave transition can close quickly against the next face while the
             // sphere is still supported by its previous face. A landing has no such support.
-            const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, physics.ball.radius,
-                                       true, &ball.velocity);
+            const auto support =
+                sweep(mesh, ball.position, {0, 0, -supportDistance}, ballRadius, true, &ball.velocity);
             impact = support.time > 1;
         }
         const auto material = mesh.materialAt(hit.surface, hit.point);
@@ -237,7 +237,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, 
                 glm::vec2(hit.point)};
         // If a contact manifold consumes the budget, leave the body at its last safe pose.
     }
-    const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, physics.ball.radius, true);
+    const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, ballRadius, true);
     if (support.time <= 1)
     {
         const float normalSpeed = glm::dot(ball.velocity, support.normal);

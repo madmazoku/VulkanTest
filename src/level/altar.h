@@ -4,12 +4,16 @@
 
 namespace vt
 {
+// Default pad radii. The ball must fit inside a pad.
+inline constexpr float startPadRadius = .61f, goalPadRadius = .88f, checkpointPadRadius = .77f;
+static_assert(startPadRadius > ballRadius && goalPadRadius > ballRadius && checkpointPadRadius > ballRadius);
+
 // The ball starts here.
 class StartAltar : public BoardObject
 {
   public:
     // A zero hill height leaves the slab flat.
-    explicit StartAltar(glm::vec2 center, float radius = .61f, float hillHeight = .4f * standardBallRadius);
+    explicit StartAltar(glm::vec2 center, float radius = startPadRadius, float hillHeight = .16f);
 };
 
 // Activated by settling in the middle.
@@ -17,7 +21,7 @@ class GoalAltar : public BoardObject
 {
   public:
     // A zero cup depth leaves the slab flat.
-    explicit GoalAltar(glm::vec2 center, float radius = .88f, float cupDepth = .6f * standardBallRadius);
+    explicit GoalAltar(glm::vec2 center, float radius = goalPadRadius, float cupDepth = .24f);
     std::optional<HoldRule> holdRule() const override;
 };
 
@@ -25,7 +29,7 @@ class GoalAltar : public BoardObject
 class CheckpointAltar : public BoardObject
 {
   public:
-    explicit CheckpointAltar(glm::vec2 center, float radius = .77f);
+    explicit CheckpointAltar(glm::vec2 center, float radius = checkpointPadRadius);
     std::optional<HoldRule> holdRule() const override;
 };
 

@@ -14,7 +14,9 @@ namespace vt
 namespace
 {
 constexpr glm::vec4 up{0, 0, 1, 0};
-// A circular fillet as tall as the smallest ball acts as a launch ramp.
+constexpr float frameBottom = -.8f;
+
+// A circular fillet as tall as the ball acts as a launch ramp.
 // Keep the full width but bring the upright face below the ball's centre.
 constexpr float footRise = .10f;
 constexpr float footSink = .003f; // Hides the seam between the fillet and the floor.
@@ -126,9 +128,8 @@ class WallBuilder
             const float scale =
                 std::min({1.f, reachLimit(p, before) / fullReach, reachLimit(p, after) / fullReach});
             if (contour.exterior)
-                profiles[i][footSteps] = {
-                    {p.position + MazeLayout::crownRadius * p.normal, -2 * standardBallRadius},
-                    {p.normal, 0, 0}};
+                profiles[i][footSteps] = {{p.position + MazeLayout::crownRadius * p.normal, frameBottom},
+                                          {p.normal, 0, 0}};
             else
                 shapeFoot(profiles[i], p, scale);
             shapeCrown(profiles[i], p, scale);

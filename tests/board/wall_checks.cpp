@@ -24,7 +24,7 @@ void innerWallChecks()
     BoardMesh barrier(practice);
     expect(!barrier.wallOutline().empty(), "Inner walls expose a closed footprint");
     BallState kicked;
-    kicked.position = {-1, 1, practice.ball.radius};
+    kicked.position = {-1, 1, ballRadius};
     kicked.velocity = {9, 0, 0};
     float furthest = kicked.position.x;
     for (int i = 0; i < 45; ++i)
@@ -117,7 +117,7 @@ void wallProfileChecks()
         if (count == 2)
             continue;
         const auto a = mesh.vertices()[edge.first], b = mesh.vertices()[edge.second];
-        const bool boundary = a.z == -2 * standardBallRadius && b.z == a.z;
+        const bool boundary = a.z == -.8f && b.z == a.z;
         const bool toe = std::abs(a.z - mesh.floorHeight(a) + .003f) < .0001f &&
                          std::abs(b.z - mesh.floorHeight(b) + .003f) < .0001f;
         sealed &= count == 1 && (boundary || toe);
@@ -132,33 +132,28 @@ void wallProfileChecks()
            "The wall toe follows a start hill at zero background relief and matches its shading");
     expect(oriented, "Caps, junctions and rounded profile faces point outwards");
 
-    // Roll against the south face into its T junction. Check both limits of the menu slider.
-    for (const float radius : {.15f, .60f})
+    // Roll against the south face into its T junction.
+    BallState ball;
+    ball.position = {-3, -level.halfSize.y + ballRadius, ballRadius};
+    ball.velocity = {4, 0, 0};
+    ball.angularVelocity = {0, 4 / ballRadius, 0};
+    float nearest = ball.position.x;
+    bool supported = true, rebounded = false;
+    for (int tick = 0; tick < 120; ++tick)
     {
-        level.ball.radius = radius;
-        BallState ball;
-        ball.position = {-3, -level.halfSize.y + radius, radius};
-        ball.velocity = {4, 0, 0};
-        ball.angularVelocity = {0, 4 / radius, 0};
-        float nearest = ball.position.x;
-        bool supported = true, rebounded = false;
-        for (int tick = 0; tick < 120; ++tick)
+        const auto contacts = advanceBall(mesh, level, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
+        nearest = std::max(nearest, ball.position.x);
+        if (contacts.impactImpulse > 0)
         {
-            const auto contacts =
-                advanceBall(mesh, level, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
-            nearest = std::max(nearest, ball.position.x);
-            if (contacts.impactImpulse > 0)
-            {
-                // Spin can lift the ball on rebound. The upright face must turn it back.
-                rebounded = ball.velocity.x < 0 && ball.velocity.z < std::abs(ball.velocity.x);
-                break;
-            }
-            supported &= std::abs(ball.position.z - radius) < .001f &&
-                         ball.position.y >= -level.halfSize.y + radius - .001f;
+            // Spin can lift the ball on rebound. The upright face must turn it back.
+            rebounded = ball.velocity.x < 0 && ball.velocity.z < std::abs(ball.velocity.x);
+            break;
         }
-        expect(supported && rebounded && nearest > -MazeLayout::halfWidth - radius - .15f &&
-                   nearest <= -MazeLayout::halfWidth - radius + .001f,
-               "Both ball sizes reach the joint without snagging, hopping or crossing either wall");
+        supported &= std::abs(ball.position.z - ballRadius) < .001f &&
+                     ball.position.y >= -level.halfSize.y + ballRadius - .001f;
     }
+    expect(supported && rebounded && nearest > -MazeLayout::halfWidth - ballRadius - .15f &&
+               nearest <= -MazeLayout::halfWidth - ballRadius + .001f,
+           "The ball reaches the joint without snagging, hopping or crossing either wall");
 }
 } // namespace vt::checks

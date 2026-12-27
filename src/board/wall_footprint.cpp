@@ -1,4 +1,5 @@
 #include "board/wall_footprint.h"
+#include "board/terrain_relief.h"
 #include "level/level_definition.h"
 #include <algorithm>
 #include <cmath>
@@ -289,7 +290,7 @@ WallFootprint buildWallFootprint(const LevelDefinition& level)
                             });
             // On relief, a long chord can bridge several ridges and leave gaps at the foot.
             const bool followsTerrain = !contour.exterior && level.terrain.relief > 0;
-            chooseStations(contour, followsTerrain ? .5f * standardBallRadius : .48f);
+            chooseStations(contour, followsTerrain ? terrainSpacing : .48f);
             result.contours.push_back(std::move(contour));
         }
     }

@@ -7,7 +7,7 @@ void grassTrailChecks()
 {
     GrassTrail trail;
     const auto touch = [&](unsigned tick, glm::vec2 point)
-    { trail.update(tick, standardBallRadius, FloorContact{BoardMaterial::Smooth, 0, point}); };
+    { trail.update(tick, FloorContact{BoardMaterial::Smooth, 0, point}); };
     for (unsigned i = 0; i <= 240; ++i)
     {
         // A turn followed by a reversal and a change of speed on the same line.
@@ -29,17 +29,17 @@ void grassTrailChecks()
         touch(i, {3.2f, 1.6f});
     expect(std::ranges::find(trail.samples(), 240, &GrassTrail::Sample::tick) != trail.samples().end(),
            "Standing still must not refresh the approach to the stopping point");
-    trail.update(351, standardBallRadius, FloorContact{BoardMaterial::Grip, 1.f, {3, 1}});
+    trail.update(351, FloorContact{BoardMaterial::Grip, 1.f, {3, 1}});
     touch(352, {2, 1});
     expect(trail.samples().back().start, "Grass after gravel starts a separate stroke");
-    trail.update(352 + GrassTrail::lifetimeTicks - 1, standardBallRadius, {});
+    trail.update(352 + GrassTrail::lifetimeTicks - 1, {});
     expect(trail.samples().size() == 1, "The last footprint recovers for three simulation seconds");
-    trail.update(352 + GrassTrail::lifetimeTicks, standardBallRadius, {});
+    trail.update(352 + GrassTrail::lifetimeTicks, {});
     expect(trail.samples().empty(), "No footprint survives the recovery period");
     for (unsigned i = 0; i < 100; ++i)
     {
         touch(800 + 2 * i, {float(i), 0});
-        trail.update(801 + 2 * i, standardBallRadius, {});
+        trail.update(801 + 2 * i, {});
     }
     expect(trail.samples().size() == GrassTrail::capacity &&
                std::ranges::all_of(trail.samples(), &GrassTrail::Sample::start),

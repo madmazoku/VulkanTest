@@ -74,7 +74,7 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
     vec3 result = vec3(0.0);
     if (inShaft)
         result = shaftLight(center, radius, p, n, eye, m, f0, impact)
-               * smoothstep(0.0, scene.standardBallRadius, pit.z - p.z);
+               * smoothstep(0.0, 0.4, pit.z - p.z);
     for (int i = 0; i < 7; ++i) {
         vec3 q = center;
         if (i < 6) q.xy += ring[i] * (radius * sqrt(7.0 / 12.0));

@@ -14,8 +14,8 @@ namespace
 {
 bool validTerrain(const TerrainSettings& terrain)
 {
-    return terrain.relief >= 0 && terrain.relief <= 2 && terrain.scale >= TerrainSettings::minScale &&
-           terrain.scale <= TerrainSettings::maxScale;
+    return terrain.relief >= 0 && terrain.relief <= TerrainSettings::maxRelief &&
+           terrain.scale >= TerrainSettings::minScale && terrain.scale <= TerrainSettings::maxScale;
 }
 
 bool finite(glm::vec2 v)
@@ -49,7 +49,7 @@ void validateWalls(const LevelDefinition& level, const MazeLayout& maze)
             if (hole.radius > 0 && blocked(hole.center, hole.radius))
                 throw std::invalid_argument("A maze wall overlaps a hole");
         const auto start = startPlace(level);
-        if (blocked(start.center, std::max(start.radius, level.ball.radius)))
+        if (blocked(start.center, std::max(start.radius, ballRadius)))
             throw std::invalid_argument("A maze wall overlaps the start");
     }
 }
@@ -82,11 +82,10 @@ void validateObjects(const LevelLayout& level)
 
 void validateLevel(const LevelDefinition& level)
 {
-    const bool valid = finite(level.halfSize) && finite(level.spawn) && level.ball.radius > 0 &&
-                       std::isfinite(level.ball.radius) && level.ball.mass > 0 &&
+    const bool valid = finite(level.halfSize) && finite(level.spawn) && level.ball.mass > 0 &&
                        std::isfinite(level.ball.mass) && level.ball.inertiaRatio > 0 &&
-                       std::isfinite(level.ball.inertiaRatio) && level.halfSize.x > level.ball.radius &&
-                       level.halfSize.y > level.ball.radius && level.wallHeight > 0 &&
+                       std::isfinite(level.ball.inertiaRatio) && level.halfSize.x > ballRadius &&
+                       level.halfSize.y > ballRadius && level.wallHeight > ballRadius &&
                        std::isfinite(level.wallHeight);
     const auto validMaterial = [](const ContactMaterial& m)
     {
@@ -108,8 +107,8 @@ void validateLevel(const LevelDefinition& level)
         constexpr float clearance = .0001f;
         const float throatApothem =
             hole.radius * throatScale * std::cos(std::numbers::pi_v<float> / (2 * holeCircleHalfSegments));
-        if (hole.radius > 0 && level.ball.radius + clearance >= throatApothem)
-            throw std::invalid_argument("Ball radius is too large to pass through a hole.");
+        if (hole.radius > 0 && ballRadius + clearance >= throatApothem)
+            throw std::invalid_argument("A hole is too narrow for the ball.");
     }
     for (std::size_t i = 0; i < level.holes.size(); ++i)
     {
@@ -131,7 +130,7 @@ void validateLevel(const LevelDefinition& level)
 void validatePlacement(const LevelDefinition& level)
 {
     validateObjects(level);
-    if (overlapsHole(level, startPlace(level).center, level.ball.radius))
+    if (overlapsHole(level, startPlace(level).center, ballRadius))
         throw std::invalid_argument("The start overlaps a hole");
     if (level.maze)
         validateWalls(level, *level.maze);

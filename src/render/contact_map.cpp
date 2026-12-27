@@ -53,10 +53,10 @@ ContactMap::ContactMap(VkPhysicalDevice physical, VkDevice device)
 
 void ContactMap::setMesh(const BoardMesh& mesh)
 {
-    // Keep a constant footprint (seven texels per standard radius) even on smaller test boards.
+    // Keep a constant footprint (seven texels per ball radius) even on smaller test boards.
     const auto half = mesh.halfSize();
-    const float span = std::max(extent.width * standardBallRadius / 7.f,
-                                2.f * (std::max(half.x, half.y) + boardWallThickness));
+    const float span =
+        std::max(extent.width * ballRadius / 7.f, 2.f * (std::max(half.x, half.y) + boardWallThickness));
     scale_ = 1.f / span;
     wallHeight_ = mesh.wallHeight();
     ready_ = false;

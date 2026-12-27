@@ -66,7 +66,7 @@ void boardVisualChecks()
     expect(refused, "A board with more checkpoints than the shaders can draw is refused, not drawn in part");
 
     LevelDefinition uneven;
-    uneven.terrain = {2, 8};
+    uneven.terrain = {TerrainSettings::maxRelief, 3.2f};
     uneven.holes = {{{1.f, .5f}, .9f}, {{-2, 0}, 0}};
     const BoardDrawing drawing(std::make_shared<BoardMesh>(uneven));
     const auto& hole = uneven.holes.front();

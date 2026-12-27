@@ -72,7 +72,7 @@ SkyMotion makeSkyMotion(float seconds, float aspect);
 struct ShadowProjection
 {
     glm::mat4 viewProjection;
-    float texelSize;  // Board units per shadow texel.
+    float texelSize;  // Metres per shadow texel.
     float slopeScale; // Converts a projected normal XY into depth change per texel before division by N.L.
 };
 

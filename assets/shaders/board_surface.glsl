@@ -2,7 +2,7 @@
 // then all of them share the lighting in surface_light.glsl.
 struct Fragment {
     mat2 groundGrad;   // Screen derivatives of the board XY.
-    float footprint;   // Pixel size in board units.
+    float footprint;   // Pixel size in metres.
     vec3 smoothNormal; // World space, without relief.
     vec3 eye;          // Unit directions in world space.
     vec3 light;
@@ -42,7 +42,7 @@ void growLawn(inout BoardFinish finish, Fragment f, float lawn, float coating, b
     float pressure = press.z * lawn;
     float lift = coating * (1.0 - 0.90 * pressure);
     // Tips splay away from the track. Roots, stone boundaries and marker UVs stay fixed.
-    vec2 tips = localPosition.xy - press.xy * (0.12 * scene.standardBallRadius * pressure);
+    vec2 tips = localPosition.xy - press.xy * (0.048 * pressure);
     vec3 color = finish.material.baseColor;
     vec3 normal = normalize(mix(finish.normal, f.smoothNormal, 0.80 * pressure));
     mat3 toBoard = mat3(scene.worldToBoard);

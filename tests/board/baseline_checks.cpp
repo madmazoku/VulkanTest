@@ -62,7 +62,7 @@ std::array<double, surfaceCount> surfaceAreas(const BoardMesh& mesh)
 std::vector<Measurement> summarizeBoard(std::uint32_t seed)
 {
     PhysicsSettings settings;
-    settings.terrain.relief = 1;
+    settings.terrain.relief = .4f;
     const auto level = makeRandomLevel(seed, settings);
     const BoardMesh mesh(level);
     std::vector<glm::vec2> samples;

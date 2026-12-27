@@ -273,7 +273,7 @@ void boardLoadingChecks()
                !session.fog().sameAttempt(fog),
            "A new layout replaces the vertices, the visible area and the fog");
 
-    settings.ball.radius = 2 * session.level().wallHeight;
+    settings.ball.mass = -1;
     loader.start(session.simulation(), settings);
     bool failed = false;
     try

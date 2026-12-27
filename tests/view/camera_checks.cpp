@@ -13,7 +13,7 @@ namespace
 WorldFrame tiltedWorld()
 {
     WorldFrame world;
-    world.ball.position = {1.4f, -2.2f, LevelDefinition{}.ball.radius};
+    world.ball.position = {1.4f, -2.2f, ballRadius};
     world.tiltRadians = {0.25f, -0.35f};
     return world;
 }
@@ -67,7 +67,7 @@ void framingChecks()
             const auto glassCorner = unprojectNear(flat, {1, -1});
             expect(near(screenCenter.x, ball.x) && near(screenCenter.y, ball.y) &&
                        near(screenCenter.z, boardGlassHeight(level)) && screenCenter.z > level.wallHeight &&
-                       screenCenter.z > 2 * level.ball.radius,
+                       screenCenter.z > 2 * ballRadius,
                    "the aperture is centered over the ball on the shared glass plane");
             for (float angle : {glm::radians(15.0f), glm::radians(30.0f)})
             {
@@ -180,19 +180,18 @@ void mirroredTiltChecks()
 void hillClearanceChecks()
 {
     auto hill = makePrototypeLevel();
-    hill.terrain.relief = 2.f;
+    hill.terrain.relief = TerrainSettings::maxRelief;
     hill.wallHeight = 1.25f;
-    hill.ball.radius = .60f;
-    const float summit = standardBallRadius + firstOf<StartAltar>(hill.objects)->seat().shape->heights().high;
-    expect(near(boardGlassHeight(hill), summit + 3.f * hill.ball.radius),
+    const float summit =
+        hill.terrain.amplitude() + firstOf<StartAltar>(hill.objects)->seat().shape->heights().high;
+    expect(near(boardGlassHeight(hill), summit + 3.f * ballRadius),
            "Glass clears a ball on a start hill at the highest terrain elevation");
 
     hill.wallHeight = .42f;
-    hill.ball.radius = .05f;
     WorldFrame closeUp;
-    closeUp.ball.position = {0, 0, hill.ball.radius};
+    closeUp.ball.position = {0, 0, ballRadius};
     closeUp.tiltRadians = {0, -glm::radians(60.f)};
-    const auto tilted = makeBoardCamera(1.f, hill, closeUp, {CameraMode::TiltBoard, 1.9f, {}});
+    const auto tilted = makeBoardCamera(1.f, hill, closeUp, {CameraMode::TiltBoard, 15.f, {}});
     for (float y : {-1.f, 1.f})
     {
         const auto edge = glm::inverse(tilted.board) * glm::vec4(unprojectNear(tilted, {0, y}), 1);
@@ -206,7 +205,7 @@ void tallWallChecks()
     const auto world = tiltedWorld();
     const auto ball = world.ball.position;
     auto tall = level;
-    tall.wallHeight = 6 * level.ball.radius; // Three ball diameters.
+    tall.wallHeight = 6 * ballRadius; // Three ball diameters.
     const auto tallBoard =
         makeBoardCamera(0.45f, tall, world, {CameraMode::BehindGlass, 1.9f, {0.52f, -0.52f}});
     expect(unprojectNear(tallBoard, {0, 0}).z > tall.wallHeight &&
@@ -229,7 +228,7 @@ void bounceViewChecks()
     const BoardView tiltedGlass{CameraMode::BehindGlass, 1.9f, {0, .5f}};
     const auto beforeBounce = makeBoardCamera(.45f, level, world, tiltedGlass);
     const auto duringBounce = makeBoardCamera(.45f, level, airborne, tiltedGlass);
-    const auto ballTop = project(duringBounce, airborne.ball.position + glm::vec3(0, 0, level.ball.radius));
+    const auto ballTop = project(duringBounce, airborne.ball.position + glm::vec3(0, 0, ballRadius));
     const auto floorBefore = project(beforeBounce, {glm::vec2(ball), 0});
     const auto floorDuring = project(duringBounce, {glm::vec2(ball), 0});
     expect(ballTop.z > 0 && ballTop.z < 1 && near(floorBefore.x, floorDuring.x) &&
@@ -249,7 +248,7 @@ void hopShadowChecks()
         hop.ball.position = ball;
         hop.riseAboveSupport = 0;
         const auto grounded = makeBoardCamera(.47f, level, hop, {mode, 1.25f, {}});
-        hop.riseAboveSupport = level.ball.radius;
+        hop.riseAboveSupport = ballRadius;
         hop.ball.position.z += hop.riseAboveSupport;
         const auto lifted = makeBoardCamera(.47f, level, hop, {mode, 1.25f, {}});
         const glm::vec3 floorPoint = {ball.x + 1, ball.y, 0};
@@ -264,13 +263,12 @@ void hopShadowChecks()
 
 void uphillWallChecks()
 {
-    auto small = makePrototypeLevel();
-    small.ball.radius = .15f;
+    const auto level = makePrototypeLevel();
     WorldFrame againstBoard;
-    againstBoard.ball.position = {0, small.halfSize.y - 2.f, small.ball.radius};
+    againstBoard.ball.position = {0, level.halfSize.y - 2.f, ballRadius};
     againstBoard.tiltRadians = {0, -glm::radians(60.f)};
-    const auto uphillView = makeBoardCamera(1.3f, small, againstBoard, {CameraMode::TiltBoard, 1.9f, {}});
-    const auto wallFace = project(uphillView, {0, small.halfSize.y, 1.48f});
+    const auto uphillView = makeBoardCamera(1.3f, level, againstBoard, {CameraMode::TiltBoard, 1.9f, {}});
+    const auto wallFace = project(uphillView, {0, level.halfSize.y, 1.48f});
     expect(wallFace.z > 0 && wallFace.z < 1 && std::abs(wallFace.y) < 1,
            "full tilt and closest zoom preserve the nearby uphill wall in the visible frame");
 }
@@ -303,7 +301,7 @@ void ballFramingChecks()
         expect(base.viewProjection == expanded.viewProjection,
                "level dimensions must not change ball framing");
         auto live = world;
-        live.ball.position.z = lavaHeight + level.ball.radius;
+        live.ball.position.z = lavaHeight + ballRadius;
         const BoardView view{cameraMode, 1.25f, {.2f, -.1f}};
         auto withShaft = larger;
         withShaft.holes.push_back({glm::vec2(ball), .8f});

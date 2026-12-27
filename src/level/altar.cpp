@@ -132,7 +132,7 @@ StartPlace startPlace(const LevelDefinition& level)
 {
     if (const auto* altar = firstOf<StartAltar>(level.objects))
         return {altar->seat().center, altar->seat().radius};
-    return {level.spawn, level.ball.radius};
+    return {level.spawn, ballRadius};
 }
 
 std::size_t LevelLayout::checkpointCount() const

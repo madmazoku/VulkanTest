@@ -14,7 +14,7 @@ void shadowChecks()
     for (const auto mode : {CameraMode::TiltBoard, CameraMode::BehindGlass})
     {
         WorldFrame world;
-        world.ball.position = {0, 17, level.ball.radius};
+        world.ball.position = {0, 17, ballRadius};
         const BoardView close{mode, 1.9f, {}};
         const auto camera = makeBoardCamera(9.f / 7, level, world, close);
         const auto shadow = makeShadowProjection(camera, level, world);
@@ -53,7 +53,7 @@ void shadowChecks()
         expect(near(moved.texelSize, shadow.texelSize) && glm::length(delta - glm::round(delta)) < .002f,
                "camera translation shifts the shadow grid by integer texels");
 
-        world.ball.position = {0, 0, level.ball.radius};
+        world.ball.position = {0, 0, ballRadius};
         for (const auto tilt : {glm::vec2(0), glm::vec2(-.4f, .4f), glm::vec2(1, 0)})
             for (float aspect : {.45f, 1.f, 2.4f})
                 for (float zoom : {.65f, 1.9f})

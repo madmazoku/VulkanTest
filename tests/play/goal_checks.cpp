@@ -80,9 +80,9 @@ void cupEntryChecks()
     {
         const glm::vec2 approach = goal.center - glm::vec2(goal.radius + .12f, 0);
         BallState ball;
-        ball.position = {approach, mesh.floorHeight(approach) + level.ball.radius};
+        ball.position = {approach, mesh.floorHeight(approach) + ballRadius};
         ball.velocity = {speed, 0, 0};
-        ball.angularVelocity = {0, speed / level.ball.radius, 0};
+        ball.angularVelocity = {0, speed / ballRadius, 0};
         bool entered = false, exited = false;
         for (int tick = 0; tick < 840; ++tick)
         {
@@ -111,9 +111,9 @@ void cupSeamChecks()
     const BoardMesh mesh(level);
     const glm::vec2 approach = goal.center - glm::vec2(goal.radius + .12f, 0);
     BallState ball;
-    ball.position = {approach, level.ball.radius};
+    ball.position = {approach, ballRadius};
     ball.velocity = {2, 0, 0};
-    ball.angularVelocity = {0, 2 / level.ball.radius, 0};
+    ball.angularVelocity = {0, 2 / ballRadius, 0};
 
     bool crossedCenter = false, supported = false;
     int supportedSteps = 0;

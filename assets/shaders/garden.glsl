@@ -137,7 +137,7 @@ vec3 gardenRay(vec3 ray, vec3 n) {
 
 struct GardenLight {
     vec2 transmission; // Direct light and diffuse room fill, respectively.
-    float height;      // Height of the visible part above the ground, in board units.
+    float height;      // Height of the visible part above the ground, in metres.
 };
 
 // Each segment ends at b. A zero reciprocal starts a new stroke or stamps
@@ -174,7 +174,7 @@ void coverSurface(inout GardenLight field, float height, float alpha, vec2 block
 void bladeTips(inout vec3 color, inout vec3 normal, inout GardenLight field,
                vec2 point, mat2 pixelSize, vec2 viewRay, vec2 sunRay, float lift, float lawn) {
     const float tile = 4.2;
-    float height = scene.standardBallRadius * 0.09 * lift;
+    float height = 0.036 * lift;
     vec2 base = point + pattern.gardenTransform.xy;
     mat2 grad = pixelSize / tile;
     vec4 blade = textureGrad(garden, vec3((base + height * viewRay) / tile, bladeTipLayer), grad[0], grad[1]);

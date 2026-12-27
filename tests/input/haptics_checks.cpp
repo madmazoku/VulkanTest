@@ -151,9 +151,9 @@ void wallRumbleChecks()
     auto measureWallHit = [&](float normalSpeed, float tangentSpeed)
     {
         BallState ball;
-        ball.position = {level.halfSize.x - level.ball.radius, 0, level.ball.radius};
+        ball.position = {level.halfSize.x - ballRadius, 0, ballRadius};
         ball.velocity = {normalSpeed, tangentSpeed, 0};
-        ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), ball.velocity) / level.ball.radius;
+        ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), ball.velocity) / ballRadius;
         const auto contacts = advanceBall(mesh, level, ball, {}, BoardSimulation::stepSeconds);
         world.floorContact = contacts.floor;
         BallHaptics feedback;

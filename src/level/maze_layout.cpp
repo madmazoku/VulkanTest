@@ -45,7 +45,10 @@ float distanceTo(glm::vec2 p, const MazeSegment& e)
 namespace
 {
 constexpr int rooms = 30;
-constexpr float laneRadius = .95f; // The widest supported ball has radius 0.60.
+constexpr float laneRadius = .95f; // Kept clear on both sides of every passage.
+constexpr float minPitRadius = .85f;
+static_assert(laneRadius > ballRadius && minPitRadius * throatScale > ballRadius);
+
 struct Portal
 {
     int first, second;
@@ -267,7 +270,7 @@ bool build(LevelLayout& level, std::mt19937& rng)
 
     for (int i = 0; i < 1600 && level.holes.size() < count; ++i)
     {
-        const float radius = .85f + randomUnit(rng) * .38f;
+        const float radius = minPitRadius + randomUnit(rng) * .38f;
         const float margin = radius + 1.f;
         const glm::vec2 p =
             (glm::vec2{randomUnit(rng), randomUnit(rng)} * 2.f - 1.f) * (level.halfSize - margin);

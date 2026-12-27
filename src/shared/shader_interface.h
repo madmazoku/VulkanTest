@@ -22,6 +22,9 @@ using glm::vec4;
 #define SHARED_CONST const
 #endif
 
+// The ball never changes its size. In metres, like every length on the board.
+SHARED_CONST float ballRadius = 0.40f;
+
 // Board surfaces in drawing order. The values index BoardSurface.
 SHARED_CONST int surfaceFloor = 0;
 SHARED_CONST int surfaceFrame = 1;
@@ -104,10 +107,10 @@ struct MaterialRegion
     float reserved;
 };
 
-// How to read the visibility mask. Distances are in board units.
+// How to read the visibility mask. Distances are in metres.
 struct SightMapping
 {
-    vec2 scale;          // Texture coordinates per board unit.
+    vec2 scale;          // Texture coordinates per metre.
     float wallHalfWidth; // Full visibility up to this distance from the visible area.
     float reach;         // No direct visibility beyond it. The mask stores distances as fractions of it.
 };
@@ -127,7 +130,7 @@ struct TrailBounds
 };
 
 // Shared by every draw of the main pass. Material and marker colors are linear.
-// Flags are 0 or 1. Lengths are in board units.
+// Flags are 0 or 1. Lengths are in metres.
 struct SceneData
 {
     // Camera and light.
@@ -135,7 +138,7 @@ struct SceneData
     mat4 lightViewProjection;
     mat4 worldToBoard;
     vec3 lightDirection;   // World-space direction towards the light.
-    float shadowTexelSize; // World units.
+    float shadowTexelSize; // Metres.
     vec3 eye;
     float shadowSlopeScale; // Receiver slope to depth offset.
     vec3 roomUp;
@@ -143,7 +146,6 @@ struct SceneData
 
     // Board and floor.
     vec2 boardSize;
-    float standardBallRadius;
     float lavaLevel;
     float smoothResistance; // Rolling resistance of each finish.
     float roughResistance;
@@ -156,7 +158,8 @@ struct SceneData
     float wallHeight;
     float throatScale;    // Radius of the throat of a pit, in pit radii.
     float lavaLightReach; // In pit radii.
-    float contactScale;   // Texture coordinates of the contact map per board unit.
+    float contactScale;   // Texture coordinates of the contact map per metre.
+    float reserved;
     MaterialRegion materialRegions[materialRegionCount];
     AltarData altars[altarSiteCount];
     SightMapping sight;
@@ -175,7 +178,7 @@ struct SceneData
 
     // Ball.
     vec3 ballCenter;  // In board space.
-    float ballRadius; // Zero disables the shadow and reflections of the ball.
+    float ballRadius; // The constant, or zero to disable the shadow and reflections of the ball.
     vec3 ballColor;
     int ballPanels; // Flag: football panels.
     float ballRoughness;

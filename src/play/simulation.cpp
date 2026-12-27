@@ -6,9 +6,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
-#include <glm/vector_relational.hpp>
 #include <span>
-#include <stdexcept>
 #include <utility>
 
 namespace vt
@@ -60,7 +58,7 @@ BoardSimulation::BoardSimulation(LevelDefinition level)
 void BoardSimulation::reset(LevelDefinition level)
 {
     validateLevel(level);
-    const glm::vec2 limits = level.halfSize - level.ball.radius;
+    const glm::vec2 limits = level.halfSize - ballRadius;
     level.spawn = glm::clamp(level.spawn, -limits, limits);
     validatePlacement(level);
     if (!mesh_ || !mesh_->matches(level))
@@ -92,29 +90,25 @@ void BoardSimulation::reset(LevelDefinition level)
 void BoardSimulation::spawnBall(glm::vec2 spawn)
 {
     frame_.ball = {};
-    frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + level_.ball.radius);
+    frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + ballRadius);
     frame_.lavaContactTick.reset();
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = frame_.ball.position.z;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
-    frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.floorContact);
+    frame_.grassTrail.update(frame_.tick, frame_.floorContact);
 }
 
 void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
 {
     auto candidate = level_;
     candidate.setPhysicsSettings(settings);
-    const float radius = candidate.ball.radius;
-    if (radius >= candidate.wallHeight ||
-        glm::any(glm::greaterThan(glm::abs(startPlace(candidate).center) + radius, candidate.halfSize)))
-        throw std::invalid_argument("The ball does not fit at the start or inside the walls.");
     reset(candidate);
 }
 
 float BoardSimulation::hopSpeed() const
 {
     // A button gives the same 1.5-radius rise as a full flick on level ground (v^2 = 2gh).
-    return std::sqrt(3.f * gravity * level_.ball.radius);
+    return std::sqrt(3.f * gravity * ballRadius);
 }
 
 StepEvents BoardSimulation::step(const StepInput& input)
@@ -146,7 +140,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
         events.add(BallImpact(contacts.impactImpulse, contacts.impactTarget));
     if (!frame_.falling && contacts.landing)
         events.add(BallLanded());
-    frame_.grassTrail.update(frame_.tick, level_.ball.radius, frame_.falling ? std::nullopt : contacts.floor,
+    frame_.grassTrail.update(frame_.tick, frame_.falling ? std::nullopt : contacts.floor,
                              frame_.falling ? std::nullopt : contacts.landing);
     updateObjects(events);
     return events;
@@ -168,7 +162,7 @@ void BoardSimulation::updateSupport()
 void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
 {
     const glm::vec3 current = frame_.ball.position;
-    const float contactHeight = lavaHeight + level_.ball.radius;
+    const float contactHeight = lavaHeight + ballRadius;
     if (previous.z <= contactHeight || current.z > contactHeight)
         return;
     const float fraction = (previous.z - contactHeight) / (previous.z - current.z);

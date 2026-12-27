@@ -51,7 +51,7 @@ BoardCamera makeGlassCamera(float aspect, const LevelDefinition& level, glm::vec
     // Screen coordinates share the board's axes. Put the glass above the highest visible surface.
     const float glassHeight = boardGlassHeight(level);
     const glm::vec3 screen(focus, glassHeight);
-    const float neutralEyeDistance = std::max(distance - (glassHeight - level.ball.radius), 1.0f);
+    const float neutralEyeDistance = std::max(distance - (glassHeight - ballRadius), 1.0f);
     const glm::vec2 halfScreen = neutralEyeDistance * tanHalfFov * glm::vec2(aspect, 1);
 
     // The two calibrated angles describe slopes against the screen normal. Recover their common
@@ -130,7 +130,7 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
     // a caster outside the camera projects to the same light XY as its shadow.
     const auto lightView = glm::lookAtRH(glm::vec3(0), -camera.lightDirection, camera.lightUp);
     const float bottom = std::min(lavaHeight, objectHeights(level.objects).low - level.terrain.amplitude());
-    const float top = std::max(boardTop(level), world.ball.position.z + level.ball.radius);
+    const float top = std::max(boardTop(level), world.ball.position.z + ballRadius);
     const float radius = glm::length(glm::vec3(level.halfSize + boardWallThickness, std::max(top, -bottom)));
     const auto projection = [&](glm::vec2 center, float halfSpan)
     {
@@ -167,7 +167,7 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
     constexpr float margin = 4;
     // A floor probe reaches 1.55 * 2 radii from its receiver. Keep the same
     // direct light for nearby secondary sources when they leave the viewport.
-    const float bounceReach = 3.1f * std::max(standardBallRadius, level.ball.radius);
+    const float bounceReach = 3.1f * ballRadius;
     constexpr float bounceCoverage = .94f; // diffuseSource edge fade begins here.
     const float halfSpan = (.5f * float(std::max(high.x - low.x, high.y - low.y)) + bounceReach) /
                            bounceCoverage * shadowSize / (shadowSize - 2 * margin);
@@ -179,7 +179,7 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefi
 HeatColumn makeHeatColumn(glm::vec2 tiltRadians)
 {
     const auto up = glm::transpose(glm::mat3(tiltMatrix(tiltRadians))) * glm::vec3(0, 0, 1);
-    return {up * (3.f * standardBallRadius), 2.25f * standardBallRadius};
+    return {up * 1.2f, .9f};
 }
 
 glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column)
@@ -203,7 +203,7 @@ glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius
 
 float boardGlassHeight(const LevelDefinition& level)
 {
-    return boardTop(level, 2.f * level.ball.radius) + level.ball.radius;
+    return boardTop(level, 2.f * ballRadius) + ballRadius;
 }
 
 float defaultBoardZoom(float width, float height)
@@ -226,13 +226,13 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
     const float tanHalfFov = std::tan(verticalFov * 0.5f);
     // At neutral and unit zoom, the ball spans about 8% of the viewport's shorter side.
     constexpr float ballFraction = .08f;
-    const float halfHeight = level.ball.radius / (ballFraction * view.zoom * std::min(aspect, 1.0f));
+    const float halfHeight = ballRadius / (ballFraction * view.zoom * std::min(aspect, 1.0f));
     const float distance = halfHeight / tanHalfFov;
     const glm::vec3 focus = world.falling ? world.fallOrigin : world.ball.position;
     if (view.mode == CameraMode::BehindGlass)
     {
         return makeGlassCamera(aspect, level, glm::vec2(focus), view.viewingTilt, distance, tanHalfFov,
-                               focus.z + level.ball.radius);
+                               focus.z + ballRadius);
     }
 
     BoardCamera camera;
@@ -250,8 +250,7 @@ BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const Wo
         nearPlane * tanHalfFov * glm::dot(glm::abs(glm::vec2(verticalInBoard)), glm::vec2(aspect, 1));
     const float minDistance =
         nearPlane + (boardTop(level) - targetOnBoard.z + nearTilt + .01f) / verticalInBoard.z;
-    const float ballClearance =
-        glm::dot(verticalInBoard, focus - targetOnBoard) + level.ball.radius + nearPlane;
+    const float ballClearance = glm::dot(verticalInBoard, focus - targetOnBoard) + ballRadius + nearPlane;
     const float eyeDistance = std::max({distance, minDistance, ballClearance});
     camera.eye = target + glm::vec3(0, 0, eyeDistance);
     auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, nearPlane, eyeDistance + 40.0f);

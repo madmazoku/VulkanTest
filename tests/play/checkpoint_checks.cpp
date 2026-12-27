@@ -110,7 +110,7 @@ void checkpointSwitchingChecks()
         board.step({{}, 25});
     expect(board.frame().respawns == 1 && board.frame().activeCheckpoint == 1 &&
                board.frame().ball.position ==
-                   glm::vec3(second, board.mesh()->floorHeight(second) + level.ball.radius),
+                   glm::vec3(second, board.mesh()->floorHeight(second) + ballRadius),
            "After the fall, the ball respawns at the most recently activated checkpoint");
     expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
            "Checkpoint respawn preserves the clock and accumulated losses");

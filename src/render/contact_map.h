@@ -22,7 +22,7 @@ class ContactMap
     {
         return images_[0].descriptor();
     }
-    // Texture coordinates per board unit.
+    // Texture coordinates per metre.
     float scale() const
     {
         return scale_;

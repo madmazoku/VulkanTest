@@ -1,3 +1,4 @@
+#include "board/terrain_relief.h"
 #include "board_checks.h"
 #include "level/altar.h"
 #include "play/simulation.h"
@@ -25,7 +26,7 @@ void altarChecks()
                      std::make_shared<GoalAltar>(glm::vec2(4, -4)),
                      std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
                      std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
-    for (const float relief : {0.f, 2.f})
+    for (const float relief : {0.f, TerrainSettings::maxRelief})
     {
         level.terrain = {relief, TerrainSettings::minScale};
         const BoardMesh mesh(level);
@@ -55,8 +56,7 @@ void altarChecks()
                                                                   site.socketRadius() + .0001f;
                                                        }))
                 {
-                    constexpr float step = .5f * standardBallRadius;
-                    local &= glm::distance(p, glm::round(p / step) * step) < .0001f;
+                    local &= glm::distance(p, glm::round(p / terrainSpacing) * terrainSpacing) < .0001f;
                 }
             }
             padFaces += onPad;
@@ -171,7 +171,7 @@ void altarRuneChecks()
     BoardSimulation runeSim(makeRandomLevel(913));
     const auto initialPhrases = altarRunePhrases(runeSim.level().floorPatternSeed);
     auto modified = runeSim.level().physicsSettings();
-    modified.terrain.relief = 1.2f;
+    modified.terrain.relief = .48f;
     runeSim.restartWithPhysics(modified);
     expect(altarRunePhrases(runeSim.level().floorPatternSeed) == initialPhrases,
            "Altar rune phrases must survive restarts and physics changes");

@@ -27,7 +27,7 @@ BallState rolling(glm::vec3 position, glm::vec3 velocity)
     BallState ball;
     ball.position = position;
     ball.velocity = velocity;
-    ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), velocity) / LevelDefinition{}.ball.radius;
+    ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), velocity) / ballRadius;
     return ball;
 }
 } // namespace
@@ -41,7 +41,7 @@ void spinDecayChecks()
     for (float sign : {-1.f, 1.f})
     {
         BallState top;
-        top.position = {0, -4, level.ball.radius};
+        top.position = {0, -4, ballRadius};
         top.angularVelocity.z = sign * 8.f;
         bool dissipative = true;
         int stopped = 0;
@@ -68,7 +68,7 @@ void spinDecayChecks()
         frictionless.ball.material = {0, 0, 0, 0};
         frictionless.surfaces[0] = {0, 0, 0, 0};
         BallState top;
-        top.position = {0, -4, level.ball.radius};
+        top.position = {0, -4, ballRadius};
         top.angularVelocity.z = 8;
         for (int tick = 0; tick < 120; ++tick)
             advanceBall(plane, frictionless, top, gravity, dt);
@@ -82,16 +82,16 @@ void slidingChecks()
     const BoardMesh plane(level);
     // Start on the floor without spin, so slip and translation are initially independent.
     BallState sliding;
-    sliding.position = {-4, -2, level.ball.radius};
+    sliding.position = {-4, -2, ballRadius};
     sliding.velocity = {2, 0, 0};
     advanceBall(plane, level, sliding, gravity, dt);
     expect(sliding.velocity.x > 1.8f && sliding.angularVelocity.y > 0 &&
-               sliding.angularVelocity.y * level.ball.radius < .1f,
+               sliding.angularVelocity.y * ballRadius < .1f,
            "Kinetic friction spins the sphere up gradually");
     for (int i = 0; i < 100; ++i)
         advanceBall(plane, level, sliding, gravity, dt);
     expect(sliding.velocity.x > .5f &&
-               std::abs(sliding.velocity.x - sliding.angularVelocity.y * level.ball.radius) < 1e-4f,
+               std::abs(sliding.velocity.x - sliding.angularVelocity.y * ballRadius) < 1e-4f,
            "Sliding converges to rolling at the contact point");
 }
 
@@ -99,8 +99,8 @@ void floorMaterialChecks()
 {
     const auto level = contactLevel();
     const BoardMesh plane(level);
-    auto floorBall = rolling({-1, -3, level.ball.radius}, {1, 0, 0});
-    auto gripBall = rolling({-1, 2, level.ball.radius}, {1, 0, 0});
+    auto floorBall = rolling({-1, -3, ballRadius}, {1, 0, 0});
+    auto gripBall = rolling({-1, 2, ballRadius}, {1, 0, 0});
     std::optional<FloorContact> floor, grip;
     for (int i = 0; i < 120; ++i)
     {
@@ -131,8 +131,7 @@ void wallImpactChecks()
     impact.angularVelocity = {0, 0, 2};
     const auto kineticEnergy = [&](const BallState& body)
     {
-        const float inertia =
-            level.ball.mass * level.ball.inertiaRatio * level.ball.radius * level.ball.radius;
+        const float inertia = level.ball.mass * level.ball.inertiaRatio * ballRadius * ballRadius;
         return .5f * (level.ball.mass * glm::dot(body.velocity, body.velocity) +
                       inertia * glm::dot(body.angularVelocity, body.angularVelocity));
     };
@@ -144,7 +143,7 @@ void wallImpactChecks()
            "A fast oblique hit resolves before the wall and advances the residual time");
     const auto wallImpact = [&](const LevelDefinition& settings, glm::vec3 velocity)
     {
-        auto ball = rolling({level.halfSize.x - level.ball.radius - .001f, 0, .42f}, velocity);
+        auto ball = rolling({level.halfSize.x - ballRadius - .001f, 0, .42f}, velocity);
         return advanceBall(plane, settings, ball, {}, dt).impactImpulse;
     };
     const float headOn = wallImpact(level, {4, 0, 0});
@@ -162,20 +161,20 @@ void steadyContactChecks()
 {
     const auto level = contactLevel();
     const BoardMesh plane(level);
-    auto landing = rolling({0, -3, level.ball.radius + .001f}, {0, 0, -2});
+    auto landing = rolling({0, -3, ballRadius + .001f}, {0, 0, -2});
     const auto rebound = advanceBall(plane, level, landing, {}, dt);
     expect(!rebound.floor && rebound.impactImpulse > 0 && landing.velocity.z > 0,
            "A rebound reports impact even when the final pose is airborne");
     expect(advanceBall(plane, level, landing, {}, dt).impactImpulse == 0,
            "A step after rebound does not replay the collision");
-    auto pressed = rolling({level.halfSize.x - level.ball.radius, 0, level.ball.radius}, {0, 0, 0});
+    auto pressed = rolling({level.halfSize.x - ballRadius, 0, ballRadius}, {0, 0, 0});
     float pressingImpulse = 0;
     for (int i = 0; i < 120; ++i)
         pressingImpulse =
             std::max(pressingImpulse, advanceBall(plane, level, pressed, {3, 0, -9}, dt).impactImpulse);
     expect(pressingImpulse == 0, "Sustained pressure against the floor and wall generates no impacts");
 
-    auto alongWall = rolling({level.halfSize.x - level.ball.radius, -3, level.ball.radius}, {0, 6, 0});
+    auto alongWall = rolling({level.halfSize.x - ballRadius, -3, ballRadius}, {0, 6, 0});
     float grazingImpulse = 0;
     for (int i = 0; i < 60; ++i)
         grazingImpulse =
@@ -188,27 +187,27 @@ void cornerContactChecks()
 {
     const auto level = contactLevel();
     const BoardMesh plane(level);
-    auto corner = rolling({11.58f, 5.58f, level.ball.radius}, {5, 5, 0});
+    auto corner = rolling({11.58f, 5.58f, ballRadius}, {5, 5, 0});
     for (int i = 0; i < 120; ++i)
         advanceBall(plane, level, corner, {3, 3, -9}, dt);
     expect(corner.position.x <= 11.6001f && corner.position.y <= 5.6001f &&
-               corner.position.z >= level.ball.radius - 1e-4f,
+               corner.position.z >= ballRadius - 1e-4f,
            "Multiple floor and wall contacts retain a valid pose");
     // The support point of the rounded corner is a real convex vertex of the sweep.
     const glm::vec3 diagonal = glm::normalize(glm::vec3(1));
     const auto vertex =
         *std::ranges::max_element(plane.vertices(), {}, [&](glm::vec3 p) { return glm::dot(p, diagonal); });
     BallState vertexHit;
-    vertexHit.position = vertex + diagonal * (level.ball.radius + .25f);
+    vertexHit.position = vertex + diagonal * (ballRadius + .25f);
     vertexHit.velocity = -100.0f * diagonal;
     advanceBall(plane, level, vertexHit, {}, dt);
     expect(glm::dot(vertexHit.velocity, diagonal) > 35 &&
                glm::length(glm::cross(vertexHit.velocity, diagonal)) < .01f,
            "A swept vertex impact uses the sphere-to-vertex normal");
     BallState overlap;
-    overlap.position.z = level.ball.radius - .003f;
+    overlap.position.z = ballRadius - .003f;
     advanceBall(plane, level, overlap, gravity, dt);
-    expect(std::abs(overlap.position.z - level.ball.radius) < 1e-5f && glm::length(overlap.velocity) < 1e-5f,
+    expect(std::abs(overlap.position.z - ballRadius) < 1e-5f && glm::length(overlap.velocity) < 1e-5f,
            "An initial shallow penetration is recovered without launching the ball");
 }
 
@@ -235,7 +234,7 @@ void openingChecks()
     {
         level.holes = {{{0, 0}, radius}};
         const BoardMesh mesh(level);
-        auto crossing = rolling({-radius - .1f, 0, level.ball.radius}, {6, 0, 0});
+        auto crossing = rolling({-radius - .1f, 0, ballRadius}, {6, 0, 0});
         bool airborne = false, recovered = false, touchedThroat = false;
         for (int i = 0; i < 230; ++i)
         {
@@ -291,14 +290,14 @@ void floorSeamChecks()
     auto smoothLevel = makePrototypeLevel();
     smoothLevel.holes = {};
     const BoardMesh smoothMesh(smoothLevel);
-    auto smooth = rolling({-6, -6, level.ball.radius}, {0, 5, 0});
+    auto smooth = rolling({-6, -6, ballRadius}, {0, 5, 0});
     auto tessellated = smooth;
     for (int i = 0; i < 240; ++i)
     {
         advanceBall(smoothMesh, smoothLevel, smooth, gravity, dt);
         advanceBall(withSeams, level, tessellated, gravity, dt);
         expect(std::abs(tessellated.velocity.z) < 1e-5f &&
-                   std::abs(tessellated.position.z - level.ball.radius) < 1e-5f,
+                   std::abs(tessellated.position.z - ballRadius) < 1e-5f,
                "Crossing a coplanar seam never creates a vertical kick");
     }
     expect(glm::distance(tessellated.position, smooth.position) < 1e-4f,

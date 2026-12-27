@@ -117,7 +117,7 @@ void drawMeasurements(const StatusView& view)
                 glm::length(view.world.ball.angularVelocity));
     ImGui::Text("Spin Z %+.2f rad/s", view.world.ball.angularVelocity.z);
     if (!view.world.floorContact && !view.world.falling)
-        ImGui::Text("Airborne | Rise %.2f u", view.world.riseAboveSupport);
+        ImGui::Text("Airborne | Rise %.2f m", view.world.riseAboveSupport);
     ImGui::EndGroup();
     const auto low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
     const auto gap = ImGui::GetStyle().ItemSpacing;

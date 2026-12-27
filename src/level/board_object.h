@@ -39,7 +39,7 @@ class BoardObject
     {
         return seat_;
     }
-    // The complete silhouette, in board units. Walls, holes and flowers keep out of it.
+    // The complete silhouette, in metres. Walls, holes and flowers keep out of it.
     float outerRadius() const
     {
         return outerRadius_;

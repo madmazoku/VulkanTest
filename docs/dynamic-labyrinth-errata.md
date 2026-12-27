@@ -710,7 +710,7 @@ introducing real-time swaps. Retain explicit circular fixtures and Classic cover
    from the surrounding burned ground.
 
 **Check.** Use a circle, tangent pair, figure eight, concave chain, narrow neck and
-near-wall cut. Sweep supported radii, relief and approach speeds. Compare the collision
+near-wall cut. Sweep relief and approach speeds. Compare the collision
 boundary, shadows, lava contact and visible outline. Keep the existing seeded maze
 tests meaningful. Inspect a merged pool in a grazing view and during a fall.
 
@@ -861,11 +861,11 @@ the same spot and confirm old lights, cracks, heat sources and collision disappe
 1. **Raised outcome.** Some hot, large or merged pools may grow into a mass following
    the former pool footprint. Vary the heights of individual hexagonal columns slightly.
    Keep the top below the actual virtual glass and high enough to block the supported
-   jump and shock envelope over adjacent terrain. Check the variable ball radius,
+   jump and shock envelope over adjacent terrain. Check
    tilt and local relief. Choose a walkable bowl if growth traps the ball, intersects
    it, exceeds the height budget or invalidates a required route.
 2. **Obstacle behavior.** Use a shared hex grid fixed to the board. Try 0.50–0.60
-   board units across flats, independent of the selected ball radius. Remove whole
+   metres across flats. Remove whole
    columns on a hit, regroup and reuse 4A for clearance, routes, collision and sight
    along the new exterior. Preserve intact single columns unless they create traps.
    Keep direct damage inside the warning. Extra cleanup leaves safe crust or debris.
@@ -997,12 +997,12 @@ They are **proposals for measurement**. Record results before treating them as d
 | Warning and grace | 1.6 s small, 2.4 s big, about 3.5 s after respawn | Escape at normal speed, visibility in both cameras and no hidden deadline |
 | Shock | Strongest just outside the outline, fade over several ball radii | A clear hop with no repeated airborne lift, wall escape or constant rumble |
 | Pit geometry | 2–4 lobes, smooth union near 0.40 board units, 8 lip bands | Usable throats, stable normals, continuous contacts and render cost |
-| Breach | Existing wall width 0.36 units, aim for a clear 1.90-unit lane when feasible | Check full swept clearance. The original 1.35 leaves just 0.075 per side at radius 0.60 |
+| Breach | Existing wall width 0.36 units, aim for a clear 1.90-unit lane when feasible | Check full swept clearance. The original 1.35 leaves 0.275 per side |
 | Masonry cleanup | Try minimum thickness 0.36–0.45 units and area 0.25–0.50 square units | Preserve substantial pieces, remove thin shards and avoid unplayable slots. Whole basalt columns use the 5B rule |
 | Maze complexity | Compare the original 30% per-hit shortcut and 55% remaining wall area ideas | Track cumulative start/save-to-goal routes as well. Neither heuristic guarantees playability |
 | Thermal lifetime | Try 0.55–1.45 times an independent nominal lifetime | Test localized reheating, long chains and pool count at several intervals |
 | Cooling and motion | 2 s warning surge, 0.8 s quench, 0.28 s collapse, 0.35 s growth | One clear gameplay transition with consistent support, shadows, effects and lethal state |
-| Basalt profile | Explore 4.5–5.5 standard radii for tops, starting from a standard radius of 0.40 units | Verify actual glass clearance and reachable height. A 20° basin is unsafe to assume climbable at 5° maximum tilt |
+| Basalt profile | Explore 1.8–2.2 m for tops | Verify actual glass clearance and reachable height. A 20° basin is unsafe to assume climbable at 5° maximum tilt |
 | Atmosphere | Try 128–192 nearby agents, subtle warm fill and selective loss of saturation | Measure overdraw, movement, visual noise and signal clarity on the phone |
 
 **Resolve at the relevant review.** Choose the safe fallback for a late route conflict

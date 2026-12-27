@@ -61,7 +61,7 @@ void convectionChecks()
 {
     LevelDefinition level;
     WorldFrame world;
-    world.ball.position = {0, 0, level.ball.radius};
+    world.ball.position = {0, 0, ballRadius};
     const glm::vec3 mouth{.42f, -.81f, .17f};
     constexpr float radius = 1.f;
     for (const auto tilt : {glm::vec2(0), glm::vec2(-.4f, .4f), glm::vec2(1, 0)})
@@ -70,7 +70,7 @@ void convectionChecks()
         const auto column = makeHeatColumn(tilt);
         const auto tilted = makeBoardCamera(1, level, world, {});
         const auto roomRise = glm::mat3(tilted.board) * column.rise;
-        expect(glm::distance(roomRise, glm::vec3(0, 0, 3 * standardBallRadius)) < .0001f,
+        expect(glm::distance(roomRise, glm::vec3(0, 0, 1.2f)) < .0001f,
                "air rises vertically in the room even on a tilted board");
         for (const auto mode : {CameraMode::TiltBoard, CameraMode::BehindGlass})
             for (float aspect : {.45f, 2.4f})

@@ -13,7 +13,7 @@ void layoutMeshChecks()
     for (std::uint32_t i = 0; i < 128; ++i)
     {
         const std::uint32_t seed = i * 1812433253u;
-        for (const float relief : {0.f, 2.f})
+        for (const float relief : {0.f, TerrainSettings::maxRelief})
         {
             PhysicsSettings settings;
             settings.terrain = {relief, TerrainSettings::minScale};
@@ -24,7 +24,7 @@ void layoutMeshChecks()
             }
             catch (const std::exception& error)
             {
-                std::fprintf(stderr, "Layout seed %u, relief %.0f: %s\n", static_cast<unsigned>(seed), relief,
+                std::fprintf(stderr, "Layout seed %u, relief %.1f: %s\n", static_cast<unsigned>(seed), relief,
                              error.what());
                 expect(false, "Every sampled seed must produce a mesh");
             }

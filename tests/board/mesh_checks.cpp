@@ -86,7 +86,7 @@ void meshChecks()
                std::includes(floorEdges.begin(), floorEdges.end(), lipEdges.begin(), lipEdges.end()),
            "The floor and bevel share indexed edges around each hole");
 
-    const float radius = level.ball.radius;
+    const float radius = ballRadius;
     const auto compareWithBruteForce = [&](glm::vec3 start, glm::vec3 end)
     {
         const auto minimum = glm::min(start, end) - radius;
@@ -145,7 +145,7 @@ void meshChecks()
 void floorPatchChecks()
 {
     LevelDefinition stitched;
-    stitched.terrain = {1, 8};
+    stitched.terrain = {.4f, 3.2f};
     stitched.holes = {{{-2, -1.1f}, .85f}, {{-.6f, .12f}, .83f}, {{2.1f, 2}, .76f}};
     checkFloorEdges(stitched);
     // A lip vertex lies on the diagonal of a flat cell. A second opening
@@ -153,7 +153,7 @@ void floorPatchChecks()
     stitched.terrain = {};
     stitched.holes = {{{.1f, -.4f}, .5f}, {{-1.7207413f, -1.6956482f}, .870012f}};
     checkFloorEdges(stitched);
-    stitched.terrain = {2, TerrainSettings::minScale};
+    stitched.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
     stitched.holes = {{{-.3f, .1f}, .5f}};
     checkFloorEdges(stitched);
 }

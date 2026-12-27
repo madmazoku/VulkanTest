@@ -100,7 +100,7 @@ void BallHaptics::update(const InputFrame& input, const WorldFrame& world, const
         stop();
         target_ = selected;
     }
-    // A default ball hitting a border at 10 units/s still fits in the linear motor range.
+    // A default ball hitting a border at 10 m/s still fits in the linear motor range.
     constexpr float fullImpactImpulse = 6.f;
     constexpr Uint32 rollingPauseMs = 45;
     const float strengthAtImpact = std::clamp(impactImpulse / fullImpactImpulse, 0.f, 1.f);

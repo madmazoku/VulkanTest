@@ -19,12 +19,11 @@ void PhysicsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSett
         ImGui::SliderFloat(label, &value, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp);
         widgets.noteUse();
     };
-    slider("Terrain relief", draft.terrain.relief, 0, 2, "%.2f R");
+    slider("Terrain relief", draft.terrain.relief, 0, TerrainSettings::maxRelief, "%.2f m");
     slider("Feature size", draft.terrain.scale, TerrainSettings::minScale, TerrainSettings::maxScale,
-           "%.1f R");
+           "%.1f m");
     ImGui::Text("Applied max terrain slope: %.1f deg", view.appliedMaxSlope);
     slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
-    slider("Ball radius", draft.ball.radius, .15f, .60f, "%.2f u");
     slider("Inertia ratio", draft.ball.inertiaRatio, .10f, 1.0f, "%.2f");
     constexpr const char* materials[] = {"Ball", "Smooth floor", "Border",
                                          "Hole", "Rough floor",  "Cup bottom"};

@@ -80,6 +80,6 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
 }
 
 vec3 reliefColor(vec3 color, float z) {
-    float elevation = clamp(z / scene.standardBallRadius, -1.0, 1.0);
+    float elevation = clamp(z / 0.4, -1.0, 1.0);
     return color * (vec3(1.0) + vec3(0.17, 0.115, 0.052) * elevation);
 }

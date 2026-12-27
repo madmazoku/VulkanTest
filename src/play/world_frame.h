@@ -29,7 +29,7 @@ struct WorldFrame
     BallState ball;
     std::optional<FloorContact> floorContact;
     GrassTrail grassTrail;
-    float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in board units.
+    float riseAboveSupport = 0; // Ball-center rise above the last floor contact, in metres.
     glm::vec2 tiltRadians{0};
     GoalState goal = GoalState::Outside;
     float goalHold = 0; // Fraction of required time settled at the center.

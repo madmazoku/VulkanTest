@@ -12,7 +12,7 @@ enum class BoardMaterial : std::uint8_t;
 // Quintic Hermite weight. Its slope and curvature vanish at both joins.
 float smootherStep(float t);
 
-// How a surface meets its rim. Derivatives point outward from the centre, in board units.
+// How a surface meets its rim. Derivatives point outward from the centre, in metres.
 struct SeatEdge
 {
     float height = 0;
@@ -27,7 +27,7 @@ struct HeightRange
 };
 
 // The surface an object brings into the floor. Any smooth shape will do: a hill, a cup or a saddle.
-// Heights are measured from the slab and offsets from the centre of the seat, in board units.
+// Heights are measured from the slab and offsets from the centre of the seat, in metres.
 class SeatShape
 {
   public:
@@ -58,12 +58,12 @@ struct FloorSeat
 
     // The apron starts exactly at the stone rim.
     static constexpr float apronWidth = .42f;
-    // Radius of the cut in the floor, in board units.
+    // Radius of the cut in the floor, in metres.
     float socketRadius() const
     {
         return (rim + apronWidth) * radius;
     }
-    // Height of the slab above the levelled ground, in board units.
+    // Height of the slab above the levelled ground, in metres.
     float rise() const
     {
         return .060f * radius;

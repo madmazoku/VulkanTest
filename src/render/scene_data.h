@@ -18,7 +18,7 @@ glm::vec4 appearance(BoardMaterial material); // The shader finish is in alpha.
 
 // From 0 to 1 while the ball is held on the checkpoint, and 1 while it is active.
 float checkpointProgress(const WorldFrame& world, std::size_t index);
-bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world);
+bool ballAboveLava(const WorldFrame& world);
 
 // What the shaders need to know about the passes that run before the scene.
 struct ScenePassInputs

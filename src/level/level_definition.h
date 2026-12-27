@@ -23,9 +23,12 @@ struct ContactMaterial
     float restitution = .8f;
 };
 
-inline constexpr float standardBallRadius = .40f;
+// Lengths are in metres, times in seconds. Boards are built for a ball of this size.
+using gpu::ballRadius;
 inline constexpr unsigned boardTicksPerSecond = 120;
-inline constexpr float lavaHeight = -4.5f * standardBallRadius;
+inline constexpr float lavaHeight = -1.8f;
+inline constexpr float defaultWallHeight = 2.f;
+static_assert(defaultWallHeight > 2.5f * ballRadius, "A hop lifts the ball by 1.5 radii, below the wall top");
 inline constexpr float cupMaterialRadiusFactor = gpu::goalChannelRadius;
 inline constexpr float throatScale = .84f;
 inline constexpr float holeBevelDepth = .28f;
@@ -33,9 +36,8 @@ inline constexpr int holeCircleHalfSegments = 32;
 
 struct BallSpec
 {
-    float radius = standardBallRadius;
     float mass = 0.43f;
-    float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * radius squared).
+    float inertiaRatio = 2.0f / 3.0f; // Moment of inertia / (mass * ballRadius squared).
     ContactMaterial material;
 };
 
@@ -71,13 +73,14 @@ inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
 
 struct TerrainSettings
 {
-    static constexpr float minScale = 6, maxScale = 32;
-    float relief = 0; // Total background relief, in standard ball radii.
-    float scale = 12; // Perlin lattice spacing, in standard ball radii.
+    static constexpr float maxRelief = .8f;
+    static constexpr float minScale = 2.4f, maxScale = 12.8f;
+    float relief = 0;   // From the lowest to the highest ground.
+    float scale = 4.8f; // Perlin lattice spacing.
 
     float amplitude() const
     {
-        return .5f * relief * standardBallRadius;
+        return .5f * relief;
     }
     bool operator==(const TerrainSettings&) const = default;
 };
@@ -163,7 +166,7 @@ struct LevelLayout
     glm::vec2 spawn{-2.5f, -3.5f}; // Where the ball appears on a board without a start altar.
     BoardObjects objects;          // Everything fixed to the board. The order is stable.
     std::shared_ptr<const MazeLayout> maze;
-    float wallHeight = 5 * standardBallRadius;
+    float wallHeight = defaultWallHeight;
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};

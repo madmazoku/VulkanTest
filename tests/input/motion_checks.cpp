@@ -42,7 +42,7 @@ float replayLift(Vec3 neutral, Vec3 direction, float amplitude, int samplesPerFr
                         std::exchange(input.liftSpeed, 0.f)});
             airTicks = board.frame().floorContact ? 0 : airTicks + 1;
             longestFlight = std::max(longestFlight, airTicks);
-            peak = std::max(peak, board.frame().riseAboveSupport / board.level().ball.radius);
+            peak = std::max(peak, board.frame().riseAboveSupport / ballRadius);
         }
         imu.applyMotion(input, 25);
         check(input.liftSpeed == 0, "one sensor stroke is delivered only once");

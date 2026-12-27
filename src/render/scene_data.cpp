@@ -20,7 +20,7 @@ constexpr glm::vec3 startTint{.18f, .58f, 1.00f};
 constexpr glm::vec3 respawnTint{.58f, .95f, 1.00f};
 constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
 
-void packTrail(SceneData& scene, const WorldFrame& world, float ballRadius)
+void packTrail(SceneData& scene, const WorldFrame& world)
 {
     const auto path = world.grassTrail.samples();
     const float width = .82f * ballRadius;
@@ -120,9 +120,9 @@ float checkpointProgress(const WorldFrame& world, std::size_t index)
     return world.chargingCheckpoint == index ? world.checkpointHold : 0.f;
 }
 
-bool ballAboveLava(const LevelDefinition& level, const WorldFrame& world)
+bool ballAboveLava(const WorldFrame& world)
 {
-    return world.ball.position.z + level.ball.radius > lavaHeight;
+    return world.ball.position.z + ballRadius > lavaHeight;
 }
 
 glm::vec4 appearance(BoardMaterial material)
@@ -166,7 +166,6 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.skyBrightness = view.skyBrightness;
 
     scene.boardSize = 2.0f * level.halfSize;
-    scene.standardBallRadius = standardBallRadius;
     scene.lavaLevel = lavaHeight;
     scene.smoothResistance = rolling(BoardMaterial::Smooth);
     scene.roughResistance = rolling(BoardMaterial::Grip);
@@ -195,7 +194,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.framebufferSize = {float(extent.width), float(extent.height)};
 
     scene.ballCenter = world.ball.position;
-    scene.ballRadius = ballAboveLava(level, world) ? level.ball.radius : 0.f;
+    scene.ballRadius = ballAboveLava(world) ? ballRadius : 0.f;
     scene.ballColor = glm::convertSRGBToLinear(ball.color);
     scene.ballPanels = ball.panels;
     scene.ballRoughness = ball.roughness;
@@ -203,7 +202,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.ballLightSize = {float(ballLightExtent.width),
                            float(ballLightExtent.height / gpu::ballLightSlices)};
     scene.boardToBall = glm::transpose(glm::mat4_cast(world.ball.orientation));
-    packTrail(scene, world, level.ball.radius);
+    packTrail(scene, world);
     scene.linearShadows = passes.linearShadows;
     scene.wireframe = view.wireframe;
 

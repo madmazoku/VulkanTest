@@ -137,13 +137,13 @@ void poseSightView(unsigned frame, BoardView& view)
         view.viewingTilt = {.28f * std::sin((frame - firstBeaconFrame) * .08f), .12f};
 }
 
-void poseNorthWall(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void poseNorthWall(unsigned index, WorldFrame& visible, BoardView& view)
 {
     // The north wall is outside the close view but its shadow falls inside it.
     const unsigned step = index % northWallViewFrames;
     const float travel = float(step) / 63.f;
     const glm::vec2 tilt = step < 32 ? glm::vec2(0) : glm::vec2(.32f, -.24f) * ((step - 32) / 31.f);
-    visible.ball.position = {travel - .5f, 17.f, level.ball.radius};
+    visible.ball.position = {travel - .5f, 17.f, ballRadius};
     visible.ball.orientation = {1, 0, 0, 0};
     visible.tiltRadians = tilt;
     view.mode = index < northWallViewFrames ? CameraMode::TiltBoard : CameraMode::BehindGlass;
@@ -151,10 +151,10 @@ void poseNorthWall(unsigned index, const LevelDefinition& level, WorldFrame& vis
     view.zoom = step < 16 ? 1.f : 1.9f;
 }
 
-void poseHeat(bool glass, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void poseHeat(bool glass, WorldFrame& visible, BoardView& view)
 {
     // Hold both cameras still so refraction is distinguishable from camera motion.
-    visible.ball.position = {-6.65f, 0, level.ball.radius};
+    visible.ball.position = {-6.65f, 0, ballRadius};
     view.mode = glass ? CameraMode::BehindGlass : CameraMode::TiltBoard;
     view.viewingTilt = glass ? glm::vec2(-.27f, .23f) : glm::vec2(0);
     visible.tiltRadians = view.viewingTilt;
@@ -169,7 +169,7 @@ void poseFall(BoardView& view)
 
 void poseLighting(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
 {
-    const float radius = level.ball.radius;
+    const float radius = ballRadius;
     visible.ball.orientation = {1, 0, 0, 0};
     if (index < roomViews)
     {
@@ -206,7 +206,7 @@ void poseHop(WorldFrame& visible, BoardView& view)
 void poseMaterial(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
 {
     // Isolate the optical finish with a fixed pose next to the north-wall shadow.
-    visible.ball.position = {0, level.halfSize.y - 1.7f, level.ball.radius};
+    visible.ball.position = {0, level.halfSize.y - 1.7f, ballRadius};
     visible.ball.orientation = {1, 0, 0, 0};
     visible.riseAboveSupport = 0;
     view.mode = CameraMode::TiltBoard;
@@ -218,7 +218,7 @@ void poseBouncedLight(unsigned index, const LevelDefinition& level, WorldFrame& 
 {
     const auto pose = index / std::size(bounceMaterials);
     const auto finish = index % std::size(bounceMaterials);
-    const float r = level.ball.radius;
+    const float r = ballRadius;
     visible.riseAboveSupport = pose == 2 ? 1.5f * r : 0.f;
     visible.ball.position = {0, level.halfSize.y - 1.35f * r, r + visible.riseAboveSupport};
     visible.ball.orientation = finish == 5 ? glm::quat(.5f, .5f, .5f, .5f) : glm::quat(1, 0, 0, 0);
@@ -228,10 +228,10 @@ void poseBouncedLight(unsigned index, const LevelDefinition& level, WorldFrame& 
     view.ballAppearance = materialChecks[bounceMaterials[finish]];
 }
 
-void posePartition(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void posePartition(unsigned index, WorldFrame& visible, BoardView& view)
 {
     // Only the ball color changes. The floor beyond the partition must stay identical.
-    visible.ball.position = {0, -.75f, level.ball.radius};
+    visible.ball.position = {0, -.75f, ballRadius};
     visible.ball.orientation = {1, 0, 0, 0};
     visible.tiltRadians = {};
     view.mode = CameraMode::TiltBoard;
@@ -239,10 +239,10 @@ void posePartition(unsigned index, const LevelDefinition& level, WorldFrame& vis
     view.ballAppearance = materialChecks[index == 0 ? 1 : 2];
 }
 
-void poseLavaLight(unsigned index, const LevelDefinition& level, WorldFrame& visible, BoardView& view)
+void poseLavaLight(unsigned index, WorldFrame& visible, BoardView& view)
 {
     // Keep the camera, heat wave and ball pose fixed within each exposure pair.
-    const float r = level.ball.radius;
+    const float r = ballRadius;
     visible.falling = true;
     visible.fallOrigin = {0, 0, lavaHeight + r};
     visible.lavaContactTick = index % 2 ? std::optional(visible.tick) : std::nullopt;
@@ -295,8 +295,7 @@ void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec
     visible.activeCheckpoint = 0;
     visible.chargingCheckpoint = 1;
     visible.checkpointHold = .56f;
-    visible.ball.position = {point,
-                             session.simulation().mesh()->floorHeight(point) + session.level().ball.radius};
+    visible.ball.position = {point, session.simulation().mesh()->floorHeight(point) + ballRadius};
     visible.goal = GoalState::InGoal;
     visible.goalHold = .64f;
     visible.falling = false;
@@ -362,9 +361,9 @@ void RendererChecks::poseScene(WorldFrame& visible, BoardView& view, const Level
         poseSightView(frame_, view);
 
     if (frame_ >= firstLavaLightFrame)
-        poseLavaLight(frame_ - firstLavaLightFrame, level, visible, view);
+        poseLavaLight(frame_ - firstLavaLightFrame, visible, view);
     else if (frame_ >= firstPartitionFrame)
-        posePartition(frame_ - firstPartitionFrame, level, visible, view);
+        posePartition(frame_ - firstPartitionFrame, visible, view);
     else if (frame_ >= firstBounceFrame)
         poseBouncedLight(frame_ - firstBounceFrame, level, visible, view);
     else if (frame_ >= firstMaterialFrame)
@@ -376,9 +375,9 @@ void RendererChecks::poseScene(WorldFrame& visible, BoardView& view, const Level
     else if (frame_ >= firstFallFrame)
         poseFall(view);
     else if (frame_ >= firstHeatFrame)
-        poseHeat(frame_ >= firstGlassHeatFrame, level, visible, view);
+        poseHeat(frame_ >= firstGlassHeatFrame, visible, view);
     else if (frame_ >= firstNorthWallFrame)
-        poseNorthWall(frame_ - firstNorthWallFrame, level, visible, view);
+        poseNorthWall(frame_ - firstNorthWallFrame, visible, view);
 
     // Make lava and stars reproducible across GPU captures at different frame rates.
     view.ambientSeconds = float(std::min(frame_, firstLavaLightFrame)) / 60.f;
@@ -443,7 +442,7 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
     case firstBeaconFrame:
     {
         auto settings = session.level().physicsSettings();
-        settings.terrain = {2, 8};
+        settings.terrain = {.8f, 3.2f};
         loadStartNs_ = SDL_GetTicksNS();
         loader.start(session.simulation(), settings, mazeSeed);
         SDL_SetWindowSize(window, 900, 700);

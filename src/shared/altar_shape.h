@@ -23,7 +23,7 @@ SHARED_CONST float checkpointChannelHalfWidth = 0.024f;
 // The part of the goal where the ball must settle.
 SHARED_CONST float goalSettleRadius = 0.28f;
 
-// Rings of runes. Equal glyph height of 0.164 board units across pad radii 0.61, 0.88 and 0.77.
+// Rings of runes. Equal glyph height of 0.164 metres across pad radii 0.61, 0.88 and 0.77.
 SHARED_CONST float startRuneRadius = 0.848f;
 SHARED_CONST float goalRuneRadius = 1.015f;
 SHARED_CONST float checkpointRuneRadius = 0.845f;

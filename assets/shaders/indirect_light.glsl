@@ -88,7 +88,7 @@ float floorHeight(vec2 xy, float fallback) {
 // Empty texels (holes and outside the board) never become imaginary light sources.
 // Alpha carries coverage so empty samples leave the room light unchanged.
 vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
-    float r = ball ? scene.ballRadius : scene.standardBallRadius;
+    float r = ballRadius;
     float reach = clamp(h, 0.55 * r, 2.0 * r);
     vec2 center = p.xy + n.xy * reach;
     vec4 sum = vec4(0.0);
@@ -135,7 +135,7 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
         if (coverage >= 0.5) {
             float edge = d - traceStep() * (coverage - 0.5) / max(coverage - previous, 0.001);
             vec2 xy = p.xy + toward * max(0.0, edge - mapTexel());
-            float z = min(scene.wallHeight, p.z + scene.standardBallRadius + max(edge, 0.0));
+            float z = min(scene.wallHeight, p.z + 0.4 + max(edge, 0.0));
             vec3 q = vec3(xy, z);
             vec3 ray = q - p;
             float facing = clamp(dot(n, ray) * inversesqrt(max(dot(ray, ray), 1e-8)), 0.0, 1.0);
@@ -152,7 +152,7 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
 IndirectLight reflectedLight(vec3 p, vec3 n, bool ball, bool wall) {
     vec4 field = textureLod(contactMap, boardUV(p.xy), 0.0);
     float h = p.z - groundHeight(field);
-    float r = ball ? scene.ballRadius : scene.standardBallRadius;
+    float r = ballRadius;
     float blocked = min(0.65, field.r);
     if (wall) {
         // A wall sees its own footprint. Keep only corner occlusion above the base.

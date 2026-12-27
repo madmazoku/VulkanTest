@@ -115,7 +115,7 @@ float beaconHeight(float available, float progress)
 {
     if (available <= 0.f)
         return 0.f;
-    const float clearance = glm::mix(.75f, .25f, progress) * std::min(standardBallRadius, available);
+    const float clearance = glm::mix(.75f, .25f, progress) * std::min(.4f, available);
     return available - clearance;
 }
 
@@ -187,7 +187,7 @@ void appendCrack(std::vector<BoardVertex>& vertices, glm::vec2 a, glm::vec2 b, c
         return;
     const glm::vec2 start = a + begin * axis, finish = a + end * axis;
     constexpr float base = lavaHeight + .002f;
-    constexpr float top = base + 1.2f * standardBallRadius;
+    constexpr float top = base + .48f;
     constexpr glm::vec3 up{0, 0, 1};
     const auto wing = .058f * across;
     const auto quad = [&](BoardVertex v0, BoardVertex v1, BoardVertex v2, BoardVertex v3)

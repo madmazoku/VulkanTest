@@ -17,7 +17,7 @@ class Decoration : public BoardObject
 void boardObjectChecks()
 {
     LevelDefinition level;
-    expect(startPlace(level).center == level.spawn && startPlace(level).radius == level.ball.radius &&
+    expect(startPlace(level).center == level.spawn && startPlace(level).radius == ballRadius &&
                level.checkpointCount() == 0,
            "A board without altars starts at its spawn point");
 

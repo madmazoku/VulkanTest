@@ -24,7 +24,7 @@ class LocalRelief
         size_ = glm::ivec2(glm::ceil(level.halfSize / terrainSpacing)) - origin_ + 1;
         const auto seed = level.floorPatternSeed.value_or(0);
         const glm::vec2 offset = glm::vec2(23.7f, 51.3f) + glm::vec2(seed & 65535u, seed >> 16) / 193.f;
-        const float wavelength = level.terrain.scale * standardBallRadius;
+        const float wavelength = level.terrain.scale;
         const float amplitude = level.terrain.amplitude();
         heights_.reserve(std::size_t(size_.x) * size_.y);
         for (int y = 0; y < size_.y; ++y)
@@ -69,7 +69,7 @@ class LocalRelief
     // The diagonal of one grid cell protects all triangles touching a
     // cut, including narrow ones beside a nearly tangent grid line.
     static constexpr float collar = glm::root_two<float>() * terrainSpacing;
-    static constexpr float fadeWidth = 3.f * standardBallRadius;
+    static constexpr float fadeWidth = 1.2f;
 
     Pad fitPad(const FloorSeat& seat, float relief) const
     {
@@ -98,7 +98,7 @@ class LocalRelief
         // Scale the available tilt with relief so doubling relief doubles it.
         constexpr float grade = .32f;
         const float run = apronMainSpan * FloorSeat::apronWidth * seat.radius;
-        const float limit = (grade * run - seat.rise()) / cut * (.5f * relief);
+        const float limit = (grade * run - seat.rise()) / cut * (relief / TerrainSettings::maxRelief);
         const float steepness = glm::length(slope);
         if (steepness > limit)
             slope *= limit / steepness;

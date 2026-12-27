@@ -67,48 +67,20 @@ void wallPlacementChecks()
 
 void throatChecks()
 {
-    expect(rejects(
-               [](auto& l)
-               {
-                   l.holes.push_back({{0, 0}, .60f});
-                   l.ball.radius = .55f;
-               }),
-           "A sphere larger than the throat must be rejected");
-    expect(rejects(
-               [](auto& l)
-               {
-                   l.holes.push_back({{0, 0}, .60f});
-                   l.ball.radius = .5038f;
-               }),
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, .45f}); }),
+           "A throat narrower than the ball must be rejected");
+    // The ball would fit through a round throat of this radius.
+    expect(rejects([](auto& l) { l.holes.push_back({{0, 0}, .4765f}); }),
            "The sphere must clear the inscribed faces of the throat");
-
-    auto narrowThroat = LevelDefinition{};
-    narrowThroat.holes.push_back({{0, 0}, .60f});
-    BoardSimulation board(narrowThroat);
-    steps(board, 3);
-    const auto savedMesh = board.mesh();
-    const auto savedTick = board.frame().tick;
-    auto tooLarge = narrowThroat.physicsSettings();
-    tooLarge.ball.radius = .55f;
-    bool applyRejected = false;
-    try
-    {
-        board.restartWithPhysics(tooLarge);
-    }
-    catch (const std::invalid_argument&)
-    {
-        applyRejected = true;
-    }
-    expect(applyRejected && board.mesh() == savedMesh && board.frame().tick == savedTick &&
-               board.level().ball.radius == narrowThroat.ball.radius,
-           "Applying an oversized sphere preserves the current level and run");
+    expect(!rejects([](auto& l) { l.holes.push_back({{0, 0}, .48f}); }),
+           "A throat slightly wider than the ball is valid");
 }
 
 void levelValueChecks()
 {
     expect(rejects([](auto& l) { l.terrain.scale = 0; }), "Zero terrain wavelength is invalid");
-    expect(rejects([](auto& l) { l.terrain.relief = 2.1f; }), "Out-of-range relief is rejected");
-    expect(rejects([](auto& l) { l.ball.radius = 0; }), "A ball without radius must be rejected");
+    expect(rejects([](auto& l) { l.terrain.relief = 1.05f * TerrainSettings::maxRelief; }),
+           "Out-of-range relief is rejected");
     expect(rejects([](auto& l) { l.ball.mass = -1; }), "A ball without mass must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = 0; }), "Zero inertia must be rejected");
     expect(rejects([](auto& l) { l.surfaces[0].restitution = 1.1f; }),
@@ -116,7 +88,7 @@ void levelValueChecks()
     expect(rejects([](auto& l) { l.ball.material.slidingFriction = 1.0f; }),
            "Sliding friction above static friction must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
-    expect(rejects([](auto& l) { l.halfSize.x = l.ball.radius; }),
+    expect(rejects([](auto& l) { l.halfSize.x = ballRadius; }),
            "A board narrower than the ball must be rejected");
     expect(
         rejects([](auto& l) { l.objects[0] = std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f), 0.f); }),
@@ -164,7 +136,7 @@ void startClampChecks()
     LevelDefinition level;
     level.spawn = {100, -100};
     BoardSimulation board(level);
-    const auto limits = level.halfSize - level.ball.radius;
+    const auto limits = level.halfSize - ballRadius;
     expect(board.frame().ball.position.x == limits.x && board.frame().ball.position.y == -limits.y,
            "A start outside the board must be clamped to the playable area");
     expect(board.level().spawn == glm::vec2(limits.x, -limits.y),

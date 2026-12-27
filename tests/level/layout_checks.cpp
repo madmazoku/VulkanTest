@@ -21,8 +21,8 @@ void layoutChecks()
                "Each seed has one start, one goal and two checkpoints");
         for (const auto& passage : layout.maze->passages)
             for (const auto& hole : layout.holes)
-                expect(distanceTo(hole.center, passage) > hole.radius + .60f,
-                       "A maximum-radius ball can cross each selected portal without jumping a pit");
+                expect(distanceTo(hole.center, passage) > hole.radius + 1.5f * ballRadius,
+                       "The ball can cross each selected portal without jumping a pit");
         for (const auto& object : layout.objects)
         {
             const auto& site = object->seat();

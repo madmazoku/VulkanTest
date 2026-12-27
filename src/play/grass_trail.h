@@ -9,7 +9,7 @@ namespace vt
 struct FloorContact
 {
     BoardMaterial material;
-    float tangentialSpeed; // Speed along the supporting surface in board units per second.
+    float tangentialSpeed; // Speed along the supporting surface in metres per second.
     glm::vec2 point{0};    // Actual contact in board XY, offset from the ball centre on slopes.
 };
 
@@ -25,7 +25,7 @@ class GrassTrail
         bool start;
     };
 
-    void update(std::uint64_t tick, float radius, const std::optional<FloorContact>& support,
+    void update(std::uint64_t tick, const std::optional<FloorContact>& support,
                 const std::optional<FloorContact>& landing = {});
     std::span<const Sample> samples() const
     {

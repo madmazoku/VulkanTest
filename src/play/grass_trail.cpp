@@ -5,7 +5,7 @@
 namespace vt
 {
 
-void GrassTrail::update(std::uint64_t tick, float radius, const std::optional<FloorContact>& support,
+void GrassTrail::update(std::uint64_t tick, const std::optional<FloorContact>& support,
                         const std::optional<FloorContact>& landing)
 {
     auto& path = samples_;
@@ -52,7 +52,7 @@ void GrassTrail::update(std::uint64_t tick, float radius, const std::optional<Fl
             const float span = float(c.tick - a.tick);
             const auto interpolated = glm::mix(a.point, c.point, float(b.tick - a.tick) / span);
             const float age = float(tick - b.tick) / lifetimeTicks;
-            const float tolerance = radius * glm::mix(.025f, .12f, age);
+            const float tolerance = ballRadius * glm::mix(.025f, .12f, age);
             const float score = glm::distance(b.point, interpolated) / tolerance + span / lifetimeTicks;
             if (score < best)
             {
