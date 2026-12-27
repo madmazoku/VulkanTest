@@ -13,11 +13,10 @@ SHARED_CONST int gravelLayer = 7;     // RGB: pebble/soil albedo, A: glass mask.
 SHARED_CONST int gravelReliefLayer = 8;    // RG: XY slopes (centered at 128), B: stone coverage, A: unused.
 SHARED_CONST int gravelPlacementLayer = 9; // Unfiltered. Packed pebble bounds per cell (centered at 128).
 SHARED_CONST int fieldstoneLayer = 10;     // R: edge distance, GB: inward normal XY (/127), A: stone tint.
-SHARED_CONST int stoneGrainLayer =
-    11; // RG: coarse/mid variation, B: grit, A: mineral flecks (centered at 128).
-SHARED_CONST int crushedStoneLayer = 12; // R: soil/chip tone, G: chip coverage, BA: XY slopes.
-SHARED_CONST int altarStoneLayer = 13;   // Start/goal/checkpoint. R: tone, G: inlay, BA: XY slopes (/104).
-SHARED_CONST int altarOutlineLayer = 16; // RGB: signed distance per altar design (altarEdgeScale).
-SHARED_CONST int altarHeightLayer = 17;  // RGB: relief height / altarReliefDepth per altar design.
-SHARED_CONST int runeLayer = 18;         // R: SDF, G: chisel depth, BA: XY slopes (centered at 128).
+SHARED_CONST int stoneGrainLayer = 11;     // RG: variation, B: grit, A: flecks (centered at 128).
+SHARED_CONST int crushedStoneLayer = 12;   // R: soil/chip tone, G: chip coverage, BA: XY slopes.
+SHARED_CONST int altarStoneLayer = 13;     // Start/goal/checkpoint. R: tone, G: inlay, BA: XY slopes (/104).
+SHARED_CONST int altarOutlineLayer = 16;   // RGB: signed distance per altar design (altarEdgeScale).
+SHARED_CONST int altarHeightLayer = 17;    // RGB: relief height / altarReliefDepth per altar design.
+SHARED_CONST int runeLayer = 18;           // R: SDF, G: chisel depth, BA: XY slopes (centered at 128).
 SHARED_CONST int gardenLayerCount = 19;
