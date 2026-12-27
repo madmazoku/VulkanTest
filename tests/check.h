@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <source_location>
 #include <span>
 namespace vt::checks
 {
@@ -16,11 +17,12 @@ struct Topic
 
 inline int failures = 0;
 
-inline void expect(bool condition, const char* message)
+inline void expect(bool condition, const char* message,
+                   std::source_location where = std::source_location::current())
 {
     if (!condition)
     {
-        std::fprintf(stderr, "FAIL: %s\n", message);
+        std::fprintf(stderr, "FAIL [%s:%u]: %s\n", where.file_name(), where.line(), message);
         ++failures;
     }
 }
