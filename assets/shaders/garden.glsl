@@ -1,11 +1,10 @@
 // See src/shared/texture_layers.h for the layers.
 layout(set = 0, binding = gardenBinding) uniform sampler2DArray garden;
 
-// See GardenGrid in src/view/visual_geometry.h.
+// Shared layouts live in src/shared/shader_interface.h.
 layout(std430, set = 0, binding = gardenGridBinding) readonly buffer GardenGrid {
-    vec4 transform;
-    ivec4 bounds;
-    vec4 groups[];
+    GardenHeader header;
+    GardenGroup groups[];
 } gardenGrid;
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
@@ -13,7 +12,7 @@ const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
 // Direct and reflected light share the slow patch color. The two scales and
 // different axes keep the grass from repeating at every blade tile.
 vec3 turfColor(vec2 point) {
-    vec2 p = point + gardenGrid.transform.xy;
+    vec2 p = point + gardenGrid.header.transform.xy;
     float broad = textureLod(garden, vec3(patchTurn * p / 10.7, lawnLayer), 4.0).g;
     float tufts = textureLod(garden, vec3(p / 4.7, lawnLayer), 3.0).g;
     float warmth = clamp(broad + 0.36 * (tufts - 0.5), 0.0, 1.0);
@@ -22,7 +21,7 @@ vec3 turfColor(vec2 point) {
 
 vec4 grassBlades(vec2 point, vec2 dx, vec2 dy) {
     const float tile = 3.2;
-    vec2 uv = (point + gardenGrid.transform.xy) / tile;
+    vec2 uv = (point + gardenGrid.header.transform.xy) / tile;
     return textureGrad(garden, vec3(uv, lawnLayer), dx / tile, dy / tile);
 }
 
@@ -39,7 +38,7 @@ struct SurfacePaint {
 void bankPaint(inout SurfacePaint paint, float footprint) {
     float rise = 1.0 - vertexOpacity;
     // Continue the texture around the curve where the XY projection flattens.
-    vec2 p = localPosition.xy + gardenGrid.transform.xy - 0.065 * rise * localDirection.xy;
+    vec2 p = localPosition.xy + gardenGrid.header.transform.xy - 0.065 * rise * localDirection.xy;
     float texels = float(textureSize(garden, 0).x);
     float lod = log2(max(footprint * texels, 0.001));
     vec4 chips = textureLod(garden, vec3(patchTurn * p, crushedStoneLayer), lod);
@@ -68,7 +67,7 @@ float gravelScale() {
 }
 
 vec2 gravelUV(vec2 point) {
-    return patchTurn * (point + gardenGrid.transform.xy) * gravelScale();
+    return patchTurn * (point + gardenGrid.header.transform.xy) * gravelScale();
 }
 
 // Addressing is independent of the camera footprint. Only the colour, relief
@@ -80,7 +79,7 @@ vec2 stoneCenter(vec2 point, out vec2 soilSlope) {
     vec4 data = round(texelFetch(garden, ivec3(wrapped, gravelPlacementLayer), 0) * 255.0) - 128.0;
     soilSlope = data.ba;
     vec2 center = vec2(texel) + 0.5 + 0.25 * data.rg;
-    return transpose(patchTurn) * center / (float(side) * gravelScale()) - gardenGrid.transform.xy;
+    return transpose(patchTurn) * center / (float(side) * gravelScale()) - gardenGrid.header.transform.xy;
 }
 
 // Direct light reads the fine relief. Bounce light only needs the broad
@@ -184,7 +183,7 @@ void bladeTips(inout vec3 color, inout vec3 normal, inout GardenLight field,
                vec2 point, mat2 pixelSize, vec2 viewRay, vec2 sunRay, float lift, float lawn) {
     const float tile = 4.2;
     float height = 0.036 * lift;
-    vec2 base = point + gardenGrid.transform.xy;
+    vec2 base = point + gardenGrid.header.transform.xy;
     mat2 grad = pixelSize / tile;
     vec4 blade = textureGrad(garden, vec3((base + height * viewRay) / tile, bladeTipLayer), grad[0], grad[1]);
     float shadow = textureGrad(garden, vec3((base + height * sunRay) / tile, bladeTipLayer),
@@ -210,34 +209,54 @@ float skyCover(int layer, vec3 slot, vec2 receiver, float height, float footprin
     return stamp(layer, slot, receiver, mat2(width)).a;
 }
 
+struct PlantStamp {
+    vec2 cell;
+    int turnStep;
+    bool hasFlower;
+    int flowerPage;
+    vec2 flowerCell;
+    float densityThreshold;
+};
+
+PlantStamp unpackPlantStamp(uint bits) {
+    return PlantStamp(
+        vec2(bits & 3u, (bits >> 2) & 3u),
+        int((bits >> 4) & 15u),
+        (bits & 8u) != 0u,
+        int((bits >> 2) & 1u),
+        vec2(bits & 1u, (bits >> 1) & 1u),
+        float(bits >> 8) / 256.0
+    );
+}
+
 void plantGroups(inout vec3 color, inout vec3 normal, inout GardenLight field,
                   vec2 point, mat2 pixelSize, vec3 ground, vec2 viewRay, vec2 sunRay, float lift) {
     // GardenGrid has already rejected whole groups near walls and material edges.
-    vec2 axis = gardenGrid.transform.zw;
+    vec2 axis = gardenGrid.header.transform.zw;
     mat2 grid = mat2(axis, vec2(-axis.y, axis.x));
-    vec2 cell = floor(grid * (point + gardenGrid.transform.xy));
-    ivec2 index = ivec2(cell) - gardenGrid.bounds.xy;
-    ivec2 count = gardenGrid.bounds.zw;
+    vec2 cell = floor(grid * (point + gardenGrid.header.transform.xy));
+    ivec2 index = ivec2(cell) - gardenGrid.header.bounds.xy;
+    ivec2 count = gardenGrid.header.bounds.zw;
     if (any(lessThan(index, ivec2(0))) || any(greaterThanEqual(index, count))) return;
-    vec4 group = gardenGrid.groups[index.y * count.x + index.x];
-    float width = group.z;
+    GardenGroup group = gardenGrid.groups[index.y * count.x + index.x];
+    float width = group.width;
     if (width <= 0.0) return;
-    vec2 relative = (point - group.xy) / width;
+    vec2 relative = (point - group.center) / width;
     if (dot(relative, relative) > 0.48 * 0.48) return;
-    uint bits = uint(group.w);
+    PlantStamp info = unpackPlantStamp(group.bits);
     float density = textureLod(garden, vec3((cell + 0.5) / 13.7, lawnLayer), 4.0).g;
-    if (float(bits >> 8) / 256.0 > 0.17 + 0.77 * density) return;
+    if (info.densityThreshold > 0.17 + 0.77 * density) return;
     float footprint = max(length(pixelSize[0]), length(pixelSize[1])) / width;
     if (footprint >= 1.0 / 8.0) return;
     float cover = 1.0 - smoothstep(1.0 / 16.0, 1.0 / 8.0, footprint);
 
-    float angle = float((bits >> 4) & 15u) * 0.39269908;
+    float angle = float(info.turnStep) * 0.39269908;
     float c = cos(angle), s = sin(angle);
     mat2 turn = mat2(c, s, -s, c);
     mat2 toAtlas = turn * patchTurn;
     mat2 grad = toAtlas * pixelSize / width;
     vec2 local = toAtlas * relative;
-    vec3 slot = vec3((vec2(bits & 3u, (bits >> 2) & 3u) + 0.5) * 0.25, 0.25);
+    vec3 slot = vec3((info.cell + 0.5) * 0.25, 0.25);
 
     // Heights in fractions of the group's width. Keep the contact shadows
     // on the receiving surface and do not shade a layer with its own mask.
@@ -254,11 +273,11 @@ void plantGroups(inout vec3 color, inout vec3 normal, inout GardenLight field,
     float sky = skyCover(cloverLayer, slot, local, leafHeight * lift, footprint);
     coverSurface(field, leafHeight * width * lift, plant.a * cover,
                  lift * cover * vec2(0.62 * shadow, 0.72 * sky));
-    if ((bits & 8u) != 0u) {
+    if (info.hasFlower) {
         // Four flowering groups per page. Each gets twice the resolution of its leaves.
-        int page = int((bits >> 2) & 1u);
+        int page = info.flowerPage;
         int layer = flowerLayer + page;
-        vec3 head = vec3((vec2(bits & 1u, (bits >> 1) & 1u) + 0.5) * 0.5, 0.5);
+        vec3 head = vec3((info.flowerCell + 0.5) * 0.5, 0.5);
         vec2 flowerUV = local + headHeight * view;
         vec4 flower = stamp(layer, head, flowerUV, grad);
         vec4 curls = stamp(flowerBendLayer, head, flowerUV, grad);

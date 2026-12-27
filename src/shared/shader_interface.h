@@ -6,6 +6,7 @@
 // C++ does not insert the GLSL padding.
 #ifdef __cplusplus
 #include <cstddef>
+#include <cstdint>
 #include <glm/mat4x4.hpp>
 #include <glm/vec2.hpp>
 #include <glm/vec3.hpp>
@@ -14,11 +15,13 @@
 namespace vt::gpu
 {
 using glm::ivec2;
+using glm::ivec4;
 using glm::mat4;
 using glm::uvec2;
 using glm::vec2;
 using glm::vec3;
 using glm::vec4;
+using uint = std::uint32_t;
 #else
 #define SHARED_CONST const
 #endif
@@ -131,6 +134,34 @@ struct TrailBounds
 {
     vec2 low;
     vec2 high;
+};
+
+// Static header and entries of the rotated plant-group storage buffer (std430).
+struct GardenHeader
+{
+    vec4 transform; // Board offset XY and the scaled rotation's first column.
+    ivec4 bounds;   // First cell and cell counts in the rotated grid.
+};
+
+struct GardenGroup
+{
+    vec2 center;
+    float width; // Zero reserves a patch without planting it.
+    uint bits;   // Packed atlas/turn/flower/density bits.
+#ifdef __cplusplus
+    bool operator==(const GardenGroup&) const = default;
+#endif
+};
+
+// One disk entry in the lava-light storage buffer (std430).
+struct LavaLightDisk
+{
+    vec2 center;
+    float throatZ;
+    float radius;
+#ifdef __cplusplus
+    bool operator==(const LavaLightDisk&) const = default;
+#endif
 };
 
 // Shared by every draw of the main pass. Material and marker colors are linear.
@@ -263,9 +294,13 @@ VT_ALIGNED(HeatData, rise);
 VT_ALIGNED(HeatData, seconds);
 VT_ALIGNED(AltarData, tint);
 VT_ALIGNED(AltarData, runes);
+VT_ALIGNED(GardenHeader, bounds);
 #undef VT_ALIGNED
 static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialLook) == 32 && sizeof(AltarData) == 48 &&
               sizeof(SightMapping) == 16 && sizeof(TrailPoint) == 16 && sizeof(TrailBounds) == 16);
+static_assert(sizeof(GardenHeader) == 32 && sizeof(GardenGroup) == 16 && sizeof(LavaLightDisk) == 16 &&
+              offsetof(GardenGroup, width) == 8 && offsetof(GardenGroup, bits) == 12 &&
+              offsetof(LavaLightDisk, throatZ) == 8 && offsetof(LavaLightDisk, radius) == 12);
 static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 96 && sizeof(BloomData) == 24 &&
               sizeof(ContactData) == 12 && sizeof(MaskData) == fogAgeOffset);
 } // namespace vt::gpu

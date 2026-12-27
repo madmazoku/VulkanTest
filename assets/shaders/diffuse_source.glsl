@@ -3,10 +3,10 @@
 layout(set = 0, binding = shadowMapBinding) uniform sampler2DShadow shadowMap;
 layout(set = 0, binding = contactMapBinding) uniform sampler2D contactMap;
 
-// Shared by the main and sphere-radiance passes. LavaLightGrid fills it.
+// Shared by the main and sphere-radiance passes. Layout in src/shared/shader_interface.h.
 layout(std430, set = 0, binding = lavaLightsBinding) readonly buffer LavaLights {
     uvec2 ranges[lavaLightSide * lavaLightSide];
-    vec4 disks[];
+    LavaLightDisk disks[];
 } pits;
 
 uvec2 pitRange(vec2 point) {
@@ -20,10 +20,10 @@ uvec2 pitRange(vec2 point) {
 float shaftOcclusion(vec3 p) {
     uvec2 range = pitRange(p.xy);
     for (uint i = 0; i < range.y; ++i) {
-        vec4 pit = pits.disks[range.x + i];
-        if (distance(p.xy, pit.xy) <= pit.w + 0.001) {
-            float radius = pit.w * scene.throatScale;
-            float depth = max(0.0, pit.z - p.z);
+        LavaLightDisk pit = pits.disks[range.x + i];
+        if (distance(p.xy, pit.center) <= pit.radius + 0.001) {
+            float radius = pit.radius * scene.throatScale;
+            float depth = max(0.0, pit.throatZ - p.z);
             return 0.82 * smoothstep(0.0, 1.5 * radius, depth);
         }
     }

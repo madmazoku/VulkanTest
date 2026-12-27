@@ -56,13 +56,13 @@ void gardenChecks()
     bool valid = true;
     for (const auto& group : garden.groups)
     {
-        if (group.z == 0)
+        if (group.width == 0)
             continue;
-        const glm::vec2 center(group);
-        const float reach = .48f * group.z;
+        const glm::vec2 center = group.center;
+        const float reach = .48f * group.width;
         for (const auto& object : layout.objects)
             valid &= glm::distance(center, object->seat().center) > object->outerRadius() + reach;
-        if (std::uint32_t(group.w) & 8u)
+        if (group.bits & 8u)
             ++flowers;
         for (const auto& edge : generated.wallOutline())
             valid &= distanceTo(center, edge) > reach + MazeLayout::fillet;

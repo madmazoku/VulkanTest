@@ -170,7 +170,7 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     const auto& vertices = drawing.vertices;
     const auto& garden = drawing.garden;
     const auto nodes = mesh->materialMap().nodes();
-    const auto groupBytes = garden.groups.size() * sizeof(glm::vec4);
+    const auto groupBytes = garden.groups.size() * sizeof(gpu::GardenGroup);
     const auto aligned = [](VkDeviceSize offset)
     {
         constexpr VkDeviceSize alignment = 256; // Maximum Vulkan storage buffer offset alignment.
@@ -186,10 +186,10 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
     const VkDeviceSize looksOffset = aligned(mapBytes);
     const VkDeviceSize looksBytes = looks.size() * sizeof(gpu::MaterialLook);
     const VkDeviceSize gardenOffset = aligned(looksOffset + looksBytes);
-    const VkDeviceSize gardenBytes = sizeof(garden.transform) + sizeof(garden.bounds) + groupBytes;
+    const VkDeviceSize gardenBytes = sizeof(gpu::GardenHeader) + groupBytes;
     const VkDeviceSize gridOffset = aligned(gardenOffset + gardenBytes);
     const LavaLightGrid grid(mesh->halfSize(), drawing.heatSources);
-    const VkDeviceSize diskBytes = grid.disks.size() * sizeof(glm::vec4);
+    const VkDeviceSize diskBytes = grid.disks.size() * sizeof(gpu::LavaLightDisk);
     const VkDeviceSize gridBytes = sizeof(grid.ranges) + diskBytes;
     const VkDeviceSize vertexOffset = gridOffset + gridBytes;
     const VkDeviceSize vertexBytes = vertices.size() * sizeof(BoardVertex);
@@ -205,10 +205,10 @@ void BoardRenderer::setMesh(VkPhysicalDevice physicalDevice, VkDevice device, co
         std::memcpy(base, nodes.data(), mapBytes);
         std::memcpy(base + looksOffset, looks.data(), looksBytes);
         auto* plants = base + gardenOffset;
-        std::memcpy(plants, &garden.transform, sizeof(garden.transform));
-        std::memcpy(plants + sizeof(garden.transform), &garden.bounds, sizeof(garden.bounds));
+        const gpu::GardenHeader header{garden.transform, garden.bounds};
+        std::memcpy(plants, &header, sizeof(header));
         if (groupBytes)
-            std::memcpy(plants + gardenBytes - groupBytes, garden.groups.data(), groupBytes);
+            std::memcpy(plants + sizeof(header), garden.groups.data(), groupBytes);
         std::memcpy(base + gridOffset, grid.ranges.data(), sizeof(grid.ranges));
         if (diskBytes)
             std::memcpy(base + gridOffset + sizeof(grid.ranges), grid.disks.data(), diskBytes);

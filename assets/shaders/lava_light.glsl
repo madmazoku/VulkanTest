@@ -108,7 +108,9 @@ vec3 lavaLight(vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool b
     if (p.z <= scene.lavaLevel || (!ball && smoothN.z >= 0.9999)) return vec3(0.0);
     uvec2 range = pitRange(p.xy);
     vec3 color = vec3(0.0);
-    for (uint i = 0; i < range.y; ++i)
-        color += diskLight(pits.disks[range.x + i], p, smoothN, n, eye, m, ball);
+    for (uint i = 0; i < range.y; ++i) {
+        LavaLightDisk pit = pits.disks[range.x + i];
+        color += diskLight(vec4(pit.center, pit.throatZ, pit.radius), p, smoothN, n, eye, m, ball);
+    }
     return color;
 }

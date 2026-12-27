@@ -24,7 +24,7 @@ LavaLightGrid::LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sou
                 const glm::vec2 center(source.mouth);
                 const auto closest = glm::clamp(center, low, low + tile);
                 if (glm::distance(closest, center) <= reach * source.radius)
-                    disks.emplace_back(center, source.mouth.z - holeBevelDepth, source.radius);
+                    disks.push_back({center, source.mouth.z - holeBevelDepth, source.radius});
             }
             ranges[y * side + x] = {std::uint32_t(first), std::uint32_t(disks.size() - first)};
         }
@@ -44,7 +44,7 @@ GardenGrid::GardenGrid(const BoardMesh& mesh)
     const glm::ivec2 first(glm::floor(middle - extent));
     const auto count = glm::ivec2(glm::floor(middle + extent)) - first + 1;
     bounds = {first, count};
-    groups.resize(count.x * count.y, glm::vec4(0));
+    groups.resize(count.x * count.y, gpu::GardenGroup{});
     for (int y = 0; y < count.y; ++y)
         for (int x = 0; x < count.x; ++x)
         {
@@ -61,7 +61,7 @@ GardenGrid::GardenGrid(const BoardMesh& mesh)
             const auto root = glm::transpose(turn) * (center * spacing) - offset;
             const float width = spacing * size;
             if (mesh.clearSmoothFloor(root, reach * width, gravelMargin))
-                groups[y * count.x + x] = {root, width, float((h & 15u) | ((h >> 16) & 0xfff0u))};
+                groups[y * count.x + x] = {root, width, (h & 15u) | ((h >> 16) & 0xfff0u)};
         }
 }
 

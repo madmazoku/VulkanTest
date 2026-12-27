@@ -33,7 +33,7 @@ struct LavaLightGrid
     static constexpr int side = gpu::lavaLightSide;
     static constexpr float reach = 4.f; // In outer pit radii.
     std::array<glm::uvec2, side * side> ranges{};
-    std::vector<glm::vec4> disks; // Center XY, elevation of the narrow opening, outer radius.
+    std::vector<gpu::LavaLightDisk> disks;
 
     LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sources);
 };
@@ -44,9 +44,9 @@ struct GardenGrid
     // Allow one pebble radius for the soil blend and one for a stone crossing its edge.
     static constexpr float gravelRadius = .14f;
     static constexpr float gravelMargin = 2 * gravelRadius;
-    glm::vec4 transform;           // Board offset XY and the scaled rotation's first column.
-    glm::ivec4 bounds;             // First cell and cell counts in the rotated grid.
-    std::vector<glm::vec4> groups; // Board center, width and packed atlas/turn/density bits.
+    glm::vec4 transform;                  // Board offset XY and the scaled rotation's first column.
+    glm::ivec4 bounds;                    // First cell and cell counts in the rotated grid.
+    std::vector<gpu::GardenGroup> groups; // Board center, width and packed atlas/turn/density bits.
 
     explicit GardenGrid(const BoardMesh& mesh);
 };

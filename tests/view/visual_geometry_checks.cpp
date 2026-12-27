@@ -78,9 +78,9 @@ void boardVisualChecks()
                    std::abs(source.mouth.z) > .001f && std::abs(source.mouth.z) <= uneven.terrain.amplitude(),
                "The heat source follows the elevated rim on rough terrain");
         const LavaLightGrid grid(uneven.halfSize, drawing.heatSources);
-        const glm::vec4 disk(hole.center, source.mouth.z - holeBevelDepth, hole.radius);
+        const gpu::LavaLightDisk disk{hole.center, source.mouth.z - holeBevelDepth, hole.radius};
         expect(!grid.disks.empty() && std::all_of(grid.disks.begin(), grid.disks.end(),
-                                                  [disk](glm::vec4 d) { return d == disk; }),
+                                                  [disk](const gpu::LavaLightDisk& d) { return d == disk; }),
                "Light and hot air share the same pit and terrain elevation");
     }
 
@@ -88,8 +88,8 @@ void boardVisualChecks()
     const LavaLightGrid bins({16, 8}, lights);
     constexpr int side = LavaLightGrid::side;
     const auto center = bins.ranges[(side / 2) * side + side / 2];
-    expect(center.y == 2 && center.x + center.y <= bins.disks.size() && bins.disks[center.x].x == -1 &&
-               bins.disks[center.x + 1].x == 1,
+    expect(center.y == 2 && center.x + center.y <= bins.disks.size() && bins.disks[center.x].center.x == -1 &&
+               bins.disks[center.x + 1].center.x == 1,
            "Overlapping light ranges keep both disks in the same bin");
     expect(bins.ranges.front().y == 0 && bins.ranges.back().y == 0, "Distant tiles skip all lava lighting");
     const LavaLightGrid empty({4, 5}, {});
