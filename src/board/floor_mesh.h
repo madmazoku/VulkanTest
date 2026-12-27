@@ -8,5 +8,6 @@ namespace vt
 std::vector<PlacedSeat> placeSeats(const BoardObjects& objects);
 
 // Builds the flat floor with its holes and seats. shapeFloor() raises it to the terrain.
-void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const PlacedSeat> seats);
+void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettings& terrain,
+                std::span<const PlacedSeat> seats);
 } // namespace vt

@@ -21,6 +21,16 @@ struct ContactMaterial
     float slidingFriction = .45f;
     float rollingResistance = .015f;
     float restitution = .8f;
+    bool operator==(const ContactMaterial&) const = default;
+};
+
+// What a surface of the board is made of. Two kinds of the same covering are two of these.
+struct SurfaceMaterial
+{
+    ContactMaterial contact;
+    float grain = 0;         // How strongly rolling over it is felt, from 0 to 1.
+    bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
+    bool operator==(const SurfaceMaterial&) const = default;
 };
 
 // Lengths are in metres, times in seconds. Boards are built for a ball of this size.
@@ -52,6 +62,7 @@ enum class BoardSurface : std::uint8_t
     Count = gpu::surfaceCount
 };
 
+// A place in LevelLayout::materials.
 enum class BoardMaterial : std::uint8_t
 {
     Smooth,
@@ -61,15 +72,18 @@ enum class BoardMaterial : std::uint8_t
     Cup
 };
 
-// Entries follow BoardMaterial order and rollingResistance also drives floor grain and gloss.
-using SurfaceMaterials = std::array<ContactMaterial, static_cast<std::size_t>(BoardMaterial::Cup) + 1>;
-inline constexpr SurfaceMaterials defaultSurfaceMaterials{{
-    {.65f, .45f, .020f, .25f},  // Smooth
-    {.10f, .07f, .010f, .475f}, // Border
-    {.46f, .30f, .014f, .30f},  // Hole
-    {.95f, .75f, .075f, .20f},  // Grip
-    {.85f, .65f, .11f, .12f},   // Cup bottom
-}};
+// The table of a board. BoardMaterial numbers its first entries, a board can add more.
+using SurfaceMaterials = std::vector<SurfaceMaterial>;
+inline SurfaceMaterials defaultMaterials()
+{
+    return {
+        {{.65f, .45f, .020f, .25f}, .133f, true}, // Smooth: the lawn.
+        {{.10f, .07f, .010f, .475f}, .067f},      // Border
+        {{.46f, .30f, .014f, .30f}, .093f},       // Hole
+        {{.95f, .75f, .075f, .20f}, .5f},         // Grip: gravel.
+        {{.85f, .65f, .11f, .12f}, .733f},        // Cup bottom
+    };
+}
 
 struct TerrainSettings
 {
@@ -85,11 +99,10 @@ struct TerrainSettings
     bool operator==(const TerrainSettings&) const = default;
 };
 
-// How the ball and the ground behave. The player can change it and restart on the same layout.
+// The ball and the ground under it. The player can change it and restart on the same layout.
 struct PhysicsSettings
 {
     BallSpec ball;
-    SurfaceMaterials surfaces = defaultSurfaceMaterials;
     TerrainSettings terrain;
 };
 
@@ -169,6 +182,7 @@ struct LevelLayout
     float wallHeight = defaultWallHeight;
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
+    SurfaceMaterials materials = defaultMaterials();
     std::array<BoardMaterialRegion, maxBoardMaterialRegions> materialRegions{};
 
     std::size_t checkpointCount() const;

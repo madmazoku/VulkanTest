@@ -149,8 +149,8 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     const auto shadow = makeShadowProjection(camera, level, world);
     const auto& ball = view.ballAppearance;
     const auto sky = makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height);
-    const auto rolling = [&level](BoardMaterial material)
-    { return level.surfaces[static_cast<std::size_t>(material)].rollingResistance; };
+    const auto rolling = [&frame](BoardMaterial material)
+    { return frame.drawing.mesh->properties(material).contact.rollingResistance; };
     SceneData scene{};
     scene.viewProjection = camera.viewProjection;
     scene.lightViewProjection = shadow.viewProjection;

@@ -19,7 +19,6 @@ class PhysicsPanel
     }
 
   private:
-    int material_ = 0; // The ball, then the surfaces in BoardMaterial order.
     std::optional<PhysicsSettings> draft_;
 };
 } // namespace vt

@@ -22,7 +22,7 @@ class CrownField
     };
 
   public:
-    CrownField(const LevelDefinition& level, glm::vec2 origin, glm::vec2 extent)
+    CrownField(const LevelLayout& level, glm::vec2 origin, glm::vec2 extent)
         : origin_(origin), halfSize_(level.halfSize), size_(glm::ivec2(glm::ceil(extent)) + 1),
           bins_(size_.x * size_.y)
     {
@@ -180,7 +180,7 @@ void chooseStations(WallContour& contour, float maxSpan)
 class CrownTracer
 {
   public:
-    explicit CrownTracer(const LevelDefinition& level)
+    explicit CrownTracer(const LevelLayout& level)
         : origin_(-level.halfSize - glm::vec2(boardWallThickness + 2 * step)),
           size_(glm::ivec2(glm::ceil(-2.f * origin_ / step)) + 1),
           field_(level, origin_, glm::vec2(size_) * step), values_(size_.x * size_.y),
@@ -322,7 +322,8 @@ class CrownTracer
     std::vector<std::array<glm::vec2, 3>> top_;
 };
 
-WallContour makeContour(const LevelDefinition& level, std::vector<WallPoint> points)
+WallContour makeContour(const LevelLayout& level, const TerrainSettings& terrain,
+                        std::vector<WallPoint> points)
 {
     WallContour contour;
     contour.points = std::move(points);
@@ -333,19 +334,19 @@ WallContour makeContour(const LevelDefinition& level, std::vector<WallPoint> poi
                                            glm::abs(p.position), level.halfSize + .5f * boardWallThickness));
                                    });
     // On relief, a long chord can bridge several ridges and leave gaps at the foot.
-    const bool followsTerrain = !contour.exterior && level.terrain.relief > 0;
+    const bool followsTerrain = !contour.exterior && terrain.relief > 0;
     chooseStations(contour, followsTerrain ? terrainSpacing : .48f);
     return contour;
 }
 } // namespace
 
-WallFootprint buildWallFootprint(const LevelDefinition& level)
+WallFootprint buildWallFootprint(const LevelLayout& level, const TerrainSettings& terrain)
 {
     CrownTracer tracer(level);
     WallFootprint result;
     result.top = tracer.takeTop();
     for (auto& loop : tracer.takeLoops())
-        result.contours.push_back(makeContour(level, std::move(loop)));
+        result.contours.push_back(makeContour(level, terrain, std::move(loop)));
     return result;
 }
 } // namespace vt

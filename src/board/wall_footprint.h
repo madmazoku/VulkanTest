@@ -4,7 +4,8 @@
 
 namespace vt
 {
-struct LevelDefinition;
+struct LevelLayout;
+struct TerrainSettings;
 
 struct WallPoint
 {
@@ -24,5 +25,5 @@ struct WallFootprint
     std::vector<WallContour> contours;
 };
 
-WallFootprint buildWallFootprint(const LevelDefinition& level);
+WallFootprint buildWallFootprint(const LevelLayout& level, const TerrainSettings& terrain);
 } // namespace vt

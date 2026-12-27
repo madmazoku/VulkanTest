@@ -50,26 +50,25 @@ BoardMaterial baseMaterial(BoardSurface surface)
     return BoardMaterial::Border;
 }
 
-BoardMesh::BoardMesh(const LevelDefinition& level)
-    : layout_(level), terrain_(level.terrain), floorPattern_(level),
-      grid_(level.halfSize + boardWallThickness)
+BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
+    : layout_(layout), terrain_(terrain), floorPattern_(layout), grid_(layout.halfSize + boardWallThickness)
 {
     const auto seats = placeSeats(layout_.objects);
     MeshBuilder floor{vertices_, triangles_, {}};
-    buildFloor(floor, level, seats);
+    buildFloor(floor, layout, terrain, seats);
 
     // The walls stand on the finished floor. Find it by its own grid, because the triangles under
     // the walls are removed afterwards.
-    TriangleGrid floorGrid(level.halfSize + boardWallThickness);
+    TriangleGrid floorGrid(layout.halfSize + boardWallThickness);
     FloorHeight wallFoot;
     if (!seats.empty() || terrain_.relief > 0)
     {
-        maxTerrainSlope_ = shapeFloor(level, seats, vertices_, triangles_);
+        maxTerrainSlope_ = shapeFloor(layout, terrain, seats, vertices_, triangles_);
         // The wall foot samples the same piecewise-linear floor as the ball.
         floorGrid.add(vertices_, triangles_);
         wallFoot = [&](glm::vec2 p) { return heightOfFloor(floorGrid, vertices_, triangles_, p); };
     }
-    auto walls = buildWalls(level, vertices_, triangles_, wallFoot);
+    auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
     wallNormals_ = std::move(walls.normals);
     wallOutline_ = std::move(walls.outline);
     removeBuriedFloor(vertices_, triangles_, walls.buriedOutline, floorGrid);
@@ -77,10 +76,9 @@ BoardMesh::BoardMesh(const LevelDefinition& level)
     grid_.add(vertices_, triangles_);
 }
 
-bool BoardMesh::matches(const LevelDefinition& level) const
+bool BoardMesh::matches(const LevelLayout& layout, const TerrainSettings& terrain) const
 {
-    const LevelLayout& layout = level;
-    return layout_ == layout && terrain_ == level.terrain;
+    return layout_ == layout && terrain_ == terrain;
 }
 
 float BoardMesh::floorHeight(glm::vec2 p) const

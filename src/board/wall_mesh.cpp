@@ -55,7 +55,7 @@ float reachLimit(WallPoint a, WallPoint b)
 class WallBuilder
 {
   public:
-    WallBuilder(const LevelDefinition& level, MeshBuilder mesh, const FloorHeight& floorHeight)
+    WallBuilder(const LevelLayout& level, MeshBuilder mesh, const FloorHeight& floorHeight)
         : mesh_(std::move(mesh)), firstVertex_(mesh_.vertices.size()), halfSize_(level.halfSize),
           height_(level.wallHeight), floorHeight_(floorHeight)
     {
@@ -210,10 +210,11 @@ class WallBuilder
 };
 } // namespace
 
-WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertices,
-                    std::vector<BoardMeshTriangle>& triangles, const FloorHeight& floorHeight)
+WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
+                    std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
+                    const FloorHeight& floorHeight)
 {
-    const auto footprint = buildWallFootprint(level);
+    const auto footprint = buildWallFootprint(level, terrain);
     MeshBuilder mesh{vertices, triangles, {}};
     mesh.owner = {BoardPart::Wall};
     mesh.indices.reserve(footprint.top.size() * 2);

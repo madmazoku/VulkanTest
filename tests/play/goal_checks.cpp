@@ -85,7 +85,7 @@ void cupEntryChecks()
         bool entered = false, exited = false;
         for (int tick = 0; tick < 840; ++tick)
         {
-            advanceBall(mesh, level, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+            advanceBall(mesh, level.ball, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
             const float offset = glm::distance(glm::vec2(ball.position), goal.center);
             entered |= offset < goal.radius;
             exited |= entered && offset > goal.radius;
@@ -120,7 +120,8 @@ void cupSeamChecks()
     for (int tick = 0; tick < 100 && !crossedCenter; ++tick)
     {
         const auto distance = glm::distance(glm::vec2(ball.position), goal.center);
-        const auto contacts = advanceBall(mesh, level, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+        const auto contacts =
+            advanceBall(mesh, level.ball, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
         if (distance < .65f * goal.radius && supported)
         {
             ++supportedSteps;

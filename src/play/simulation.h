@@ -65,6 +65,8 @@ class BoardSimulation
     void spawnBall();
     void updateRunStart();
     void updateSupport();
+    void updateTrail(const std::optional<FloorContact>& support,
+                     const std::optional<FloorContact>& landing = {});
     void detectLavaContact(glm::vec3 previous, StepEvents& events);
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);

@@ -23,9 +23,9 @@ void GrassTrail::update(std::uint64_t tick, const std::optional<FloorContact>& s
     }
 
     const bool start = !rolling_ || landing || count_ == 0;
-    rolling_ = support && support->material == BoardMaterial::Smooth;
+    rolling_ = support.has_value();
     const auto& contact = support ? support : landing;
-    if (!contact || contact->material != BoardMaterial::Smooth)
+    if (!contact)
         return;
     const auto point = contact->point;
     // Retain the arrival time at a stop. Refresh only the stationary footprint.

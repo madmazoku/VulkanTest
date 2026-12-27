@@ -29,7 +29,7 @@ void grassTrailChecks()
         touch(i, {3.2f, 1.6f});
     expect(std::ranges::find(trail.samples(), 240, &GrassTrail::Sample::tick) != trail.samples().end(),
            "Standing still must not refresh the approach to the stopping point");
-    trail.update(351, FloorContact{BoardMaterial::Grip, 1.f, {3, 1}});
+    trail.update(351, {});
     touch(352, {2, 1});
     expect(trail.samples().back().start, "Grass after gravel starts a separate stroke");
     trail.update(352 + GrassTrail::lifetimeTicks - 1, {});
@@ -72,5 +72,16 @@ void grassTrailChecks()
     const auto rest = ride.frame().grassTrail.samples();
     expect(rest.size() == 1 && rest.front().start && rest.front().tick == ride.frame().tick,
            "After the approach has recovered only the footprint under the resting ball remains");
+
+    // The trail belongs to the material, not to its number.
+    level.materialRegions[0] = {level.spawn, 20, BoardMaterial::Grip};
+    ride.reset(level);
+    steps(ride, 48, {1, 0});
+    expect(ride.frame().grassTrail.samples().empty(), "Gravel keeps no trail");
+    level.materials.push_back({{}, .5f, true});
+    level.materialRegions[0].material = static_cast<BoardMaterial>(level.materials.size() - 1);
+    ride.reset(level);
+    steps(ride, 48, {1, 0});
+    expect(ride.frame().grassTrail.samples().size() > 1, "A new material can keep a trail");
 }
 } // namespace vt::checks

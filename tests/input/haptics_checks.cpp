@@ -28,48 +28,48 @@ void rollingRumbleChecks()
     WorldFrame world;
     world.floorContact = FloorContact{BoardMaterial::Smooth, 1.f};
     BallHaptics feedback;
-    feedback.update(active, world, level.surfaces, 0, 100);
+    feedback.update(active, world, level.materials, 0, 100);
     const auto smooth = motion.probe.high;
     check(smooth > 0 && stick.probe.high == 0, "rolling rumble reaches only the active pad");
     const int writes = motion.probe.pulses;
     active.source = InputSource::Stick;
     world.floorContact->material = BoardMaterial::Grip;
-    feedback.update(active, world, level.surfaces, 0, 101);
+    feedback.update(active, world, level.materials, 0, 101);
     check(motion.probe.pulses == writes,
           "a frame or strategy change on the same pad does not restart a pulse");
-    feedback.update(active, world, level.surfaces, 0, 240);
+    feedback.update(active, world, level.materials, 0, 240);
     const auto rough = motion.probe.high;
     const auto roughLow = motion.probe.low;
     check(roughLow < rough, "rolling emphasizes the high-frequency motor");
     check(rough > smooth, "rough floor produces stronger rumble at the same speed");
     world.floorContact->tangentialSpeed = 2;
-    feedback.update(active, world, level.surfaces, 0, 380);
+    feedback.update(active, world, level.materials, 0, 380);
     check(motion.probe.high > rough, "faster rolling produces stronger rumble");
     active.deviceId = stick.id;
-    feedback.update(active, world, level.surfaces, 0, 381);
+    feedback.update(active, world, level.materials, 0, 381);
     check(motion.probe.high == 0 && stick.probe.high > 0, "switching pads silences the old one immediately");
     world.floorContact.reset();
-    feedback.update(active, world, level.surfaces, 0, 382);
+    feedback.update(active, world, level.materials, 0, 382);
     check(stick.probe.high == 0, "loss of floor contact cuts rumble");
     world.floorContact = FloorContact{BoardMaterial::Grip, 1.f};
-    feedback.update(active, world, level.surfaces, 0, 383);
+    feedback.update(active, world, level.materials, 0, 383);
     world.floorContact->tangentialSpeed = 0;
-    feedback.update(active, world, level.surfaces, 0, 384);
+    feedback.update(active, world, level.materials, 0, 384);
     check(stick.probe.high == 0, "a resting ball is silent");
     world.floorContact->tangentialSpeed = 1;
-    feedback.update(active, world, level.surfaces, 0, 385);
+    feedback.update(active, world, level.materials, 0, 385);
     active.available = false;
-    feedback.update(active, world, level.surfaces, 0, 386);
+    feedback.update(active, world, level.materials, 0, 386);
     check(stick.probe.high == 0, "unavailable input stops feedback");
     active.available = true;
-    feedback.update(active, world, level.surfaces, 0, 387);
+    feedback.update(active, world, level.materials, 0, 387);
     feedback.stop();
     check(stick.probe.high == 0, "pausing cuts an active pulse");
     active.source = InputSource::Keyboard;
-    feedback.update(active, world, level.surfaces, 0, 388);
+    feedback.update(active, world, level.materials, 0, 388);
     check(stick.probe.high == 0 && motion.probe.high == 0, "keyboard leaves both pads silent");
     active.source = InputSource::Stick;
-    feedback.update(active, world, level.surfaces, 0, 389);
+    feedback.update(active, world, level.materials, 0, 389);
     check(stick.probe.high > 0, "rolling restarts after pause");
 }
 
@@ -91,38 +91,38 @@ void impactRumbleChecks()
     world.floorContact = FloorContact{BoardMaterial::Grip, 1.f};
     {
         BallHaptics feedback;
-        feedback.update(active, world, level.surfaces, 0, 389);
+        feedback.update(active, world, level.materials, 0, 389);
         const auto rough = stick.probe.high;
         const auto roughLow = stick.probe.low;
-        feedback.update(active, world, level.surfaces, .6f, 390);
+        feedback.update(active, world, level.materials, .6f, 390);
         const auto lightHit = stick.probe.low;
         check(lightHit > 3 * roughLow && lightHit > stick.probe.high,
               "an ordinary impact stands out on rough ground and emphasizes the low-frequency motor");
         world.floorContact.reset();
         const int afterHit = stick.probe.pulses;
-        feedback.update(active, world, level.surfaces, 0, 391);
-        feedback.update(active, world, level.surfaces, .5f, 400);
+        feedback.update(active, world, level.materials, 0, 391);
+        feedback.update(active, world, level.materials, .5f, 400);
         check(stick.probe.pulses == afterHit, "flight and a weaker contact preserve the impact pulse");
-        feedback.update(active, world, level.surfaces, 1.2f, 405);
+        feedback.update(active, world, level.materials, 1.2f, 405);
         check(std::abs(int(stick.probe.low) - 2 * int(lightHit)) <= 1,
               "a stronger impact takes priority, proportional to impulse");
-        feedback.update(active, world, level.surfaces, 0, 448);
+        feedback.update(active, world, level.materials, 0, 448);
         check(stick.probe.high > 0, "airborne impact plays its full duration");
-        feedback.update(active, world, level.surfaces, 0, 449);
+        feedback.update(active, world, level.materials, 0, 449);
         check(stick.probe.high == 0, "flight is quiet after the impact ends");
-        feedback.update(active, world, level.surfaces, 8.f, 480);
+        feedback.update(active, world, level.materials, 8.f, 480);
         check(stick.probe.low == 65535, "very strong impacts saturate safely");
         feedback.stop();
-        feedback.update(active, world, level.surfaces, 0, 481);
+        feedback.update(active, world, level.materials, 0, 481);
         check(stick.probe.high == 0, "pause cuts a hit and resuming does not replay it");
         world.floorContact = FloorContact{BoardMaterial::Grip, 1.f};
-        feedback.update(active, world, level.surfaces, 1.f, 500);
-        feedback.update(active, world, level.surfaces, 0, 541);
+        feedback.update(active, world, level.materials, 1.f, 500);
+        feedback.update(active, world, level.materials, 0, 541);
         check(stick.probe.low == 0 && stick.probe.high == 0,
               "a hit ends with a silent gap even on rough ground");
-        feedback.update(active, world, level.surfaces, 0, 585);
+        feedback.update(active, world, level.materials, 0, 585);
         check(stick.probe.low == 0 && stick.probe.high == 0, "rough rolling cannot fill the gap");
-        feedback.update(active, world, level.surfaces, 0, 586);
+        feedback.update(active, world, level.materials, 0, 586);
         check(stick.probe.high == rough, "rolling resumes after the silent gap");
     }
     check(stick.probe.high == 0, "destroying feedback cuts the final pulse");
@@ -154,16 +154,16 @@ void wallRumbleChecks()
         ball.position = {level.halfSize.x - ballRadius, 0, ballRadius};
         ball.velocity = {normalSpeed, tangentSpeed, 0};
         ball.angularVelocity = glm::cross(glm::vec3(0, 0, 1), ball.velocity) / ballRadius;
-        const auto contacts = advanceBall(mesh, level, ball, {}, BoardSimulation::stepSeconds);
+        const auto contacts = advanceBall(mesh, level.ball, ball, {}, BoardSimulation::stepSeconds);
         world.floorContact = contacts.floor;
         BallHaptics feedback;
-        feedback.update(active, world, level.surfaces, contacts.impactImpulse, 0);
+        feedback.update(active, world, level.materials, contacts.impactImpulse, 0);
         MeasuredHit hit{stick.probe.low, stick.probe.high, 0};
         // Remove rolling feedback from subsequent frames to isolate the hit duration.
         world.floorContact.reset();
         if (contacts.impactImpulse == 0)
         {
-            feedback.update(active, world, level.surfaces, 0, 1);
+            feedback.update(active, world, level.materials, 0, 1);
             check(stick.probe.low == 0 && stick.probe.high == 0,
                   "rolling stops immediately upon losing support");
         }
@@ -171,7 +171,7 @@ void wallRumbleChecks()
         {
             for (Uint64 ms = 1; ms <= 200 && stick.probe.low > 0; ++ms)
             {
-                feedback.update(active, world, level.surfaces, 0, ms);
+                feedback.update(active, world, level.materials, 0, ms);
                 hit.duration = ms;
             }
         }

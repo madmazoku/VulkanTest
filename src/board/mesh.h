@@ -13,7 +13,9 @@ BoardMaterial baseMaterial(BoardSurface surface);
 class BoardMesh
 {
   public:
-    explicit BoardMesh(const LevelDefinition& level);
+    // The ball has no influence on the shape.
+    BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain);
+    explicit BoardMesh(const LevelDefinition& level) : BoardMesh(level, level.terrain) {}
     std::span<const MazeSegment> wallOutline() const
     {
         return wallOutline_;
@@ -36,7 +38,7 @@ class BoardMesh
     {
         return maxTerrainSlope_;
     }
-    bool matches(const LevelDefinition& level) const;
+    bool matches(const LevelLayout& layout, const TerrainSettings& terrain) const;
 
     std::span<const glm::vec3> vertices() const
     {
@@ -74,6 +76,10 @@ class BoardMesh
 
     // Walls and holes have one material all over. On the floor later regions override earlier ones.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
+    const SurfaceMaterial& properties(BoardMaterial material) const
+    {
+        return layout_.materials[static_cast<std::size_t>(material)];
+    }
     // Broad phase only. Returns triangle indices whose bounds touch the swept sphere's AABB.
     std::vector<std::uint32_t> candidates(glm::vec3 start, glm::vec3 end, float radius) const
     {

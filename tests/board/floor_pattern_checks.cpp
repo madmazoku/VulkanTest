@@ -77,10 +77,9 @@ void floorPatternChecks()
                    mesh->materialAt(BoardSurface::Frame, {}) == BoardMaterial::Border,
                "Generated roughness occupies the target fraction of playable floor only");
         auto tuned = layout.physicsSettings();
-        tuned.surfaces[static_cast<std::size_t>(BoardMaterial::Grip)].rollingResistance = .14f;
         tuned.ball.material.rollingResistance = .09f;
         board.restartWithPhysics(tuned);
-        expect(mesh == board.mesh(), "Changing a finish or ball preserves the layout");
+        expect(mesh == board.mesh(), "Changing the ball preserves the layout");
     }
     const auto layout = makeRandomLevel(0);
     const BoardMesh original(layout), replay(makeRandomLevel(0)), another(makeRandomLevel(1));

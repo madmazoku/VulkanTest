@@ -29,7 +29,7 @@ void innerWallChecks()
     float furthest = kicked.position.x;
     for (int i = 0; i < 45; ++i)
     {
-        advanceBall(barrier, practice, kicked, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
+        advanceBall(barrier, practice.ball, kicked, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
         furthest = std::max(furthest, kicked.position.x);
     }
     expect(furthest < -.48f, "A fast ball rebounds from the inner wall");
@@ -141,7 +141,8 @@ void wallProfileChecks()
     bool supported = true, rebounded = false;
     for (int tick = 0; tick < 120; ++tick)
     {
-        const auto contacts = advanceBall(mesh, level, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
+        const auto contacts =
+            advanceBall(mesh, level.ball, ball, {0, -1, -9.81f}, BoardSimulation::stepSeconds);
         nearest = std::max(nearest, ball.position.x);
         if (contacts.impactImpulse > 0)
         {

@@ -193,8 +193,8 @@ ContactMaterial combineMaterials(const ContactMaterial& a, const ContactMaterial
             a.rollingResistance + b.rollingResistance, a.restitution * b.restitution};
 }
 
-BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, BallState& ball,
-                         glm::vec3 acceleration, float seconds)
+BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState& ball, glm::vec3 acceleration,
+                         float seconds)
 {
     BallContacts contacts;
     ball.velocity += acceleration * seconds;
@@ -222,10 +222,9 @@ BallContacts advanceBall(const BoardMesh& mesh, const PhysicsSettings& physics, 
             impact = support.time > 1;
         }
         const auto material = mesh.materialAt(hit.surface, hit.point);
-        const float impulse = resolve(
-            ball, physics.ball, hit.normal,
-            combineMaterials(physics.ball.material, physics.surfaces[static_cast<std::size_t>(material)]),
-            impact);
+        const float impulse =
+            resolve(ball, spec, hit.normal,
+                    combineMaterials(spec.material, mesh.properties(material).contact), impact);
         if (impulse > contacts.impactImpulse)
         {
             contacts.impactImpulse = impulse;

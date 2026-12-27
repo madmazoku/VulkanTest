@@ -16,16 +16,16 @@ namespace
 class LocalRelief
 {
   public:
-    LocalRelief(const LevelDefinition& level, std::span<const PlacedSeat> seats)
+    LocalRelief(const LevelLayout& level, const TerrainSettings& terrain, std::span<const PlacedSeat> seats)
     {
-        if (level.terrain.relief == 0)
+        if (terrain.relief == 0)
             return;
         origin_ = glm::ivec2(glm::floor(-level.halfSize / terrainSpacing));
         size_ = glm::ivec2(glm::ceil(level.halfSize / terrainSpacing)) - origin_ + 1;
         const auto seed = level.floorPatternSeed.value_or(0);
         const glm::vec2 offset = glm::vec2(23.7f, 51.3f) + glm::vec2(seed & 65535u, seed >> 16) / 193.f;
-        const float wavelength = level.terrain.scale;
-        const float amplitude = level.terrain.amplitude();
+        const float wavelength = terrain.scale;
+        const float amplitude = terrain.amplitude();
         heights_.reserve(std::size_t(size_.x) * size_.y);
         for (int y = 0; y < size_.y; ++y)
             for (int x = 0; x < size_.x; ++x)
@@ -36,7 +36,7 @@ class LocalRelief
             }
 
         for (const auto& seat : seats)
-            pads_.push_back(fitPad(seat, level.terrain.relief));
+            pads_.push_back(fitPad(seat, terrain.relief));
         joinNearbyPads();
         for (const auto& pad : pads_)
             blend(pad);
@@ -190,10 +190,10 @@ class LocalRelief
 } // namespace
 
 // The same final vertex heights feed collision, decals, camera queries and both render passes.
-float shapeFloor(const LevelDefinition& level, std::span<const PlacedSeat> seats,
+float shapeFloor(const LevelLayout& level, const TerrainSettings& terrain, std::span<const PlacedSeat> seats,
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
-    const LocalRelief relief(level, seats);
+    const LocalRelief relief(level, terrain, seats);
     std::vector<float> featureHeight(vertices.size());
     for (std::size_t i = 0; i < vertices.size(); ++i)
     {

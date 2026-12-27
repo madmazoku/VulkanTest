@@ -19,8 +19,9 @@ struct WallMesh
 using FloorHeight = std::function<float(glm::vec2)>;
 
 // Appends the frame and the maze walls. They share no vertices with the floor.
-WallMesh buildWalls(const LevelDefinition& level, std::vector<glm::vec3>& vertices,
-                    std::vector<BoardMeshTriangle>& triangles, const FloorHeight& floorHeight);
+WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
+                    std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
+                    const FloorHeight& floorHeight);
 
 // Keep triangles that cross the wall foot intact, so their exposed portion still has exactly
 // the same geometry as the floor used to position the wall. Hidden faces can be dropped whole.

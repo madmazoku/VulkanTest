@@ -83,8 +83,21 @@ void levelValueChecks()
            "Out-of-range relief is rejected");
     expect(rejects([](auto& l) { l.ball.mass = -1; }), "A ball without mass must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = 0; }), "Zero inertia must be rejected");
-    expect(rejects([](auto& l) { l.surfaces[0].restitution = 1.1f; }),
+    expect(rejects([](auto& l) { l.materials[0].contact.restitution = 1.1f; }),
            "Unbounded restitution must be rejected");
+    expect(rejects([](auto& l) { l.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
+    expect(rejects([](auto& l) { l.materials.pop_back(); }), "A board needs all built-in materials");
+    const auto paveWith = [](std::size_t material)
+    {
+        return rejects(
+            [&](auto& l)
+            {
+                l.materials.push_back(l.materials[0]);
+                l.materialRegions[0] = {{0, 0}, 1, static_cast<BoardMaterial>(material)};
+            });
+    };
+    expect(!paveWith(defaultMaterials().size()), "A board can add materials of its own");
+    expect(paveWith(defaultMaterials().size() + 1), "A region must use a material of the board");
     expect(rejects([](auto& l) { l.ball.material.slidingFriction = 1.0f; }),
            "Sliding friction above static friction must be rejected");
     expect(rejects([](auto& l) { l.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");

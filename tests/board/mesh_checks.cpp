@@ -138,7 +138,7 @@ void meshChecks()
     expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");
     level.holes[0].radius += .1f;
     board.reset(level);
-    expect(board.mesh() != surface && board.mesh()->matches(level),
+    expect(board.mesh() != surface && board.mesh()->matches(level, level.terrain),
            "An altered hole replaces the shared mesh");
 }
 

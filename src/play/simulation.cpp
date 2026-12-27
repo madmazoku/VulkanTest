@@ -94,7 +94,7 @@ void BoardSimulation::reset(LevelDefinition level)
     const glm::vec2 limits = level.halfSize - ballRadius;
     level.spawn = glm::clamp(level.spawn, -limits, limits);
     validatePlacement(level);
-    if (!mesh_ || !mesh_->matches(level))
+    if (!mesh_ || !mesh_->matches(level, level.terrain))
         mesh_ = std::make_shared<const BoardMesh>(level);
     level_ = level;
     frame_ = {};
@@ -122,7 +122,7 @@ void BoardSimulation::spawnBall()
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = frame_.ball.position.z;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
-    frame_.grassTrail.update(frame_.tick, frame_.floorContact);
+    updateTrail(frame_.floorContact);
 }
 
 void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
@@ -155,7 +155,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
     const glm::vec3 previous = frame_.ball.position;
     // The rate follows the time that has passed before this step.
     const float playback = frame_.fall ? fallPlayback(frame_.tick - 1 - frame_.fall->startTick) : 1.f;
-    const auto contacts = advanceBall(*mesh_, level_, frame_.ball, acceleration, stepSeconds * playback);
+    const auto contacts = advanceBall(*mesh_, level_.ball, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     updateRunStart();
     updateSupport();
@@ -168,8 +168,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
         events.add(BallImpact(contacts.impactImpulse, contacts.impactTarget));
     if (!frame_.fall && contacts.landing)
         events.add(BallLanded());
-    frame_.grassTrail.update(frame_.tick, frame_.fall ? std::nullopt : contacts.floor,
-                             frame_.fall ? std::nullopt : contacts.landing);
+    updateTrail(contacts.floor, contacts.landing);
     updateObjects(events);
     return events;
 }
@@ -185,6 +184,17 @@ void BoardSimulation::updateSupport()
     if (frame_.floorContact)
         lastSupportZ_ = frame_.ball.position.z;
     frame_.riseAboveSupport = std::max(0.f, frame_.ball.position.z - lastSupportZ_);
+}
+
+void BoardSimulation::updateTrail(const std::optional<FloorContact>& support,
+                                  const std::optional<FloorContact>& landing)
+{
+    const auto marking = [&](const std::optional<FloorContact>& contact)
+    {
+        const bool marks = contact && !frame_.fall && mesh_->properties(contact->material).keepsTrail;
+        return marks ? contact : std::nullopt;
+    };
+    frame_.grassTrail.update(frame_.tick, marking(support), marking(landing));
 }
 
 void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)

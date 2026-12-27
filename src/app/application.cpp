@@ -500,7 +500,7 @@ void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 n
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
     if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
-        haptics_.update(input, session_.simulation().frame(), session_.level().surfaces,
+        haptics_.update(input, session_.simulation().frame(), session_.level().materials,
                         strongestImpact(events), SDL_NS_TO_MS(now));
     else
         haptics_.stop();

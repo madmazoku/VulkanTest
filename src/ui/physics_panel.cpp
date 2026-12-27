@@ -25,13 +25,7 @@ void PhysicsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSett
     ImGui::Text("Applied max terrain slope: %.1f deg", view.appliedMaxSlope);
     slider("Ball mass", draft.ball.mass, .05f, 2.0f, "%.2f kg");
     slider("Inertia ratio", draft.ball.inertiaRatio, .10f, 1.0f, "%.2f");
-    constexpr const char* materials[] = {"Ball", "Smooth floor", "Border",
-                                         "Hole", "Rough floor",  "Cup bottom"};
-    static_assert(IM_ARRAYSIZE(materials) == 1 + defaultSurfaceMaterials.size());
-    widgets.limitWidth(.56f, 280);
-    ImGui::Combo("Material", &material_, materials, IM_ARRAYSIZE(materials));
-    widgets.noteUse();
-    auto& material = material_ == 0 ? draft.ball.material : draft.surfaces[material_ - 1];
+    auto& material = draft.ball.material;
     slider("Static friction", material.staticFriction, 0, 1.5f, "%.2f");
     slider("Sliding friction", material.slidingFriction, 0, material.staticFriction, "%.2f");
     material.slidingFriction = std::min(material.staticFriction, material.slidingFriction);

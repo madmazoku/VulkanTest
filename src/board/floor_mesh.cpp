@@ -21,11 +21,12 @@ void sortUnique(std::vector<float>& points)
     points.erase(std::unique(points.begin(), points.end()), points.end());
 }
 
-std::vector<float> floorAxis(const LevelDefinition& level, std::span<const PlacedSeat> seats, int axis)
+std::vector<float> floorAxis(const LevelLayout& level, const TerrainSettings& terrain,
+                             std::span<const PlacedSeat> seats, int axis)
 {
     const float half = level.halfSize[axis];
     std::vector<float> lines{-half, half};
-    if (level.terrain.relief > 0)
+    if (terrain.relief > 0)
     {
         for (int i = int(std::floor(-half / terrainSpacing)) + 1; i * terrainSpacing < half; ++i)
             lines.push_back(i * terrainSpacing);
@@ -53,9 +54,10 @@ std::vector<PlacedSeat> placeSeats(const BoardObjects& objects)
     return seats;
 }
 
-void buildFloor(MeshBuilder& mesh, const LevelDefinition& level, std::span<const PlacedSeat> seats)
+void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettings& terrain,
+                std::span<const PlacedSeat> seats)
 {
-    auto xs = floorAxis(level, seats, 0), ys = floorAxis(level, seats, 1);
+    auto xs = floorAxis(level, terrain, seats, 0), ys = floorAxis(level, terrain, seats, 1);
     // A cut needs at least one crossing to avoid a polygon with an interior
     // hole. This is only needed for small custom openings on a coarse flat floor.
     const auto split = [&](glm::vec2 p, float r)

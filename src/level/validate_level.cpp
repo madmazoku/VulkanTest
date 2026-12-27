@@ -63,6 +63,8 @@ void validateObjects(const LevelLayout& level)
         const auto& seat = object.seat();
         if (!finite(seat.center) || !std::isfinite(object.outerRadius()) || object.outerRadius() <= 0)
             throw std::invalid_argument("Invalid board object");
+        if (static_cast<std::size_t>(seat.centerMaterial) >= level.materials.size())
+            throw std::invalid_argument("An object uses an unknown material");
         const float radius = seat.socketRadius();
         if (radius <= 0)
             continue; // It leaves the floor alone.
@@ -95,7 +97,9 @@ void validateLevel(const LevelDefinition& level)
                m.restitution <= 1;
     };
     if (!valid || !validTerrain(level.terrain) || !validMaterial(level.ball.material) ||
-        !std::all_of(level.surfaces.begin(), level.surfaces.end(), validMaterial))
+        level.materials.size() <= static_cast<std::size_t>(BoardMaterial::Cup) ||
+        !std::all_of(level.materials.begin(), level.materials.end(), [&](const SurfaceMaterial& m)
+                     { return validMaterial(m.contact) && m.grain >= 0 && m.grain <= 1; }))
         throw std::invalid_argument("Invalid board level definition");
     for (const auto& hole : level.holes)
     {
@@ -123,7 +127,7 @@ void validateLevel(const LevelDefinition& level)
     }
     for (const auto& region : level.materialRegions)
         if (!finite(region.center) || !std::isfinite(region.radius) || region.radius < 0 ||
-            region.material > BoardMaterial::Cup)
+            static_cast<std::size_t>(region.material) >= level.materials.size())
             throw std::invalid_argument("Invalid board material region");
 }
 
