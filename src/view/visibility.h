@@ -1,5 +1,6 @@
 #pragma once
 
+#include "shared/shader_interface.h"
 #include <cstddef>
 #include <cstdint>
 #include <glm/vec2.hpp>
@@ -15,8 +16,8 @@ struct MazeSegment;
 // The green channel of the visibility texture holds 8 bits of logarithmic age.
 struct FogClock
 {
-    static constexpr unsigned stepsPerHalfLife = 32;
-    static constexpr unsigned expired = 255;
+    static constexpr unsigned stepsPerHalfLife = gpu::fogStepsPerHalfLife;
+    static constexpr unsigned expired = gpu::fogExpiredAge;
     void restart();
     void advance(double seconds, float halfLivesPerSecond);
     unsigned stepsSince(const FogClock& previous) const;

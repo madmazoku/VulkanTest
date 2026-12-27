@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../../src/shared/shader_interface.h"
 
 layout(location = 0) in vec2 edgePoint;
 layout(location = 1) flat in float edgeLength;
@@ -12,6 +14,6 @@ void main() {
     // A soft edge starts with a proportionally weaker memory. MIN retains
     // the strongest observation, so repeated glimpses never accumulate light.
     float strength = 1.0 - smoothstep(reveal, 1.0, d);
-    float age = -log2(max(strength, 1.0 / 256.0)) * (32.0 / 255.0);
+    float age = -log2(max(strength, 1.0 / 256.0)) * (float(fogStepsPerHalfLife) / float(fogExpiredAge));
     mask = vec2(d, min(age, 1.0));
 }

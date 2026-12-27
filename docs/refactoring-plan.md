@@ -336,7 +336,7 @@ level, input ─────► только GLM и стандартная би�
 в одну функцию `Application::interruptPlay`.
 
 Остальные упрощения — когда дойдём до этого кода: таблица сцен вместо номеров кадров в `renderer_checks`,
-деление `altarStone`, кодирование тумана в одном месте, параметры `makeGlassCamera`, состояния `BallHaptics`,
+деление `altarStone`, параметры `makeGlassCamera`, состояния `BallHaptics`,
 `VisibilityMask::record`.
 
 ### Поле меняется версиями

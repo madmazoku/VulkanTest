@@ -4,8 +4,7 @@ layout(set = 0, binding = sightMaskBinding) uniform sampler2D sightMask;
 vec2 sightAt(vec2 p) {
     vec2 field = textureLod(sightMask, p * scene.sight.scale + 0.5, 0.0).rg;
     float direct = 1.0 - smoothstep(scene.sight.wallHalfWidth, scene.sight.reach, field.r * scene.sight.reach);
-    // FogClock advances by 32 UNORM steps per half-life. 255 means unexplored or expired.
-    float memory = field.g < 1.0 ? exp2(-field.g * (255.0 / 32.0)) : 0.0;
+    float memory = field.g < 1.0 ? exp2(-field.g * (float(fogExpiredAge) / float(fogStepsPerHalfLife))) : 0.0;
     // Only the part no longer in sight contributes to the dim, cool silhouette.
     return vec2(direct, 0.23 * max(memory - direct, 0.0));
 }

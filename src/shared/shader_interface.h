@@ -59,6 +59,10 @@ SHARED_CONST int trailCapacity = 32;
 SHARED_CONST int trailBlock = 8; // Trail segments under one bounding box.
 SHARED_CONST int ballLightSlices = 4;
 
+// The visibility mask keeps the age of a memory in 8 bits. The largest age means unexplored or forgotten.
+SHARED_CONST int fogStepsPerHalfLife = 32;
+SHARED_CONST int fogExpiredAge = 255;
+
 #include "altar_shape.h"
 #include "texture_layers.h"
 
