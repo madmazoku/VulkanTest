@@ -149,13 +149,8 @@ void Application::handleEvent(const SDL_Event& event)
         pinch_.reset();
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        pinch_.reset();
-        haptics_.stop();
-        suppressLift_ = true;
-        break;
     case SDL_EVENT_WINDOW_MINIMIZED:
-        haptics_.stop();
-        suppressLift_ = true;
+        interruptPlay();
         break;
 
     case SDL_EVENT_GAMEPAD_ADDED:
@@ -164,8 +159,7 @@ void Application::handleEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_GAMEPAD_REMOVED:
         menu_.devicesChanged();
-        haptics_.stop();
-        suppressLift_ = true;
+        interruptPlay();
         break;
     case SDL_EVENT_MOUSE_REMOVED:
     case SDL_EVENT_KEYBOARD_REMOVED:
@@ -226,12 +220,18 @@ void Application::handleKey(const SDL_KeyboardEvent& key)
     }
 }
 
-void Application::enterBackground()
+void Application::interruptPlay()
 {
     haptics_.stop();
-    background_ = true;
-    suppressLift_ = true;
     pinch_.reset();
+    suppressLift_ = true;
+    frameTimings_.reset();
+}
+
+void Application::enterBackground()
+{
+    interruptPlay();
+    background_ = true;
     session_.dropPendingInput();
     rightDrag_ = RightDragOwner::None;
 #ifdef __ANDROID__
@@ -255,7 +255,7 @@ void Application::runFrame()
         return;
     }
     if (!rendererHost_.active() || rendererHost_.lost() || loader_.loading())
-        frameTimings_.reset();
+        interruptPlay();
     if (!prepareRenderer())
         return;
     if (options_.previewSky)
@@ -267,7 +267,6 @@ void Application::runFrame()
     {
         // Presses made on the loading screen must not act on the new board.
         input_.discardPending();
-        pinch_.reset();
         if (!loader_.ready())
         {
             drawLoadingFrame(now);
@@ -283,23 +282,17 @@ void Application::idle()
 {
     // Sensor and gamepad events keep arriving, so waiting for an event would not idle.
     input_.discardPending();
-    haptics_.stop();
-    frameTimings_.reset();
+    interruptPlay();
     SDL_Delay(100);
 }
 
 bool Application::prepareRenderer()
 {
     if (rendererHost_.lost())
-    {
-        pinch_.reset();
-        haptics_.stop();
         rendererHost_.suspend();
-    }
     if (rendererHost_.beginFrame(checks_ ? checks_->minimumImages() : 2))
         return true;
-    frameTimings_.reset();
-    haptics_.stop();
+    interruptPlay();
     rendererHost_.waitBeforeRetry();
     return false;
 }
@@ -316,7 +309,6 @@ void Application::drawSkyFrame(Uint64 now)
 
 void Application::drawLoadingFrame(Uint64 now)
 {
-    haptics_.stop();
     session_.dropPendingInput();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     if (loadingFirstBoard_)
@@ -570,7 +562,6 @@ void Application::finishFrame()
     case RendererChecks::Lifecycle::Shutdown:
         // A second shutdown must be harmless.
         rendererHost_.shutdown();
-        haptics_.stop();
         rendererHost_.shutdown();
         break;
     }
