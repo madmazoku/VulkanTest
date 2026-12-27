@@ -266,6 +266,10 @@ foreach(_target
         else()
             target_compile_options(${_target} PRIVATE -Wall -Wextra -Wpedantic)
         endif()
+        # Set by CI. An environment variable reaches the CMake that Gradle runs, too.
+        if("$ENV{VULKANTEST_STRICT}" STREQUAL "ON")
+            set_target_properties(${_target} PROPERTIES COMPILE_WARNING_AS_ERROR ON)
+        endif()
     endif()
 endforeach()
 

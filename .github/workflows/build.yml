@@ -21,6 +21,8 @@ permissions:
   contents: read
 env:
   VULKANTEST_VERSION_CODE: ${{ vars.ANDROID_VERSION_CODE }}
+  # A compiler update must not block a release, so packages accept warnings.
+  VULKANTEST_STRICT: ${{ inputs.package && 'OFF' || 'ON' }}
 jobs:
   windows:
     name: Windows x64
