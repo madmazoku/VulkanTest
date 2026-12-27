@@ -13,11 +13,8 @@ namespace vt::boardvk
 namespace
 {
 #if defined(VULKANTEST_VALIDATION) && !defined(__ANDROID__)
-constexpr bool validationRequested = true;
-#else
-constexpr bool validationRequested = false;
-#endif
 constexpr const char* validationLayer = "VK_LAYER_KHRONOS_validation";
+#endif
 
 using Extensions = std::vector<VkExtensionProperties>;
 
@@ -45,6 +42,7 @@ Extensions deviceExtensions(VkPhysicalDevice physical)
     return extensions;
 }
 
+#if defined(VULKANTEST_VALIDATION) && !defined(__ANDROID__)
 bool validationLayerAvailable()
 {
     uint32_t count = 0;
@@ -54,6 +52,7 @@ bool validationLayerAvailable()
     return std::any_of(layers.begin(), layers.end(), [](const auto& layer)
                        { return std::string_view(validationLayer) == layer.layerName; });
 }
+#endif
 
 VKAPI_ATTR VkBool32 VKAPI_CALL reportMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                              VkDebugUtilsMessageTypeFlagsEXT,
@@ -152,18 +151,17 @@ Instance::Instance(std::span<const char* const> surfaceExtensions, std::atomic<u
 #endif
 
     bool validate = false;
-    if constexpr (validationRequested)
+#if defined(VULKANTEST_VALIDATION) && !defined(__ANDROID__)
+    validate = validationLayerAvailable() && contains(available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    if (validate)
     {
-        validate = validationLayerAvailable() && contains(available, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-        if (validate)
-        {
-            info.enabledLayerCount = 1;
-            info.ppEnabledLayerNames = &validationLayer;
-            enabled.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-        }
-        else
-            SDL_Log("Vulkan validation unavailable: running without validation layer");
+        info.enabledLayerCount = 1;
+        info.ppEnabledLayerNames = &validationLayer;
+        enabled.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
+    else
+        SDL_Log("Vulkan validation unavailable: running without validation layer");
+#endif
 
     info.enabledExtensionCount = static_cast<uint32_t>(enabled.size());
     info.ppEnabledExtensionNames = enabled.data();
