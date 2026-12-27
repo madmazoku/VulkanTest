@@ -42,6 +42,14 @@ class FloorGrid
     // Subdivides one chord exactly where it crosses the existing terrain grid.
     // Both sides of a seam use these very same floats as vertex keys.
     void segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut);
+    // The steps of segment(). The points of the chord begin at start.
+    // Appends a and the crossings with the grid lines, in order.
+    void crossLines(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut) const;
+    // Replaces crossings next to a corner of the grid by the corner itself.
+    void mergeCorners(std::vector<glm::vec2>& cut, std::size_t start) const;
+    // Splits the pieces at the terrain diagonals as well and hands them to their cells. The two
+    // incident faces reuse exactly the same crossing as the rim.
+    void crossDiagonals(glm::vec2 b, std::vector<glm::vec2>& cut, std::size_t start);
 
     std::vector<float> xs_, ys_; // Grid lines, ascending.
     std::vector<std::array<FloorCell, 2>> cells_;

@@ -6,6 +6,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <type_traits>
+#include <utility>
 
 namespace vt
 {
@@ -175,38 +176,95 @@ void chooseStations(WallContour& contour, float maxSpan)
         }
     }
 }
-} // namespace
-
-WallFootprint buildWallFootprint(const LevelDefinition& level)
+// Cuts the crowns out of a fine triangle grid along the zero line of the field.
+class CrownTracer
 {
-    constexpr float step = .12f;
-    const glm::vec2 origin = -level.halfSize - glm::vec2(boardWallThickness + 2 * step);
-    const glm::ivec2 size = glm::ivec2(glm::ceil(-2.f * origin / step)) + 1;
-    const CrownField field(level, origin, glm::vec2(size) * step);
-    auto position = [&](int i) { return origin + step * glm::vec2(i % size.x, i / size.x); };
-    std::vector<float> values(size.x * size.y);
-    for (int i = 0; i < int(values.size()); ++i)
+  public:
+    explicit CrownTracer(const LevelDefinition& level)
+        : origin_(-level.halfSize - glm::vec2(boardWallThickness + 2 * step)),
+          size_(glm::ivec2(glm::ceil(-2.f * origin_ / step)) + 1),
+          field_(level, origin_, glm::vec2(size_) * step), values_(size_.x * size_.y),
+          crossings_(3 * values_.size(), -1)
     {
-        const float d = field(position(i));
-        values[i] = d == 0 ? 1.e-8f : d;
+        for (int i = 0; i < int(values_.size()); ++i)
+        {
+            const float d = field_(position(i));
+            values_[i] = d == 0 ? 1.e-8f : d;
+        }
+        for (int y = 0; y < size_.y - 1; ++y)
+            for (int x = 0; x < size_.x - 1; ++x)
+            {
+                const int a = y * size_.x + x, b = a + 1, c = b + size_.x, d = a + size_.x;
+                if (std::min({values_[a], values_[b], values_[c], values_[d]}) > 0)
+                    continue;
+                clipTriangle({a, b, c});
+                clipTriangle({a, c, d});
+            }
     }
-    WallFootprint result;
-    std::vector<int> crossing(3 * values.size(), -1), next;
-    std::vector<WallPoint> points;
-    auto intersection = [&](int i, int j)
+
+    // The part of the grid inside the crowns.
+    std::vector<std::array<glm::vec2, 3>> takeTop()
+    {
+        return std::move(top_);
+    }
+
+    // The closed edges of the crowns, without repeated points.
+    std::vector<std::vector<WallPoint>> takeLoops()
+    {
+        std::vector<std::vector<WallPoint>> loops;
+        for (int first = 0; first < int(points_.size()); ++first)
+        {
+            if (next_[first] < 0)
+                continue;
+            std::vector<WallPoint> loop;
+            int i = first;
+            do
+            {
+                if (loop.empty() || loop.back().position != points_[i].position)
+                    loop.push_back(points_[i]);
+                i = std::exchange(next_[i], -1);
+            } while (i >= 0 && i != first && next_[i] >= 0);
+            if (loop.size() > 1 && loop.front().position == loop.back().position)
+                loop.pop_back();
+            if (i == first && loop.size() >= 3)
+                loops.push_back(std::move(loop));
+        }
+        return loops;
+    }
+
+  private:
+    static constexpr float step = .12f;
+
+    glm::vec2 position(int i) const
+    {
+        return origin_ + step * glm::vec2(i % size_.x, i / size_.x);
+    }
+
+    // The point of the crown edge between two neighbouring nodes. Both triangles of the edge share it.
+    int crossing(int i, int j)
     {
         const int a = std::min(i, j), b = std::max(i, j);
-        int& id = crossing[3 * a + (b - a == 1 ? 0 : b - a == size.x ? 1 : 2)];
-        if (id >= 0)
-            return id;
+        int& id = crossings_[3 * a + (b - a == 1 ? 0 : b - a == size_.x ? 1 : 2)];
+        if (id < 0)
+        {
+            id = int(points_.size());
+            const auto p = findZero(a, b);
+            points_.push_back({p, field_.normal(p)});
+            next_.push_back(-1);
+        }
+        return id;
+    }
+
+    // Refine on the shared grid edge so both adjacent crown triangles remain conforming.
+    glm::vec2 findZero(int a, int b) const
+    {
         auto lo = position(a), hi = position(b);
-        float dlo = values[a], dhi = values[b];
-        // Refine on the shared grid edge so both adjacent crown triangles remain conforming.
+        float dlo = values_[a], dhi = values_[b];
         glm::vec2 p;
         for (int k = 0; k < 8; ++k)
         {
             p = lo + (hi - lo) * (dlo / (dlo - dhi));
-            const float d = field(p);
+            const float d = field_(p);
             if (std::abs(d) < 2.e-7f)
                 break;
             if ((d < 0) == (dlo < 0))
@@ -220,80 +278,74 @@ WallFootprint buildWallFootprint(const LevelDefinition& level)
                 dhi = d;
             }
         }
-        id = int(points.size());
-        points.push_back({p, field.normal(p)});
-        next.push_back(-1);
-        return id;
-    };
-    auto triangle = [&](std::array<int, 3> ids)
+        return p;
+    }
+
+    // Adds the inner part of a triangle to the top and its cut side to the edge of the crown.
+    void clipTriangle(std::array<int, 3> nodes)
     {
         struct Corner
         {
             glm::vec2 p;
-            int rim;
+            int rim; // Its place in points_, or -1 for a node of the grid.
         };
         std::array<Corner, 4> clipped;
         unsigned count = 0;
         for (int j = 0; j < 3; ++j)
         {
-            int a = ids[j], b = ids[(j + 1) % 3];
-            if (values[a] < 0)
+            const int a = nodes[j], b = nodes[(j + 1) % 3];
+            if (values_[a] < 0)
                 clipped[count++] = {position(a), -1};
-            if ((values[a] < 0) != (values[b] < 0))
+            if ((values_[a] < 0) != (values_[b] < 0))
             {
-                int id = intersection(a, b);
-                clipped[count++] = {points[id].position, id};
+                const int id = crossing(a, b);
+                clipped[count++] = {points_[id].position, id};
             }
         }
         for (unsigned i = 2; i < count; ++i)
-            result.top.push_back({clipped[0].p, clipped[i - 1].p, clipped[i].p});
+            top_.push_back({clipped[0].p, clipped[i - 1].p, clipped[i].p});
         for (unsigned i = 0; i < count; ++i)
         {
             const int a = clipped[i].rim, b = clipped[(i + 1) % count].rim;
             if (a >= 0 && b >= 0)
-                next[a] = b;
-        }
-    };
-    for (int y = 0; y < size.y - 1; ++y)
-        for (int x = 0; x < size.x - 1; ++x)
-        {
-            const int a = y * size.x + x, b = a + 1, c = b + size.x, d = a + size.x;
-            if (std::min({values[a], values[b], values[c], values[d]}) > 0)
-                continue;
-            triangle({a, b, c});
-            triangle({a, c, d});
-        }
-    for (int first = 0; first < int(points.size()); ++first)
-    {
-        if (next[first] < 0)
-            continue;
-        WallContour contour;
-        int i = first;
-        do
-        {
-            if (contour.points.empty() || contour.points.back().position != points[i].position)
-                contour.points.push_back(points[i]);
-            const int to = next[i];
-            next[i] = -1;
-            i = to;
-        } while (i >= 0 && i != first && next[i] >= 0);
-        if (contour.points.size() > 1 && contour.points.front().position == contour.points.back().position)
-            contour.points.pop_back();
-        if (i == first && contour.points.size() >= 3)
-        {
-            contour.exterior =
-                std::any_of(contour.points.begin(), contour.points.end(),
-                            [&](const WallPoint& p)
-                            {
-                                return glm::any(glm::greaterThan(glm::abs(p.position),
-                                                                 level.halfSize + .5f * boardWallThickness));
-                            });
-            // On relief, a long chord can bridge several ridges and leave gaps at the foot.
-            const bool followsTerrain = !contour.exterior && level.terrain.relief > 0;
-            chooseStations(contour, followsTerrain ? terrainSpacing : .48f);
-            result.contours.push_back(std::move(contour));
+                next_[a] = b;
         }
     }
+
+    glm::vec2 origin_;
+    glm::ivec2 size_;
+    CrownField field_;
+    std::vector<float> values_;  // The field at the nodes. Never zero, so every node has a side.
+    std::vector<int> crossings_; // Places in points_, for the three edges that start at each node.
+    std::vector<WallPoint> points_;
+    std::vector<int> next_; // The following point of the same crown edge.
+    std::vector<std::array<glm::vec2, 3>> top_;
+};
+
+WallContour makeContour(const LevelDefinition& level, std::vector<WallPoint> points)
+{
+    WallContour contour;
+    contour.points = std::move(points);
+    contour.exterior = std::any_of(contour.points.begin(), contour.points.end(),
+                                   [&](const WallPoint& p)
+                                   {
+                                       return glm::any(glm::greaterThan(
+                                           glm::abs(p.position), level.halfSize + .5f * boardWallThickness));
+                                   });
+    // On relief, a long chord can bridge several ridges and leave gaps at the foot.
+    const bool followsTerrain = !contour.exterior && level.terrain.relief > 0;
+    chooseStations(contour, followsTerrain ? terrainSpacing : .48f);
+    return contour;
+}
+} // namespace
+
+WallFootprint buildWallFootprint(const LevelDefinition& level)
+{
+    CrownTracer tracer(level);
+    WallFootprint result;
+    result.top = tracer.takeTop();
+    for (auto& loop : tracer.takeLoops())
+        result.contours.push_back(makeContour(level, std::move(loop)));
     return result;
 }
 } // namespace vt

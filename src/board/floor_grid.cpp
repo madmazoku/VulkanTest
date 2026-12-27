@@ -156,6 +156,14 @@ FloorGrid::FloorGrid(std::vector<float> xs, std::vector<float> ys)
 void FloorGrid::segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut)
 {
     const auto start = cut.size();
+    crossLines(a, b, cut);
+    mergeCorners(cut, start);
+    crossDiagonals(b, cut, start);
+}
+
+void FloorGrid::crossLines(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut) const
+{
+    const auto start = cut.size();
     cut.push_back(a);
     for (int axis = 0; axis < 2; ++axis)
     {
@@ -175,6 +183,10 @@ void FloorGrid::segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut)
     std::sort(first, cut.end(),
               [&](auto u, auto v) { return glm::dot(u - a, b - a) < glm::dot(v - a, b - a); });
     cut.erase(std::unique(first, cut.end()), cut.end());
+}
+
+void FloorGrid::mergeCorners(std::vector<glm::vec2>& cut, std::size_t start) const
+{
     for (auto i = start + 1; i < cut.size(); ++i)
     {
         auto& p = cut[i];
@@ -193,8 +205,10 @@ void FloorGrid::segment(glm::vec2 a, glm::vec2 b, std::vector<glm::vec2>& cut)
         if (i + 1 < cut.size() && shares(cut[i + 1]))
             cut.erase(cut.begin() + i + 1);
     }
-    // Split the pieces at the original terrain diagonals as well. The
-    // two incident faces reuse exactly the same crossing as the rim.
+}
+
+void FloorGrid::crossDiagonals(glm::vec2 b, std::vector<glm::vec2>& cut, std::size_t start)
+{
     for (auto i = start; i < cut.size(); ++i)
     {
         const auto u = cut[i], v = i + 1 < cut.size() ? cut[i + 1] : b;
