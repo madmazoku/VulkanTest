@@ -469,7 +469,9 @@ void RendererChecks::writeCaptureManifest(bool complete) const
 {
     if (captureDirectory_.empty())
         return;
-    const auto path = std::filesystem::u8path(captureDirectory_) / "frames.txt";
+    const auto path =
+        std::filesystem::path(std::u8string(captureDirectory_.begin(), captureDirectory_.end())) /
+        "frames.txt";
     std::ofstream manifest(path, std::ios::trunc);
     manifest << (complete ? "complete" : "incomplete") << '\n';
     for (unsigned frame = 0; frame < endFrame; ++frame)
