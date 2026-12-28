@@ -66,6 +66,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
         floorGrid.add(vertices_, triangles_);
         wallFoot = [&](glm::vec2 p) { return heightOfFloor(floorGrid, vertices_, triangles_, p); };
     }
+    firstWallVertex_ = vertices_.size();
     auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
     wallNormals_ = std::move(walls.normals);
     wallOutline_ = std::move(walls.outline);

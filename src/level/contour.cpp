@@ -1,4 +1,5 @@
 #include "level/contour.h"
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <glm/gtc/constants.hpp>
@@ -7,6 +8,7 @@ namespace vt
 {
 std::vector<glm::vec2> circleDirections(int sides)
 {
+    assert(sides >= 4 && sides % 4 == 0);
     std::vector<glm::vec2> directions;
     directions.reserve(sides);
     for (int i = 0; i < sides; ++i)

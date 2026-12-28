@@ -198,6 +198,20 @@ void objectPlacementChecks()
                }),
            "More checkpoints than altar slots must be rejected");
 }
+std::string problemIn(auto change)
+{
+    auto level = smallLevel();
+    change(level);
+    try
+    {
+        BoardSimulation board(level);
+    }
+    catch (const BoardError& error)
+    {
+        return error.what();
+    }
+    return {};
+}
 } // namespace
 
 void levelValueChecks()
@@ -210,20 +224,7 @@ void levelValueChecks()
 
 void problemReportChecks()
 {
-    const auto problem = [](auto change) -> std::string
-    {
-        auto level = smallLevel();
-        change(level);
-        try
-        {
-            BoardSimulation board(level);
-        }
-        catch (const BoardError& error)
-        {
-            return error.what();
-        }
-        return {};
-    };
+    const auto problem = [](auto change) { return problemIn(change); };
     expectEqual(problem([](auto& l) { l.layout.materials[3].contact.restitution = 2; }),
                 "Material 3: restitution must be between 0 and 1",
                 "The report names the material and its wrong property");
@@ -248,13 +249,17 @@ void problemReportChecks()
 
 void startClampChecks()
 {
-    LevelDefinition level;
-    level.layout.spawn = {100, -100};
-    BoardSimulation board(level);
-    const auto limits = level.layout.halfSize - ballRadius;
-    expect(board.frame().ball.position.x == limits.x && board.frame().ball.position.y == -limits.y,
-           "A start outside the board must be clamped to the playable area");
-    expectEqual(board.level().layout.spawn, glm::vec2(limits.x, -limits.y),
-                "The stored level must match the clamped start");
+    expectEqual(problemIn(
+                    [](auto& l)
+                    {
+                        l.layout.objects.clear();
+                        l.layout.spawn = {100, -100};
+                    }),
+                "The start does not fit inside the frame", "A start outside the frame must be rejected");
+    expectEqual(problemIn([](auto& l) { l.layout.halfSize = {.45f, .45f}; }),
+                "The board is smaller than the ball", "Board size check must account for the frame fillet");
+    expectEqual(
+        problemIn([](auto& l) { l.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(0), .88f, 2.f)}; }),
+        "Object 0 reaches into the lava", "A deep cup reaching into the lava must be rejected");
 }
 } // namespace vt::checks

@@ -92,6 +92,8 @@ InputFrame KeyboardInput::getFrame(const InputUpdate& update)
 
     if (enabled)
         frame.presses = pendingPresses_;
+    else if (update.context.focused)
+        frame.presses[actionIndex(Action::Settings)] = pendingPresses_[actionIndex(Action::Settings)];
     pendingPresses_ = {};
     return frame;
 }

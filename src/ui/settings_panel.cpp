@@ -4,6 +4,7 @@
 #include "input/source_info.h"
 #include "ui/menu_widgets.h"
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 #include <limits>
 
@@ -35,6 +36,15 @@ constexpr ForgetSpeed forgetSpeeds[] = {{"Never", 0},
                                         {"Instant", std::numeric_limits<float>::infinity()}};
 static_assert(std::ranges::find(forgetSpeeds, MenuSettings{}.forgetRate, &ForgetSpeed::halfLivesPerSecond) !=
               std::end(forgetSpeeds));
+int forgetSpeedIndex(float rate)
+{
+    if (!std::isfinite(rate))
+        return std::isinf(rate) && rate > 0 ? IM_ARRAYSIZE(forgetSpeeds) - 1 : 0;
+    const auto closest = std::ranges::min_element(
+        forgetSpeeds, [rate](const ForgetSpeed& a, const ForgetSpeed& b)
+        { return std::abs(a.halfLivesPerSecond - rate) < std::abs(b.halfLivesPerSecond - rate); });
+    return static_cast<int>(closest - std::begin(forgetSpeeds));
+}
 } // namespace
 
 void ControlsPanel::drawSources(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands)
@@ -102,9 +112,7 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
     if (!ImGui::CollapsingHeader("Visualization"))
         return false;
 
-    const auto current =
-        std::ranges::find(forgetSpeeds, settings.forgetRate, &ForgetSpeed::halfLivesPerSecond);
-    int speed = static_cast<int>(current - std::begin(forgetSpeeds));
+    int speed = forgetSpeedIndex(settings.forgetRate);
     widgets.limitWidth(.6f, 300);
     if (ImGui::SliderInt("Forget rate", &speed, 0, IM_ARRAYSIZE(forgetSpeeds) - 1, forgetSpeeds[speed].label,
                          ImGuiSliderFlags_NoInput))
@@ -123,5 +131,14 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
         ImGui::TextDisabled("F3");
     }
     return adjustingSky;
+}
+int forgetSpeedIndex(float rate)
+{
+    if (!std::isfinite(rate))
+        return std::isinf(rate) && rate > 0 ? IM_ARRAYSIZE(forgetSpeeds) - 1 : 0;
+    const auto closest = std::ranges::min_element(
+        forgetSpeeds, [rate](const ForgetSpeed& a, const ForgetSpeed& b)
+        { return std::abs(a.halfLivesPerSecond - rate) < std::abs(b.halfLivesPerSecond - rate); });
+    return static_cast<int>(closest - std::begin(forgetSpeeds));
 }
 } // namespace vt

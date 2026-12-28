@@ -68,6 +68,11 @@ template <typename Value> std::string printed(const Value& value)
     }
     else if constexpr (requires { value.has_value(); })
         return value ? printed(*value) : "nothing";
+    else if constexpr (requires { value.x + value.y + value.z + value.w; })
+        return "(" + printed(value.x) + ", " + printed(value.y) + ", " + printed(value.z) + ", " +
+               printed(value.w) + ")";
+    else if constexpr (requires { value.x + value.y + value.z; })
+        return "(" + printed(value.x) + ", " + printed(value.y) + ", " + printed(value.z) + ")";
     else if constexpr (requires { value.x + value.y; })
         return "(" + printed(value.x) + ", " + printed(value.y) + ")";
     else

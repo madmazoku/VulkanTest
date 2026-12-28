@@ -17,6 +17,12 @@ namespace vt
 {
 namespace
 {
+template <typename... Ts> struct Overloaded : Ts...
+{
+    using Ts::operator()...;
+};
+template <typename... Ts> Overloaded(Ts...) -> Overloaded<Ts...>;
+
 #ifdef __ANDROID__
 // Two 60 Hz VSync intervals. Avoids alternating 16.7 / 33.3 ms judder under FIFO present mode
 // while frames run 19-28 ms.
@@ -196,12 +202,16 @@ void Application::handleEvent(const SDL_Event& event)
 
 void Application::forwardEvent(const SDL_Event& event)
 {
-    // SDL also synthesizes a mouse button for the first touch. While the menu is closed, handleTouch()
-    // serves all the fingers alike, so ImGui must not see this one a second time.
+    // SDL also synthesizes mouse events for the first touch. While the menu is closed, handleTouch()
+    // serves all the fingers alike, so ImGui must not see down/up/motion a second time.
     const bool mouseDown = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    const bool mouseUp = event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    const bool mouseMotion = event.type == SDL_EVENT_MOUSE_MOTION;
     const bool fieldPress = mouseDown && menu_.touchOnField({event.button.x, event.button.y});
-    const bool finger = mouseDown && event.button.which == SDL_TOUCH_MOUSEID;
-    const bool servedAsTouch = finger && !menu_.open() && (fieldPress || takesTouch());
+    const bool finger = (mouseDown || mouseUp) ? event.button.which == SDL_TOUCH_MOUSEID
+                        : mouseMotion          ? event.motion.which == SDL_TOUCH_MOUSEID
+                                               : false;
+    const bool servedAsTouch = finger && !menu_.open() && (!mouseDown || fieldPress || takesTouch());
     if (rendererHost_.active() && !servedAsTouch)
         ImGui_ImplSDL3_ProcessEvent(&event);
     // A click starting on the HUD stays there even if the pointer moves before poll().
@@ -542,17 +552,21 @@ InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, f
 
 void Application::applyBoardCommands(const MenuCommands& commands)
 {
-    if (std::holds_alternative<NewLayout>(commands.board))
-        loader_.start(session_.simulation(), session_.level().physics, SDL_rand_bits());
-    else if (const auto* apply = std::get_if<ApplyPhysics>(&commands.board))
-        loader_.start(session_.simulation(), apply->settings);
-    else if (std::holds_alternative<Restart>(commands.board))
-    {
-        session_.restart();
-        zoom_.refit();
-        fitZoom();
-        menu_.close();
-    }
+    std::visit(
+        Overloaded{
+            [](std::monostate) {},
+            [&](NewLayout)
+            { loader_.start(session_.simulation(), session_.level().physics, SDL_rand_bits()); },
+            [&](const ApplyPhysics& apply) { loader_.start(session_.simulation(), apply.settings); },
+            [&](Restart)
+            {
+                session_.restart();
+                zoom_.refit();
+                fitZoom();
+                menu_.close();
+            },
+        },
+        commands.board);
 }
 
 void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds)

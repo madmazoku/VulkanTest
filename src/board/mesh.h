@@ -26,6 +26,10 @@ class BoardMesh
     // Bounds of the terrain together with the hills and cups of the objects. The floor may not reach them.
     HeightRange floorRange() const;
     glm::vec3 floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const;
+    std::size_t firstWallVertex() const
+    {
+        return firstWallVertex_;
+    }
     std::span<const glm::vec4> wallNormals() const
     {
         return wallNormals_;
@@ -99,7 +103,8 @@ class BoardMesh
     float maxTerrainSlope_ = 0;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
-    std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
+    std::size_t firstWallVertex_ = 0;
+    std::vector<glm::vec4> wallNormals_; // Starting at firstWallVertex_, including the crown.
     std::vector<Segment2> wallOutline_;
     TriangleGrid grid_;
 };

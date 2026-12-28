@@ -173,7 +173,7 @@ void validateHold(const HoldRule& rule, const std::string& name)
     require(validArea(rule.zone.area) && rule.zone.maxSpeed >= 0, name + " has an invalid hold zone");
 }
 
-void validateSeat(const FloorSeat& seat, const std::string& name)
+void validateSeat(const FloorSeat& seat, const TerrainSettings& terrain, const std::string& name)
 {
     require(finite(seat.center) && std::isfinite(seat.radius) && seat.radius >= 0 &&
                 std::isfinite(seat.rim) && seat.rim >= 1.f,
@@ -183,6 +183,9 @@ void validateSeat(const FloorSeat& seat, const std::string& name)
     const auto heights = seat.shape->heights();
     require(std::isfinite(heights.low) && std::isfinite(heights.high) && heights.low <= heights.high,
             name + " has invalid shape heights");
+    // A floor deep enough to cross the lava plane would kill the ball while still supported.
+    const float lowest = seat.rise() - terrain.amplitude() + heights.low;
+    require(lowest > lavaHeight + ballRadius, name + " reaches into the lava");
     float previousRing = 0;
     for (float ring : seat.shape->rings())
     {
@@ -220,7 +223,7 @@ void validateFootprint(const LevelLayout& level, std::span<const FloorArea> foot
     }
 }
 
-void validateObjects(const LevelLayout& level)
+void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
 {
     validateAltarCounts(level.objects);
     std::vector<OccupiedFloor> occupied;
@@ -231,7 +234,7 @@ void validateObjects(const LevelLayout& level)
         const auto& object = *level.objects[i];
         if (const auto rule = object.holdRule())
             validateHold(*rule, name);
-        validateSeat(object.seat(), name);
+        validateSeat(object.seat(), terrain, name);
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
         validateParts(object.parts(), level.materials, name);
@@ -246,7 +249,8 @@ void validateLevel(const LevelDefinition& level)
 {
     const auto& layout = level.layout;
     const auto& physics = level.physics;
-    require(finite(layout.halfSize) && layout.halfSize.x > ballRadius && layout.halfSize.y > ballRadius,
+    const auto open = openHalfSize(layout);
+    require(finite(layout.halfSize) && open.x > ballRadius && open.y > ballRadius,
             "The board is smaller than the ball");
     require(finite(layout.spawn), "The start has no valid position");
     require(std::isfinite(layout.wallHeight) && layout.wallHeight > ballRadius,
@@ -265,8 +269,11 @@ void validateLevel(const LevelDefinition& level)
 void validatePlacement(const LevelDefinition& level)
 {
     const auto& layout = level.layout;
-    validateObjects(layout);
-    if (overlapsHole(layout, startPlace(layout).center, ballRadius))
+    validateObjects(layout, level.physics.terrain);
+    const auto start = startPlace(layout);
+    require(glm::all(glm::lessThan(glm::abs(start.center) + ballRadius, openHalfSize(layout))),
+            "The start does not fit inside the frame");
+    if (overlapsHole(layout, start.center, ballRadius))
         throw BoardError("The start overlaps a hole");
     if (layout.maze)
         validateWalls(layout, *layout.maze);

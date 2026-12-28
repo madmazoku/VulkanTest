@@ -91,20 +91,19 @@ BoardSimulation::BoardSimulation(LevelDefinition level)
 void BoardSimulation::reset(LevelDefinition level)
 {
     validateLevel(level);
-    const glm::vec2 limits = level.layout.halfSize - ballRadius;
-    level.layout.spawn = glm::clamp(level.layout.spawn, -limits, limits);
     validatePlacement(level);
     if (!mesh_ || !mesh_->matches(level.layout, level.physics.terrain))
         mesh_ = std::make_shared<const BoardMesh>(level);
-    level_ = level;
+    level_ = std::move(level);
     frame_ = {};
     start_ = startPlace(level_.layout);
-    frame_.objects.resize(level_.layout.objects.size());
+    const auto& objects = mesh_->objects();
+    frame_.objects.resize(objects.size());
     heldObjects_.clear();
     StepEvents events; // Nothing is reported before the first step.
-    for (std::size_t i = 0; i < level_.layout.objects.size(); ++i)
+    for (std::size_t i = 0; i < objects.size(); ++i)
     {
-        const auto& object = *level_.layout.objects[i];
+        const auto& object = *objects[i];
         ObjectRun run(frame_, i, events);
         object.onRunStart(run);
         if (const auto rule = object.holdRule())
@@ -115,8 +114,8 @@ void BoardSimulation::reset(LevelDefinition level)
 
 void BoardSimulation::spawnBall()
 {
-    const glm::vec2 spawn = frame_.respawnObject ? level_.layout.objects[*frame_.respawnObject]->seat().center
-                                                 : level_.layout.spawn;
+    const glm::vec2 spawn =
+        frame_.respawnObject ? mesh_->objects()[*frame_.respawnObject]->seat().center : level_.layout.spawn;
     frame_.ball = {};
     frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + ballRadius);
     frame_.riseAboveSupport = 0;
@@ -228,18 +227,20 @@ bool BoardSimulation::advanceFall(StepEvents& events)
 
 void BoardSimulation::refreshOccupancy()
 {
-    for (std::size_t i = 0; i < level_.layout.objects.size(); ++i)
-        frame_.objects[i].occupied = frame_.floorContact && !frame_.fall &&
-                                     level_.layout.objects[i]->occupies(glm::vec2(frame_.ball.position));
+    const auto& objects = mesh_->objects();
+    for (std::size_t i = 0; i < objects.size(); ++i)
+        frame_.objects[i].occupied =
+            frame_.floorContact && !frame_.fall && objects[i]->occupies(glm::vec2(frame_.ball.position));
 }
 
 void BoardSimulation::advanceObjectTriggers(StepEvents& events)
 {
+    const auto& objects = mesh_->objects();
     for (auto& held : heldObjects_)
         if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
         {
             ObjectRun run(frame_, held.index, events);
-            level_.layout.objects[held.index]->onHold(run);
+            objects[held.index]->onHold(run);
         }
     for (const auto& held : heldObjects_)
         frame_.objects[held.index].hold = frame_.respawnObject == held.index ? 0.f : held.trigger.progress();

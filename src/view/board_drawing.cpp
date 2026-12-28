@@ -21,7 +21,8 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     vertices.resize(total);
     const auto normals = floorShadingNormals(*mesh);
     const auto profiles = mesh->wallNormals();
-    const auto firstWall = mesh->vertices().size() - profiles.size();
+    const auto firstWall = mesh->firstWallVertex();
+    const auto wallEnd = firstWall + profiles.size();
     for (const auto& tri : mesh->triangles())
     {
         const auto surface = tri.surface;
@@ -31,7 +32,7 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
             const auto point = mesh->vertices()[index];
             const auto normal = surface == BoardSurface::Lava ? tri.normal : normals[index];
             // Opaque walls reuse the overlay opacity channel for the floor tangent weight.
-            const float weight = index >= firstWall ? profiles[index - firstWall].w : 1.f;
+            const float weight = index >= firstWall && index < wallEnd ? profiles[index - firstWall].w : 1.f;
             vertices[next++] = {point, normal, weight, glm::vec2(point)};
         }
     }
@@ -70,7 +71,7 @@ std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)
         if (glm::dot(normal, normal) > 0)
             normal = glm::normalize(normal);
     const auto walls = mesh.wallNormals();
-    const auto first = normals.size() - walls.size();
+    const auto first = mesh.firstWallVertex();
     for (std::size_t i = 0; i < walls.size(); ++i)
     {
         const auto n = walls[i];

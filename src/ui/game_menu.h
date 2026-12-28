@@ -67,16 +67,23 @@ class GameMenu
   private:
     enum class PressOn
     {
-        Release, // The player can still slide off the button.
+        Release, // For mouse clicks: the player can still slide off. Touch always fires on press.
         Down     // At once, for actions of the ball.
+    };
+    enum class HudButtonId
+    {
+        Menu,
+        Neutral,
+        Hop,
+        NextLayout
     };
     struct HudButton
     {
-        std::string_view label;
+        HudButtonId id;
         glm::vec4 bounds; // In window coordinates.
     };
 
-    bool hudButton(MenuWidgets& widgets, const char* label, PressOn press = PressOn::Release);
+    bool hudButton(MenuWidgets& widgets, HudButtonId id, const char* label, PressOn press = PressOn::Release);
     const HudButton* hudButtonAt(glm::vec2 point) const;
     void drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
     void drawLoadError() const;
@@ -90,6 +97,6 @@ class GameMenu
     bool adjustingSky_ = false;
     std::string loadError_;
     std::vector<HudButton> hudButtons_; // The gameplay buttons shown last.
-    std::vector<std::string_view> touched_;
+    std::vector<HudButtonId> touched_;
 };
 } // namespace vt

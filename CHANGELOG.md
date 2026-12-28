@@ -33,6 +33,9 @@
 - Open the menu when the active gamepad is disconnected.
 - Keep one copy of the game on Android when it is started again from another place.
 - Scale the interface once on Wayland displays with a scale factor.
+- Avoid out-of-bounds lookup in `forgetSpeeds`, validate board size/start against the frame fillet without mutating `level.layout.spawn`, reject `SeatShape` depths that reach into the lava, and replace cross-frame `string_view` HUD button IDs with `HudButtonId`.
+- Filter synthetic `SDL_TOUCH_MOUSEID` down/up/motion events while the menu is closed, keep `Escape` closing the menu when a widget captures keyboard input, try all matching devices on `selectSource({kind, 0})`, track `BoardMesh::firstWallVertex()` explicitly, and print `.z`/`.w` components in `expectEqual`.
+- Guard `heatBounds()`/`scissorFor()` against `NaN`/negative extents, restrict `cupMosaic` to `goalSite`, push 2D axis to `ContactMap` blur, read objects from `mesh_->objects()` in `BoardSimulation`, move `ImGui::Render()` into `InterfaceRenderer::endFrame()`, dispatch `applyBoardCommands` with `std::visit`, split `board.frag` per surface, and decompose `CrownField`.
 - Reject pits and objects under the rounded foot of the frame.
 - Read the board materials from a uniform buffer. The board shader now stays within the four storage buffers that Vulkan guarantees.
 - Build the native Release code of Android on pull requests.

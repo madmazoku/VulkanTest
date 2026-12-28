@@ -32,7 +32,7 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
     const glm::vec2 size(extent.width, extent.height);
     const glm::ivec2 lo(glm::floor((glm::vec2(bounds) + 1.f) * .5f * size));
     const glm::ivec2 hi(glm::ceil((glm::vec2(bounds.z, bounds.w) + 1.f) * .5f * size));
-    return {{lo.x, lo.y}, {uint32_t(hi.x - lo.x), uint32_t(hi.y - lo.y)}};
+    return {{lo.x, lo.y}, {uint32_t(std::max(0, hi.x - lo.x)), uint32_t(std::max(0, hi.y - lo.y))}};
 }
 
 } // namespace

@@ -2,6 +2,7 @@
 #include "ui/game_menu.h"
 #include "ui_checks.h"
 #include <glm/vec2.hpp>
+#include <limits>
 #include <optional>
 
 namespace vt::checks
@@ -26,7 +27,7 @@ ControlsView finishedRun()
 class MenuScreen
 {
   public:
-    MenuScreen()
+    explicit MenuScreen(MenuSettings initial = {}) : menu(initial)
     {
         ImGui::CreateContext();
         auto& io = ImGui::GetIO();
@@ -78,7 +79,7 @@ class MenuScreen
         ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, down);
     }
 
-    GameMenu menu{MenuSettings{}};
+    GameMenu menu;
 };
 
 bool wantsHop(const MenuCommands& commands)
@@ -184,6 +185,24 @@ void touchChecks()
     menu.toggle();
     expect(!screen.frame().hop, "The open menu leaves touches to ImGui");
 }
+void forgetRateChecks()
+{
+    for (float rate : {.4f, -1.f, std::numeric_limits<float>::infinity()})
+    {
+        MenuSettings settings;
+        settings.forgetRate = rate;
+        MenuScreen screen(settings);
+        screen.menu.toggle();
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize({800, 600});
+        ImGui::Begin("Board controls", nullptr, ImGuiWindowFlags_NoDecoration);
+        ImGui::GetStateStorage()->SetInt(ImGui::GetID("Visualization"), 1);
+        screen.menu.controls(touchscreen());
+        ImGui::End();
+        ImGui::EndFrame();
+    }
+}
 } // namespace
 
 void gameMenuChecks()
@@ -191,5 +210,6 @@ void gameMenuChecks()
     buttonSetChecks();
     openMenuChecks();
     touchChecks();
+    forgetRateChecks();
 }
 } // namespace vt::checks

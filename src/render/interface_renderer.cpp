@@ -130,6 +130,18 @@ void InterfaceRenderer::newFrame()
     ImGui::NewFrame();
 }
 
+ImDrawData* InterfaceRenderer::endFrame(VkExtent2D extent) const
+{
+    ImGui::Render();
+    auto* data = ImGui::GetDrawData();
+    if (!data || data->DisplaySize.x <= 0 || data->DisplaySize.y <= 0)
+        return nullptr;
+    // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
+    data->FramebufferScale = {float(extent.width) / data->DisplaySize.x,
+                              float(extent.height) / data->DisplaySize.y};
+    return data;
+}
+
 void InterfaceRenderer::draw(VkCommandBuffer commands, ImDrawData& data) const
 {
     if (linearOutput_)

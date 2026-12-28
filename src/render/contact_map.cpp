@@ -35,7 +35,8 @@ ContactMap::ContactMap(const GraphicsDevice& gpu)
         bindImage(device, sets_[i], gpu::sourceBinding, images_[i].descriptor());
     }
 
-    const VkPushConstantRange range{pushStages, 0, sizeof(glm::vec4)};
+    const VkPushConstantRange range{
+        pushStages, 0, static_cast<uint32_t>(std::max(sizeof(gpu::ContactData), sizeof(glm::vec2)))};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
     project_ = makePipeline(device, images_[0].pass(), layout_,
@@ -86,7 +87,7 @@ void ContactMap::record(VkCommandBuffer commands, const LevelBuffer& level)
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, blur_);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &sets_[i], 0,
                                 nullptr);
-        const glm::vec4 step = i == 0 ? glm::vec4(1, 0, 0, 0) : glm::vec4(0, 1, 0, 0);
+        const glm::vec2 step = i == 0 ? glm::vec2(1, 0) : glm::vec2(0, 1);
         vkCmdPushConstants(commands, layout_, pushStages, 0, sizeof(step), &step);
         vkCmdDraw(commands, 3, 1, 0, 0);
     }

@@ -1,5 +1,11 @@
+const int receiverFloor = 0;
+const int receiverWall = 1;
+const int receiverBall = 2;
+
 // Direct, room, reflected and lava light on one BoardFinish. `n` is the smooth board-space normal.
-vec3 lightFinish(BoardFinish finish, Fragment f, vec3 n, bool ball, bool wall, float shaftBlocked) {
+vec3 lightFinish(BoardFinish finish, Fragment f, vec3 n, int receiver, float shaftBlocked) {
+    bool ball = receiver == receiverBall;
+    bool wall = receiver == receiverWall;
     float visible = dot(f.smoothNormal, f.light) > 0.0 ? lightVisibility(finish.receiver, f.smoothNormal) : 0.0;
     IndirectLight indirect = reflectedLight(localPosition, n, ball, wall);
     if (shaftBlocked > 0.0)

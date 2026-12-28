@@ -193,20 +193,15 @@ FrameResult Renderer::surfaceResult(VkResult result)
 FrameResult Renderer::drawFrame(const FrameScene& frame)
 {
     const bool capture = !capturePath_.empty();
-    ImGui::Render();
-    auto& interfaceData = *ImGui::GetDrawData();
-    if (interfaceData.DisplaySize.x <= 0 || interfaceData.DisplaySize.y <= 0)
+    ImDrawData* interfaceData = interfaceRenderer_->endFrame(swapchain_->extent());
+    if (!interfaceData)
         return FrameResult::Unavailable;
-    // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
-    const auto extent = swapchain_->extent();
-    interfaceData.FramebufferScale = {float(extent.width) / interfaceData.DisplaySize.x,
-                                      float(extent.height) / interfaceData.DisplaySize.y};
     board_->setMesh(*gpu_, frame.drawing);
     const auto acquired = surfaceResult(swapchain_->acquire());
     if (acquired != FrameResult::Presented)
         return acquired;
     const std::string capturePath = std::exchange(capturePath_, {});
-    record(swapchain_->beginCommands(), frame, capture);
+    record(swapchain_->beginCommands(), frame, capture ? nullptr : interfaceData);
     swapchain_->submit();
     if (capture)
     {
@@ -228,7 +223,7 @@ FrameResult Renderer::drawFrame(const FrameScene& frame)
     return surfaceResult(swapchain_->present());
 }
 
-void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool capture)
+void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, ImDrawData* interfaceData)
 {
     const auto extent = swapchain_->extent();
     const auto camera =
@@ -243,10 +238,10 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool ca
     {
         const auto pass = swapchain_->beginOutput(commands);
         scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
-        if (!capture)
-            interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
+        if (interfaceData)
+            interfaceRenderer_->draw(commands, *interfaceData);
     }
-    if (capture)
+    if (!interfaceData)
         capture_.record(*gpu_, commands, swapchain_->image(), extent, swapchain_->format());
 }
 

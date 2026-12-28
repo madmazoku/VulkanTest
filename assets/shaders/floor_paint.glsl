@@ -9,6 +9,11 @@ struct FloorBlend {
     bool pebbles;        // They can.
 };
 
+// Share of a target cover across the blend between two neighboring materials.
+float coverWeight(int here, int beyond, int target, float own) {
+    return (here == target ? own : 0.0) + (beyond == target ? 1.0 - own : 0.0);
+}
+
 FloorBlend floorBlend(vec2 point) {
     FloorMaterial place = floorMaterial(point);
     MaterialLook here = materials.looks[place.id], beyond = materials.looks[place.neighbor];
@@ -19,14 +24,12 @@ FloorBlend floorBlend(vec2 point) {
     blend.edge = gravelHere ? (beyond.cover == coverLawn ? depth : 1.0)
         : gravelBeyond ? (here.cover == coverLawn ? -depth : 1.0) : -1.0;
     float own = 0.5 + 0.5 * depth;
-    blend.plain = (here.cover == coverPlain ? own : 0.0) + (beyond.cover == coverPlain ? 1.0 - own : 0.0);
+    blend.plain = coverWeight(here.cover, beyond.cover, coverPlain, own);
     float share = here.cover != coverPlain ? 0.0 : beyond.cover != coverPlain ? 1.0 : own;
     blend.plainColor = mix(beyond.color, here.color, share);
     blend.plainCoarseness = mix(beyond.coarseness, here.coarseness, share);
-    blend.lawn = beyond;
-    if (here.cover == coverLawn) blend.lawn = here;
-    blend.gravel = beyond;
-    if (gravelHere) blend.gravel = here;
+    blend.lawn = here.cover == coverLawn ? here : beyond;
+    blend.gravel = gravelHere ? here : beyond;
     blend.pebbles = gravelHere || gravelBeyond;
     return blend;
 }
@@ -66,7 +69,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3
         }
         coverage = smoothstep(-aa, aa, d);
         if (coverage > 0.0) {
-            bool mosaic = distance(point, scene.altars[site].center) < scene.cupRadius && length(p) < design.mosaicRadius;
+            bool mosaic = site == goalSite && scene.cupRadius > 0.0 && length(p) < design.mosaicRadius;
             slab = altarStone(site, design, p, grad / radius, relief, footprint, mosaic, detail, emission);
             slab.color *= jointShade;
             if (coverage >= 1.0) return slab;

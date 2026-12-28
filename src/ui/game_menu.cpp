@@ -52,39 +52,39 @@ bool GameMenu::touchOnField(glm::vec2 point) const
 void GameMenu::pressByTouch(glm::vec2 point)
 {
     if (const auto* button = hudButtonAt(point); button && !open_)
-        touched_.push_back(button->label);
+        touched_.push_back(button->id);
 }
 
 // While the menu is closed, a touch outside these buttons goes to the field.
-bool GameMenu::hudButton(MenuWidgets& widgets, const char* label, PressOn press)
+bool GameMenu::hudButton(MenuWidgets& widgets, HudButtonId id, const char* label, PressOn press)
 {
     const bool released = widgets.button(label);
     const bool clicked = press == PressOn::Down ? ImGui::IsItemActivated() : released;
     if (!open_)
     {
         const auto low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
-        hudButtons_.push_back({label, {low.x, low.y, high.x, high.y}});
+        hudButtons_.push_back({id, {low.x, low.y, high.x, high.y}});
     }
-    return clicked || std::find(touched_.begin(), touched_.end(), label) != touched_.end();
+    return clicked || std::find(touched_.begin(), touched_.end(), id) != touched_.end();
 }
 
 void GameMenu::drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands)
 {
-    commands.toggle = hudButton(widgets, open_ ? "Resume" : "Menu");
+    commands.toggle = hudButton(widgets, HudButtonId::Menu, open_ ? "Resume" : "Menu");
     ImGui::SameLine();
-    commands.calibrate = hudButton(widgets, "Neutral");
+    commands.calibrate = hudButton(widgets, HudButtonId::Neutral, "Neutral");
     if (open_)
         return;
     if (view.finished)
     {
         widgets.continueRowIfWider(150);
-        if (hudButton(widgets, "Next layout"))
+        if (hudButton(widgets, HudButtonId::NextLayout, "Next layout"))
             commands.board = NewLayout{};
     }
     else if (view.hasTouch)
     {
         widgets.continueRowIfWider(75);
-        commands.hop = hudButton(widgets, "Hop", PressOn::Down);
+        commands.hop = hudButton(widgets, HudButtonId::Hop, "Hop", PressOn::Down);
     }
 }
 

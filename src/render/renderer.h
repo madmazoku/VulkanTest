@@ -71,7 +71,7 @@ class Renderer
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
     FrameResult surfaceResult(VkResult result);
-    void record(VkCommandBuffer commands, const FrameScene& frame, bool capture);
+    void record(VkCommandBuffer commands, const FrameScene& frame, ImDrawData* interfaceData);
 
     std::atomic<unsigned> validationErrors_{0};
     std::optional<boardvk::Instance> instance_;

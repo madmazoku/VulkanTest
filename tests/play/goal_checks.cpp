@@ -37,7 +37,7 @@ void goalSettlingChecks()
 void goalCrossingChecks()
 {
     LevelDefinition level;
-    level.layout.spawn = {-3.5f, 0};
+    level.layout.spawn = {-3.4f, 0};
     level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(1, 0))};
     const auto& goal = level.layout.objects[0]->seat();
     BoardSimulation board(level);

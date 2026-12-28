@@ -61,14 +61,37 @@ bool InputSystem::selectSource(std::optional<InputSelection> requested)
 {
     if (requested)
     {
-        auto replacement = factory_(*requested);
-        if (!replacement)
-            return false;
-        strategy_->deactivate();
-        if (!replacement->activate())
+        std::vector<InputSelection> candidates;
+        if (requested->deviceId == 0 && sources_)
         {
-            replacement.reset();
-            if (!strategy_->activate())
+            for (const auto& option : sources_())
+                if (option.selection.source == requested->source)
+                    candidates.push_back(option.selection);
+        }
+        if (candidates.empty())
+            candidates.push_back(*requested);
+
+        std::unique_ptr<IInputStrategy> replacement;
+        bool deactivated = false;
+        for (const auto& selection : candidates)
+        {
+            auto candidate = factory_(selection);
+            if (!candidate)
+                continue;
+            if (!deactivated)
+            {
+                strategy_->deactivate();
+                deactivated = true;
+            }
+            if (candidate->activate())
+            {
+                replacement = std::move(candidate);
+                break;
+            }
+        }
+        if (!replacement)
+        {
+            if (deactivated && !strategy_->activate())
             {
                 strategy_.reset();
                 strategy_ = activateAuto();
@@ -118,30 +141,33 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
     }
 
     InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees_, context});
-    for (std::size_t i = 0; i < actionCount; ++i)
+    const ActionFlags pendingUi = std::exchange(uiPresses_, {});
+    const float pendingZoom = std::exchange(uiZoom_, 0.f);
+    if (!context.focused)
     {
-        frame.presses[i] = context.focused && (frame.presses[i] || uiPresses_[i]);
+        frame.available = false;
+        frame.presses = {};
+        frame.zoomDelta = 0;
+        frame.tilt = {};
+        frame.physicalTilt = {};
+        frame.boardAcceleration = {};
+        frame.liftSpeed = 0;
+        return frame;
     }
-    frame.zoomDelta = context.focused ? frame.zoomDelta + uiZoom_ : 0;
-    uiPresses_ = {};
-    uiZoom_ = 0;
+
+    for (std::size_t i = 0; i < actionCount; ++i)
+        frame.presses[i] = frame.presses[i] || pendingUi[i];
+    frame.zoomDelta += pendingZoom;
 
     if (frame.pressed(Action::Calibrate))
-    {
         strategy_->calibrate();
-    }
-    if (frame.pressed(Action::Calibrate) || !context.focused || !frame.available)
+    if (frame.pressed(Action::Calibrate) || !frame.available)
     {
         frame.tilt = {};
         frame.physicalTilt = {};
         frame.boardAcceleration = {};
         frame.liftSpeed = 0;
         frame.presses[actionIndex(Action::Hop)] = false;
-    }
-    if (!context.focused)
-    {
-        frame.available = false;
-        frame.presses = {};
     }
     return frame;
 }

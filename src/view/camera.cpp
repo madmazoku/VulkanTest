@@ -96,7 +96,7 @@ glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius
             for (float y : {-ring.w, ring.w})
             {
                 const auto clip = boardToClip * glm::vec4(ring.x + x, ring.y + y, ring.z, 1);
-                if (clip.w <= 0)
+                if (!(clip.w > 0))
                     return {-1, -1, 1, 1};
                 const auto point = glm::vec2(clip) / clip.w;
                 lo = glm::min(lo, point);

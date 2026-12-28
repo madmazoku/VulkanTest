@@ -47,24 +47,42 @@ vec4 lavaGlow() {
     return vec4(seenColor(glow.rgb, sight), glow.a);
 }
 
-vec3 litColor(Fragment f, bool ball, int surface, float cracks) {
-    bool shaft = surface == surfaceHole;
-    bool wall = surface == surfaceFrame || surface == surfaceInnerWall || surface == surfaceWallTop;
-    float coating = 0.0;
-    BoardFinish finish;
-    if (ball) {
-        finish = footballFinish(f);
-    } else {
-        coating = floorCoating(surface);
-        finish = groundFinish(f, surface, coating);
-    }
-    if (wall) addMasonry(finish, f, coating);
-    if (shaft) addShaftRock(finish, coating, cracks);
-    vec3 n = ball ? normalize(localPosition - scene.ballCenter) : normalize(localDirection);
-    float shaftBlocked = shaft ? shaftOcclusion(localPosition) * (1.0 - coating) : 0.0;
-    vec3 color = lightFinish(finish, f, n, ball, wall, shaftBlocked);
-    if (shaft && coating < 1.0) color += shaftUpwelling(coating);
+vec3 shadeFootball(Fragment f) {
+    BoardFinish finish = footballFinish(f);
+    vec3 n = normalize(localPosition - scene.ballCenter);
+    return lightFinish(finish, f, n, receiverBall, 0.0);
+}
+
+vec3 shadeFloor(Fragment f) {
+    BoardFinish finish = groundFinish(f, surfaceFloor, 1.0);
+    return lightFinish(finish, f, normalize(localDirection), receiverFloor, 0.0);
+}
+
+vec3 shadePitShaft(Fragment f, float cracks) {
+    float coating = floorCoating(surfaceHole);
+    BoardFinish finish = groundFinish(f, surfaceHole, coating);
+    addShaftRock(finish, coating, cracks);
+    vec3 n = normalize(localDirection);
+    float shaftBlocked = shaftOcclusion(localPosition) * (1.0 - coating);
+    vec3 color = lightFinish(finish, f, n, receiverFloor, shaftBlocked);
+    if (coating < 1.0)
+        color += shaftUpwelling(coating);
     return color;
+}
+
+vec3 shadeWall(Fragment f, int surface) {
+    float coating = floorCoating(surface);
+    BoardFinish finish = groundFinish(f, surface, coating);
+    addMasonry(finish, f, coating);
+    return lightFinish(finish, f, normalize(localDirection), receiverWall, 0.0);
+}
+
+vec3 shadeBoardSurface(Fragment f, int surface, float cracks) {
+    if (surface == surfaceFloor)
+        return shadeFloor(f);
+    if (surface == surfaceHole)
+        return shadePitShaft(f, cracks);
+    return shadeWall(f, surface);
 }
 
 // Surfaces of the board and the ball. Alpha exposes direct visibility to the refraction pass.
@@ -84,12 +102,12 @@ vec4 opaqueColor(bool ball, int surface) {
     if (sight.x + sight.y <= 0.0) return vec4(nightSky(), 0.0);
 
     vec3 color;
-    if (surface == surfaceLava) {
+    if (!ball && surface == surfaceLava) {
         color = lavaCrust();
     } else {
         Fragment f = Fragment(groundGrad, footprint, normalize(worldNormal),
                               normalize(scene.eye - worldPosition), normalize(scene.lightDirection));
-        color = litColor(f, ball, surface, cracks);
+        color = ball ? shadeFootball(f) : shadeBoardSurface(f, surface, cracks);
     }
     if (wire) color = drawWires(color, lines);
     if (sight.x < 1.0)
