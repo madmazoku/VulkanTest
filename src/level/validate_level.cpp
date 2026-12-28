@@ -177,6 +177,19 @@ void validateObjects(const LevelLayout& level)
             !std::isfinite(seat.rim) || seat.rim < 1.f || !std::isfinite(object.outerRadius()) ||
             object.outerRadius() < 0)
             throw BoardError(numbered("Object", i) + " needs a position and a positive size");
+        if (seat.shape)
+        {
+            const auto heights = seat.shape->heights();
+            require(std::isfinite(heights.low) && std::isfinite(heights.high) && heights.low <= heights.high,
+                    numbered("Object", i) + " has invalid shape heights");
+            float previousRing = 0;
+            for (float ring : seat.shape->rings())
+            {
+                require(ring > previousRing && ring <= seat.rim,
+                        numbered("Object", i) + " has invalid shape rings");
+                previousRing = ring;
+            }
+        }
         for (const auto& part : object.parts())
         {
             require(finite(part.area.axis.a) && finite(part.area.axis.b) && std::isfinite(part.area.radius) &&

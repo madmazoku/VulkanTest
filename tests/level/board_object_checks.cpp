@@ -3,6 +3,7 @@
 #include "level/validate_level.h"
 #include "level_checks.h"
 #include <glm/geometric.hpp>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -100,6 +101,28 @@ void boardObjectChecks()
                startPlace(level.layout).radius == ballRadius && level.layout.objects.empty(),
            "A board without altars starts at its spawn point");
 
+    for (float height :
+         {-1.f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()})
+    {
+        bool startRejected = false, goalRejected = false;
+        try
+        {
+            StartAltar invalid({}, 1.f, height);
+        }
+        catch (const BoardError&)
+        {
+            startRejected = true;
+        }
+        try
+        {
+            GoalAltar invalid({}, 1.f, height);
+        }
+        catch (const BoardError&)
+        {
+            goalRejected = true;
+        }
+        expect(startRejected && goalRejected, "Invalid hill heights and cup depths are rejected");
+    }
     const StartAltar start(glm::vec2(-1, 0));
     expect(!start.holdRule(), "The start is not activated by the ball");
 

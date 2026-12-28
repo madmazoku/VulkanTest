@@ -56,6 +56,8 @@ void checkpointPassingChecks()
     // Start near the edge of the pad and leave it at once.
     level.layout.spawn = {level.layout.objects[0]->holdRule()->zone.area.radius - .1f, 0};
     BoardSimulation board(level);
+    expect(board.frame().objects[0].occupied && board.frame().objects[0].hold == 0,
+           "A starting ball occupies the pad before advancing a hold timer");
     bool chargedOnPass = false;
     for (int i = 0; i < 260 && board.frame().ball.position.x < 1.f; ++i)
     {
@@ -109,6 +111,8 @@ void checkpointSwitchingChecks()
                board.frame().ball.position ==
                    glm::vec3(second, board.mesh()->floorHeight(second) + ballRadius),
            "After the fall, the ball respawns at the most recently activated checkpoint");
+    expect(board.frame().objects[1].occupied && board.frame().objects[1].hold == 0,
+           "The respawn event already has coherent grounded occupancy");
     expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
            "Checkpoint respawn preserves the clock and accumulated losses");
     expectEqual(board.frame().visitedCheckpointCount(), 2,

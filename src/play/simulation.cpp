@@ -122,6 +122,7 @@ void BoardSimulation::spawnBall()
     lastSupportZ_ = frame_.ball.position.z;
     frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
     updateTrail(frame_.floorContact);
+    refreshOccupancy();
 }
 
 void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
@@ -169,7 +170,8 @@ StepEvents BoardSimulation::step(const StepInput& input)
     if (!frame_.fall && contacts.landing)
         events.add(BallLanded());
     updateTrail(contacts.floor, contacts.landing);
-    updateObjects(events);
+    refreshOccupancy();
+    advanceObjectTriggers(events);
     return events;
 }
 
@@ -223,11 +225,15 @@ bool BoardSimulation::advanceFall(StepEvents& events)
     return true;
 }
 
-void BoardSimulation::updateObjects(StepEvents& events)
+void BoardSimulation::refreshOccupancy()
 {
     for (std::size_t i = 0; i < level_.layout.objects.size(); ++i)
         frame_.objects[i].occupied = frame_.floorContact && !frame_.fall &&
                                      level_.layout.objects[i]->occupies(glm::vec2(frame_.ball.position));
+}
+
+void BoardSimulation::advanceObjectTriggers(StepEvents& events)
+{
     for (auto& held : heldObjects_)
         if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
         {

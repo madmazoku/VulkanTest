@@ -1,4 +1,6 @@
 #include "level/altar.h"
+#include "level/board_error.h"
+#include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 
@@ -67,12 +69,21 @@ class Cup : public SeatShape
     float radius_, depth_;
 };
 
+float checkedAltarRadius(float radius)
+{
+    if (!std::isfinite(radius) || radius <= 0)
+        throw BoardError("An altar needs a positive finite radius");
+    return radius;
+}
+
 FloorSeat startSeat(glm::vec2 center, float radius, float hillHeight)
 {
     FloorSeat seat;
     seat.center = center;
-    seat.radius = radius;
+    seat.radius = checkedAltarRadius(radius);
     seat.rim = gpu::startRimRadius;
+    if (!std::isfinite(hillHeight) || hillHeight < 0)
+        throw BoardError("The start hill height must be finite and nonnegative");
     if (hillHeight > 0)
         seat.shape = std::make_shared<Hill>(radius, hillHeight);
     return seat;
@@ -82,8 +93,10 @@ FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
 {
     FloorSeat seat;
     seat.center = center;
-    seat.radius = radius;
+    seat.radius = checkedAltarRadius(radius);
     seat.rim = gpu::goalRimRadius;
+    if (!std::isfinite(cupDepth) || cupDepth < 0)
+        throw BoardError("The goal cup depth must be finite and nonnegative");
     if (cupDepth > 0)
         seat.shape = std::make_shared<Cup>(radius, cupDepth);
     return seat;
@@ -93,7 +106,7 @@ FloorSeat checkpointSeat(glm::vec2 center, float radius)
 {
     FloorSeat seat;
     seat.center = center;
-    seat.radius = radius;
+    seat.radius = checkedAltarRadius(radius);
     seat.rim = gpu::checkpointRimRadius;
     return seat;
 }

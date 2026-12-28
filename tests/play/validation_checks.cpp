@@ -22,9 +22,9 @@ template <typename Change> bool rejects(Change change)
 {
     auto invalid = smallLevel();
     BoardSimulation board(invalid);
-    change(invalid);
     try
     {
+        change(invalid);
         board.reset(invalid);
     }
     catch (const BoardError&)

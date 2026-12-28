@@ -70,7 +70,8 @@ class BoardSimulation
     void detectLavaContact(glm::vec3 previous, StepEvents& events);
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);
-    void updateObjects(StepEvents& events);
+    void refreshOccupancy();
+    void advanceObjectTriggers(StepEvents& events);
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;
