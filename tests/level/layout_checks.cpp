@@ -1,6 +1,7 @@
 #include "level/altar.h"
 #include "level/builtin_levels.h"
 #include "level_checks.h"
+#include <algorithm>
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -8,8 +9,31 @@
 
 namespace vt::checks
 {
+namespace
+{
+// Four rooms almost meet in a point there. The walls used to turn away from each other and left a slit.
+void closeJointChecks()
+{
+    struct Joint
+    {
+        std::uint32_t seed;
+        glm::vec2 place;
+    };
+    for (const auto& [seed, place] :
+         {Joint{13, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}}, Joint{166, {-4.564f, 13.876f}}})
+    {
+        const auto level = makeRandomLevel(seed);
+        float nearest = 100;
+        for (const auto& axis : level.layout.maze->axes)
+            nearest = std::min(nearest, distanceTo(place, axis));
+        expectNear({{nearest, 0, .02}}, "Walls around almost common corners of four rooms meet");
+    }
+}
+} // namespace
+
 void layoutChecks()
 {
+    closeJointChecks();
     for (std::uint32_t seed = 0; seed < 1000; ++seed)
     {
         const auto layout = makeRandomLevel(seed);

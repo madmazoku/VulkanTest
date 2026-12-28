@@ -28,6 +28,7 @@
 - Validate altar dimensions and shape ranges, refresh occupancy on spawn, and fall back to the prototype after a failed first load.
 - Share visual altar state between runes and beacons, type menu commands and frame outcomes, and use the same version metadata in all packagers.
 - Separate general 2D geometry, texture bakers and independent test scenarios.
+- Close the slits that some mazes had where four rooms almost meet in a point.
 
 ## [0.19.0] - Unreleased (AI-19)
 
