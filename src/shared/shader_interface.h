@@ -2,6 +2,7 @@
 #define VULKANTEST_SHADER_INTERFACE_H
 
 // Included by both C++ and GLSL. Holds GPU constants and buffer layouts.
+#include "altar_colors.h"
 #include "board_constants.h"
 // Keep vec3, vec4, mat4 and structure members on 16-byte offsets and vec2 members on 8-byte offsets:
 // C++ does not insert the GLSL padding.

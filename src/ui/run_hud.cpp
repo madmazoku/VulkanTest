@@ -1,6 +1,7 @@
 #include "ui/run_hud.h"
 #include "imgui.h"
 #include "play/simulation.h"
+#include "shared/altar_colors.h"
 #include "ui/frame_timings.h"
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
@@ -49,7 +50,8 @@ void drawCheckpointRings()
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 center{origin.x + size * .5f, origin.y + size * .5f};
-    const ImU32 checkpoint = ImGui::GetColorU32({.69f, .51f, 1.f, 1.f});
+    constexpr auto color = gpu::checkpointColor;
+    const ImU32 checkpoint = ImGui::GetColorU32({color.r, color.g, color.b, 1.f});
     draw->AddCircle(center, .42f * size, checkpoint, 0, size * .08f);
     draw->AddCircle(center, .25f * size, checkpoint, 0, size * .07f);
     ImGui::Dummy({size, size});

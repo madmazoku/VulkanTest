@@ -18,10 +18,6 @@ namespace
 using gpu::SceneData;
 using gpu::trailBlock;
 
-constexpr glm::vec3 startTint{.18f, .58f, 1.00f};
-constexpr glm::vec3 respawnTint{.58f, .95f, 1.00f};
-constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
-
 void packTrail(SceneData& scene, const WorldFrame& world)
 {
     const auto path = world.grassTrail.samples();
@@ -60,7 +56,7 @@ glm::uvec2 packRunes(const AltarRunePhrase& phrase)
 void packAltars(SceneData& scene, const LevelLayout& layout, const AltarLayout& altars,
                 const WorldFrame& world, const AltarPulses::Strengths& pulses)
 {
-    scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(startTint);
+    scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(gpu::startColor);
     scene.altars[gpu::startSite].highlight = 1;
     scene.altars[gpu::goalSite].tint = glm::convertSRGBToLinear(goalTint(world.finished));
     // A site without an altar keeps a zero radius.
@@ -104,12 +100,12 @@ void packAltars(SceneData& scene, const LevelLayout& layout, const AltarLayout& 
 
 glm::vec3 goalTint(bool finished)
 {
-    return finished ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
+    return finished ? gpu::finishedGoalColor : gpu::goalColor;
 }
 
 glm::vec3 checkpointTint(bool active)
 {
-    return active ? respawnTint : inactiveCheckpointTint;
+    return active ? gpu::activeCheckpointColor : gpu::checkpointColor;
 }
 
 float checkpointProgress(const WorldFrame& world, std::size_t object)

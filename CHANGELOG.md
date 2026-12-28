@@ -10,6 +10,7 @@
 - Build both `windows-debug` and `windows-release` in parallel on pull requests in CI.
 - Remove **Show sight outline** and **Lava heat haze** from the menu together with `--show-visibility` and `--no-heat-haze`. The haze is always on.
 - Let every board object describe the floor it covers. Placement checks and floor materials read the same parts, and altars get a stone material of their own. Rolling over them feels the same, but the stone no longer records a grass trail.
+- Keep all altar colors in `src/shared/altar_colors.h` and the differences between the three designs in one shader function.
 
 ## [0.19.0] - Unreleased (AI-19)
 
