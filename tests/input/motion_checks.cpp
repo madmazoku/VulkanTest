@@ -146,6 +146,24 @@ void sensorTimingChecks()
     sensor.update(0.016f, 1'620'000'000);
     check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right - turn) < .001f,
           "a sensor pause keeps the calibrated neutral pose");
+    sensor.discardPending();
+    sensor.update(0.f, 1'630'000'000);
+    check(!sensor.diagnostics().ready, "suspended input waits for fresh motion data");
+    sensor.acceleration({0, 0, 9.80665f}, 1'640'000'000);
+    sensor.update(.016f, 1'640'000'000);
+    check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right) < .001f,
+          "fresh gravity after a pause retains the original neutral pose");
+    sensor.reset();
+    for (unsigned i = 1; i <= 75; ++i)
+    {
+        sensor.acceleration(i <= 64 ? Vec3{4.903325f, 0, 8.4928f} : Vec3{0, 0, 9.80665f},
+                            2'000'000'000ull + i * 10'000'000ull);
+        sensor.discardPending();
+    }
+    sensor.acceleration({0, 0, 9.80665f}, 2'760'000'000ull);
+    sensor.update(0.f, 2'760'000'000ull);
+    check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right) < .001f,
+          "loading movements cannot calibrate the first playable frame");
     sensor.reset();
     sensor.update(0.016f, 1'000'000'000);
     check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds == -1,

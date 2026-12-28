@@ -123,6 +123,12 @@ InputFrame GamepadMotionInput::getFrame(const InputUpdate& update)
     return frame;
 }
 
+void GamepadMotionInput::discardPending()
+{
+    GamepadInput::discardPending();
+    motion_.discardPending();
+}
+
 void GamepadMotionInput::calibrate()
 {
     motion_.calibrate();

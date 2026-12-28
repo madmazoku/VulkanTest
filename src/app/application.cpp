@@ -487,7 +487,7 @@ MenuCommands Application::beginControls()
     const auto& level = session_.level();
     return menu_.controls({.scale = rendererHost_.interfaceScale(),
                            .requestedSource = input_.requestedSource(),
-                           .maxAngleDegrees = input_.maxAngleDegrees,
+                           .maxAngleDegrees = input_.maxAngleDegrees(),
                            .finished = simulation.frame().finished,
                            .physics = level.physics,
                            .defaultPhysics = defaultPhysics_,
@@ -505,7 +505,7 @@ void Application::applyInputCommands(const MenuCommands& commands)
         nextDisplayCheck_ = 0;
     }
     if (commands.maxAngleDegrees)
-        input_.maxAngleDegrees = *commands.maxAngleDegrees;
+        input_.setMaxAngleDegrees(*commands.maxAngleDegrees);
     if (commands.calibrate)
         input_.trigger(Action::Calibrate);
     if (commands.hop)
@@ -540,7 +540,7 @@ void Application::applyBoardCommands(const MenuCommands& commands)
 void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds)
 {
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
-    const StepEvents events = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
+    const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
     if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
         haptics_.update(input, session_.simulation().frame(), session_.level().layout.materials,
                         strongestImpact(events), SDL_NS_TO_MS(now));

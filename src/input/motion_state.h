@@ -16,6 +16,7 @@ class MotionState
     void angularVelocity(const Vec3& value, std::uint64_t timestampNs);
     void update(float deltaSeconds, std::uint64_t nowNs);
     void calibrate();
+    void discardPending(); // Suspend game input, retaining the calibrated neutral pose.
     // Bring stored samples and the gravity estimate to the axes of a turned screen.
     void rotateScreen(int quarterTurns);
     void reset();
@@ -40,6 +41,7 @@ class MotionState
 
         glm::dvec3 sum{0};
         unsigned count = 0;
+        std::uint64_t firstTimestamp = 0;
         std::uint64_t pendingTimestamp = 0;
         std::uint64_t heldTimestamp = 0;
     };

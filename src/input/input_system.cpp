@@ -1,4 +1,6 @@
 #include "input/input_system.h"
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <utility>
 
@@ -18,9 +20,10 @@ constexpr InputSource autoOrder[] = {
     InputSource::Mouse, InputSource::Keyboard};
 } // namespace
 
-InputSystem::InputSystem() : InputSystem(makeSdlInputStrategy) {}
+InputSystem::InputSystem() : InputSystem(makeSdlInputStrategy, availableSdlInputSources) {}
 
-InputSystem::InputSystem(InputStrategyFactory factory) : factory_(std::move(factory))
+InputSystem::InputSystem(InputStrategyFactory factory, std::function<std::vector<InputOption>()> sources)
+    : factory_(std::move(factory)), sources_(std::move(sources))
 {
     strategy_ = activateAuto();
     noSensors_.name = "No motion sensors for this input";
@@ -29,11 +32,31 @@ InputSystem::InputSystem(InputStrategyFactory factory) : factory_(std::move(fact
 // Auto falls back only at selection time, never because a sensor sample arrives late.
 std::unique_ptr<IInputStrategy> InputSystem::activateAuto()
 {
+    const auto options = sources_ ? sources_() : std::vector<InputOption>{};
     for (const auto source : autoOrder)
     {
-        auto candidate = factory_(source);
-        if (candidate && candidate->activate())
-            return candidate;
+        if (sources_)
+        {
+            for (const auto& option : options)
+                if (option.selection.source == source)
+                {
+                    auto candidate = factory_(option.selection);
+                    if (candidate && candidate->activate())
+                        return candidate;
+                }
+        }
+        else
+        {
+            auto candidate = factory_(source);
+            if (candidate && candidate->activate())
+                return candidate;
+        }
+    }
+    if (sources_)
+    {
+        auto keyboard = factory_(InputSource::Keyboard);
+        if (keyboard && keyboard->activate())
+            return keyboard;
     }
     throw std::runtime_error("No input strategy could be activated");
 }
@@ -82,6 +105,12 @@ void InputSystem::discardPending()
     uiZoom_ = 0;
 }
 
+void InputSystem::setMaxAngleDegrees(float angle)
+{
+    maxAngleDegrees_ =
+        std::isfinite(angle) ? std::clamp(angle, minTiltDegrees, maxTiltDegrees) : defaultTiltDegrees;
+}
+
 InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
 {
     if (!strategy_->connected())
@@ -91,7 +120,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
         strategy_ = activateAuto();
     }
 
-    InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees, context});
+    InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees_, context});
     for (std::size_t i = 0; i < actionCount; ++i)
     {
         frame.presses[i] = context.focused && (frame.presses[i] || uiPresses_[i]);

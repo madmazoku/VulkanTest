@@ -79,10 +79,12 @@ struct InputContext
     bool allowMouseDrag = false; // An input-owned right drag can cross UI while wheel remains captured.
 };
 
+inline constexpr float minTiltDegrees = 5.f, maxTiltDegrees = 60.f, defaultTiltDegrees = 25.f;
+
 struct InputUpdate
 {
     float deltaSeconds = 0;
-    float maxAngleDegrees = 25;
+    float maxAngleDegrees = defaultTiltDegrees;
     InputContext context{};
 };
 

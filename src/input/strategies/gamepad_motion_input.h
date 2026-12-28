@@ -21,6 +21,7 @@ class GamepadMotionInput final : public GamepadInput
     }
     void onEvent(const SDL_Event& event) override;
     InputFrame getFrame(const InputUpdate& update) override;
+    void discardPending() override;
     void calibrate() override;
     const MotionDiagnostics* diagnostics() const override;
 

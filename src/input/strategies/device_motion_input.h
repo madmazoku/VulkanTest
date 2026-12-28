@@ -29,6 +29,7 @@ class DeviceMotionInput final : public IInputStrategy
     InputFrame getFrame(const InputUpdate& update) override;
     bool activate() override;
     void deactivate() override;
+    void discardPending() override;
     void calibrate() override;
     const MotionDiagnostics* diagnostics() const override;
 

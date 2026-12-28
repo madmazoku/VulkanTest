@@ -11,7 +11,8 @@ class InputSystem
 {
   public:
     InputSystem();
-    explicit InputSystem(InputStrategyFactory factory);
+    explicit InputSystem(InputStrategyFactory factory,
+                         std::function<std::vector<InputOption>()> sources = {});
 
     // nullopt selects Auto. An unavailable explicit choice leaves the current strategy intact.
     bool selectSource(std::optional<InputSelection> requested);
@@ -21,18 +22,25 @@ class InputSystem
     }
 
     void onEvent(const SDL_Event& event);
-    // Call instead of poll() while a level loads. Motion samples and the neutral pose are kept.
+    // Call instead of poll() while a level loads. Pending motion samples are dropped, the neutral pose is
+    // kept.
     void discardPending();
     InputFrame poll(float deltaSeconds, InputContext context = {});
     void trigger(Action action);
     void addZoom(float delta);
     const MotionDiagnostics& diagnostics() const;
 
-    float maxAngleDegrees = 25;
+    float maxAngleDegrees() const
+    {
+        return maxAngleDegrees_;
+    }
+    void setMaxAngleDegrees(float angle);
 
   private:
     std::unique_ptr<IInputStrategy> activateAuto();
     InputStrategyFactory factory_;
+    std::function<std::vector<InputOption>()> sources_;
+    float maxAngleDegrees_ = defaultTiltDegrees;
     std::optional<InputSelection> requested_;
     std::unique_ptr<IInputStrategy> strategy_;
     ActionFlags uiPresses_{};

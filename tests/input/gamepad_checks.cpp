@@ -158,6 +158,25 @@ void gamepadShoveChecks()
 
 void gamepadSensorChecks()
 {
+    {
+        VirtualPad rejected{motionSensors}, working{motionSensors};
+        rejected.probe.rejectEnable = true;
+        InputSystem automatic(makeSdlInputStrategy,
+                              [&]
+                              {
+                                  return std::vector<InputOption>{
+                                      {{InputSource::GamepadMotion, rejected.id}, "Rejected"},
+                                      {{InputSource::GamepadMotion, working.id}, "Working"},
+                                      {{InputSource::Stick, rejected.id}, "Stick"}};
+                              });
+        const auto selected = automatic.poll(.016f);
+        check(selected.source == InputSource::GamepadMotion && selected.deviceId == working.id,
+              "Auto tries the next motion controller before falling back to a stick");
+        automatic.setMaxAngleDegrees(120);
+        check(automatic.maxAngleDegrees() == maxTiltDegrees, "tilt setting clamps above the maximum");
+        automatic.setMaxAngleDegrees(0);
+        check(automatic.maxAngleDegrees() == minTiltDegrees, "tilt setting clamps below the minimum");
+    }
     VirtualPad motion{motionSensors};
     SDL_Gamepad* pad = SDL_OpenGamepad(motion.id);
     {

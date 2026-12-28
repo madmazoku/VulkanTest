@@ -34,8 +34,10 @@ bool MotionState::Samples::add(const Vec3& value, std::uint64_t timestampNs)
     if (!timestampNs || timestampNs < lastValid || !std::isfinite(value.x) || !std::isfinite(value.y) ||
         !std::isfinite(value.z))
         return false;
-    if (count && timestampNs - pendingTimestamp >= maxSampleAgeNs)
+    if (count && timestampNs - firstTimestamp >= maxSampleGapNs)
         discard();
+    if (count == 0)
+        firstTimestamp = timestampNs;
     sum += glm::dvec3(value);
     ++count;
     pendingTimestamp = timestampNs;
@@ -55,7 +57,7 @@ void MotionState::Samples::discard()
 {
     sum = glm::dvec3(0);
     count = 0;
-    pendingTimestamp = 0;
+    firstTimestamp = pendingTimestamp = 0;
 }
 
 void MotionState::acceleration(const Vec3& value, std::uint64_t timestampNs)
@@ -126,6 +128,17 @@ void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
     diagnostics_.tilt = estimator_.tilt();
 }
 
+void MotionState::discardPending()
+{
+    acceleration_.discard();
+    gyro_.discard();
+    acceleration_.heldTimestamp = gyro_.heldTimestamp = 0;
+    stroke_ = {};
+    pendingLift_ = 0;
+    estimator_.loseGravity();
+    diagnostics_.ready = false;
+}
+
 void MotionState::calibrate()
 {
     stroke_ = {};
@@ -171,8 +184,9 @@ void applyMotionTilt(InputFrame& frame, const MotionDiagnostics& motion, float m
     }
     frame.physicalTilt = motion.tilt;
     if (!std::isfinite(maxAngleDegrees))
-        maxAngleDegrees = 25;
-    const float range = std::max(maxAngleDegrees, 1.0f) * std::numbers::pi_v<float> / 180.0f;
+        maxAngleDegrees = defaultTiltDegrees;
+    const float range =
+        std::clamp(maxAngleDegrees, minTiltDegrees, maxTiltDegrees) * std::numbers::pi_v<float> / 180.0f;
     frame.tilt = glm::clamp(glm::vec2(motion.tilt.right, motion.tilt.forward) / range, -1.f, 1.f);
 }
 

@@ -129,6 +129,11 @@ InputFrame DeviceMotionInput::getFrame(const InputUpdate& update)
     return frame;
 }
 
+void DeviceMotionInput::discardPending()
+{
+    motion_.discardPending();
+}
+
 void DeviceMotionInput::calibrate()
 {
     motion_.calibrate();

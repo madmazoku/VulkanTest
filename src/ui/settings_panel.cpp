@@ -82,7 +82,8 @@ void ControlsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSet
 
     float maxAngle = view.maxAngleDegrees;
     widgets.limitWidth(.63f, 300);
-    if (ImGui::SliderFloat("Max tilt", &maxAngle, 5, 60, "%.0f deg"))
+    if (ImGui::SliderFloat("Max tilt", &maxAngle, minTiltDegrees, maxTiltDegrees, "%.0f deg",
+                           ImGuiSliderFlags_AlwaysClamp))
         commands.maxAngleDegrees = maxAngle;
     widgets.noteUse();
 

@@ -40,7 +40,7 @@ class IInputStrategy
     }
 };
 
-// Enumerates capabilities only when the Settings source menu is opened.
+// Enumerates capabilities at selection time or when the Settings source menu is opened.
 std::vector<InputOption> availableSdlInputSources();
 
 // Returns nullptr when there is no such device.
