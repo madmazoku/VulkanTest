@@ -55,41 +55,21 @@ glm::uvec2 packRunes(const AltarRunePhrase& phrase)
     return words;
 }
 
-void packAltars(SceneData& scene, const BoardObjects& objects, const AltarLayout& altars,
-                const WorldFrame& world, const AltarPulses::Strengths& pulses)
+void packAltars(SceneData& scene, const AltarLayout& altars, const AltarVisuals& visuals,
+                const AltarPulses::Strengths& pulses)
 {
-    scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(gpu::startColor);
-    scene.altars[gpu::startSite].highlight = 1;
-    scene.altars[gpu::goalSite].tint = glm::convertSRGBToLinear(goalTint(world.finished));
     // A site without an altar keeps a zero radius.
-    for (const auto& [site, object] : altars.sites())
-    {
-        if (object >= objects.size() || object >= world.objects.size())
-            continue;
-        const auto& source = *objects[object];
-        const auto& state = world.objects[object];
-        const bool respawnsHere = world.respawnObject == object;
-        auto& altar = scene.altars[site];
-        altar.center = source.seat().center;
-        altar.radius = source.seat().radius;
-        if (site == gpu::startSite)
-            altar.highlight = respawnsHere ? 1.f : 0.f;
-        else if (site == gpu::goalSite)
+    for (std::size_t site = 0; site < visuals.size(); ++site)
+        if (const auto& visual = visuals[site])
         {
-            altar.progress = state.hold;
-            altar.capture = world.finished   ? gpu::altarCaptureComplete
-                            : state.occupied ? gpu::altarCaptureHolding
-                                             : gpu::altarCaptureIdle;
+            auto& altar = scene.altars[site];
+            altar.center = visual->center;
+            altar.radius = visual->radius;
+            altar.tint = glm::convertSRGBToLinear(visual->tint);
+            altar.progress = visual->progress;
+            altar.highlight = visual->highlight;
+            altar.capture = visual->capture;
         }
-        else
-        {
-            const bool inZone = state.hold > 0 || ballInZone(source.holdRule()->zone, world);
-            altar.progress = checkpointProgress(world, object);
-            altar.tint = glm::convertSRGBToLinear(checkpointTint(respawnsHere));
-            altar.highlight = state.visited ? 1.f : 0.f;
-            altar.capture = inZone ? gpu::altarCaptureHolding : gpu::altarCaptureIdle;
-        }
-    }
 
     const auto& phrases = altars.runes();
     for (std::size_t site = 0; site < phrases.size(); ++site)
@@ -100,28 +80,13 @@ void packAltars(SceneData& scene, const BoardObjects& objects, const AltarLayout
 }
 } // namespace
 
-glm::vec3 goalTint(bool finished)
-{
-    return finished ? gpu::finishedGoalColor : gpu::goalColor;
-}
-
-glm::vec3 checkpointTint(bool active)
-{
-    return active ? gpu::activeCheckpointColor : gpu::checkpointColor;
-}
-
-float checkpointProgress(const WorldFrame& world, std::size_t object)
-{
-    return world.respawnObject == object ? 1.f : objectStateIn(world, object).hold;
-}
-
 bool ballAboveLava(const WorldFrame& world)
 {
     return world.ball.position.z + ballRadius > lavaHeight;
 }
 
 SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardCamera& camera,
-                        const ScenePassInputs& passes)
+                        const ScenePassInputs& passes, const AltarVisuals& visuals)
 {
     const auto& mesh = *frame.drawing.mesh;
     const auto& world = frame.world;
@@ -154,7 +119,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.throatScale = throatScale;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
-    packAltars(scene, mesh.objects(), frame.drawing.altars, world, passes.altarPulses);
+    packAltars(scene, frame.drawing.altars, visuals, passes.altarPulses);
     scene.sight = passes.sight;
 
     if (world.fall)

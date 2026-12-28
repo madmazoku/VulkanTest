@@ -33,6 +33,10 @@ SHARED_CONST int goalSite = 1;
 SHARED_CONST int firstCheckpointSite = 2;
 SHARED_CONST int altarSiteCount = 4;
 
+SHARED_CONST float altarCaptureIdle = 0.0f;
+SHARED_CONST float altarCaptureHolding = 1.0f;
+SHARED_CONST float altarCaptureComplete = 2.0f;
+
 SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
 SHARED_CONST int trailCapacity = 32;
 

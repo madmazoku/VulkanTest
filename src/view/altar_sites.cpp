@@ -1,5 +1,7 @@
 #include "view/altar_sites.h"
 #include "level/altar.h"
+#include "play/hold_trigger.h"
+#include "shared/altar_colors.h"
 #include <algorithm>
 #include <glm/common.hpp>
 
@@ -30,6 +32,46 @@ AltarLayout::AltarLayout(const BoardObjects& objects, std::optional<std::uint32_
     for (std::size_t site = 0; site < indices.size(); ++site)
         if (indices[site])
             sites_[count_++] = {site, *indices[site]};
+}
+
+AltarVisuals AltarLayout::visuals(const BoardObjects& objects, const WorldFrame& world) const
+{
+    AltarVisuals result{};
+    for (const auto& [site, object] : sites())
+    {
+        if (object >= objects.size() || object >= world.objects.size() || !objects[object])
+            continue;
+        const auto& source = *objects[object];
+        const auto& state = world.objects[object];
+        const bool active = world.respawnObject == object;
+        AltarVisual visual{.center = source.seat().center, .radius = source.seat().radius};
+        if (site == gpu::startSite)
+        {
+            visual.tint = gpu::startColor;
+            visual.highlight = active ? 1.f : 0.f;
+        }
+        else if (site == gpu::goalSite)
+        {
+            visual.tint = world.finished ? gpu::finishedGoalColor : gpu::goalColor;
+            visual.progress = state.hold;
+            visual.capture = world.finished   ? gpu::altarCaptureComplete
+                             : state.occupied ? gpu::altarCaptureHolding
+                                              : gpu::altarCaptureIdle;
+            visual.beaconProgress = world.finished || state.occupied ? 1.f : 0.f;
+        }
+        else
+        {
+            const auto rule = source.holdRule();
+            const bool inZone = state.hold > 0 || (rule && ballInZone(rule->zone, world));
+            visual.tint = active ? gpu::activeCheckpointColor : gpu::checkpointColor;
+            visual.progress = active ? 1.f : state.hold;
+            visual.highlight = state.visited ? 1.f : 0.f;
+            visual.capture = inZone ? gpu::altarCaptureHolding : gpu::altarCaptureIdle;
+            visual.beaconProgress = visual.progress;
+        }
+        result[site] = visual;
+    }
+    return result;
 }
 
 float beaconHeight(float available, float progress)

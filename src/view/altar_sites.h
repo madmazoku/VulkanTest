@@ -2,6 +2,7 @@
 
 #include "level/altar_runes.h"
 #include "level/board_object.h"
+#include "play/world_frame.h"
 #include <array>
 #include <cstddef>
 #include <span>
@@ -15,11 +16,24 @@ struct AltarSite
     std::size_t object; // Its place in LevelLayout::objects.
 };
 
+// Shared interpretation of one altar for the ground painting and its beacon.
+struct AltarVisual
+{
+    glm::vec2 center;
+    float radius;
+    glm::vec3 tint{0}; // sRGB
+    float progress = 0, highlight = 0;
+    float capture = gpu::altarCaptureIdle;
+    std::optional<float> beaconProgress;
+};
+using AltarVisuals = std::array<std::optional<AltarVisual>, gpu::altarSiteCount>;
+
 // Immutable placement data, prepared with the board drawing.
 class AltarLayout
 {
   public:
     explicit AltarLayout(const BoardObjects& objects, std::optional<std::uint32_t> seed = {});
+    AltarVisuals visuals(const BoardObjects& objects, const WorldFrame& world) const;
     std::span<const AltarSite> sites() const
     {
         return {sites_.data(), count_};

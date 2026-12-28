@@ -64,9 +64,6 @@ SHARED_CONST int presentBloomBinding = 3;
 // The only image read by a blur or bloom pass.
 SHARED_CONST int sourceBinding = 0;
 
-SHARED_CONST float altarCaptureIdle = 0.0f;
-SHARED_CONST float altarCaptureHolding = 1.0f;
-SHARED_CONST float altarCaptureComplete = 2.0f;
 SHARED_CONST int runeGlyphsPerWord = 6;
 SHARED_CONST int runeBitsPerGlyph = 5;
 

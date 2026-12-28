@@ -79,5 +79,6 @@ class BoardRenderer
     LevelBuffer level_;
     std::shared_ptr<const BoardMesh> mesh_; // The one in level_.
     AltarPulses altarPulses_;
+    AltarVisuals altarVisuals_;
 };
 } // namespace vt
