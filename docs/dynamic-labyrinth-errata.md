@@ -24,7 +24,7 @@ needs manual verification and what comes next. Keep implementation, owner accept
 and merge status distinct. A label such as 1A.2 identifies stage 1, PR A within
 that stage, and its second planned commit.
 
-**Current work** · [Refactoring](refactoring-plan.md) without behavior changes.
+**Refactoring** · Done without behavior changes. [The next stages of the board](refactoring-plan.md) prepare 2A and 2B.
 
 **Next · [1F](#pr-1f)** · Measure each small rendering change against its immediate parent revision, using the same scene, device, build mode and resolution. The `v0.15.0` measurements remain a historical reference.
 Start with opaque draw order. Review each change separately and keep only measured
@@ -700,7 +700,7 @@ introducing real-time swaps. Retain explicit circular fixtures and Classic cover
    narrowest throat and safe transitions through concave joins. Recheck each inset
    contour when a neck splits or disappears. Remove unusable floor islands and thin
    bridges without cutting protected ground. An SDF alone gives no mesh guarantee.
-3. **Light and heat.** Update [cracks and heat sources](../src/view/visual_geometry.cpp),
+3. **Light and heat.** Update [cracks and heat sources](../src/view/lava_light.cpp),
    [lava light](../assets/shaders/lava_light.glsl), shaft occlusion and
    [refraction](../assets/shaders/heat_haze.frag). Clip to the union. Approximate
    lighting with weighted sources if useful. Prevent bright double illumination,

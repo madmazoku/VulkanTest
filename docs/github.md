@@ -37,7 +37,8 @@ Actions merge-коммита была бы недостаточной: он уж
 
 ## CI
 
-ci.yml запускается на PR в master, push master и вручную. Проверяет формат, документы,
+ci.yml запускается на PR в master и вручную. После слияния он не повторяется: ветка PR обязана
+содержать текущий master, поэтому сливается ровно то, что уже проверено. Проверяет формат, документы,
 версии, распространённые секреты, actionlint и Git ancestry и вызывает build.yml для Windows/Linux/Android.
 В PR Windows и Android собираются в Debug, Linux — в Debug и Release, тесты C++ проходят на Windows
 и в обеих сборках Linux. Релизный тег собирает и проверяет Release.

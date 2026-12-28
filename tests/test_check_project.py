@@ -19,6 +19,10 @@ class ModuleBoundaryTest(unittest.TestCase):
         text = '#include "../render/renderer.h"\n#include "../level/altar.h"\n'
         self.assertEqual(forbidden_includes("src/board/mesh.cpp", text), ["../render/renderer.h"])
 
+    def test_shared_constants_know_no_module(self):
+        text = '#include "altar_colors.h"\n#include "level/altar.h"\n'
+        self.assertEqual(forbidden_includes("src/shared/shader_interface.h", text), ["level/altar.h"])
+
     def test_only_sources_have_boundaries(self):
         self.assertEqual(forbidden_includes("tests/board/mesh_checks.cpp", '#include "app/ball_haptics.h"\n'), [])
 
