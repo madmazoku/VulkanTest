@@ -73,7 +73,11 @@ void RendererHost::shutdown()
 
 void RendererHost::scaleInterface()
 {
-    const float scale = std::clamp(SDL_GetWindowDisplayScale(window_), 1.0f, 3.0f);
+    // ImGui works in window coordinates and applies the pixel density by itself. The display scale
+    // includes this density.
+    const float density = SDL_GetWindowPixelDensity(window_);
+    const float scale =
+        std::clamp(SDL_GetWindowDisplayScale(window_) / (density > 0 ? density : 1.f), 1.0f, 3.0f);
     if (scale == scale_)
         return;
     scale_ = scale;

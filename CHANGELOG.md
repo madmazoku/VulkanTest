@@ -31,6 +31,7 @@
 - Close the slits that some mazes had where four rooms almost meet in a point.
 - Press the game buttons with any finger, not only the first one on the screen. **Hop** answers at once.
 - Open the menu when the active gamepad is disconnected.
+- Scale the interface once on Wayland displays with a scale factor.
 - Reject pits and objects under the rounded foot of the frame.
 
 ## [0.19.0] - Unreleased (AI-19)
