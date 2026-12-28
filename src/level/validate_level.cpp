@@ -8,6 +8,7 @@
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
 #include <numbers>
+#include <span>
 #include <string>
 
 namespace vt
@@ -153,68 +154,89 @@ void validateWalls(const LevelLayout& level, const MazeLayout& maze)
     }
 }
 
-// The floor is cut along the socket of every object, so sockets need free floor around them.
+void validateAltarCounts(const BoardObjects& objects)
+{
+    require(indicesOf<StartAltar>(objects).size() <= 1, "The board has more than one start altar");
+    require(indicesOf<GoalAltar>(objects).size() <= 1, "The board has more than one goal altar");
+    require(indicesOf<CheckpointAltar>(objects).size() <= gpu::altarSiteCount - gpu::firstCheckpointSite,
+            "Too many checkpoints to draw");
+}
+
+bool validArea(const FloorArea& area)
+{
+    return finite(area.axis.a) && finite(area.axis.b) && std::isfinite(area.radius) && area.radius >= 0;
+}
+
+void validateHold(const HoldRule& rule, const std::string& name)
+{
+    require(rule.ticks > 0, name + " needs a positive hold duration");
+    require(validArea(rule.zone.area) && rule.zone.maxSpeed >= 0, name + " has an invalid hold zone");
+}
+
+void validateSeat(const FloorSeat& seat, const std::string& name)
+{
+    require(finite(seat.center) && std::isfinite(seat.radius) && seat.radius >= 0 &&
+                std::isfinite(seat.rim) && seat.rim >= 1.f,
+            name + " needs a position and a positive size");
+    if (!seat.shape)
+        return;
+    const auto heights = seat.shape->heights();
+    require(std::isfinite(heights.low) && std::isfinite(heights.high) && heights.low <= heights.high,
+            name + " has invalid shape heights");
+    float previousRing = 0;
+    for (float ring : seat.shape->rings())
+    {
+        require(ring > previousRing && ring <= seat.rim, name + " has invalid shape rings");
+        previousRing = ring;
+    }
+}
+
+void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& materials,
+                   const std::string& name)
+{
+    for (const auto& part : parts)
+    {
+        require(validArea(part.area), name + " has an invalid floor part");
+        require(static_cast<std::size_t>(part.material) < materials.size(),
+                name + " uses an unknown material");
+    }
+}
+
+// The floor is cut along the socket of an object, so it needs free floor around it.
+void validateFootprint(const LevelLayout& level, std::span<const FloorArea> footprint,
+                       std::span<const OccupiedFloor> occupied, const std::string& name)
+{
+    for (const auto& area : footprint)
+    {
+        const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
+        require(glm::all(glm::lessThan(extent, openHalfSize(level))),
+                name + " does not fit inside the frame");
+        for (std::size_t j = 0; j < level.holes.size(); ++j)
+            if (area.overlaps(FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
+                throw BoardError(name + numbered(" overlaps hole", j));
+        for (const auto& [other, owner] : occupied)
+            if (area.overlaps(other))
+                throw BoardError(name + numbered(" overlaps object", owner));
+    }
+}
+
 void validateObjects(const LevelLayout& level)
 {
-    if (indicesOf<StartAltar>(level.objects).size() > 1)
-        throw BoardError("The board has more than one start altar");
-    if (indicesOf<GoalAltar>(level.objects).size() > 1)
-        throw BoardError("The board has more than one goal altar");
-    if (indicesOf<CheckpointAltar>(level.objects).size() > gpu::altarSiteCount - gpu::firstCheckpointSite)
-        throw BoardError("Too many checkpoints to draw");
+    validateAltarCounts(level.objects);
     std::vector<OccupiedFloor> occupied;
     for (std::size_t i = 0; i < level.objects.size(); ++i)
     {
-        require(bool(level.objects[i]), numbered("Object", i) + " is missing");
+        const auto name = numbered("Object", i);
+        require(bool(level.objects[i]), name + " is missing");
         const auto& object = *level.objects[i];
-        const auto& seat = object.seat();
         if (const auto rule = object.holdRule())
-        {
-            require(rule->ticks > 0, numbered("Object", i) + " needs a positive hold duration");
-            require(finite(rule->zone.area.axis.a) && finite(rule->zone.area.axis.b) &&
-                        std::isfinite(rule->zone.area.radius) && rule->zone.area.radius >= 0 &&
-                        rule->zone.maxSpeed >= 0,
-                    numbered("Object", i) + " has an invalid hold zone");
-        }
-        if (!finite(seat.center) || !std::isfinite(seat.radius) || seat.radius < 0 ||
-            !std::isfinite(seat.rim) || seat.rim < 1.f || !std::isfinite(object.outerRadius()) ||
-            object.outerRadius() < 0)
-            throw BoardError(numbered("Object", i) + " needs a position and a positive size");
-        if (seat.shape)
-        {
-            const auto heights = seat.shape->heights();
-            require(std::isfinite(heights.low) && std::isfinite(heights.high) && heights.low <= heights.high,
-                    numbered("Object", i) + " has invalid shape heights");
-            float previousRing = 0;
-            for (float ring : seat.shape->rings())
-            {
-                require(ring > previousRing && ring <= seat.rim,
-                        numbered("Object", i) + " has invalid shape rings");
-                previousRing = ring;
-            }
-        }
-        for (const auto& part : object.parts())
-        {
-            require(finite(part.area.axis.a) && finite(part.area.axis.b) && std::isfinite(part.area.radius) &&
-                        part.area.radius >= 0,
-                    numbered("Object", i) + " has an invalid floor part");
-            require(static_cast<std::size_t>(part.material) < level.materials.size(),
-                    numbered("Object", i) + " uses an unknown material");
-        }
-        const auto areas = object.footprint();
-        for (const auto& area : areas)
-        {
-            const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
-            if (glm::any(glm::greaterThanEqual(extent, openHalfSize(level))))
-                throw BoardError(numbered("Object", i) + " does not fit inside the frame");
-            for (std::size_t j = 0; j < level.holes.size(); ++j)
-                if (area.overlaps(FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
-                    throw BoardError(numbered("Object", i) + numbered(" overlaps hole", j));
-            for (const auto& [other, owner] : occupied)
-                if (area.overlaps(other))
-                    throw BoardError(numbered("Object", i) + numbered(" overlaps object", owner));
-        }
-        for (const auto& area : areas)
+            validateHold(*rule, name);
+        validateSeat(object.seat(), name);
+        require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
+                name + " needs a position and a positive size");
+        validateParts(object.parts(), level.materials, name);
+        validateFootprint(level, object.footprint(), occupied, name);
+        for (const auto& area : object.footprint())
             occupied.push_back({area, i});
     }
 }
