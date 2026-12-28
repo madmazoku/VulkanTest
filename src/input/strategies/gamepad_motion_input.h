@@ -13,7 +13,8 @@ class GamepadMotionInput final : public GamepadInput
     static SDL_SensorType accelerometerFor(SDL_Gamepad* pad);
     explicit GamepadMotionInput(GamepadHandle handle);
     ~GamepadMotionInput() override;
-    void activate() override;
+    bool activate() override;
+    void deactivate() override;
     InputSource source() const override
     {
         return InputSource::GamepadMotion;

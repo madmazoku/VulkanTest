@@ -21,7 +21,7 @@ void checkShove(SDL_JoystickID id, SDL_SensorType accel)
     check(pad != nullptr, "a controller with an accelerometer offers motion input");
     if (!pad)
         return;
-    pad->activate();
+    check(pad->activate(), "motion sensors enable");
     SDL_Joystick* joystick = SDL_GetJoystickFromID(id);
     auto sendSample = [&](float yAcceleration)
     {
@@ -165,7 +165,7 @@ void gamepadSensorChecks()
             {
                 if (source == InputSource::DeviceMotion)
                     return nullptr;
-                if (source == InputSource::Stick)
+                if (source && source->source == InputSource::Stick)
                     return std::make_unique<GamepadStickInput>(openGamepad(motion.id));
                 return std::make_unique<GamepadMotionInput>(openGamepad(motion.id));
             });
@@ -186,6 +186,18 @@ void gamepadSensorChecks()
               "failed replacement leaves the current sensors untouched");
         check(input.selectSource(std::nullopt) && motion.probe.enabled,
               "motion to Auto keeps sensors enabled");
+        check(input.selectSource(InputSource::Stick), "stick is available before a failed IMU activation");
+        motion.probe.rejectEnable = true;
+        check(!input.selectSource(InputSource::GamepadMotion) &&
+                  input.requestedSource() == InputSource::Stick && input.poll(.016f).available &&
+                  input.poll(.016f).source == InputSource::Stick,
+              "failed motion activation keeps the working stick strategy");
+        check(input.selectSource(std::nullopt) && !input.requestedSource() && input.poll(.016f).available &&
+                  input.poll(.016f).source == InputSource::Stick,
+              "Auto falls back to stick when the advertised IMU cannot be enabled");
+        motion.probe.rejectEnable = false;
+        check(input.selectSource(InputSource::GamepadMotion) && motion.probe.enabled,
+              "motion can be selected again after the device recovers");
     }
     check(!motion.probe.enabled,
           "destroying the active strategy disables IMU even with another open reference");

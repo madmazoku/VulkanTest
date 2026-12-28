@@ -17,6 +17,10 @@ class GamepadInput : public IInputStrategy
     void onEvent(const SDL_Event& event) override;
     void discardPending() override;
     bool connected() const override;
+    InputSelection selection() const override
+    {
+        return {source(), SDL_GetGamepadID(pad())};
+    }
     const MotionDiagnostics* diagnostics() const override;
 
   protected:

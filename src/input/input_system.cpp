@@ -15,26 +15,65 @@ const char* sourceName(InputSource source)
 
 InputSystem::InputSystem() : InputSystem(makeSdlInputStrategy) {}
 
-InputSystem::InputSystem(InputStrategyFactory factory)
-    : factory_(std::move(factory)), strategy_(factory_(std::nullopt))
+InputSystem::InputSystem(InputStrategyFactory factory) : factory_(std::move(factory))
 {
-    if (!strategy_)
-    {
-        throw std::runtime_error("Input factory returned no strategy");
-    }
-    strategy_->activate();
+    strategy_ = activateAuto();
     noSensors_.name = "No motion sensors for this input";
+}
+
+// Auto falls back only at selection time, never because a sensor sample arrives late.
+std::unique_ptr<IInputStrategy> InputSystem::activateAuto()
+{
+    auto candidate = factory_(std::nullopt);
+    if (!candidate)
+        throw std::runtime_error("Input factory returned no strategy");
+    if (candidate->activate())
+        return candidate;
+    const auto failed = candidate->selection();
+    candidate.reset();
+    if (failed.source == InputSource::GamepadMotion)
+    {
+        candidate = factory_(InputSelection{InputSource::Stick, failed.deviceId});
+        if (candidate && candidate->activate())
+            return candidate;
+        candidate.reset();
+    }
+    for (const auto source : {InputSource::Mouse, InputSource::Keyboard})
+    {
+        candidate = factory_(source);
+        if (candidate && candidate->activate())
+            return candidate;
+        candidate.reset();
+    }
+    throw std::runtime_error("No input strategy could be activated");
 }
 
 bool InputSystem::selectSource(std::optional<InputSelection> requested)
 {
-    auto replacement = factory_(requested);
-    if (!replacement)
+    if (requested)
     {
-        return false;
+        auto replacement = factory_(requested);
+        if (!replacement)
+            return false;
+        strategy_->deactivate();
+        if (!replacement->activate())
+        {
+            replacement.reset();
+            if (!strategy_->activate())
+            {
+                strategy_.reset();
+                strategy_ = activateAuto();
+                requested_.reset();
+            }
+            return false;
+        }
+        strategy_ = std::move(replacement);
     }
-    strategy_ = std::move(replacement);
-    strategy_->activate();
+    else
+    {
+        strategy_->deactivate();
+        strategy_ = activateAuto();
+    }
     requested_ = requested;
     uiPresses_ = {};
     uiZoom_ = 0;
@@ -59,12 +98,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
     {
         strategy_.reset();
         requested_.reset();
-        strategy_ = factory_(std::nullopt);
-        if (!strategy_)
-        {
-            throw std::runtime_error("Input factory returned no strategy");
-        }
-        strategy_->activate();
+        strategy_ = activateAuto();
     }
 
     InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees, context});

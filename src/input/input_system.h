@@ -30,6 +30,7 @@ class InputSystem
     float maxAngleDegrees = 25;
 
   private:
+    std::unique_ptr<IInputStrategy> activateAuto();
     InputStrategyFactory factory_;
     std::optional<InputSelection> requested_;
     std::unique_ptr<IInputStrategy> strategy_;

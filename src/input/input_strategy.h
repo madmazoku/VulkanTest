@@ -24,8 +24,16 @@ class IInputStrategy
     }
     // Forgets queued input while play is unavailable.
     virtual void discardPending() {}
-    // Called after destroying the previous owner; reapplies device state shared by SDL gamepad handles.
-    virtual void activate() {}
+    // Only one strategy may enable shared device state at a time.
+    virtual InputSelection selection() const
+    {
+        return source();
+    }
+    virtual bool activate()
+    {
+        return true;
+    }
+    virtual void deactivate() {}
     virtual void calibrate() {}
     virtual const MotionDiagnostics* diagnostics() const
     {

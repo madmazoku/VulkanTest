@@ -7,6 +7,7 @@ namespace vt::checks
 struct SensorProbe
 {
     bool enabled = false;
+    bool rejectEnable = false;
     int changes = 0;
     int pulses = 0;
     Uint16 high = 0;

@@ -16,6 +16,8 @@ bool SDLCALL enableSensors(void* userdata, bool enabled)
 {
     if (auto* probe = static_cast<SensorProbe*>(userdata))
     {
+        if (enabled && probe->rejectEnable)
+            return false;
         probe->enabled = enabled;
         ++probe->changes;
     }
