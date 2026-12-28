@@ -20,7 +20,7 @@ LaunchOptions parse(std::vector<std::string> arguments)
 void launchOptionChecks()
 {
     const auto plain = parse({});
-    expect(plain.invalidArgument.empty() && !plain.smoke && plain.heatHaze, "no options start a normal game");
+    expect(plain.invalidArgument.empty() && !plain.smoke, "no options start a normal game");
 
     const auto checks = parse({"--preview-sky", "--renderer-checks", "--capture-frames", "out/frames"});
     expect(checks.invalidArgument.empty() && checks.rendererChecks && checks.smoke && checks.previewMarkers &&
@@ -31,7 +31,7 @@ void launchOptionChecks()
            "the first unknown option is reported");
     expect(parse({"--renderer-checks", "--capture-frames"}).invalidArgument == "--capture-frames",
            "a missing capture folder is reported");
-    const auto swallowed = parse({"--renderer-checks", "--capture-frames", "--no-heat-haze"});
+    const auto swallowed = parse({"--renderer-checks", "--capture-frames", "--smoke"});
     expect(swallowed.invalidArgument == "--capture-frames" && swallowed.captureDirectory.empty(),
            "a following option is not consumed as a capture folder");
     const auto emptyFolder = parse({"--capture-frames", ""});

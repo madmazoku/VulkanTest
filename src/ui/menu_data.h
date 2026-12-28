@@ -20,9 +20,7 @@ struct MenuSettings
     bool vibration = true;
     float forgetRate = 1.f / 3; // Half-lives of the fog memory per second of play.
     int skyPercent = 100;
-    bool showVisibility = false;
     bool showMeasurements = false;
-    bool heatHaze = true;
     bool wireframe = false;
 
     float skyBrightness() const

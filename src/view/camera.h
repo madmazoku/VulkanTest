@@ -38,6 +38,7 @@ struct BoardView
     float zoom = 1;
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
     float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
+    // Off for the sky preview and for fixed exposures in the renderer checks.
     bool heatHaze = true;
     float skyBrightness = 1.f; // Overall gain for all sky layers, including the meteor.
     bool skyOnly = false;      // Standalone background preview.

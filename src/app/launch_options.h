@@ -10,9 +10,7 @@ struct LaunchOptions
     bool rendererChecks = false; // Play the scripted scenes. Implies smoke and previewMarkers.
     bool previewMarkers = false;
     bool previewSky = false;
-    bool showVisibility = false;
     bool showMeasurements = false;
-    bool heatHaze = true;
     bool wireframe = false;
     std::string invalidArgument;  // The first unknown or incomplete option. The program must not start.
     std::string captureDirectory; // Renderer checks save their frames here unless empty.

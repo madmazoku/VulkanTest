@@ -108,14 +108,12 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
                          ImGuiSliderFlags_NoInput))
         settings.forgetRate = forgetSpeeds[speed].halfLivesPerSecond;
     widgets.noteUse();
-    widgets.checkbox("Show sight outline", settings.showVisibility);
 
     widgets.limitWidth(.56f, 300);
     ImGui::SliderInt("Sky brightness", &settings.skyPercent, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
     const bool adjustingSky = ImGui::IsItemActive();
     widgets.noteUse();
 
-    widgets.checkbox("Lava heat haze", settings.heatHaze);
     widgets.checkbox("Wireframe overlay", settings.wireframe);
     if (!hasTouch)
     {

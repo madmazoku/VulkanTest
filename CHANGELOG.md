@@ -8,6 +8,7 @@
 - Narrow `startPlace()` and `validateWalls()` to take `const LevelLayout&`.
 - Compose `LevelDefinition` from `LevelLayout layout` and `PhysicsSettings physics` instead of multiple inheritance, enabling defaulted `operator==`, and narrow `makeBoardCamera()`, `makeShadowProjection()` and `boardGlassHeight()` to take `const LevelLayout&` and `const TerrainSettings&`.
 - Build both `windows-debug` and `windows-release` in parallel on pull requests in CI.
+- Remove **Show sight outline** and **Lava heat haze** from the menu together with `--show-visibility` and `--no-heat-haze`. The haze is always on.
 
 ## [0.19.0] - Unreleased (AI-19)
 

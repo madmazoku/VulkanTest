@@ -77,9 +77,7 @@ glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
 MenuSettings startSettings(const LaunchOptions& options)
 {
     MenuSettings settings;
-    settings.showVisibility = options.showVisibility;
     settings.showMeasurements = options.showMeasurements;
-    settings.heatHaze = options.heatHaze;
     settings.wireframe = options.wireframe;
     return settings;
 }
@@ -95,7 +93,6 @@ Application::Application(SDL_Window* window, const LaunchOptions& options, Rende
     if (!options_.previewMarkers && !options_.previewSky)
         loader_.start(session_.simulation(), defaultPhysics_, SDL_rand_bits());
     loadingFirstBoard_ = loader_.loading();
-    view_.heatHaze = options_.heatHaze;
 }
 
 bool Application::run()
@@ -401,8 +398,12 @@ void Application::playFrame(Uint64 now, float seconds)
     endControls(input, visible, camera);
 
     const auto& settings = menu_.settings();
-    view_ = {camera, zoom_, tilt, toSeconds(now), settings.heatHaze, settings.skyBrightness()};
-    view_.wireframe = settings.wireframe;
+    view_ = {.mode = camera,
+             .zoom = zoom_,
+             .viewingTilt = tilt,
+             .ambientSeconds = toSeconds(now),
+             .skyBrightness = settings.skyBrightness(),
+             .wireframe = settings.wireframe};
     if (checks_)
     {
         checks_->poseScene(visible, view_, session_.level());
@@ -547,13 +548,6 @@ bool Application::drawBoard(const WorldFrame& visible)
     auto sight = session_.look(glm::vec2(visible.ball.position));
     if (checks_ && checks_->dropsSight())
         sight.polygon = {};
-    if (menu_.settings().showVisibility && viewportReady())
-    {
-        const ImVec2 size = ImGui::GetMainViewport()->Size;
-        drawVisibilityOutline(
-            sight, makeBoardCamera(size.x / size.y, level.layout, level.physics.terrain, visible, view_),
-            rendererHost_.interfaceScale());
-    }
     if (const auto path = checks_ ? checks_->capturePath() : std::string(); !path.empty())
         renderer_.captureNextFrame(path);
     return renderer_.drawFrame({level, session_.drawing(), visible, view_, sight, session_.attempt()});
