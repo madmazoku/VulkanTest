@@ -7,6 +7,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -257,11 +258,22 @@ void boardLoadingChecks()
     settings.ball.mass *= 2;
     loader.start(session.simulation(), settings);
     expect(loader.loading(), "Loading lasts until the board is taken");
+    bool busy = false;
+    try
+    {
+        loader.start(session.simulation(), settings);
+    }
+    catch (const std::logic_error&)
+    {
+        busy = true;
+    }
+    expect(busy, "An in-flight board cannot be replaced by a blocking future assignment");
     while (!loader.ready())
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     expect(loader.loading(), "A finished board waits to be taken");
     auto heavier = loader.take();
-    expect(!loader.loading() && !heavier.drawing, "New physics on the same layout needs no new vertices");
+    expect(!loader.loading() && !heavier.presentation,
+           "New physics on the same layout needs no new vertices");
     session.adopt(std::move(heavier));
     expect(session.level().physics.ball.mass == settings.ball.mass &&
                session.simulation().mesh() == firstMesh && session.drawing().mesh == firstMesh,
@@ -275,7 +287,20 @@ void boardLoadingChecks()
     fog = session.fog();
     loader.start(session.simulation(), settings, 913);
     auto maze = loader.take();
-    expect(maze.drawing && maze.drawing->mesh == maze.simulation.mesh(), "A new layout brings its vertices");
+    expect(maze.presentation && maze.presentation->drawing().mesh == maze.simulation.mesh(),
+           "A new layout brings its vertices");
+    const auto oldAttempt = session.attempt();
+    bool mismatched = false;
+    try
+    {
+        session.adopt({maze.simulation, std::nullopt});
+    }
+    catch (const std::logic_error&)
+    {
+        mismatched = true;
+    }
+    expect(mismatched && session.attempt() == oldAttempt && session.simulation().mesh() == firstMesh,
+           "A presentation from a different board cannot partially replace a run");
     session.adopt(std::move(maze));
     expect(session.level().layout.floorPatternSeed == 913u &&
                session.level().physics.ball.mass == settings.ball.mass,

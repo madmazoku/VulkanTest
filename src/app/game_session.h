@@ -28,7 +28,7 @@ class GameSession
     }
     const BoardDrawing& drawing() const
     {
-        return drawing_;
+        return presentation_.drawing();
     }
     std::uint64_t attempt() const
     {
@@ -58,13 +58,12 @@ class GameSession
     WorldFrame interpolated() const;
     VisibilityFrame look(glm::vec2 from)
     {
-        return visibility_.update(from, fog_);
+        return presentation_.look(from, fog_);
     }
 
   private:
     BoardSimulation simulation_;
-    VisibilitySystem visibility_;
-    BoardDrawing drawing_;
+    BoardPresentation presentation_;
     FogClock fog_;
     struct PreviousPose
     {

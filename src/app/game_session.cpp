@@ -2,13 +2,14 @@
 #include <algorithm>
 #include <glm/common.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 namespace vt
 {
 GameSession::GameSession(LevelDefinition level)
-    : simulation_(std::move(level)), visibility_(*simulation_.mesh()), drawing_(simulation_.mesh()),
-      previous_(simulation_.frame())
+    : simulation_(std::move(level)), presentation_(simulation_.mesh()), previous_(simulation_.frame())
 {
 }
 
@@ -64,12 +65,14 @@ void GameSession::restart(FogReset fog)
 
 void GameSession::adopt(LoadedBoard next)
 {
-    // Build everything that can fail before replacing the active board.
-    if (next.drawing)
-    {
-        visibility_ = VisibilitySystem(*next.simulation.mesh());
-        drawing_ = std::move(*next.drawing);
-    }
+    const auto mesh = next.simulation.mesh();
+    const auto& drawing = next.presentation ? next.presentation->drawing() : presentation_.drawing();
+    if (drawing.mesh != mesh)
+        throw std::logic_error("A loaded run and its presentation must belong to the same board");
+    static_assert(std::is_nothrow_move_assignable_v<BoardSimulation> &&
+                  std::is_nothrow_move_assignable_v<BoardPresentation>);
+    if (next.presentation)
+        presentation_ = std::move(*next.presentation);
     simulation_ = std::move(next.simulation);
     ++attempt_;
     fog_.restart();
@@ -78,13 +81,10 @@ void GameSession::adopt(LoadedBoard next)
 
 void GameSession::show(const LevelDefinition& level, bool wallsBlockView)
 {
-    simulation_.reset(level);
-    ++attempt_;
-    fog_.restart();
-    drawing_ = BoardDrawing(simulation_.mesh());
-    visibility_ =
-        wallsBlockView ? VisibilitySystem(*simulation_.mesh()) : VisibilitySystem(level.layout.halfSize, {});
-    hold();
+    auto next = simulation_;
+    next.reset(level);
+    BoardPresentation presentation(next.mesh(), wallsBlockView);
+    adopt({std::move(next), std::move(presentation)});
 }
 
 WorldFrame GameSession::interpolated() const
