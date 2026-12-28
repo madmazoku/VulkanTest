@@ -66,7 +66,21 @@ class GameSession
     VisibilitySystem visibility_;
     BoardDrawing drawing_;
     FogClock fog_;
-    WorldFrame previous_;
+    struct PreviousPose
+    {
+        explicit PreviousPose(const WorldFrame& world)
+            : position(world.ball.position), orientation(world.ball.orientation),
+              riseAboveSupport(world.riseAboveSupport), tiltRadians(world.tiltRadians),
+              respawns(world.respawns)
+        {
+        }
+        glm::vec3 position;
+        glm::quat orientation;
+        float riseAboveSupport;
+        glm::vec2 tiltRadians;
+        std::uint32_t respawns;
+    };
+    PreviousPose previous_;
     std::uint64_t attempt_ = 0;
     double accumulator_ = 0; // Seconds not simulated yet.
     float pendingLift_ = 0;

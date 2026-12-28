@@ -1,6 +1,7 @@
 #pragma once
 
 #include "play/event_type.h"
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -16,6 +17,16 @@ class GameEvent
     virtual ~GameEvent() = default;
     // For code that handles events without knowing their classes.
     virtual EventType type() const = 0;
+};
+
+// Built-in and extension events can declare the numeric identity once in their base.
+template <EventType Type> class TypedEvent : public GameEvent
+{
+  public:
+    EventType type() const final
+    {
+        return Type;
+    }
 };
 
 // The events of one or several simulation steps, in the order they were added.
@@ -48,7 +59,8 @@ class StepEvents
     }
     template <typename Event> bool has() const
     {
-        return count<Event>() > 0;
+        return std::any_of(events_.begin(), events_.end(), [](const auto& event)
+                           { return dynamic_cast<const Event*>(event.get()) != nullptr; });
     }
 
   private:

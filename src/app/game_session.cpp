@@ -27,7 +27,7 @@ StepEvents GameSession::advance(const InputFrame& input, float maxAngleDegrees, 
     accumulator_ += seconds;
     while (accumulator_ >= BoardSimulation::stepSeconds)
     {
-        previous_ = simulation_.frame();
+        previous_ = PreviousPose(simulation_.frame());
         const float liftSpeed = std::exchange(pendingLift_, 0.f);
         const StepInput command{tilt, maxAngleDegrees, input.boardAcceleration, liftSpeed};
         events.append(simulation_.step(command));
@@ -44,7 +44,7 @@ StepEvents GameSession::step(const StepInput& input)
 void GameSession::hold()
 {
     dropPendingInput();
-    previous_ = simulation_.frame();
+    previous_ = PreviousPose(simulation_.frame());
 }
 
 void GameSession::dropPendingInput()
@@ -93,9 +93,9 @@ WorldFrame GameSession::interpolated() const
     const float alpha = static_cast<float>(accumulator_ / BoardSimulation::stepSeconds);
     if (previous_.respawns == visible.respawns)
     {
-        visible.ball.position = glm::mix(previous_.ball.position, visible.ball.position, alpha);
+        visible.ball.position = glm::mix(previous_.position, visible.ball.position, alpha);
         visible.riseAboveSupport = glm::mix(previous_.riseAboveSupport, visible.riseAboveSupport, alpha);
-        visible.ball.orientation = glm::slerp(previous_.ball.orientation, visible.ball.orientation, alpha);
+        visible.ball.orientation = glm::slerp(previous_.orientation, visible.ball.orientation, alpha);
     }
     visible.tiltRadians = glm::mix(previous_.tiltRadians, visible.tiltRadians, alpha);
     return visible;
