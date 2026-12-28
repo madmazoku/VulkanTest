@@ -70,8 +70,8 @@ struct HoldRule
 class RunControl
 {
   public:
-    // From now on a lost ball returns to the centre of the object.
-    virtual void respawnHere() = 0;
+    // Select the centre of the object if a sphere can safely respawn there.
+    virtual bool respawnHere() = 0;
     // Remembers that the object was visited and reports it.
     virtual void captureCheckpoint() = 0;
     // Stops the ball and the clock.

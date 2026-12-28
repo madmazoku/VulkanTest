@@ -64,6 +64,9 @@ void validateMaterials(const SurfaceMaterials& materials)
         const auto& material = materials[i];
         const auto name = numbered("Material", i);
         validateContact(material.contact, name);
+        require(material.cover == FloorCover::Plain || material.cover == FloorCover::Lawn ||
+                    material.cover == FloorCover::Gravel,
+                name + ": unknown floor cover");
         require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");
         require(within(material.coarseness, 0, 1), name + ": coarseness must be between 0 and 1");
         for (int channel = 0; channel < 3; ++channel)
@@ -217,6 +220,7 @@ void validateFootprint(const LevelLayout& level, std::span<const FloorArea> foot
 {
     for (const auto& area : footprint)
     {
+        require(validArea(area), name + " has an invalid footprint");
         const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
         require(glm::all(glm::lessThan(extent, openHalfSize(level))),
                 name + " does not fit inside the frame");

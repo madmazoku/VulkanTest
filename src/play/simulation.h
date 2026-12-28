@@ -63,7 +63,7 @@ class BoardSimulation
     };
 
     // Puts a new ball at the current respawn point.
-    void spawnBall();
+    void spawnBall(glm::vec3 position);
     void updateRunStart();
     void updateSupport();
     void updateTrail(const std::optional<FloorContact>& support,

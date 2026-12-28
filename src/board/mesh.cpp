@@ -4,7 +4,10 @@
 #include "board/wall_mesh.h"
 #include "level/altar.h"
 #include <algorithm>
+#include <cmath>
 #include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
+#include <limits>
 #include <utility>
 
 namespace vt
@@ -17,7 +20,7 @@ const BoardMeshTriangle* floorTriangle(const TriangleGrid& grid, std::span<const
     for (auto index : grid.trianglesNear(p))
     {
         const auto& tri = triangles[index];
-        if (tri.surface != BoardSurface::Floor)
+        if (tri.surface != BoardSurface::Floor || tri.normal.z <= 0)
             continue;
         const auto a = vertices[tri.vertices[0]], b = vertices[tri.vertices[1]],
                    c = vertices[tri.vertices[2]];
@@ -29,12 +32,12 @@ const BoardMeshTriangle* floorTriangle(const TriangleGrid& grid, std::span<const
     return nullptr;
 }
 
-float heightOfFloor(const TriangleGrid& grid, std::span<const glm::vec3> vertices,
-                    std::span<const BoardMeshTriangle> triangles, glm::vec2 p)
+std::optional<float> heightOfFloor(const TriangleGrid& grid, std::span<const glm::vec3> vertices,
+                                   std::span<const BoardMeshTriangle> triangles, glm::vec2 p)
 {
     const auto* tri = floorTriangle(grid, vertices, triangles, p);
     if (!tri)
-        return 0;
+        return {};
     const auto a = vertices[tri->vertices[0]];
     return a.z - glm::dot(glm::vec2(tri->normal), p - glm::vec2(a)) / tri->normal.z;
 }
@@ -66,7 +69,13 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
         maxTerrainSlope_ = shapeFloor(layout, terrain, seats, vertices_, triangles_);
         // The wall foot samples the same piecewise-linear floor as the ball.
         floorGrid.add(vertices_, triangles_);
-        wallFoot = [&](glm::vec2 p) { return heightOfFloor(floorGrid, vertices_, triangles_, p); };
+        highestWallFloor_ = -std::numeric_limits<float>::infinity();
+        wallFoot = [&](glm::vec2 p)
+        {
+            const float height = heightOfFloor(floorGrid, vertices_, triangles_, p).value_or(0.f);
+            highestWallFloor_ = std::max(highestWallFloor_, height);
+            return height;
+        };
     }
     firstWallVertex_ = vertices_.size();
     auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
@@ -75,6 +84,17 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     removeBuriedFloor(vertices_, triangles_, walls.buriedOutline, floorGrid);
     markExposedEdges(vertices_, triangles_);
     grid_.add(vertices_, triangles_);
+    HeightRange range{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
+    for (const auto& triangle : triangles_)
+        if (triangle.surface == BoardSurface::Floor)
+            for (const auto index : triangle.vertices)
+            {
+                const float height = vertices_[index].z;
+                range.low = std::min(range.low, height);
+                range.high = std::max(range.high, height);
+            }
+    if (range.low <= range.high)
+        floorRange_ = range;
 }
 
 bool BoardMesh::matches(const LevelLayout& layout, const TerrainSettings& terrain) const
@@ -82,22 +102,33 @@ bool BoardMesh::matches(const LevelLayout& layout, const TerrainSettings& terrai
     return layout_ == layout && terrain_ == terrain;
 }
 
-float BoardMesh::floorHeight(glm::vec2 p) const
+std::optional<float> BoardMesh::floorHeightAt(glm::vec2 p) const
 {
+    if (!std::isfinite(p.x) || !std::isfinite(p.y))
+        return {};
     return heightOfFloor(grid_, vertices_, triangles_, p);
 }
 
-HeightRange BoardMesh::floorRange() const
+float BoardMesh::floorHeight(glm::vec2 p) const
 {
-    HeightRange shapes;
-    for (const auto& object : layout_.objects)
-        if (const auto& shape = object->seat().shape)
-        {
-            const auto heights = shape->heights();
-            shapes = {std::min(shapes.low, heights.low), std::max(shapes.high, heights.high)};
-        }
-    // The start hill is added to the local terrain, which may already be at its peak.
-    return {shapes.low - terrain_.amplitude(), terrain_.amplitude() + shapes.high};
+    return floorHeightAt(p).value_or(0.f);
+}
+
+std::optional<glm::vec3> BoardMesh::respawnPosition(glm::vec2 p) const
+{
+    const auto playable = layout_.halfSize - MazeLayout::fillet;
+    if (!glm::all(glm::lessThan(glm::abs(p) + ballRadius, playable)))
+        return {};
+    for (const auto& hole : layout_.holes)
+        if (glm::distance(p, hole.center) < hole.radius + ballRadius)
+            return {};
+    for (const auto& wall : wallOutline_)
+        if (distanceTo(p, wall) < ballRadius)
+            return {};
+    const auto height = floorHeightAt(p);
+    if (!height || !std::isfinite(*height) || *height <= lavaHeight)
+        return {};
+    return glm::vec3(p, *height + ballRadius);
 }
 
 glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const

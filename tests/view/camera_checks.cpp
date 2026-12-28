@@ -5,6 +5,7 @@
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <limits>
 
 namespace vt::checks
 {
@@ -187,9 +188,14 @@ void hillClearanceChecks()
     auto hill = makePrototypeLevel();
     hill.physics.terrain.relief = TerrainSettings::maxRelief;
     hill.layout.wallHeight = 1.25f;
-    const float summit = hill.physics.terrain.amplitude() +
-                         firstOf<StartAltar>(hill.layout.objects)->seat().shape->heights().high;
-    expectNear({{boardGlassHeight(BoardMesh(hill)), summit + 3.f * ballRadius}},
+    const BoardMesh tallMesh(hill);
+    float summit = -std::numeric_limits<float>::infinity();
+    for (const auto& triangle : tallMesh.triangles())
+        if (triangle.surface == BoardSurface::Floor)
+            for (const auto index : triangle.vertices)
+                summit = std::max(summit, tallMesh.vertices()[index].z);
+    expectNear({{boardGlassHeight(tallMesh),
+                 std::max(hill.layout.wallHeight + ballRadius, summit + 3.f * ballRadius)}},
                "Glass clears a ball on a start hill at the highest terrain elevation");
 
     hill.layout.wallHeight = .42f;

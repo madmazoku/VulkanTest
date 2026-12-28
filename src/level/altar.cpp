@@ -188,7 +188,8 @@ StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
 
 void StartAltar::onRunStart(RunControl& run) const
 {
-    run.respawnHere();
+    if (!run.respawnHere())
+        throw BoardError("The start altar has no safe respawn point");
 }
 
 GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
@@ -220,8 +221,8 @@ std::optional<HoldRule> CheckpointAltar::holdRule() const
 
 void CheckpointAltar::onHold(RunControl& run) const
 {
-    run.captureCheckpoint();
-    run.respawnHere();
+    if (run.respawnHere())
+        run.captureCheckpoint();
 }
 
 StartPlace startPlace(const LevelLayout& level)

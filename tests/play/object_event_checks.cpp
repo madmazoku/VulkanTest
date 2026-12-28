@@ -66,6 +66,21 @@ void respawnPointChecks()
 
 void customObjectChecks()
 {
+    class RemoteRespawn final : public BoardObject
+    {
+      public:
+        RemoteRespawn() : BoardObject(FloorSeat{.center = {100, 100}}) {}
+        void onRunStart(RunControl& run) const override
+        {
+            run.respawnHere();
+        }
+    };
+    LevelDefinition safe;
+    safe.layout.objects = {std::make_shared<RemoteRespawn>()};
+    const BoardSimulation respawn(safe);
+    expect(!respawn.frame().respawnObject && glm::vec2(respawn.frame().ball.position) == safe.layout.spawn,
+           "An object outside the arena cannot replace the safe spawn point");
+
     LevelDefinition level;
     level.layout.spawn = {0, 0};
     level.layout.objects = {std::make_shared<WinningPlate>(glm::vec2(0, 0))};

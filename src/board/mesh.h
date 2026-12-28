@@ -23,10 +23,20 @@ class BoardMesh
     {
         return wallOutline_;
     }
-    // Zero where there is no floor: over a pit, under a wall and outside the frame.
+    // A missing floor is distinct from a floor at zero elevation.
+    std::optional<float> floorHeightAt(glm::vec2 position) const;
+    // Zero where there is no floor, for visual samples around the board.
     float floorHeight(glm::vec2 position) const;
-    // Bounds of the terrain together with the hills and cups of the objects. The floor may not reach them.
-    HeightRange floorRange() const;
+    HeightRange floorRange() const
+    {
+        return floorRange_;
+    }
+    float wallClearance() const
+    {
+        return layout_.wallHeight - highestWallFloor_;
+    }
+    // A supported sphere with room around it, or no safe respawn position.
+    std::optional<glm::vec3> respawnPosition(glm::vec2 position) const;
     glm::vec3 floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const;
     std::size_t firstWallVertex() const
     {
@@ -104,6 +114,8 @@ class BoardMesh
     MaterialMap materialMap_;
     std::vector<const Altar*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
+    float highestWallFloor_ = 0;
+    HeightRange floorRange_;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
     std::size_t firstWallVertex_ = 0;

@@ -32,9 +32,10 @@ class InvalidHold : public BoardObject
 class RequestLog final : public RunControl
 {
   public:
-    void respawnHere() override
+    bool respawnHere() override
     {
         requests += 'r';
+        return true;
     }
     void captureCheckpoint() override
     {
@@ -195,7 +196,7 @@ void altarContractChecks()
 
     expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
            "Only the start decides where a run begins");
-    expect(onHold(goal) == "f" && onHold(checkpoint) == "cr",
+    expect(onHold(goal) == "f" && onHold(checkpoint) == "rc",
            "The goal finishes the run, a checkpoint is captured and takes the ball back");
     expect(onRunStart(Decoration()).empty() && onHold(Decoration()).empty(),
            "An object ignores the events of a run by default");

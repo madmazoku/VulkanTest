@@ -129,6 +129,13 @@ void materialValueChecks()
 
 void geometryValueChecks()
 {
+    expect(rejects(
+               [](auto& l)
+               {
+                   l.physics.terrain.relief = TerrainSettings::maxRelief;
+                   l.layout.wallHeight = ballRadius + .001f;
+               }),
+           "The walls must clear the actual terrain and a hop");
     expect(rejects([](auto& l) { l.layout.halfSize.x = ballRadius; }),
            "A board narrower than the ball must be rejected");
     expect(rejects([](auto& l)

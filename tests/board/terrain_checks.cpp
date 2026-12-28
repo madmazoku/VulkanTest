@@ -22,6 +22,8 @@ void levelTerrainChecks()
                top(goal) < goal.rise() && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
+    expectNear({{flat->floorRange().high, top(start), .001f}, {flat->floorRange().low, top(goal), .001f}},
+               "The measured floor range includes the slab and the authored shape");
     expectEqual(flat->materialAt(BoardSurface::Floor, {goal.center, 0}), BoardMaterial::Cup,
                 "The goal bottom has a braking material independent of background roughness");
     const auto beside = [&](float share)
