@@ -1,6 +1,8 @@
 // Vulkan bootstrap adapted from Dear ImGui example_sdl3_vulkan (MIT; third_party/imgui/LICENSE.txt).
 #include "render/vk/graphics_device.h"
 #include "render/vk/vulkan_helpers.h"
+#include "shared/shader_interface.h"
+#include "view/shadow_projection.h"
 #include <SDL3/SDL_log.h>
 #include <algorithm>
 #include <cstdio>
@@ -62,6 +64,59 @@ VKAPI_ATTR VkBool32 VKAPI_CALL reportMessage(VkDebugUtilsMessageSeverityFlagBits
         static_cast<std::atomic<unsigned>*>(errors)->fetch_add(1, std::memory_order_relaxed);
     std::fprintf(stderr, "[vulkan] %s\n", data->pMessage);
     return VK_FALSE;
+}
+
+std::optional<RendererFormats> rendererFormats(VkPhysicalDevice physical,
+                                               const VkPhysicalDeviceLimits& limits)
+{
+    // Fixed scene buffers, descriptor counts and the largest fixed-size render target.
+    constexpr auto materialBytes = sizeof(gpu::MaterialLook) * gpu::materialCapacity;
+    constexpr std::uint32_t sampledImages = 7, storageBuffers = 3, uniformBuffers = 2;
+    if (limits.maxPushConstantsSize < sizeof(gpu::HeatData) ||
+        limits.maxUniformBufferRange < std::max(materialBytes, sizeof(gpu::SceneData)) ||
+        limits.maxImageDimension2D < shadowSize || limits.maxFramebufferWidth < shadowSize ||
+        limits.maxFramebufferHeight < shadowSize ||
+        limits.maxImageArrayLayers < static_cast<std::uint32_t>(gpu::gardenLayerCount) ||
+        limits.maxPerStageDescriptorSampledImages < sampledImages ||
+        limits.maxPerStageDescriptorSamplers < sampledImages ||
+        limits.maxPerStageDescriptorStorageBuffers < storageBuffers ||
+        limits.maxPerStageDescriptorUniformBuffers < uniformBuffers ||
+        limits.maxDescriptorSetSampledImages < sampledImages ||
+        limits.maxDescriptorSetSamplers < sampledImages ||
+        limits.maxDescriptorSetStorageBuffers < storageBuffers ||
+        limits.maxDescriptorSetUniformBuffers < uniformBuffers ||
+        limits.maxPerStageResources < sampledImages + storageBuffers + uniformBuffers)
+        return {};
+
+    constexpr auto color =
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    constexpr auto depth =
+        VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    // Prefer HDR for the scene and a compact floating-point image for bloom.
+    constexpr VkFormat scene[] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
+                                  VK_FORMAT_B8G8R8A8_SRGB};
+    constexpr VkFormat shadow[] = {VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM};
+    constexpr VkFormat bloom[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT};
+    constexpr VkFormat mask[] = {VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM};
+    const RendererFormats result{
+        firstSupportedFormat(physical, scene, color), firstSupportedFormat(physical, shadow, depth),
+        firstSupportedFormat(physical, bloom, color), firstSupportedFormat(physical, mask, color)};
+    if (result.scene == VK_FORMAT_UNDEFINED || result.depth == VK_FORMAT_UNDEFINED ||
+        result.bloom == VK_FORMAT_UNDEFINED || result.visibility == VK_FORMAT_UNDEFINED ||
+        !supports(physical, VK_FORMAT_R8G8B8A8_UNORM, color))
+        return {};
+    return result;
+}
+
+bool usableSurface(VkPhysicalDevice physical, VkSurfaceKHR surface)
+{
+    std::uint32_t formats = 0;
+    check(vkGetPhysicalDeviceSurfaceFormatsKHR(physical, surface, &formats, nullptr));
+    VkSurfaceCapabilitiesKHR caps{};
+    check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical, surface, &caps));
+    return formats > 0 && (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &&
+           (caps.maxImageCount == 0 || caps.maxImageCount >= 2);
 }
 
 int deviceRank(VkPhysicalDeviceType type)
@@ -189,15 +244,23 @@ GraphicsDevice::GraphicsDevice(VkInstance instance, VkSurfaceKHR surface)
         VkPhysicalDeviceProperties properties{};
         vkGetPhysicalDeviceProperties(candidate, &properties);
         const int rank = deviceRank(properties.deviceType);
+        const auto formats = rendererFormats(candidate, properties.limits);
+        if (!formats || !usableSurface(candidate, surface))
+        {
+            SDL_Log("Skipping incompatible Vulkan GPU: %s", properties.deviceName);
+            continue;
+        }
         if (rank > bestRank)
         {
             physical_ = candidate;
+            formats_ = *formats;
             queueFamily_ = *family;
             bestRank = rank;
         }
     }
     if (!physical_)
-        throw std::runtime_error("No Vulkan GPU with a graphics/presentation queue and swapchain support");
+        throw std::runtime_error(
+            "No compatible Vulkan GPU with the required scene formats, limits and presentation support");
 
     std::vector<const char*> enabled{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
 #ifdef VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME
@@ -224,7 +287,7 @@ GraphicsDevice::GraphicsDevice(VkInstance instance, VkSurfaceKHR surface)
 
 bool GraphicsDevice::presentsTo(VkSurfaceKHR surface) const
 {
-    return canPresent(physical_, queueFamily_, surface);
+    return canPresent(physical_, queueFamily_, surface) && usableSurface(physical_, surface);
 }
 
 std::string GraphicsDevice::name() const

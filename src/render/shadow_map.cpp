@@ -16,7 +16,7 @@ constexpr VkExtent2D extent{shadowSize, shadowSize};
 ShadowMap::ShadowMap(const GraphicsDevice& gpu)
 {
     const auto device = gpu.device();
-    const VkFormat format = sampledDepthFormat(gpu.physical());
+    const VkFormat format = gpu.formats().depth;
     image_ = Image(
         gpu,
         imageInfo(extent, format, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),

@@ -41,24 +41,13 @@ inline bool supports(VkPhysicalDevice physical, VkFormat format, VkFormatFeature
     return (properties.optimalTilingFeatures & features) == features;
 }
 
-// The first candidate for a texture that is drawn with blending and then sampled with a linear filter.
-inline VkFormat blendableColorFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
-                                     const char* error)
+// The first format supporting all the requested optimal-tiling operations.
+inline VkFormat firstSupportedFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
+                                     VkFormatFeatureFlags features)
 {
-    constexpr auto features =
-        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
-        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     for (const auto format : candidates)
         if (supports(physical, format, features))
             return format;
-    throw std::runtime_error(error);
-}
-
-inline VkFormat sampledDepthFormat(VkPhysicalDevice physical)
-{
-    constexpr auto features =
-        VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-    // D16 supports both uses on every Vulkan implementation.
-    return supports(physical, VK_FORMAT_D32_SFLOAT, features) ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_D16_UNORM;
+    return VK_FORMAT_UNDEFINED;
 }
 } // namespace vt::boardvk

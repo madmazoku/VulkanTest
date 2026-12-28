@@ -18,15 +18,6 @@ namespace
 using namespace boardvk;
 using gpu::HeatData;
 
-// Prefer linear HDR floating-point so emissive runes, gems and lava survive into bloom.
-// Alpha carries direct visibility and is never gamma corrected.
-VkFormat sceneColorFormat(VkPhysicalDevice physical)
-{
-    constexpr VkFormat candidates[] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
-                                       VK_FORMAT_B8G8R8A8_SRGB};
-    return blendableColorFormat(physical, candidates, "No blendable HDR or sRGB Vulkan scene format");
-}
-
 VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 {
     const glm::vec2 size(extent.width, extent.height);
@@ -38,7 +29,7 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 } // namespace
 
 ScenePass::ScenePass(const GraphicsDevice& gpu)
-    : colorFormat_(sceneColorFormat(gpu.physical())), depthFormat_(sampledDepthFormat(gpu.physical()))
+    : colorFormat_(gpu.formats().scene), depthFormat_(gpu.formats().depth)
 {
     createPass(gpu.device());
     createDescriptors(gpu.device());

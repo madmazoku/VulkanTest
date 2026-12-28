@@ -14,14 +14,6 @@ namespace
 {
 using namespace boardvk;
 using gpu::BloomData;
-
-// Bloom needs no alpha; B10G11R11 halves memory bandwidth on mobile GPUs when supported.
-VkFormat bloomColorFormat(VkPhysicalDevice physical)
-{
-    constexpr VkFormat candidates[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT};
-    return blendableColorFormat(physical, candidates, "No filterable HDR Vulkan bloom format");
-}
-
 } // namespace
 
 Bloom::Bloom(const GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene)
@@ -30,7 +22,7 @@ Bloom::Bloom(const GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scen
           makeSampler(gpu.device(), samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)))
 {
     const auto device = gpu.device();
-    const auto format = bloomColorFormat(gpu.physical());
+    const auto format = gpu.formats().bloom;
     // Downsample overwrites each mip; upsample loads it and adds the blurred coarser mip.
     downPass_ = makeColorPass(device, format, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
     upPass_ = makeColorPass(device, format, VK_ATTACHMENT_LOAD_OP_LOAD);

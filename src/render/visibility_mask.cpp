@@ -14,18 +14,10 @@ using namespace boardvk;
 constexpr uint32_t side = 1024;
 using gpu::MaskData;
 static_assert(sizeof(glm::vec2) == 8);
-
-VkFormat maskFormat(VkPhysicalDevice physical)
-{
-    // Only distance and age are stored. Both formats keep eight bits per channel.
-    constexpr VkFormat candidates[] = {VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM};
-    return blendableColorFormat(physical, candidates,
-                                "No filterable color attachment for the visibility mask");
-}
 } // namespace
 
 VisibilityMask::VisibilityMask(const GraphicsDevice& gpu)
-    : target_(gpu, {side, side}, maskFormat(gpu.physical()), VK_ATTACHMENT_LOAD_OP_LOAD,
+    : target_(gpu, {side, side}, gpu.formats().visibility, VK_ATTACHMENT_LOAD_OP_LOAD,
               VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
 {
     createPipelines(gpu.device());

@@ -75,7 +75,16 @@ class Surface
     VkSurfaceKHR surface_;
 };
 
-// The preferred GPU that can draw to the surface, with one queue for graphics and presentation.
+// The image formats are negotiated together with the device and reused by its passes.
+struct RendererFormats
+{
+    VkFormat scene = VK_FORMAT_UNDEFINED;
+    VkFormat depth = VK_FORMAT_UNDEFINED;
+    VkFormat bloom = VK_FORMAT_UNDEFINED;
+    VkFormat visibility = VK_FORMAT_UNDEFINED;
+};
+
+// The preferred compatible GPU, with one queue for graphics and presentation.
 class GraphicsDevice
 {
   public:
@@ -97,6 +106,10 @@ class GraphicsDevice
     {
         return queue_;
     }
+    const RendererFormats& formats() const
+    {
+        return formats_;
+    }
     bool presentsTo(VkSurfaceKHR surface) const;
     std::string name() const;
 
@@ -109,6 +122,7 @@ class GraphicsDevice
         }
     };
     VkPhysicalDevice physical_ = VK_NULL_HANDLE;
+    RendererFormats formats_;
     std::uint32_t queueFamily_ = 0;
     std::unique_ptr<std::remove_pointer_t<VkDevice>, Destroy> device_;
     VkQueue queue_ = VK_NULL_HANDLE;
