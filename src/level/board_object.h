@@ -36,6 +36,7 @@ struct ObjectPart
 {
     FloorArea area;
     BoardMaterial material;
+    bool customPaint = false; // The object's own drawing covers this part instead of the material map.
 };
 
 // An area on the floor and the pace at which the ball counts as staying in it.
@@ -92,17 +93,17 @@ class BoardObject
     {
         return seat_;
     }
-    // The circle around the whole object, in metres. Flowers and generated walls and holes keep out of it
-    // (for altars this includes the painted arrow tips outside the stone slab).
+    // Conservative circle around the floor footprint and any additional artwork, in metres.
     float outerRadius() const
     {
         return outerRadius_;
     }
-    // Automatically covers seat center and every floor part, used for fast broad-phase rejection.
-    float boundsRadius() const
+    // The cut in the terrain and all floor parts. Objects without either have no floor footprint.
+    std::span<const FloorArea> footprint() const
     {
-        return boundsRadius_;
+        return footprint_;
     }
+    bool overlapsFloor(const FloorArea& area) const;
     // What the object covers the floor with. Later parts lie over earlier ones.
     std::span<const ObjectPart> parts() const
     {
@@ -110,6 +111,7 @@ class BoardObject
     }
     // Empty where the ground shows.
     std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
+    std::optional<BoardMaterial> customMaterialAt(glm::vec2 point) const;
     // Whether the ball resting at this floor point counts as occupying the object.
     // Defaults to the seat circle when present, otherwise to the object's floor parts.
     virtual bool occupies(glm::vec2 point) const;
@@ -126,13 +128,13 @@ class BoardObject
     virtual void onHold(RunControl&) const {}
 
   protected:
-    BoardObject(FloorSeat seat, float outerRadius, std::vector<ObjectPart> parts = {});
+    BoardObject(FloorSeat seat, float artworkRadius = 0, std::vector<ObjectPart> parts = {});
 
   private:
     FloorSeat seat_;
     float outerRadius_;
-    float boundsRadius_;
     std::vector<ObjectPart> parts_;
+    std::vector<FloorArea> footprint_;
 };
 
 using BoardObjects = std::vector<std::shared_ptr<const BoardObject>>;

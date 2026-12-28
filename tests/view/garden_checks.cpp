@@ -43,11 +43,27 @@ void gardenChecks()
     const BoardMesh paved(pads);
     for (const auto& object : pads.layout.objects)
     {
-        const auto tip = object->seat().center + glm::vec2(object->outerRadius(), 0);
+        const auto& arrow = object->parts()[1].area;
+        const auto tip = arrow.axis.b + glm::vec2(arrow.radius, 0);
         expect(!roomForPlants(paved, tip + glm::vec2(.09f, 0), .1f) &&
                    roomForPlants(paved, tip + glm::vec2(.12f, 0), .1f),
                "A whole flower cluster must clear the arrow tip, even beside a flat slab");
     }
+
+    class Strip final : public BoardObject
+    {
+      public:
+        Strip() : BoardObject({}, 0, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
+    };
+    LevelDefinition strip;
+    strip.layout.objects = {std::make_shared<Strip>()};
+    const BoardMesh stripMesh(strip);
+    const glm::vec2 end{1.9f, 0};
+    expect(
+        stripMesh.materialAt(BoardSurface::Floor, {end, 0}) == BoardMaterial::Stone &&
+            stripMesh.materialMap().at(end).material == BoardMaterial::Stone &&
+            !roomForPlants(stripMesh, end, .15f) && roomForPlants(stripMesh, {0, 1.5f}, .15f),
+        "A seatless strip has a shared visual and physical material and excludes plants along its footprint");
 
     const auto layout = makeRandomLevel(913);
     const BoardMesh generated(layout);
@@ -61,7 +77,7 @@ void gardenChecks()
         const glm::vec2 center = group.center;
         const float reach = .48f * group.width;
         for (const auto& object : layout.layout.objects)
-            valid &= glm::distance(center, object->seat().center) > object->outerRadius() + reach;
+            valid &= !object->overlapsFloor(FloorArea::disc(center, reach));
         if (group.bits & 8u)
             ++flowers;
         for (const auto& edge : generated.wallOutline())

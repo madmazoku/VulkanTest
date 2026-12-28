@@ -108,20 +108,6 @@ bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
                        { return glm::distance(hole.center, center) < hole.radius + margin; });
 }
 
-// The floor that an object needs: the cut around its seat and everything it covers.
-std::vector<FloorArea> footprint(const BoardObject& object)
-{
-    const auto& seat = object.seat();
-    if (seat.radius == 0)
-        return {}; // A wall-mounted object may overlap the wall it is attached to.
-    std::vector<FloorArea> areas{FloorArea::disc(seat.center, seat.socketRadius())};
-    for (const auto& part : object.parts())
-        areas.push_back(part.area);
-    if (object.parts().empty())
-        areas.push_back(FloorArea::disc(seat.center, object.outerRadius()));
-    return areas;
-}
-
 bool overlaps(const FloorArea& a, const FloorArea& b)
 {
     return distanceTo(a.axis, b.axis) < a.radius + b.radius;
@@ -138,7 +124,7 @@ void validateWalls(const LevelLayout& level, const MazeLayout& maze)
 {
     std::vector<OccupiedFloor> occupied;
     for (std::size_t i = 0; i < level.objects.size(); ++i)
-        for (const auto& area : footprint(*level.objects[i]))
+        for (const auto& area : level.objects[i]->footprint())
             occupied.push_back({area, i});
     const auto finiteSegment = [](const MazeSegment& s) { return finite(s.a) && finite(s.b); };
     for (std::size_t i = 0; i < maze.passages.size(); ++i)
@@ -189,7 +175,7 @@ void validateObjects(const LevelLayout& level)
         }
         if (!finite(seat.center) || !std::isfinite(seat.radius) || seat.radius < 0 ||
             !std::isfinite(seat.rim) || seat.rim < 1.f || !std::isfinite(object.outerRadius()) ||
-            object.outerRadius() <= 0)
+            object.outerRadius() < 0)
             throw BoardError(numbered("Object", i) + " needs a position and a positive size");
         for (const auto& part : object.parts())
         {
@@ -199,7 +185,7 @@ void validateObjects(const LevelLayout& level)
             require(static_cast<std::size_t>(part.material) < level.materials.size(),
                     numbered("Object", i) + " uses an unknown material");
         }
-        const auto areas = footprint(object);
+        const auto areas = object.footprint();
         for (const auto& area : areas)
         {
             const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;

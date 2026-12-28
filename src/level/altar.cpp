@@ -112,11 +112,13 @@ constexpr StoneOutline checkpointStone{gpu::checkpointRimRadius, gpu::checkpoint
 
 std::vector<ObjectPart> stoneParts(glm::vec2 center, float radius, const StoneOutline& outline)
 {
-    std::vector<ObjectPart> parts{{FloorArea::disc(center, outline.rim * radius), BoardMaterial::Stone}};
+    std::vector<ObjectPart> parts{
+        {FloorArea::disc(center, outline.rim * radius), BoardMaterial::Stone, true}};
     const float reach = (outline.arrowTip - outline.arrowHalfWidth) * radius;
     for (const auto direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
-        parts.push_back(
-            {{{center, center + direction * reach}, outline.arrowHalfWidth * radius}, BoardMaterial::Stone});
+        parts.push_back({{{center, center + direction * reach}, outline.arrowHalfWidth * radius},
+                         BoardMaterial::Stone,
+                         true});
     return parts;
 }
 
@@ -124,7 +126,7 @@ std::vector<ObjectPart> goalParts(glm::vec2 center, float radius, float cupDepth
 {
     auto parts = stoneParts(center, radius, goalStone);
     if (cupDepth > 0)
-        parts.push_back({FloorArea::disc(center, gpu::goalChannelRadius * radius), BoardMaterial::Cup});
+        parts.push_back({FloorArea::disc(center, gpu::goalChannelRadius * radius), BoardMaterial::Cup, true});
     return parts;
 }
 } // namespace

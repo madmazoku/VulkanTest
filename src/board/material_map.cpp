@@ -41,6 +41,31 @@ MaterialMap::MaterialMap(const LevelLayout& level)
                 place.depth = std::min(place.depth, -inside);
         }
     }
+    // Ordinary floor parts use the same grid as authored material regions. Custom-painted
+    // pieces keep their exact contact material and their own artwork.
+    for (const auto& object : level.objects)
+        for (const auto& part : object->parts())
+        {
+            if (part.customPaint)
+                continue;
+            const auto& area = part.area;
+            const auto low = glm::ivec2(
+                glm::floor(toGrid(glm::min(area.axis.a, area.axis.b) - area.radius - materialReach)));
+            const auto high = glm::ivec2(
+                glm::ceil(toGrid(glm::max(area.axis.a, area.axis.b) + area.radius + materialReach)));
+            for (int y = low.y; y <= high.y; ++y)
+                for (int x = low.x; x <= high.x; ++x)
+                {
+                    auto& place = places[std::size_t(y) * size_.x + x];
+                    const float inside = area.radius - distanceTo(position({x, y}), area.axis);
+                    if (place.material == part.material)
+                        place.depth = std::max(place.depth, std::min(inside, materialReach));
+                    else if (inside > 0)
+                        place = {part.material, part.material, std::min(inside, materialReach)};
+                    else
+                        place.depth = std::min(place.depth, -inside);
+                }
+        }
     nodes_.reserve(places.size());
     for (int y = 0; y < size_.y; ++y)
         for (int x = 0; x < size_.x; ++x)

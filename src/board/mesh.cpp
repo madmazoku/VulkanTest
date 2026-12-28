@@ -103,7 +103,7 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     const glm::vec2 point(position);
     // Objects hide the ground. floor_paint.glsl draws the same priority.
     for (const auto& object : layout_.objects)
-        if (const auto material = object->materialAt(point))
+        if (const auto material = object->customMaterialAt(point))
             return *material;
     return materialMap_.at(point).material;
 }

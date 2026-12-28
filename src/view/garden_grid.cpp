@@ -53,7 +53,7 @@ bool roomForPlants(const BoardMesh& mesh, glm::vec2 center, float radius, float 
         if (glm::distance(center, hole.center) <= hole.radius + radius)
             return false;
     for (const auto& object : mesh.objects())
-        if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)
+        if (object->overlapsFloor(FloorArea::disc(center, radius)))
             return false;
     const auto keepAway = [&](BoardMaterial material)
     {

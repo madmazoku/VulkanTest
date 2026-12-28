@@ -141,7 +141,26 @@ void boardObjectChecks()
     const StripObject strip;
     expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
                !strip.occupies({1.9f, .3f}),
-           "Elongated parts keep their material and occupancy beyond outerRadius");
+           "Elongated parts keep their material and occupancy along the entire strip");
+    expectNear({{strip.outerRadius(), 2.2f, 1e-5f}}, "The footprint determines the broad-phase radius");
+    expect(strip.overlapsFloor(FloorArea::disc({1.9f, 0}, .15f)) &&
+               !strip.overlapsFloor(FloorArea::disc({0, 1.5f}, .15f)),
+           "The footprint includes the entire strip without reserving its bounding circle");
+    LevelDefinition stripLevel;
+    stripLevel.layout.objects = {std::make_shared<StripObject>()};
+    stripLevel.layout.holes = {{{2.5f, 0}, .7f}};
+    bool stripRejected = false;
+    try
+    {
+        validatePlacement(stripLevel);
+    }
+    catch (const BoardError&)
+    {
+        stripRejected = true;
+    }
+    expect(stripRejected, "A seatless floor part cannot overlap a pit");
+    stripLevel.layout.holes[0].center = {0, 1.5f};
+    validatePlacement(stripLevel);
 
     expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
            "Only the start decides where a run begins");
@@ -158,7 +177,7 @@ void boardObjectChecks()
     expect(objectsOf<CheckpointAltar>(level.layout.objects) ==
                    std::vector<const CheckpointAltar*>{first.get(), second.get(), third.get()} &&
                indicesOf<CheckpointAltar>(level.layout.objects) == std::vector<std::size_t>{0, 2, 4},
-           "A board takes any number of checkpoints and keeps their order");
+           "The type lookup keeps the order of matching objects");
     expect(firstOf<StartAltar>(level.layout.objects) && !firstOf<GoalAltar>(level.layout.objects),
            "An altar is found by its class");
     expectEqual(startPlace(level.layout).center, glm::vec2(3, 1),
