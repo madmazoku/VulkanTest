@@ -13,7 +13,7 @@ LevelDefinition smallLevel()
 {
     LevelDefinition level;
     level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
-                            std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f))};
+                            std::make_shared<GoalAltar>(glm::vec2(2.3f, 3.3f))};
     return level;
 }
 
@@ -136,8 +136,11 @@ void geometryValueChecks()
            "A start radius must be positive");
     expect(
         rejects([](auto& l)
-                { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f), std::nanf("")); }),
+                { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.3f, 3.3f), std::nanf("")); }),
         "A non-finite goal must be rejected");
+    expect(rejects([](auto& l) { l.layout.holes.push_back({{3.05f, 0}, .9f}); }) &&
+               !rejects([](auto& l) { l.layout.holes.push_back({{2.9f, 0}, .9f}); }),
+           "A pit must clear the rounded foot of the frame");
     expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, -1}); }),
            "Negative hole radius must be rejected");
     expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, 0}); }), "A hole must have a size");
@@ -164,6 +167,8 @@ void objectPlacementChecks()
     expect(rejects([](auto& l)
                    { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(l.layout.halfSize.x, 0)); }),
            "A goal outside the board bounds must be rejected");
+    expect(rejects([](auto& l) { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.45f, 3)); }),
+           "The arrows of a goal must clear the foot of the frame");
     expect(rejects(
                [](auto& l)
                {

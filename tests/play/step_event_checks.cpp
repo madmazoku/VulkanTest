@@ -9,7 +9,7 @@ void captureEventChecks()
 {
     LevelDefinition level;
     level.layout.spawn = {0, 2.5f};
-    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f)),
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.4f, -3.4f)),
                             std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     BoardSimulation board(level);
     StepEvents all;

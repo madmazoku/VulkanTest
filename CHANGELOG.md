@@ -20,7 +20,7 @@
 - Run CI on pull requests only. A merged branch contains the current `master`, so the second run after the merge repeated the first one.
 - Keep all altar colors in `src/shared/altar_colors.h` and the differences between the three designs in one shader function.
 - Remove `LevelDefinition` from `FrameScene` (reading mesh terrain, size and objects through `BoardMesh`), guard `world.objects` lookups with `objectStateIn()`, and pass beacon capture progress explicitly via `DrawData::progress`.
-- Fix `gravelReliefLayer` and `gravelPlacementLayer` documentation in `src/shared/texture_layers.h`, make the bare-soil tone recovery explicit in `assets/shaders/garden.glsl`, validate `seat.radius`/`seat.rim`/`part.area` finiteness and bounds, keep `BoardObject::boundsRadius()` covering all parts, use `FloorArea` in `HoldZone`, and check `BoardObject::occupies()` for grounded occupancy.
+- Fix `gravelReliefLayer` and `gravelPlacementLayer` documentation in `src/shared/texture_layers.h`, make the bare-soil tone recovery explicit in `assets/shaders/garden.glsl`, validate `seat.radius`/`seat.rim`/`part.area` finiteness and bounds, keep `BoardObject::outerRadius()` covering all parts, use `FloorArea` in `HoldZone`, and check `BoardObject::occupies()` for grounded occupancy.
 - Make `DeviceMotionInput` open/close sensors in `activate()`/`deactivate()`, present even if frame capture fails to save, reset `loadingFrames_` and retry transient swapchain rebuilds in `--renderer-checks`, add `-B` to repository Python commands, and cover `makeSceneData()` in `RenderChecks`.
 
 - Use common floor footprints for placement and plants, and include ordinary object parts in the material map.
@@ -29,6 +29,7 @@
 - Share visual altar state between runes and beacons, type menu commands and frame outcomes, and use the same version metadata in all packagers.
 - Separate general 2D geometry, texture bakers and independent test scenarios.
 - Close the slits that some mazes had where four rooms almost meet in a point.
+- Reject pits and objects under the rounded foot of the frame.
 
 ## [0.19.0] - Unreleased (AI-19)
 

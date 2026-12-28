@@ -68,6 +68,12 @@ void validateMaterials(const SurfaceMaterials& materials)
     }
 }
 
+// The floor from the centre to the rounded foot of the frame.
+glm::vec2 openHalfSize(const LevelLayout& level)
+{
+    return level.halfSize - MazeLayout::fillet;
+}
+
 void validateHoles(const LevelLayout& level)
 {
     // The throat is an inscribed polygon. The ball must clear its faces, not just its vertices.
@@ -79,7 +85,7 @@ void validateHoles(const LevelLayout& level)
         const auto name = numbered("Hole", i);
         require(finite(hole.center) && std::isfinite(hole.radius) && hole.radius > 0,
                 name + " needs a position and a positive radius");
-        require(glm::all(glm::lessThan(glm::abs(hole.center) + hole.radius, level.halfSize)),
+        require(glm::all(glm::lessThan(glm::abs(hole.center) + hole.radius, openHalfSize(level))),
                 name + " does not fit inside the frame");
         require(hole.radius * apothem > ballRadius + clearance, name + " is too narrow for the ball");
         for (std::size_t j = 0; j < i; ++j)
@@ -197,7 +203,7 @@ void validateObjects(const LevelLayout& level)
         for (const auto& area : areas)
         {
             const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
-            if (glm::any(glm::greaterThanEqual(extent, level.halfSize)))
+            if (glm::any(glm::greaterThanEqual(extent, openHalfSize(level))))
                 throw BoardError(numbered("Object", i) + " does not fit inside the frame");
             for (std::size_t j = 0; j < level.holes.size(); ++j)
                 if (area.overlaps(FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
