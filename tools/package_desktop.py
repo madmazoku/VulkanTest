@@ -9,7 +9,7 @@ import tarfile
 import zipfile
 import sys
 sys.dont_write_bytecode = True
-from version import ROOT, metadata
+from version import ROOT, metadata_from_environment
 
 
 def main():
@@ -19,7 +19,7 @@ def main():
     parser.add_argument("--version")
     parser.add_argument("--output", type=Path, default=ROOT / "out" / "releases")
     args = parser.parse_args()
-    info = metadata(args.version)
+    info = metadata_from_environment(args.version)
     label = f"VulkanTest-{info['version']}-{args.platform}"
     stage = ROOT / "out" / "packages" / label
     if stage.exists():
