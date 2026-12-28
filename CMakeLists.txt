@@ -184,7 +184,8 @@ set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
 add_custom_command(OUTPUT "${_turf_header}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
-    DEPENDS tools/bake_turf.py src/shared/altar_shape.h src/shared/texture_layers.h
+    DEPENDS tools/bake_turf.py tools/bake_common.py tools/bake_garden.py tools/bake_stone.py tools/bake_altars.py
+            src/shared/altar_shape.h src/shared/texture_layers.h
     VERBATIM)
 add_module(vulkantest_render SOURCES
     src/render/bloom.cpp

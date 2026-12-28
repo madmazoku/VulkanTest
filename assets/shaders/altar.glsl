@@ -82,18 +82,14 @@ struct JewelSample {
     float roughness;
 };
 
-// Small faceted stones seated in a centred recessed channel with dark grout between pieces.
-JewelSample sampleJewels(int kind, vec2 p, float aa) {
-    JewelSample outSample = JewelSample(0.0, 0.0, 0.0, vec3(0.0), vec2(0.0), 0.88);
-    AltarDesign design = altarDesign(kind);
-    float band = design.channelRadius;
-    float chanHalf = design.channelHalfWidth;
-    float r = length(p);
-    float dr = r - band;
-    if (abs(dr) > chanHalf + 0.008) return outSample;
-    outSample.channel = 1.0 - smoothstep(chanHalf - 0.004, chanHalf + 0.003, abs(dr));
-    if (outSample.channel <= 0.0) return outSample;
+// The stone whose angular sector contains the sample.
+struct JewelPlacement {
+    uint id;
+    float span;
+    float along;
+};
 
+JewelPlacement jewelAt(int kind, vec2 p, AltarDesign design) {
     int count = design.gemCount;
     uint uk = uint(kind);
     float stepA = altarTau / float(count);
@@ -115,8 +111,26 @@ JewelSample sampleJewels(int kind, vec2 p, float aa) {
     }
     uint stoneId = uint(((idx % count) + count) % count);
 
-    float span = (hi - lo) * stepA * band;
-    float s = (pos - 0.5 * (lo + hi)) * stepA * band;
+    float span = (hi - lo) * stepA * design.channelRadius;
+    float along = (pos - 0.5 * (lo + hi)) * stepA * design.channelRadius;
+    return JewelPlacement(stoneId, span, along);
+}
+
+// Small faceted stones seated in a centred recessed channel with dark grout between pieces.
+JewelSample sampleJewels(int kind, vec2 p, float aa) {
+    JewelSample outSample = JewelSample(0.0, 0.0, 0.0, vec3(0.0), vec2(0.0), 0.88);
+    AltarDesign design = altarDesign(kind);
+    float band = design.channelRadius;
+    float chanHalf = design.channelHalfWidth;
+    float r = length(p);
+    float dr = r - band;
+    if (abs(dr) > chanHalf + 0.008) return outSample;
+    outSample.channel = 1.0 - smoothstep(chanHalf - 0.004, chanHalf + 0.003, abs(dr));
+    if (outSample.channel <= 0.0) return outSample;
+
+    JewelPlacement placement = jewelAt(kind, p, design);
+    uint uk = uint(kind), stoneId = placement.id;
+    float span = placement.span, s = placement.along;
     float hW = jewelHash(uk, stoneId, 2u);
     float hOff = jewelHash(uk, stoneId, 3u);
     float hGap = jewelHash(uk, stoneId, 4u);
