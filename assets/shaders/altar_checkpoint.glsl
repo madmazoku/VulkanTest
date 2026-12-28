@@ -2,10 +2,9 @@
 // and icy blue while the ball respawns here.
 AltarDesign checkpointDesign() {
     AltarDesign design;
-    design.artwork = 2;
+    design.artwork = checkpointArtwork;
     design.sandstone = 0.28;
     design.arrowGap = 1.155;
-    design.mosaicRadius = 0.0;
     design.channelRadius = checkpointChannelRadius;
     design.channelHalfWidth = checkpointChannelHalfWidth;
     design.gemCount = 48;

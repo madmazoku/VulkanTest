@@ -1,10 +1,9 @@
 // The end of the run: a cup with a mosaic, amber gems and gilded runes that turn green on completion.
 AltarDesign goalDesign() {
     AltarDesign design;
-    design.artwork = 1;
+    design.artwork = goalArtwork;
     design.sandstone = 0.88;
     design.arrowGap = 1.25;
-    design.mosaicRadius = goalChannelRadius - goalChannelHalfWidth;
     design.channelRadius = goalChannelRadius;
     design.channelHalfWidth = goalChannelHalfWidth;
     design.gemCount = 72;

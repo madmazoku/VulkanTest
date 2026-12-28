@@ -42,13 +42,10 @@ MaterialMap::MaterialMap(const LevelLayout& level)
         for (std::size_t i = 0; i < places.size(); ++i)
             paint(places[i], region.material, distances[i]);
     }
-    // Ordinary floor parts use the same grid as authored material regions. Custom-painted
-    // pieces keep their exact contact material and their own artwork.
+    // Ordinary floor parts use the same grid as authored material regions.
     for (const auto& object : level.objects)
         for (const auto& part : object->parts())
         {
-            if (part.customPaint)
-                continue;
             const auto& area = part.area;
             const auto low = glm::ivec2(
                 glm::floor(toGrid(glm::min(area.axis.a, area.axis.b) - area.radius - materialReach)));

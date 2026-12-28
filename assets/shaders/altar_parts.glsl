@@ -7,7 +7,6 @@ struct AltarDesign {
     int artwork;        // Layer and channel of the baked carving. The irregularity of the gems depends on it, too.
     float sandstone;    // Share of sandstone in the granite.
     float arrowGap;     // Middle of the gap between the rim and the arrows.
-    float mosaicRadius; // The mosaic of a cup ends here.
     float channelRadius;
     float channelHalfWidth;
     int gemCount;

@@ -183,12 +183,16 @@ add_custom_command(OUTPUT "${_shader_header}"
     DEPENDS ${_shader_inputs} ${_shader_includes} tools/embed_shaders.py
     VERBATIM)
 set(_turf_header "${CMAKE_CURRENT_BINARY_DIR}/generated/turf_data.h")
-add_custom_command(OUTPUT "${_turf_header}"
+set(_altar_outline "${CMAKE_CURRENT_BINARY_DIR}/generated/altar_outline.h")
+add_custom_command(OUTPUT "${_turf_header}" "${_altar_outline}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
-    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}" "${_altar_outline}"
     DEPENDS tools/bake_turf.py tools/bake_common.py tools/bake_garden.py tools/bake_stone.py tools/bake_altars.py
             src/shared/altar_shape.h src/shared/texture_layers.h
     VERBATIM)
+add_custom_target(vulkantest_textures DEPENDS "${_turf_header}" "${_altar_outline}")
+add_dependencies(vulkantest_level vulkantest_textures)
+target_include_directories(vulkantest_level PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_module(vulkantest_render SOURCES
     src/render/bloom.cpp
     src/render/board_renderer.cpp
@@ -211,8 +215,9 @@ add_module(vulkantest_render SOURCES
     src/render/vk/pipeline.cpp
     src/render/vk/render_pass.cpp
     src/render/vk/resources.cpp
-    "${_shader_header}" "${_turf_header}"
+    "${_shader_header}"
     LIBRARIES vulkantest_view imgui)
+add_dependencies(vulkantest_render vulkantest_textures)
 target_include_directories(vulkantest_render PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(VULKANTEST_VALIDATION AND NOT ANDROID)
     target_compile_definitions(vulkantest_render PRIVATE $<$<CONFIG:Debug>:VULKANTEST_VALIDATION>)

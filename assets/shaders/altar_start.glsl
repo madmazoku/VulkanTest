@@ -1,10 +1,9 @@
 // The place where the run begins: sapphire gems and runes that shine while the ball respawns here.
 AltarDesign startDesign() {
     AltarDesign design;
-    design.artwork = 0;
+    design.artwork = startArtwork;
     design.sandstone = 0.30;
     design.arrowGap = 1.155;
-    design.mosaicRadius = 0.0;
     design.channelRadius = startChannelRadius;
     design.channelHalfWidth = startChannelHalfWidth;
     design.gemCount = 48;

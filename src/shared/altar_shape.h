@@ -1,6 +1,11 @@
 // Sizes of the altars, in pad radii. Included by shader_interface.h, so C++ and GLSL share them.
 // tools/bake_turf.py reads the same lines, so keep one `SHARED_CONST float name = number;` per line.
 
+// Channels of the shared, base-level altar outline.
+SHARED_CONST int startArtwork = 0;
+SHARED_CONST int goalArtwork = 1;
+SHARED_CONST int checkpointArtwork = 2;
+
 // Outer edge of the round stone slab. The four arrows lie outside it.
 SHARED_CONST float startRimRadius = 1.115f;
 SHARED_CONST float goalRimRadius = 1.205f; // Wider than on the other altars.

@@ -8,8 +8,39 @@ namespace vt
 inline constexpr float startPadRadius = .61f, goalPadRadius = .88f, checkpointPadRadius = .77f;
 static_assert(startPadRadius > ballRadius && goalPadRadius > ballRadius && checkpointPadRadius > ballRadius);
 
+enum class AltarKind
+{
+    Start = gpu::startArtwork,
+    Goal = gpu::goalArtwork,
+    Checkpoint = gpu::checkpointArtwork
+};
+
+// A carved slab with one shared silhouette for the physical material and the drawing.
+// The conservative footprint reserves space even for gaps in the artwork.
+class Altar : public BoardObject
+{
+  public:
+    AltarKind kind() const
+    {
+        return kind_;
+    }
+    std::optional<BoardMaterial> materialAt(glm::vec2 point) const override;
+    // The braking mosaic, or null if this design has no cup.
+    const ObjectPart* cup() const
+    {
+        return cup_ ? &*cup_ : nullptr;
+    }
+
+  protected:
+    Altar(FloorSeat seat, AltarKind kind);
+
+  private:
+    AltarKind kind_;
+    std::optional<ObjectPart> cup_;
+};
+
 // The ball starts here and returns here until it captures a checkpoint.
-class StartAltar : public BoardObject
+class StartAltar : public Altar
 {
   public:
     // A zero hill height leaves the slab flat.
@@ -18,19 +49,17 @@ class StartAltar : public BoardObject
 };
 
 // Finishes the run when the ball settles in the middle.
-class GoalAltar : public BoardObject
+class GoalAltar : public Altar
 {
   public:
     // A zero cup depth leaves the slab flat.
     explicit GoalAltar(glm::vec2 center, float radius = goalPadRadius, float cupDepth = .24f);
-    // The braking bottom of the cup, or null on a flat slab.
-    const ObjectPart* cup() const;
     std::optional<HoldRule> holdRule() const override;
     void onHold(RunControl& run) const override;
 };
 
 // A flat slab. The ball captures it by staying on it at any speed and then respawns here.
-class CheckpointAltar : public BoardObject
+class CheckpointAltar : public Altar
 {
   public:
     explicit CheckpointAltar(glm::vec2 center, float radius = checkpointPadRadius);

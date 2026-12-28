@@ -182,6 +182,13 @@ void altarContractChecks()
            "The slab and the arrows of an altar are stone");
     expect(!along(glm::normalize(glm::vec2(1, 1)), 1.5f) && !along({1, 0}, 1.9f),
            "The ground shows between the arrows and beyond them");
+    expect(!start.materialAt(start.seat().center + glm::vec2(1.158f * start.seat().radius, 0)),
+           "The baked gap between the start slab and arrow has no stone contact material");
+    expect(goal.materialAt(goal.seat().center + glm::vec2(.79f * goal.seat().radius, 0)) ==
+                   BoardMaterial::Cup &&
+               goal.materialAt(goal.seat().center + glm::vec2(.81f * goal.seat().radius, 0)) ==
+                   BoardMaterial::Stone,
+           "The braking mosaic reaches the centre of the jewelled channel");
     expect(goal.cup() && goal.materialAt(goal.seat().center) == BoardMaterial::Cup &&
                !GoalAltar(glm::vec2(0), 1, 0).cup(),
            "A cup covers the stone in the middle of the goal");

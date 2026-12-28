@@ -1,5 +1,7 @@
 #include "level/altar.h"
+#include "altar_outline.h"
 #include "level/board_error.h"
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -111,42 +113,76 @@ FloorSeat checkpointSeat(glm::vec2 center, float radius)
     return seat;
 }
 
-// The slab and its four arrows, in pad radii. tools/bake_turf.py draws the same outline in detail.
+// The conservative footprint is independent of the exact baked artwork. The
+// material query below uses its signed distance field, including the arrow gaps.
 struct StoneOutline
 {
     float rim;
     float arrowTip;
-    float arrowHalfWidth; // Of the head. The arrow is taken to be this wide all along.
+    float arrowHalfWidth;
+    float reach;
 };
-constexpr StoneOutline startStone{gpu::startRimRadius, gpu::startArrowTip, gpu::startArrowHalfWidth};
-constexpr StoneOutline goalStone{gpu::goalRimRadius, gpu::goalArrowTip, gpu::goalArrowHalfWidth};
-constexpr StoneOutline checkpointStone{gpu::checkpointRimRadius, gpu::checkpointArrowTip,
-                                       gpu::checkpointArrowHalfWidth};
+constexpr std::array stoneOutlines{
+    StoneOutline{gpu::startRimRadius, gpu::startArrowTip, gpu::startArrowHalfWidth, gpu::startArrowReach},
+    StoneOutline{gpu::goalRimRadius, gpu::goalArrowTip, gpu::goalArrowHalfWidth, gpu::goalArrowReach},
+    StoneOutline{gpu::checkpointRimRadius, gpu::checkpointArrowTip, gpu::checkpointArrowHalfWidth,
+                 gpu::checkpointArrowReach}};
+static_assert(gpu::startArtwork == 0 && gpu::goalArtwork == 1 && gpu::checkpointArtwork == 2);
 
-std::vector<ObjectPart> stoneParts(glm::vec2 center, float radius, const StoneOutline& outline)
+const StoneOutline& outlineFor(AltarKind kind)
 {
-    std::vector<ObjectPart> parts{
-        {FloorArea::disc(center, outline.rim * radius), BoardMaterial::Stone, true}};
-    const float reach = (outline.arrowTip - outline.arrowHalfWidth) * radius;
+    return stoneOutlines.at(static_cast<std::size_t>(kind));
+}
+
+std::vector<FloorArea> stoneFootprint(const FloorSeat& seat, AltarKind kind)
+{
+    const auto& outline = outlineFor(kind);
+    std::vector<FloorArea> parts{FloorArea::disc(seat.center, outline.rim * seat.radius)};
+    const float reach = (outline.arrowTip - outline.arrowHalfWidth) * seat.radius;
     for (const auto direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
-        parts.push_back({{{center, center + direction * reach}, outline.arrowHalfWidth * radius},
-                         BoardMaterial::Stone,
-                         true});
+        parts.push_back(
+            {{seat.center, seat.center + direction * reach}, outline.arrowHalfWidth * seat.radius});
     return parts;
 }
 
-std::vector<ObjectPart> goalParts(glm::vec2 center, float radius, float cupDepth)
+// Same base-level, linear-filtered normalized coordinates and zero level as altarEdge() in GLSL.
+bool carvedStone(AltarKind kind, glm::vec2 offset)
 {
-    auto parts = stoneParts(center, radius, goalStone);
-    if (cupDepth > 0)
-        parts.push_back({FloorArea::disc(center, gpu::goalChannelRadius * radius), BoardMaterial::Cup, true});
-    return parts;
+    constexpr int side = altar_texture::side;
+    const auto position = (offset / gpu::altarSpan + .5f) * float(side) - .5f;
+    const auto lo = glm::ivec2(glm::floor(position));
+    const auto weight = position - glm::vec2(lo);
+    if (lo.x < 0 || lo.y < 0 || lo.x + 1 >= side || lo.y + 1 >= side)
+        return false;
+    const auto at = [&](int x, int y)
+    {
+        const auto pixel = altar_texture::pixels[y * side + x];
+        return float((pixel >> (8 * static_cast<unsigned>(kind))) & 255u);
+    };
+    const float bottom = glm::mix(at(lo.x, lo.y), at(lo.x + 1, lo.y), weight.x);
+    const float top = glm::mix(at(lo.x, lo.y + 1), at(lo.x + 1, lo.y + 1), weight.x);
+    return glm::mix(bottom, top, weight.y) >= 128.f;
 }
 } // namespace
 
+Altar::Altar(FloorSeat seat, AltarKind kind)
+    : BoardObject(seat, outlineFor(kind).reach * seat.radius, {}, stoneFootprint(seat, kind)), kind_(kind)
+{
+    if (kind == AltarKind::Goal && seat.shape)
+        cup_ = ObjectPart{FloorArea::disc(seat.center, gpu::goalChannelRadius * seat.radius),
+                          BoardMaterial::Cup};
+}
+
+std::optional<BoardMaterial> Altar::materialAt(glm::vec2 point) const
+{
+    const auto offset = point - seat().center;
+    if (glm::length(offset) >= outerRadius() || !carvedStone(kind_, offset / seat().radius))
+        return {};
+    return cup_ && cup_->area.contains(point) ? BoardMaterial::Cup : BoardMaterial::Stone;
+}
+
 StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
-    : BoardObject(startSeat(center, radius, hillHeight), gpu::startArrowReach * radius,
-                  stoneParts(center, radius, startStone))
+    : Altar(startSeat(center, radius, hillHeight), AltarKind::Start)
 {
 }
 
@@ -156,14 +192,8 @@ void StartAltar::onRunStart(RunControl& run) const
 }
 
 GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
-    : BoardObject(goalSeat(center, radius, cupDepth), gpu::goalArrowReach * radius,
-                  goalParts(center, radius, cupDepth))
+    : Altar(goalSeat(center, radius, cupDepth), AltarKind::Goal)
 {
-}
-
-const ObjectPart* GoalAltar::cup() const
-{
-    return seat().shape ? &parts().back() : nullptr;
 }
 
 std::optional<HoldRule> GoalAltar::holdRule() const
@@ -178,8 +208,7 @@ void GoalAltar::onHold(RunControl& run) const
 }
 
 CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
-    : BoardObject(checkpointSeat(center, radius), gpu::checkpointArrowReach * radius,
-                  stoneParts(center, radius, checkpointStone))
+    : Altar(checkpointSeat(center, radius), AltarKind::Checkpoint)
 {
 }
 
@@ -197,8 +226,10 @@ void CheckpointAltar::onHold(RunControl& run) const
 
 StartPlace startPlace(const LevelLayout& level)
 {
-    if (const auto* altar = firstOf<StartAltar>(level.objects))
-        return {altar->seat().center, altar->seat().radius};
+    for (const auto& object : level.objects)
+        if (const auto* altar = dynamic_cast<const Altar*>(object.get());
+            altar && altar->kind() == AltarKind::Start)
+            return {altar->seat().center, altar->seat().radius};
     return {level.spawn, ballRadius};
 }
 } // namespace vt

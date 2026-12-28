@@ -53,16 +53,28 @@ AltarVisual checkpointVisual(const BoardObject& checkpoint, const ObjectState& s
 } // namespace
 
 AltarLayout::AltarLayout(const BoardObjects& objects, std::optional<std::uint32_t> seed)
-    : checkpoints_(indicesOf<CheckpointAltar>(objects)), runes_(altarRunePhrases(seed))
+    : runes_(altarRunePhrases(seed))
 {
+    for (const auto index : indicesOf<Altar>(objects))
+    {
+        const auto& altar = static_cast<const Altar&>(*objects[index]);
+        switch (altar.kind())
+        {
+        case AltarKind::Start:
+            start_ = index;
+            break;
+        case AltarKind::Goal:
+            goal_ = index;
+            if (const auto* cup = altar.cup())
+                cup_ = *cup;
+            break;
+        case AltarKind::Checkpoint:
+            checkpoints_.push_back(index);
+            break;
+        }
+    }
     if (checkpoints_.size() > maxCheckpoints)
         throw BoardError("Too many checkpoints to draw");
-    if (const auto starts = indicesOf<StartAltar>(objects); !starts.empty())
-        start_ = starts.front();
-    if (const auto goals = indicesOf<GoalAltar>(objects); !goals.empty())
-        goal_ = goals.front();
-    if (const auto* goal = firstOf<GoalAltar>(objects); goal && goal->cup())
-        cup_ = *goal->cup();
 }
 
 AltarVisuals AltarLayout::visuals(const BoardObjects& objects, const WorldFrame& world) const

@@ -2,6 +2,7 @@
 #include "board/floor_mesh.h"
 #include "board/terrain_relief.h"
 #include "board/wall_mesh.h"
+#include "level/altar.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
 #include <utility>
@@ -51,6 +52,7 @@ BoardMaterial baseMaterial(BoardSurface surface)
 BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     : layout_(layout), terrain_(terrain), materialMap_(layout), grid_(layout.halfSize + boardWallThickness)
 {
+    altars_ = objectsOf<Altar>(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
     MeshBuilder floor{vertices_, triangles_, {}};
     buildFloor(floor, layout, terrain, seats);
@@ -117,8 +119,8 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         return baseMaterial(surface);
     const glm::vec2 point(position);
     // Objects hide the ground. floor_paint.glsl draws the same priority.
-    for (const auto& object : layout_.objects)
-        if (const auto material = object->customMaterialAt(point))
+    for (const auto* altar : altars_)
+        if (const auto material = altar->materialAt(point))
             return *material;
     return materialMap_.at(point).material;
 }

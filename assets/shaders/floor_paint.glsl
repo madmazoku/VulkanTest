@@ -69,7 +69,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3
         }
         coverage = smoothstep(-aa, aa, d);
         if (coverage > 0.0) {
-            bool mosaic = site == goalSite && scene.cupRadius > 0.0 && length(p) < design.mosaicRadius;
+            bool mosaic = site == goalSite && scene.cupRadius > 0.0 && length(p) * radius < scene.cupRadius;
             slab = altarStone(site, design, p, grad / radius, relief, footprint, mosaic, detail, emission);
             slab.color *= jointShade;
             if (coverage >= 1.0) return slab;

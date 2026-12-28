@@ -156,9 +156,15 @@ void validateWalls(const LevelLayout& level, const MazeLayout& maze)
 
 void validateAltarCounts(const BoardObjects& objects)
 {
-    require(indicesOf<StartAltar>(objects).size() <= 1, "The board has more than one start altar");
-    require(indicesOf<GoalAltar>(objects).size() <= 1, "The board has more than one goal altar");
-    require(indicesOf<CheckpointAltar>(objects).size() <= gpu::altarSiteCount - gpu::firstCheckpointSite,
+    const auto altars = objectsOf<Altar>(objects);
+    const auto count = [&](AltarKind kind)
+    {
+        return std::count_if(altars.begin(), altars.end(),
+                             [kind](const Altar* altar) { return altar->kind() == kind; });
+    };
+    require(count(AltarKind::Start) <= 1, "The board has more than one start altar");
+    require(count(AltarKind::Goal) <= 1, "The board has more than one goal altar");
+    require(count(AltarKind::Checkpoint) <= gpu::altarSiteCount - gpu::firstCheckpointSite,
             "Too many checkpoints to draw");
 }
 

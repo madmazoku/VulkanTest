@@ -221,7 +221,7 @@ def altars(side, grain):
     masks = bytearray(4 * side * side)
     profiles = bytearray(len(masks))
     layers = []
-    for kind in range(3):
+    for kind in (SHAPE["startArtwork"], SHAPE["goalArtwork"], SHAPE["checkpointArtwork"]):
         surface = bytearray(len(masks))
         height = []
         for j in range(side):

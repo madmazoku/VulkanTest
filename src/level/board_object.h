@@ -40,7 +40,6 @@ struct ObjectPart
 {
     FloorArea area;
     BoardMaterial material;
-    bool customPaint = false; // The object's own drawing covers this part instead of the material map.
 };
 
 // An area on the floor and the pace at which the ball counts as staying in it.
@@ -114,8 +113,7 @@ class BoardObject
         return parts_;
     }
     // Empty where the ground shows.
-    std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
-    std::optional<BoardMaterial> customMaterialAt(glm::vec2 point) const;
+    virtual std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
     // Whether the ball resting at this floor point counts as occupying the object.
     // Defaults to the seat circle when present, otherwise to the object's floor parts.
     virtual bool occupies(glm::vec2 point) const;
@@ -132,7 +130,8 @@ class BoardObject
     virtual void onHold(RunControl&) const {}
 
   protected:
-    BoardObject(FloorSeat seat, float artworkRadius = 0, std::vector<ObjectPart> parts = {});
+    BoardObject(FloorSeat seat, float artworkRadius = 0, std::vector<ObjectPart> parts = {},
+                std::vector<FloorArea> artwork = {});
 
   private:
     const ObjectPart* partAt(glm::vec2 point) const;

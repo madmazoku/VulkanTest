@@ -43,7 +43,7 @@ void gardenChecks()
     const BoardMesh paved(pads);
     for (const auto& object : pads.layout.objects)
     {
-        const auto& arrow = object->parts()[1].area;
+        const auto& arrow = object->footprint()[2];
         const auto tip = arrow.axis.b + glm::vec2(arrow.radius, 0);
         expect(!roomForPlants(paved, tip + glm::vec2(.09f, 0), .1f) &&
                    roomForPlants(paved, tip + glm::vec2(.12f, 0), .1f),

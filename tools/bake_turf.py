@@ -31,7 +31,18 @@ def mip_chain(data, side):
         side //= 2
 
 
-def write_header(path):
+def write_altar_outline(path, pixels):
+    """Share exactly the base-level RGBA outline with the CPU contact query."""
+    with path.open("w", encoding="ascii", newline="\n") as header:
+        header.write("#pragma once\n#include <cstdint>\nnamespace vt::altar_texture {\n")
+        header.write(f"inline constexpr unsigned side = {SIDE};\n")
+        header.write("inline constexpr std::uint32_t pixels[] = {\n")
+        for i in range(0, len(pixels), 64):
+            header.write("".join(f"0x{v:08x}," for v, in struct.iter_unpack("<I", pixels[i:i + 64])) + "\n")
+        header.write("};\n}\n")
+
+
+def write_header(path, outline_path=None):
     stones = pebble_layout(SIDE)
     grain = stone_grain(SIDE)
     baked = [None] * LAYERS["gardenLayerCount"]
@@ -46,6 +57,8 @@ def write_header(path):
     clover, clover_bends, *flowers, flower_bends = plants()
     gravel_color, gravel_relief, gravel_placement = gravel(SIDE, stones)
     *altar_stones, altar_outlines, altar_heights = altars(SIDE, grain)
+    if outline_path is not None:
+        write_altar_outline(outline_path, altar_outlines)
     place("lawnLayer", bake(SIDE))
     place("bladeTipLayer", tips())
     place("cloverLayer", clover)
@@ -80,4 +93,4 @@ def write_header(path):
 
 
 if __name__ == "__main__":
-    write_header(Path(sys.argv[1]))
+    write_header(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)

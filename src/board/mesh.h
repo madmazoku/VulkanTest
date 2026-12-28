@@ -9,6 +9,8 @@
 namespace vt
 {
 
+class Altar;
+
 BoardMaterial baseMaterial(BoardSurface surface);
 
 class BoardMesh
@@ -100,6 +102,7 @@ class BoardMesh
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     MaterialMap materialMap_;
+    std::vector<const Altar*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;

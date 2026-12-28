@@ -5,13 +5,15 @@
 
 namespace vt
 {
-BoardObject::BoardObject(FloorSeat seat, float artworkRadius, std::vector<ObjectPart> parts)
+BoardObject::BoardObject(FloorSeat seat, float artworkRadius, std::vector<ObjectPart> parts,
+                         std::vector<FloorArea> artwork)
     : seat_(std::move(seat)), outerRadius_(artworkRadius), parts_(std::move(parts))
 {
     if (seat_.radius > 0)
         footprint_.push_back(FloorArea::disc(seat_.center, seat_.socketRadius()));
     for (const auto& part : parts_)
         footprint_.push_back(part.area);
+    footprint_.insert(footprint_.end(), artwork.begin(), artwork.end());
     for (const auto& area : footprint_)
     {
         const float reach =
@@ -43,13 +45,6 @@ const ObjectPart* BoardObject::partAt(glm::vec2 point) const
 std::optional<BoardMaterial> BoardObject::materialAt(glm::vec2 point) const
 {
     if (const auto* part = partAt(point))
-        return part->material;
-    return {};
-}
-
-std::optional<BoardMaterial> BoardObject::customMaterialAt(glm::vec2 point) const
-{
-    if (const auto* part = partAt(point); part && part->customPaint)
         return part->material;
     return {};
 }
