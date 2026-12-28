@@ -36,7 +36,6 @@ FloorBlend floorBlend(vec2 point) {
 SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3 surfaceNormal,
                         vec3 viewDir, out vec3 emission) {
     emission = vec3(0.0);
-    bool cup = distance(point, scene.altars[goalSite].center) < scene.cupRadius;
     FloorBlend blend = floorBlend(point);
     // Blend soil at the fragment. Choose each whole stone at its fixed centre.
     bool keepStone = false;
@@ -55,25 +54,25 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3
     if (site >= 0) {
         float radius = scene.altars[site].radius;
         vec2 p = (point - scene.altars[site].center) / radius;
-        float d = altarEdge(site, p);
-        float relief = altarRelief(site, p);
+        AltarDesign design = altarDesign(site);
+        float d = altarEdge(design, p);
+        float relief = altarRelief(design, p);
         float footprint = max(length(grad[0]), length(grad[1])) / radius;
         float aa = clamp(footprint, 0.006, 0.08);
         float jointShade = 1.0;
         if (detail && d > -0.10) {
-            p = carvingHit(site, p, relief, footprint, surfaceNormal, viewDir, jointShade);
-            d = altarEdge(site, p);
+            p = carvingHit(design, p, relief, footprint, surfaceNormal, viewDir, jointShade);
+            d = altarEdge(design, p);
         }
         coverage = smoothstep(-aa, aa, d);
         if (coverage > 0.0) {
-            // The mosaic of the goal ends at the inner edge of its channel.
-            bool mosaic = cup && !(site == goalSite && length(p) >= goalChannelRadius - goalChannelHalfWidth);
-            slab = altarStone(site, p, grad / radius, relief, footprint, mosaic, detail, emission);
+            bool mosaic = distance(point, scene.altars[site].center) < scene.cupRadius && length(p) < design.mosaicRadius;
+            slab = altarStone(site, design, p, grad / radius, relief, footprint, mosaic, detail, emission);
             slab.color *= jointShade;
             if (coverage >= 1.0) return slab;
             emission *= coverage;
         }
-        if (d > -0.22) shade = altarShade(site, p, d, relief);
+        if (d > -0.22) shade = altarShade(design, p, d, relief);
     }
     if (detail && keepStone) {
         // The blurred footprint includes curved ends and the frame. A centre in

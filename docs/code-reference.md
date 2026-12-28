@@ -372,7 +372,9 @@
 |---|---|---|
 | [Оптические материалы](../assets/shaders/optical_material.glsl) | OpticalMaterial, shade, directLight, roomFill | Общий расчёт освещения в линейном RGB. BallAppearance задаёт в BoardView цвет, наличие панелей, шероховатость и металличность мяча. |
 | [Отражённый свет](../assets/shaders/indirect_light.glsl) | reflectedLight, ballContribution, floorLight, wallLight | Оценивают взаимное затенение и однократный перенос цвета в координатах доски. [diffuseSource](../assets/shaders/diffuse_source.glsl) вычисляет освещение отражающего участка. |
-| [Алтари](../assets/shaders/altar.glsl) | altarStone, sampleJewels, sampleRune, waveEnvelope | Камни, стрелки, самоцветы и руны площадок. Форму площадок задают [алтари уровня](../src/level/altar.h). |
+| [Старт](../assets/shaders/altar_start.glsl), [финиш](../assets/shaders/altar_goal.glsl), [чекпоинт](../assets/shaders/altar_checkpoint.glsl) | startDesign, startLight, goalDesign, goalLight, cupMosaic, checkpointDesign, checkpointLight | Каждый файл описывает один алтарь: размеры и цвета его частей и то, как он светится в заезде. |
+| [Части алтарей](../assets/shaders/altar_parts.glsl) | AltarDesign, AltarLight, sampleJewels, sampleRune, runeWave, addJewels, addRune | Самоцветы в канавке и руны, из которых состоят все алтари. |
+| [Камень алтарей](../assets/shaders/altar.glsl) | altarAt, altarDesign, altarLight, carvingHit, altarStone | Находит алтарь под точкой, вырезает рельеф и складывает плиту из частей. Форму площадок задают [алтари уровня](../src/level/altar.h). |
 | [Насыпь у стен](../assets/shaders/garden.glsl) | bankPaint, SurfacePaint | На галтели `bankPaint` смешивает исходное покрытие с матовой землёй и угловатой щебёнкой. Вес профиля привязывает переход к местному уровню пола. |
 | [Каменная кладка](../assets/shaders/masonry.glsl) | Masonry, graniteBlocks, fieldstones, stoneAt, reliefIntersection, reliefLight, masonry | Полевой камень перегородок и гранит рамы с глубокими швами. Всё, чем они отличаются, собрано в `Masonry`. |
 | [Материалы поля](../assets/shaders/board_surface.glsl) | Fragment, BoardFinish, groundFinish, addMasonry, footballFinish | Собирает материал каждой поверхности для основного шейдера [board.frag](../assets/shaders/board.frag), который выбирает вид поверхности и порядок слоёв. |
@@ -393,8 +395,8 @@
 - Точная граница плит берётся из карты расстояний. `clearOfAltar` убирает целый камешек, если он заходит на камень алтаря.
 - `carvingHit` ищет пересечение луча с рельефом шва и проверяет затенение соседним камнем. `altarRelief` уменьшает наклон фасок и длину тени у стрелок.
 - `cupMosaic` показывает зону материала Cup.
-- `altarDesign` собирает размеры и отделку, которыми старт, финиш и чекпоинт отличаются друг от друга. Цвета лежат в `altar_colors.h`.
-- `sampleJewels` размещает самоцветы в канавке, `sampleRune` выбирает знак и его место в надписи, `waveEnvelope` задаёт яркость руны при захвате.
+- Номер места алтаря разбирают только `altarDesign` и `altarLight`, дальше работают с готовым описанием. Новому алтарю нужен свой файл и по строке в этих двух функциях. Цвета лежат в `altar_colors.h`.
+- `sampleJewels` размещает самоцветы в канавке, `sampleRune` выбирает знак и его место в надписи, `runeWave` задаёт яркость руны при захвате.
 - Канавка чекпоинта проходит на 56% радиуса площадки и совпадает с границей захвата. Прогресс захвата зажигает 12 рун по одной.
 - При повторном захвате чекпоинта голубой свет сменяет слабое фиолетовое свечение. Сапфировые руны старта гаснут после первого захвата, золотые руны финиша при победе зеленеют. Свечение попадает в bloom.
 
