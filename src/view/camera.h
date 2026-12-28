@@ -97,6 +97,7 @@ glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius
 // Board-space altitude of the virtual screen plane.
 float boardGlassHeight(const LevelLayout& layout, const TerrainSettings& terrain);
 float boardGlassHeight(const BoardMesh& mesh);
+inline constexpr float minBoardZoom = .65f, maxBoardZoom = 1.9f;
 float defaultBoardZoom(float width, float height);
 CameraMode resolveCamera(CameraChoice choice, bool builtInMotion, DisplayLocation display);
 BoardCamera makeBoardCamera(float aspect, const LevelLayout& layout, const TerrainSettings& terrain,

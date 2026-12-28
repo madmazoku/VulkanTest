@@ -58,7 +58,7 @@ void shadowChecks()
         world.ball.position = {0, 0, ballRadius};
         for (const auto tilt : {glm::vec2(0), glm::vec2(-.4f, .4f), glm::vec2(1, 0)})
             for (float aspect : {.45f, 1.f, 2.4f})
-                for (float zoom : {.65f, 1.9f})
+                for (float zoom : {minBoardZoom, maxBoardZoom})
                 {
                     world.tiltRadians = tilt;
                     const auto view = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,

@@ -26,6 +26,9 @@ constexpr unsigned frameRateLimit = 0;
 #endif
 constexpr unsigned smokeFrames = 240;
 constexpr unsigned skySmokeFrames = 480;
+constexpr float skySmokeFrameRate = 60;                      // The sky moves alike in every short run.
+constexpr float shortestFrame = .0001f, longestFrame = .05f; // Seconds passed on to the game.
+constexpr Uint32 idleMilliseconds = 100;
 
 std::optional<RendererChecks> prepareChecks(const LaunchOptions& options, Renderer& renderer)
 {
@@ -266,7 +269,7 @@ void Application::enterBackground()
 void Application::runFrame()
 {
     const Uint64 now = SDL_GetTicksNS();
-    float seconds = std::clamp(float(now - lastFrameNs_) * 1e-9f, 0.0001f, 0.05f);
+    float seconds = std::clamp(float(now - lastFrameNs_) * 1e-9f, shortestFrame, longestFrame);
     lastFrameNs_ = now;
 
     if (background_ || (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED))
@@ -303,7 +306,7 @@ void Application::idle()
 {
     // Sensor and gamepad events keep arriving, so waiting for an event would not idle.
     interruptPlay();
-    SDL_Delay(100);
+    SDL_Delay(idleMilliseconds);
 }
 
 bool Application::prepareRenderer()
@@ -321,7 +324,7 @@ void Application::drawSkyFrame(Uint64 now)
 {
     view_.skyOnly = true;
     view_.heatHaze = false;
-    view_.ambientSeconds = options_.smoke ? float(frames_) / 60.f : toSeconds(now);
+    view_.ambientSeconds = options_.smoke ? float(frames_) / skySmokeFrameRate : toSeconds(now);
     renderer_.drawFrame({session_.drawing(), session_.simulation().frame(), view_, {}, session_.attempt()});
     if (options_.smoke && ++frames_ >= skySmokeFrames)
         running_ = false;
@@ -561,7 +564,7 @@ void Application::applyBoardCommands(const MenuCommands& commands)
 
 void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds)
 {
-    zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
+    zoom_ = std::clamp(zoom_ + input.zoomDelta, minBoardZoom, maxBoardZoom);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
     const bool playing = running_ && options_.mode == LaunchMode::Game && !options_.smoke;
     if (playing && menu_.settings().vibration)

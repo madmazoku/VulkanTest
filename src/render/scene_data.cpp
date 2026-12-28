@@ -23,7 +23,8 @@ using gpu::trailBlock;
 void packTrail(SceneData& scene, const WorldFrame& world)
 {
     const auto path = world.grassTrail.samples();
-    const float width = .82f * ballRadius;
+    constexpr float width = .82f * ballRadius; // From the middle of the trail to its edge.
+    constexpr float standstill = 1.e-12f;      // Squared metres. Shorter segments are single prints.
     scene.trailCount = static_cast<int>(path.size());
     scene.trailScale = 1.f / width;
     for (std::size_t i = 0; i < path.size(); ++i)
@@ -33,7 +34,7 @@ void packTrail(SceneData& scene, const WorldFrame& world)
         const auto begin = sample.start ? end : path[i - 1].point;
         const float length2 = glm::dot(end - begin, end - begin);
         const float age = float(world.tick - sample.tick) / GrassTrail::lifetimeTicks;
-        scene.trailPoints[i] = {end, age, length2 > 1.e-12f ? 1.f / length2 : 0.f};
+        scene.trailPoints[i] = {end, age, length2 > standstill ? 1.f / length2 : 0.f};
         // Include the segment crossing each block boundary, even on a fast straight run.
         auto& bounds = scene.trailBounds[i / trailBlock];
         if (i % trailBlock == 0)

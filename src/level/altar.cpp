@@ -10,8 +10,8 @@ namespace
 {
 constexpr float summitRadius = .42f; // In pad radii.
 constexpr float goalSettleSpeed = 0.16f;
-constexpr unsigned goalSettleTicks = 48; // 0.4 seconds at 120 Hz.
-constexpr unsigned checkpointTicks = 36; // 0.3 seconds at 120 Hz.
+constexpr unsigned goalSettleTicks = 4 * boardTicksPerSecond / 10; // 0.4 seconds.
+constexpr unsigned checkpointTicks = 3 * boardTicksPerSecond / 10; // 0.3 seconds.
 
 // Both altar shapes end inside the level stone rim, so their edges are flat.
 class Hill : public SeatShape

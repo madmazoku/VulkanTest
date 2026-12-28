@@ -15,6 +15,9 @@ namespace
 // Fixed room light, expressed in room space, towards the light.
 const glm::vec3 roomLightDirection = glm::normalize(glm::vec3(-0.45f, 0.55f, 0.82f));
 
+// The far plane lies this far under the board, in metres.
+constexpr float depthUnderBoard = 40;
+
 glm::mat4 tiltMatrix(glm::vec2 tilt)
 {
     if (!std::isfinite(tilt.x) || !std::isfinite(tilt.y))
@@ -93,8 +96,8 @@ BoardCamera makeGlassCamera(float aspect, const BoardEnvelope& board, glm::vec2 
     const float nearScale = nearPlane / apertureDistance;
     const glm::vec2 minimum = (-halfScreen - glm::vec2(eyeOffset)) * nearScale;
     const glm::vec2 maximum = (halfScreen - glm::vec2(eyeOffset)) * nearScale;
-    auto projection =
-        glm::frustumRH_ZO(minimum.x, maximum.x, minimum.y, maximum.y, nearPlane, camera.eye.z + 40.0f);
+    auto projection = glm::frustumRH_ZO(minimum.x, maximum.x, minimum.y, maximum.y, nearPlane,
+                                        camera.eye.z + depthUnderBoard);
     // Flip the complete projected Y coordinate, including the off-axis component.
     projection[1][1] *= -1;
     projection[2][1] *= -1;
@@ -112,14 +115,17 @@ SkyMotion makeSkyMotion(float seconds, float aspect)
 {
     if (!std::isfinite(seconds) || seconds < 0.f || !std::isfinite(aspect) || aspect <= 0.f)
         return {{1, 0}, 0.f, 0.f, {}, {}};
-    constexpr float turn = 15.f * 60.f;
+    constexpr float turn = 15.f * 60.f; // Seconds for a full circle of the galaxy.
     const float angle = glm::two_pi<float>() * (std::fmod(seconds, turn) / turn);
     // Both noise samplers are periodic after 100 drift units.
-    SkyMotion sky{{std::cos(angle), std::sin(angle)}, std::fmod(seconds, 32000.f) / 320.f, 0.f, {}, {}};
+    constexpr float driftUnit = 320.f; // Seconds.
+    SkyMotion sky{
+        {std::cos(angle), std::sin(angle)}, std::fmod(seconds, 100 * driftUnit) / driftUnit, 0.f, {}, {}};
 
-    // One 1.6 s meteor per 32 s interval, jittered by up to 12 s. Derive the
-    // sequence from elapsed time, without affecting the level RNG or simulation.
-    constexpr float interval = 32.f;
+    // One meteor per interval, after a random delay. Derive the sequence from
+    // elapsed time, without affecting the level RNG or simulation. All in seconds.
+    constexpr float interval = 32.f, shortestDelay = 2.f, delayRange = 12.f;
+    constexpr double flight = 1.6;
     constexpr double cycle = double(interval) * 4294967296.0;
     const double time = std::fmod(double(seconds), cycle);
     const auto slot = static_cast<std::uint32_t>(time / interval);
@@ -130,7 +136,8 @@ SkyMotion makeSkyMotion(float seconds, float aspect)
         seed = seed * 1664525u + 1013904223u;
         return float(seed >> 8) / 16777216.f;
     };
-    const float age = float((time - double(interval) * slot - (2.f + 12.f * sample())) / 1.6);
+    const float age =
+        float((time - double(interval) * slot - (shortestDelay + delayRange * sample())) / flight);
     if (age <= 0.f || age >= 1.f)
         return sky;
 
@@ -290,7 +297,7 @@ BoardCamera boardCameraFor(float aspect, const BoardEnvelope& board, const World
     const float ballClearance = glm::dot(verticalInBoard, focus - targetOnBoard) + ballRadius + nearPlane;
     const float eyeDistance = std::max({distance, minDistance, ballClearance});
     camera.eye = target + glm::vec3(0, 0, eyeDistance);
-    auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, nearPlane, eyeDistance + 40.0f);
+    auto projection = glm::perspectiveRH_ZO(verticalFov, aspect, nearPlane, eyeDistance + depthUnderBoard);
     projection[1][1] *= -1;
     camera.viewProjection = projection * glm::lookAtRH(camera.eye, target, {0, 1, 0});
     return camera;

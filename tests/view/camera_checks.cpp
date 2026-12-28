@@ -46,7 +46,7 @@ void framingChecks()
     const auto ball = world.ball.position;
     for (float aspect : {0.45f, 1.0f, 1.78f})
     {
-        for (float zoom : {0.65f, 1.0f, 1.9f})
+        for (float zoom : {minBoardZoom, 1.0f, maxBoardZoom})
         {
             const auto flat = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
                                               {CameraMode::BehindGlass, zoom, {}});

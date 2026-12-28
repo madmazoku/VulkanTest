@@ -14,6 +14,7 @@ namespace vt
 namespace
 {
 constexpr float gravity = 9.81f;
+constexpr float steepestTiltDegrees = 60;
 constexpr float fallPlaybackRate = .55f;
 constexpr float fallSlowdownSeconds = .14f;
 
@@ -22,7 +23,7 @@ glm::vec2 finiteTilt(glm::vec2 command, float angle)
     if (!std::isfinite(command.x) || !std::isfinite(command.y) || !std::isfinite(angle))
         return glm::vec2(0);
     const float magnitude = glm::length(command);
-    return command / std::max(1.0f, magnitude) * glm::radians(std::clamp(angle, 0.0f, 60.0f));
+    return command / std::max(1.0f, magnitude) * glm::radians(std::clamp(angle, 0.0f, steepestTiltDegrees));
 }
 
 // Gravity in the coordinates of a tilted board.

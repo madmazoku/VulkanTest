@@ -35,7 +35,8 @@ class PinchZoom
             return;
         const float current = separation();
         // Finger positions can coincide when the user touches down or crosses over.
-        if (span_ >= 8 && current >= 8)
+        constexpr float shortestSpan = 8; // Pixels.
+        if (span_ >= shortestSpan && current >= shortestSpan)
             logScale_ += std::log(current / span_);
         span_ = current;
     }
