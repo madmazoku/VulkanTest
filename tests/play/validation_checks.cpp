@@ -77,13 +77,24 @@ void throatChecks()
            "A throat slightly wider than the ball is valid");
 }
 
-void levelValueChecks()
+namespace
+{
+void physicsValueChecks()
 {
     expect(rejects([](auto& l) { l.physics.terrain.scale = 0; }), "Zero terrain wavelength is invalid");
     expect(rejects([](auto& l) { l.physics.terrain.relief = 1.05f * TerrainSettings::maxRelief; }),
            "Out-of-range relief is rejected");
     expect(rejects([](auto& l) { l.physics.ball.mass = -1; }), "A ball without mass must be rejected");
     expect(rejects([](auto& l) { l.physics.ball.inertiaRatio = 0; }), "Zero inertia must be rejected");
+    expect(rejects([](auto& l) { l.physics.ball.material.slidingFriction = 1.0f; }),
+           "Sliding friction above static friction must be rejected");
+    expect(rejects([](auto& l) { l.physics.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
+    expect(rejects([](auto& l) { l.physics.ball.material.rollingResistance = -.1f; }),
+           "Negative resistance must be rejected");
+}
+
+void materialValueChecks()
+{
     expect(rejects([](auto& l) { l.layout.materials[0].contact.restitution = 1.1f; }),
            "Unbounded restitution must be rejected");
     expect(rejects([](auto& l) { l.layout.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
@@ -114,9 +125,10 @@ void levelValueChecks()
         rejects([](auto& l)
                 { l.layout.materialRegions = {circleRegion({0, 0}, std::nanf(""), BoardMaterial::Gravel)}; }),
         "Non-finite contours are rejected");
-    expect(rejects([](auto& l) { l.physics.ball.material.slidingFriction = 1.0f; }),
-           "Sliding friction above static friction must be rejected");
-    expect(rejects([](auto& l) { l.physics.ball.inertiaRatio = -1; }), "A negative inertia must be rejected");
+}
+
+void geometryValueChecks()
+{
     expect(rejects([](auto& l) { l.layout.halfSize.x = ballRadius; }),
            "A board narrower than the ball must be rejected");
     expect(rejects([](auto& l)
@@ -126,8 +138,6 @@ void levelValueChecks()
         rejects([](auto& l)
                 { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f), std::nanf("")); }),
         "A non-finite goal must be rejected");
-    expect(rejects([](auto& l) { l.physics.ball.material.rollingResistance = -.1f; }),
-           "Negative resistance must be rejected");
     expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, -1}); }),
            "Negative hole radius must be rejected");
     expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, 0}); }), "A hole must have a size");
@@ -147,6 +157,10 @@ void levelValueChecks()
                    l.layout.holes.push_back({l.layout.spawn, .5f});
                }),
            "A hole cannot contain the spawn");
+}
+
+void objectPlacementChecks()
+{
     expect(rejects([](auto& l)
                    { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(l.layout.halfSize.x, 0)); }),
            "A goal outside the board bounds must be rejected");
@@ -178,6 +192,15 @@ void levelValueChecks()
                    l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .5f));
                }),
            "More checkpoints than altar slots must be rejected");
+}
+} // namespace
+
+void levelValueChecks()
+{
+    physicsValueChecks();
+    materialValueChecks();
+    geometryValueChecks();
+    objectPlacementChecks();
 }
 
 void problemReportChecks()

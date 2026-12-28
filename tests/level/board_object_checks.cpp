@@ -61,9 +61,8 @@ std::string onHold(const BoardObject& object)
     object.onHold(log);
     return log.requests;
 }
-} // namespace
 
-void boardObjectChecks()
+void invalidObjectChecks()
 {
     for (const auto& invalid : BoardObjects{nullptr, std::make_shared<InvalidHold>()})
     {
@@ -80,6 +79,10 @@ void boardObjectChecks()
         }
         expect(rejected, "Missing objects and invalid hold rules are rejected");
     }
+}
+
+void footprintChecks()
+{
     LevelDefinition arrow;
     arrow.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0), 1.f)};
     arrow.layout.holes = {{{2.24f, 0}, .60f}};
@@ -96,11 +99,41 @@ void boardObjectChecks()
     arrow.layout.holes[0].center = {1.584f, 1.584f};
     validatePlacement(arrow); // At the same distance diagonally, there is room for the pit.
 
-    LevelDefinition level;
-    expect(startPlace(level.layout).center == level.layout.spawn &&
-               startPlace(level.layout).radius == ballRadius && level.layout.objects.empty(),
-           "A board without altars starts at its spawn point");
+    expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
+           "An object needs neither a trigger nor a material");
 
+    class StripObject final : public BoardObject
+    {
+      public:
+        StripObject() : BoardObject({{0, 0}, 0}, .2f, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
+    };
+    const StripObject strip;
+    expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
+               !strip.occupies({1.9f, .3f}),
+           "Elongated parts keep their material and occupancy along the entire strip");
+    expectNear({{strip.outerRadius(), 2.2f, 1e-5f}}, "The footprint determines the broad-phase radius");
+    expect(strip.overlapsFloor(FloorArea::disc({1.9f, 0}, .15f)) &&
+               !strip.overlapsFloor(FloorArea::disc({0, 1.5f}, .15f)),
+           "The footprint includes the entire strip without reserving its bounding circle");
+    LevelDefinition stripLevel;
+    stripLevel.layout.objects = {std::make_shared<StripObject>()};
+    stripLevel.layout.holes = {{{2.5f, 0}, .7f}};
+    bool stripRejected = false;
+    try
+    {
+        validatePlacement(stripLevel);
+    }
+    catch (const BoardError&)
+    {
+        stripRejected = true;
+    }
+    expect(stripRejected, "A seatless floor part cannot overlap a pit");
+    stripLevel.layout.holes[0].center = {0, 1.5f};
+    validatePlacement(stripLevel);
+}
+
+void altarContractChecks()
+{
     for (float height :
          {-1.f, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()})
     {
@@ -153,44 +186,20 @@ void boardObjectChecks()
                !GoalAltar(glm::vec2(0), 1, 0).cup(),
            "A cup covers the stone in the middle of the goal");
 
-    expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
-           "An object needs neither a trigger nor a material");
-
-    class StripObject final : public BoardObject
-    {
-      public:
-        StripObject() : BoardObject({{0, 0}, 0}, .2f, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
-    };
-    const StripObject strip;
-    expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
-               !strip.occupies({1.9f, .3f}),
-           "Elongated parts keep their material and occupancy along the entire strip");
-    expectNear({{strip.outerRadius(), 2.2f, 1e-5f}}, "The footprint determines the broad-phase radius");
-    expect(strip.overlapsFloor(FloorArea::disc({1.9f, 0}, .15f)) &&
-               !strip.overlapsFloor(FloorArea::disc({0, 1.5f}, .15f)),
-           "The footprint includes the entire strip without reserving its bounding circle");
-    LevelDefinition stripLevel;
-    stripLevel.layout.objects = {std::make_shared<StripObject>()};
-    stripLevel.layout.holes = {{{2.5f, 0}, .7f}};
-    bool stripRejected = false;
-    try
-    {
-        validatePlacement(stripLevel);
-    }
-    catch (const BoardError&)
-    {
-        stripRejected = true;
-    }
-    expect(stripRejected, "A seatless floor part cannot overlap a pit");
-    stripLevel.layout.holes[0].center = {0, 1.5f};
-    validatePlacement(stripLevel);
-
     expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
            "Only the start decides where a run begins");
     expect(onHold(goal) == "f" && onHold(checkpoint) == "cr",
            "The goal finishes the run, a checkpoint is captured and takes the ball back");
     expect(onRunStart(Decoration()).empty() && onHold(Decoration()).empty(),
            "An object ignores the events of a run by default");
+}
+
+void objectLookupChecks()
+{
+    LevelDefinition level;
+    expect(startPlace(level.layout).center == level.layout.spawn &&
+               startPlace(level.layout).radius == ballRadius && level.layout.objects.empty(),
+           "A board without altars starts at its spawn point");
 
     const auto first = std::make_shared<CheckpointAltar>(glm::vec2(0, 1)),
                second = std::make_shared<CheckpointAltar>(glm::vec2(0, -1)),
@@ -205,5 +214,14 @@ void boardObjectChecks()
            "An altar is found by its class");
     expectEqual(startPlace(level.layout).center, glm::vec2(3, 1),
                 "The start altar decides where the run starts");
+}
+} // namespace
+
+void boardObjectChecks()
+{
+    invalidObjectChecks();
+    footprintChecks();
+    altarContractChecks();
+    objectLookupChecks();
 }
 } // namespace vt::checks

@@ -38,18 +38,10 @@ void innerWallChecks()
             expect(tri.normal.z > .999f, "Wall crowns share a level top");
 }
 
-void wallProfileChecks()
+namespace
 {
-    LevelDefinition level;
-    // No playable level puts a hill under a wall. Here it makes the wall toe climb.
-    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -level.layout.halfSize.y - 2}, {0, 3}},
-                  {{0, 0}, {2, 0}},
-                  {{1, 3}, {3, level.layout.halfSize.y}}};
-    level.layout.maze = maze;
-    const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
-    const auto& mesh = *drawing.mesh;
+void wallGardenCoverage(const BoardDrawing& drawing, const LevelLayout& layout)
+{
     for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
     {
         const auto range = drawing.ranges[std::size_t(surface)];
@@ -59,13 +51,16 @@ void wallProfileChecks()
             const auto& vertex = drawing.vertices[i];
             ground |= vertex.opacity == 1;
             transition |= vertex.opacity > 0 && vertex.opacity < 1;
-            if (vertex.position.z >= level.layout.wallHeight - MazeLayout::crownRadius ||
-                vertex.normal.z <= 0)
+            if (vertex.position.z >= layout.wallHeight - MazeLayout::crownRadius || vertex.normal.z <= 0)
                 bare &= vertex.opacity == 0;
         }
         expect(range.count && bare && (surface == BoardSurface::WallTop || (ground && transition)),
                "Garden coverage fades up every bank and leaves upright walls and crowns bare");
     }
+}
+
+void wallBuriedTerrain(const BoardMesh& mesh)
+{
     const auto floorNear = [&](glm::vec2 p)
     {
         const auto nearby = mesh.candidates({p, -1}, {p, 1}, .001f);
@@ -74,6 +69,10 @@ void wallProfileChecks()
     };
     expect(!floorNear({.03f, -1.52f}) && floorNear({-.40f, -1.52f}),
            "Buried terrain is removed behind the wall foot while the playable hillside remains");
+}
+
+void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
+{
     const auto shading = floorShadingNormals(mesh);
     bool unit = true, inside = true, vertical = true, smoothToe = true, raisedToe = false, hasBevel = false,
          oriented = true, frameToe = false, frameFace = false, outerFace = false, roundJoin = false;
@@ -89,24 +88,23 @@ void wallProfileChecks()
         {
             const auto i = t.vertices[k];
             const auto p = mesh.vertices()[i], n = shading[i];
-            inside &= glm::all(glm::lessThanEqual(glm::abs(glm::vec2(p)),
-                                                  level.layout.halfSize + boardWallThickness + .00001f));
+            inside &= glm::all(
+                glm::lessThanEqual(glm::abs(glm::vec2(p)), layout.halfSize + boardWallThickness + .00001f));
             if (t.surface == BoardSurface::Frame && p.x < 0 && std::abs(p.y) < 1)
             {
-                frameToe |= std::abs(p.x + level.layout.halfSize.x - MazeLayout::fillet) < .0001f &&
+                frameToe |= std::abs(p.x + layout.halfSize.x - MazeLayout::fillet) < .0001f &&
                             std::abs(p.z + .003f) < .0001f && n.z > .999f;
-                frameFace |= std::abs(p.x + level.layout.halfSize.x) < .0001f && n.x > .999f;
-                outerFace |=
-                    std::abs(p.x + level.layout.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
+                frameFace |= std::abs(p.x + layout.halfSize.x) < .0001f && n.x > .999f;
+                outerFace |= std::abs(p.x + layout.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
             }
-            if (std::abs(p.x) < .5f && p.y < -level.layout.halfSize.y + .5f)
+            if (std::abs(p.x) < .5f && p.y < -layout.halfSize.y + .5f)
                 roundJoin |= std::abs(n.x) > .25f && n.y > .25f && std::abs(n.z) < .001f;
             unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
             if (t.surface == BoardSurface::InnerWall && std::abs(p.x + MazeLayout::halfWidth) < .003f &&
-                p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < level.layout.wallHeight - .001f)
+                p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < layout.wallHeight - .001f)
                 vertical &= std::abs(n.z) < .001f && n.x < -.999f;
-            hasBevel |= p.z > level.layout.wallHeight - MazeLayout::crownRadius &&
-                        p.z < level.layout.wallHeight && n.z > .1f && n.z < .999f;
+            hasBevel |= p.z > layout.wallHeight - MazeLayout::crownRadius && p.z < layout.wallHeight &&
+                        n.z > .1f && n.z < .999f;
             if (p.y > -2.5f && p.y < -.8f && p.x < 0 && std::abs(p.z - mesh.floorHeight(p) + .003f) < .0001f)
             {
                 smoothToe &= glm::distance(n, mesh.floorNormal(p, shading)) < .001f;
@@ -135,7 +133,10 @@ void wallProfileChecks()
     expect(raisedToe && smoothToe,
            "The wall toe follows a start hill at zero background relief and matches its shading");
     expect(oriented, "Caps, junctions and rounded profile faces point outwards");
+}
 
+void wallJunctionCollision(const BoardMesh& mesh, const LevelDefinition& level)
+{
     // Roll against the south face into its T junction.
     BallState ball;
     ball.position = {-3, -level.layout.halfSize.y + ballRadius, ballRadius};
@@ -160,5 +161,24 @@ void wallProfileChecks()
     expect(supported && rebounded && nearest > -MazeLayout::halfWidth - ballRadius - .15f &&
                nearest <= -MazeLayout::halfWidth - ballRadius + .001f,
            "The ball reaches the joint without snagging, hopping or crossing either wall");
+}
+} // namespace
+
+void wallProfileChecks()
+{
+    LevelDefinition level;
+    // No playable level puts a hill under a wall. Here it makes the wall toe climb.
+    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
+    auto maze = std::make_shared<MazeLayout>();
+    maze->axes = {{{0, -level.layout.halfSize.y - 2}, {0, 3}},
+                  {{0, 0}, {2, 0}},
+                  {{1, 3}, {3, level.layout.halfSize.y}}};
+    level.layout.maze = maze;
+    const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
+    const auto& mesh = *drawing.mesh;
+    wallGardenCoverage(drawing, level.layout);
+    wallBuriedTerrain(mesh);
+    wallGeometry(mesh, level.layout);
+    wallJunctionCollision(mesh, level);
 }
 } // namespace vt::checks
