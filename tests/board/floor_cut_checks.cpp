@@ -60,7 +60,7 @@ void floorCutChecks()
         clear &= size < 1e-4f || (!contourContains(corner, middle) && !contourContains(star, middle));
     }
     expect(clear && upward, "No floor is left inside a cut");
-    expect(std::abs(area - (64 - contourArea(corner) - contourArea(star))) < .01f,
-           "The floor fills everything around cuts with inward corners");
+    expectNear({{area, (64 - contourArea(corner) - contourArea(star)), .01}},
+               "The floor fills everything around cuts with inward corners");
 }
 } // namespace vt::checks

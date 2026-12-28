@@ -72,14 +72,12 @@ class BoardMesh
     {
         return layout_.floorPatternSeed;
     }
-    // Conservative clearance for an entire group of plants, including altar arrows.
-    bool clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin = 0) const;
 
     // Walls and holes have one material all over. On the floor objects cover the regions.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
     const SurfaceMaterial& properties(BoardMaterial material) const
     {
-        return layout_.materials[static_cast<std::size_t>(material)];
+        return materialIn(layout_.materials, material);
     }
     // Broad phase only. Returns triangle indices whose bounds touch the swept sphere's AABB.
     std::vector<std::uint32_t> candidates(glm::vec3 start, glm::vec3 end, float radius) const

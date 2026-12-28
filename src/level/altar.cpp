@@ -184,9 +184,4 @@ StartPlace startPlace(const LevelLayout& level)
         return {altar->seat().center, altar->seat().radius};
     return {level.spawn, ballRadius};
 }
-
-std::size_t LevelLayout::checkpointCount() const
-{
-    return objectsOf<CheckpointAltar>(objects).size();
-}
 } // namespace vt

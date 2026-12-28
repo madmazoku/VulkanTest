@@ -22,8 +22,8 @@ void levelTerrainChecks()
                top(goal) < goal.rise() && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
-    expect(flat->materialAt(BoardSurface::Floor, {goal.center, 0}) == BoardMaterial::Cup,
-           "The goal bottom has a braking material independent of background roughness");
+    expectEqual(flat->materialAt(BoardSurface::Floor, {goal.center, 0}), BoardMaterial::Cup,
+                "The goal bottom has a braking material independent of background roughness");
     const auto beside = [&](float share)
     { return glm::vec3(goal.center + glm::vec2(share * goal.radius, 0), 0); };
     expect(flat->materialAt(BoardSurface::Floor, beside(.79f)) == BoardMaterial::Cup &&

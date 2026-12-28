@@ -50,4 +50,7 @@ class AltarLayout
     std::size_t checkpointCount_ = 0;
     AltarRunePhrases runes_;
 };
+
+// The height of a beacon under the glass. The clearance shrinks when its base is close to the glass.
+float beaconHeight(float available, float progress);
 } // namespace vt

@@ -18,7 +18,7 @@ LevelDefinition makePrototypeLevel()
                       std::make_shared<CheckpointAltar>(glm::vec2(.55f, 3.55f))};
     layout.holes = {
         {{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}};
-    layout.materialRegions = {circleRegion({-1.4f, -1.0f}, .9f, BoardMaterial::Grip)};
+    layout.materialRegions = {circleRegion({-1.4f, -1.0f}, .9f, BoardMaterial::Gravel)};
     return level;
 }
 
@@ -35,7 +35,7 @@ LevelDefinition makeMaterialLevel()
     };
     const auto basalt =
         add({.contact = {.55f, .40f, .012f, .45f}, .grain = .08f, .color = {.25f, .25f, .28f}});
-    auto red = layout.materials[static_cast<std::size_t>(BoardMaterial::Grip)];
+    auto red = materialIn(layout.materials, BoardMaterial::Gravel);
     red.color = {1.f, .55f, .45f};
     const auto redGravel = add(red);
 
@@ -52,9 +52,9 @@ LevelDefinition makeMaterialLevel()
     field.contours.push_back(circleContour({0, 0}, .9f, circleDirections(64)));
     layout.materialRegions = {
         std::move(field),
-        {BoardMaterial::Grip, {{{-4, 1.2f}, {-1.5f, 1.8f}, {0, 1.3f}, {0, 4.8f}, {-4, 4.4f}}}},
+        {BoardMaterial::Gravel, {{{-4, 1.2f}, {-1.5f, 1.8f}, {0, 1.3f}, {0, 4.8f}, {-4, 4.4f}}}},
         {redGravel, {{{0, 1.3f}, {3.8f, 1.2f}, {2.6f, 2.8f}, {4, 4.6f}, {0, 4.8f}}}},
-        circleRegion({-2, 3.3f}, .6f, BoardMaterial::Smooth),
+        circleRegion({-2, 3.3f}, .6f, BoardMaterial::Lawn),
     };
     return level;
 }

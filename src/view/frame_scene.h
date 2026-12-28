@@ -1,8 +1,8 @@
 #pragma once
 
+#include "view/board_drawing.h"
 #include "view/camera.h"
 #include "view/visibility.h"
-#include "view/visual_geometry.h"
 
 namespace vt
 {

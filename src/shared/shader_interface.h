@@ -187,8 +187,8 @@ struct SceneData
     vec2 framebufferSize;
 
     // Ball.
-    vec3 ballCenter;  // In board space.
-    float ballRadius; // The constant, or zero to disable the shadow and reflections of the ball.
+    vec3 ballCenter; // In board space.
+    int ballVisible; // Flag: the ball casts a shadow and reflects light.
     vec3 ballColor;
     int ballPanels; // Flag: football panels.
     float ballRoughness;

@@ -53,7 +53,7 @@ void skyChecks()
             expect(std::abs(prev - sky.meteorLight) < .1f, "meteor fades in and out without popping");
             prev = sky.meteorLight;
         }
-        expect(count == 8, "one meteor per interval, regardless of aspect");
+        expectEqual(count, 8, "one meteor per interval, regardless of aspect");
     }
 }
 
@@ -99,6 +99,6 @@ void convectionChecks()
     world.tiltRadians = {};
     const auto view = makeBoardCamera(1, level.layout, level.physics.terrain, world, {});
     const auto bounds = heatBounds(view.viewProjection, {30, 0, 0}, radius, makeHeatColumn({}));
-    expect(bounds.x == bounds.z, "an offscreen heat column needs no pixels");
+    expectEqual(bounds.x, bounds.z, "an offscreen heat column needs no pixels");
 }
 } // namespace vt::checks

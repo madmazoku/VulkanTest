@@ -15,8 +15,8 @@ void swapchainChecks()
     expect(encodesSrgb(selectSurfaceFormat(std::span(both).first(1)).format) &&
                encodesSrgb(VK_FORMAT_B8G8R8A8_SRGB) && encodesSrgb(VK_FORMAT_A8B8G8R8_SRGB_PACK32),
            "Native sRGB presentation must not double encode the scene");
-    expect(selectSurfaceFormat(automatic).format == raw.format,
-           "Undefined format uses an explicit UNORM view");
+    expectEqual(selectSurfaceFormat(automatic).format, raw.format,
+                "Undefined format uses an explicit UNORM view");
     VkSurfaceCapabilitiesKHR caps{};
     caps.minImageCount = 2;
     caps.minImageExtent = {1, 1};
@@ -65,7 +65,7 @@ void swapchainChecks()
             installed = next;
             ++rebuilds;
         }
-    expect(rebuilds == 1, "an equal swapchain is tried only once when the surface stays suboptimal");
+    expectEqual(rebuilds, 1, "an equal swapchain is tried only once when the surface stays suboptimal");
     caps.currentExtent = {640, 480};
     expect(planSwapchain(caps, 640, 480).improves(installed), "a new output replaces a suboptimal swapchain");
     caps.currentExtent = {0, 0};
@@ -82,8 +82,8 @@ void swapchainChecks()
            "capped image count does not change the requested minimum");
     expect(!plan.matchesRequest(800, 600, 2), "changing requested image count schedules a rebuild");
     caps.maxImageCount = 0;
-    expect(planSwapchain(caps, 800, 600, 4).minimumImages == 4,
-           "unlimited surface accepts a larger image count");
+    expectEqual(planSwapchain(caps, 800, 600, 4).minimumImages, 4,
+                "unlimited surface accepts a larger image count");
     caps.minImageCount = caps.maxImageCount = 1;
     bool unsupported = false;
     try
@@ -95,11 +95,11 @@ void swapchainChecks()
         unsupported = true;
     }
     expect(unsupported, "single-image-only surface fails clearly instead of triggering an ImGui assert");
-    expect(swapchainResult(VK_ERROR_SURFACE_LOST_KHR) == SwapchainResult::SurfaceLost,
-           "surface loss from queries or creation requests full surface recovery");
-    expect(swapchainResult(VK_ERROR_OUT_OF_DATE_KHR) == SwapchainResult::Retry,
-           "size race during creation requests retry");
-    expect(swapchainResult(VK_ERROR_DEVICE_LOST) == SwapchainResult::Failure,
-           "device loss is not mistaken for a transient surface error");
+    expectEqual(swapchainResult(VK_ERROR_SURFACE_LOST_KHR), SwapchainResult::SurfaceLost,
+                "surface loss from queries or creation requests full surface recovery");
+    expectEqual(swapchainResult(VK_ERROR_OUT_OF_DATE_KHR), SwapchainResult::Retry,
+                "size race during creation requests retry");
+    expectEqual(swapchainResult(VK_ERROR_DEVICE_LOST), SwapchainResult::Failure,
+                "device loss is not mistaken for a transient surface error");
 }
 } // namespace vt::checks

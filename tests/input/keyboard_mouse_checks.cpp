@@ -13,20 +13,20 @@ void keyboardTiltChecks()
     const float briefTilt = stepKeyboardTilt(0, 1, 0.05f);
     expect(briefTilt > 0 && briefTilt < 0.2f, "brief keyboard press produces a small tilt");
     expect(stepKeyboardTilt(briefTilt, 1, 0.05f) > briefTilt, "holding the key increases tilt");
-    expect(stepKeyboardTilt(briefTilt, 1, 0.5f) == 1, "keyboard tilt saturates at the target");
+    expectEqual(stepKeyboardTilt(briefTilt, 1, 0.5f), 1, "keyboard tilt saturates at the target");
     const float releasing = stepKeyboardTilt(1, 0, 0.1f);
     expect(releasing > 0 && releasing < 1, "release levels the board gradually");
-    expect(stepKeyboardTilt(releasing, 0, 0.3f) == 0, "releasing settles exactly at neutral");
+    expectEqual(stepKeyboardTilt(releasing, 0, 0.3f), 0, "releasing settles exactly at neutral");
     const float reversed = stepKeyboardTilt(1, -1, 0.25f);
     expect(reversed > 0 && reversed < 1 && stepKeyboardTilt(reversed, -1, 1) == -1,
            "reversing direction passes through neutral instead of snapping");
-    expect(std::abs(stepKeyboardTilt(1, -1, 0.1f) - stepKeyboardTilt(1, 0, 0.1f)) < 1e-6f,
-           "braking with the opposite key is as fast as releasing");
+    expectNear({{stepKeyboardTilt(1, -1, 0.1f), stepKeyboardTilt(1, 0, 0.1f), 1e-6}},
+               "braking with the opposite key is as fast as releasing");
     float smallSteps = 0;
     for (int i = 0; i < 24; ++i)
         smallSteps = stepKeyboardTilt(smallSteps, -1, 1.0f / 120.0f);
-    expect(std::abs(smallSteps - stepKeyboardTilt(0, -1, 0.2f)) < 1e-5f,
-           "keyboard ramp is consistent across frame rates");
+    expectNear({{smallSteps, stepKeyboardTilt(0, -1, 0.2f), 1e-5}},
+               "keyboard ramp is consistent across frame rates");
 }
 
 void keyboardChecks()
@@ -49,8 +49,8 @@ void keyboardChecks()
     expect(keyboard.poll(0.016f, {true, false, true}).pressed(Action::Settings),
            "screen command does not depend on physical keyboard capture");
     keyboard.addZoom(0.2f);
-    expect(std::abs(keyboard.poll(0.016f).zoomDelta - 0.2f) < 1e-5f, "screen zoom enters frame");
-    expect(keyboard.poll(0.016f).zoomDelta == 0, "screen zoom is consumed once");
+    expectNear({{keyboard.poll(0.016f).zoomDelta, 0.2f, 1e-5}}, "screen zoom enters frame");
+    expectEqual(keyboard.poll(0.016f).zoomDelta, 0, "screen zoom is consumed once");
 
     event.key.scancode = SDL_SCANCODE_SPACE;
     keyboard.onEvent(event);
@@ -100,8 +100,8 @@ void mouseChecks()
     event.motion.state = SDL_BUTTON_RMASK;
     event.motion.xrel = 500;
     mouse.onEvent(event);
-    expect(mouse.poll(0.016f).tilt.x == 1, "mouse tilt clamps to contract range");
-    expect(mouse.poll(0.016f).tilt.x == 1, "mouse tilt persists after release");
+    expectEqual(mouse.poll(0.016f).tilt.x, 1, "mouse tilt clamps to contract range");
+    expectEqual(mouse.poll(0.016f).tilt.x, 1, "mouse tilt persists after release");
     expect(!mouse.poll(0.016f, {false, false, false}).available, "focus loss disables gameplay input");
     mouse.trigger(Action::Calibrate);
     auto frame = mouse.poll(0.016f);

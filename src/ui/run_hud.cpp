@@ -11,6 +11,7 @@ namespace vt
 {
 namespace
 {
+constexpr unsigned tiltHintTicks = 3 * boardTicksPerSecond / 2; // Shown even if the ball moves.
 constexpr ImVec4 goldText{1, .8f, .42f, 1};
 constexpr ImVec4 lossText{1, .61f, .46f, 1};
 constexpr ImVec4 winText{.70f, 1, .54f, 1};
@@ -117,7 +118,7 @@ void drawGoalHint(const StatusView& view)
     else
     {
         ImGui::TextColored(goldText, "Roll to the gold ring");
-        if (world.tick < 180 || glm::length(world.ball.velocity) < 0.03f)
+        if (world.tick < tiltHintTicks || glm::length(world.ball.velocity) < 0.03f)
             ImGui::TextUnformatted(sourceInfo(view.input.source).tiltHint);
     }
 }

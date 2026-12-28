@@ -1,5 +1,7 @@
 #include "view/altar_sites.h"
 #include "level/altar.h"
+#include <algorithm>
+#include <glm/common.hpp>
 
 namespace vt
 {
@@ -28,5 +30,13 @@ AltarLayout::AltarLayout(const BoardObjects& objects, std::optional<std::uint32_
     for (std::size_t site = 0; site < indices.size(); ++site)
         if (indices[site])
             sites_[count_++] = {site, *indices[site]};
+}
+
+float beaconHeight(float available, float progress)
+{
+    if (available <= 0.f)
+        return 0.f;
+    const float clearance = glm::mix(.75f, .25f, progress) * std::min(.4f, available);
+    return available - clearance;
 }
 } // namespace vt

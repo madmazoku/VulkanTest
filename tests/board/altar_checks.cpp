@@ -86,7 +86,7 @@ void altarChecks()
                             s = glm::distance(site.center, glm::vec2(b));
                 if (std::min(r, s) > cut + .01f)
                     continue;
-                expect(normals.size() == 2, "Every altar and apron edge is shared by two floor faces");
+                expectEqual(normals.size(), 2, "Every altar and apron edge is shared by two floor faces");
                 if (normals.size() != 2)
                     continue;
                 const float cosine = glm::dot(normals[0], normals[1]);
@@ -121,8 +121,8 @@ void altarChecks()
                 mean += h / samples;
                 moment += direction * h / float(samples);
             }
-            expect(std::abs(low - site.rise() - mean) < .0001f,
-                   "The plinth sits at the mean height of the original cut circumference");
+            expectNear({{low - site.rise(), mean, .0001}},
+                       "The plinth sits at the mean height of the original cut circumference");
             if (glm::length(moment) > .02f)
                 expect(cutHigh - cutLow > .05f * cut,
                        "The outer edge retains a measurable tilt on a hillside");

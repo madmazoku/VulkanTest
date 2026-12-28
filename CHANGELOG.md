@@ -14,6 +14,10 @@
 - Try the inputs of **Auto** in one order: a controller whose motion sensors fail falls back to a stick, then to the next source. Names, hints and bindings of the inputs come from one table.
 - Identify simulation events by their class only.
 - Play the renderer checks in a frame of their own, so neither the menu nor a controller can disturb a scene.
+- Build the renderer and the interface as libraries of their own. Split the drawing data of the board into plants, lava light and vertices.
+- Name the wall, object or pit in every error of a level that does not fit together.
+- Print the expected and the actual value when a comparison in a check fails.
+- Run CI on pull requests only. A merged branch contains the current `master`, so the second run after the merge repeated the first one.
 - Keep all altar colors in `src/shared/altar_colors.h` and the differences between the three designs in one shader function.
 
 ## [0.19.0] - Unreleased (AI-19)

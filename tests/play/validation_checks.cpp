@@ -112,7 +112,7 @@ void levelValueChecks()
            "A contour needs three corners");
     expect(
         rejects([](auto& l)
-                { l.layout.materialRegions = {circleRegion({0, 0}, std::nanf(""), BoardMaterial::Grip)}; }),
+                { l.layout.materialRegions = {circleRegion({0, 0}, std::nanf(""), BoardMaterial::Gravel)}; }),
         "Non-finite contours are rejected");
     expect(rejects([](auto& l) { l.physics.ball.material.slidingFriction = 1.0f; }),
            "Sliding friction above static friction must be rejected");
@@ -196,12 +196,26 @@ void problemReportChecks()
         }
         return {};
     };
-    expect(problem([](auto& l) { l.layout.materials[3].contact.restitution = 2; }) ==
-               "Material 3: restitution must be between 0 and 1",
-           "The report names the material and its wrong property");
-    expect(problem([](auto& l) { l.layout.holes = {{{0, 0}, .6f}, {{.5f, 0}, .6f}}; }) ==
-               "Hole 1 overlaps hole 0",
-           "The report names both holes");
+    expectEqual(problem([](auto& l) { l.layout.materials[3].contact.restitution = 2; }),
+                "Material 3: restitution must be between 0 and 1",
+                "The report names the material and its wrong property");
+    expectEqual(problem([](auto& l) { l.layout.holes = {{{0, 0}, .6f}, {{.5f, 0}, .6f}}; }),
+                "Hole 1 overlaps hole 0", "The report names both holes");
+    const auto checkpoint = [](glm::vec2 center) { return std::make_shared<CheckpointAltar>(center, .5f); };
+    expectEqual(problem(
+                    [&](auto& l)
+                    {
+                        l.layout.holes.clear();
+                        l.layout.objects = {checkpoint({-1, 0}), checkpoint({-.8f, 0})};
+                    }),
+                "Object 1 overlaps object 0", "The report names both objects");
+    expectEqual(problem(
+                    [&](auto& l)
+                    {
+                        l.layout.holes = {{{1, 0}, .6f}};
+                        l.layout.objects = {checkpoint({1, 0})};
+                    }),
+                "Object 0 overlaps hole 0", "The report names the object and the hole under it");
 }
 
 void startClampChecks()
@@ -212,7 +226,7 @@ void startClampChecks()
     const auto limits = level.layout.halfSize - ballRadius;
     expect(board.frame().ball.position.x == limits.x && board.frame().ball.position.y == -limits.y,
            "A start outside the board must be clamped to the playable area");
-    expect(board.level().layout.spawn == glm::vec2(limits.x, -limits.y),
-           "The stored level must match the clamped start");
+    expectEqual(board.level().layout.spawn, glm::vec2(limits.x, -limits.y),
+                "The stored level must match the clamped start");
 }
 } // namespace vt::checks

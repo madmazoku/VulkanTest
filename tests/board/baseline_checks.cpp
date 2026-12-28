@@ -1,5 +1,6 @@
 #include "board_checks.h"
 #include "play/simulation.h"
+#include "view/garden_grid.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -43,7 +44,7 @@ int roughFloorSamples(const BoardMesh& mesh, std::span<const glm::vec2> samples)
 {
     return static_cast<int>(std::ranges::count_if(
         samples,
-        [&](glm::vec2 p) { return mesh.materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Grip; }));
+        [&](glm::vec2 p) { return mesh.materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Gravel; }));
 }
 
 std::array<double, surfaceCount> surfaceAreas(const BoardMesh& mesh)
@@ -79,7 +80,7 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
     const auto fromStart = [&](glm::vec2 p) { return glm::distance(altar(0), p); };
     // The floor ends at pits and under walls, where a sample could fall on either side.
     const auto height = [&](glm::vec2 p)
-    { return mesh.clearSmoothFloor(p, .1f) ? std::abs(mesh.floorHeight(p)) : 0.f; };
+    { return roomForPlants(mesh, p, .1f) ? std::abs(mesh.floorHeight(p)) : 0.f; };
     return {
         {"number of pits", double(holes.size()), 0},
         {"number of walls", double(walls.size()), 0},
@@ -125,12 +126,12 @@ void printBoardBaselines()
 
 void baselineChecks()
 {
-    expect(boardBaselines.size() == std::size(baselineSeeds), "Every baseline seed needs saved values");
+    expectEqual(boardBaselines.size(), std::size(baselineSeeds), "Every baseline seed needs saved values");
     for (std::size_t i = 0; i < std::min(boardBaselines.size(), std::size(baselineSeeds)); ++i)
     {
         const auto actual = summarizeBoard(baselineSeeds[i]);
         const auto& saved = boardBaselines[i];
-        expect(actual.size() == saved.size(), "Every measurement of a board needs a saved value");
+        expectEqual(actual.size(), saved.size(), "Every measurement of a board needs a saved value");
         for (std::size_t k = 0; k < std::min(actual.size(), saved.size()); ++k)
         {
             const auto& [name, value, tolerance] = actual[k];

@@ -34,9 +34,9 @@ float groundHeight(vec4 field) {
 }
 
 float ballContact(vec3 p, vec3 n, vec4 field) {
-    float height = abs(p.z - groundHeight(field)) / scene.ballRadius;
+    float height = abs(p.z - groundHeight(field)) / ballRadius;
     float foot = 1.0 - smoothstep(0.2, 1.65, height);
-    float rim = smoothstep(0.0, scene.ballRadius, scene.wallHeight - p.z);
+    float rim = smoothstep(0.0, ballRadius, scene.wallHeight - p.z);
     float ground = field.a * max(-n.z, 0.0) * foot;
     float blocked = min(0.75, 0.85 * field.r * rim + 0.65 * ground);
     return combineOcclusion(blocked, shaftOcclusion(p));

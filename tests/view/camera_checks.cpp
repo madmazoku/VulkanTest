@@ -21,9 +21,10 @@ WorldFrame tiltedWorld()
 
 void cameraChoiceChecks()
 {
-    expect(near(defaultBoardZoom(720, 1280), 1.25f) && near(defaultBoardZoom(1280, 720), 1.f) &&
-               near(defaultBoardZoom(720, 720), 1.f),
-           "initial framing follows portrait or landscape viewport");
+    expectNear({{defaultBoardZoom(720, 1280), 1.25f},
+                {defaultBoardZoom(1280, 720), 1.f},
+                {defaultBoardZoom(720, 720), 1.f}},
+               "initial framing follows portrait or landscape viewport");
     for (auto screen : {DisplayLocation::Unknown, DisplayLocation::External, DisplayLocation::BuiltIn})
     {
         for (bool builtIn : {false, true})
@@ -59,7 +60,7 @@ void framingChecks()
             }
             expect(flat.board == glm::mat4(1) && external.board != glm::mat4(1),
                    "only tilt-board rotates the geometry");
-            expect(near(flat.eye.x, ball.x) && near(flat.eye.y, ball.y), "neutral glass looks straight down");
+            expectNear({{flat.eye.x, ball.x}, {flat.eye.y, ball.y}}, "neutral glass looks straight down");
             const glm::vec3 target = glm::vec3(external.board * glm::vec4(ball, 1));
             expect(near(external.eye.x, target.x) && near(external.eye.y, target.y) &&
                        external.eye.z > target.z,
@@ -79,16 +80,16 @@ void framingChecks()
                                                       {CameraMode::BehindGlass, zoom, {-angle, -angle}});
                 expect(lean.board == glm::mat4(1), "physical tilt leaves the floor parallel to the screen");
                 const auto eye = lean.eye - screenCenter;
-                expect(near(std::atan2(-eye.x, eye.z), angle) && near(std::atan2(-eye.y, eye.z), angle),
-                       "both physical angles are reproduced without scaling");
+                expectNear({{std::atan2(-eye.x, eye.z), angle}, {std::atan2(-eye.y, eye.z), angle}},
+                           "both physical angles are reproduced without scaling");
                 expect(glm::length(lean.skyOffset) > .01f &&
                            glm::length(lean.skyOffset + opposite.skyOffset) < .0001f &&
                            flat.skyOffset == glm::vec2(0) && external.skyOffset == glm::vec2(0),
                        "sky parallax follows physical tilt in the glass view and is stationary in the "
                        "external view");
                 const auto pinned = project(lean, glassCorner);
-                expect(near(pinned.x, 1) && near(pinned.y, -1) && near(pinned.z, 0),
-                       "tilt preserves the fixed glass aperture in Vulkan clip space");
+                expectNear({{pinned.x, 1}, {pinned.y, -1}, {pinned.z, 0}},
+                           "tilt preserves the fixed glass aperture in Vulkan clip space");
 
                 const auto topOfWall = project(lean, {glm::vec2(ball), level.layout.wallHeight});
                 const auto floor = project(lean, {glm::vec2(ball), 0});
@@ -135,9 +136,9 @@ void roomLightChecks()
             glm::vec3(glm::inverse(tiltBoard.board) * glm::vec4(tiltBoard.lightDirection, 0));
         expect(glm::distance(glass.lightDirection, expectedDeviceLight) < 1e-4f,
                "BehindGlass light direction matches the inverse device tilt in room space");
-        expect(near(glm::dot(glass.lightDirection, glass.lightUp),
-                    glm::dot(tiltBoard.lightDirection, tiltBoard.lightUp)),
-               "BehindGlass lightUp preserves the light-to-up angle under any device tilt");
+        expectNear({{glm::dot(glass.lightDirection, glass.lightUp),
+                     glm::dot(tiltBoard.lightDirection, tiltBoard.lightUp)}},
+                   "BehindGlass lightUp preserves the light-to-up angle under any device tilt");
         expect(glm::distance(tiltBoard.roomUp, vertical) < 1e-4f &&
                    glm::distance(glm::mat3(tiltBoard.board) * glass.roomUp, vertical) < 1e-4f,
                "ambient light stays upright in the room for both cameras");
@@ -163,8 +164,8 @@ void mirroredTiltChecks()
     {
         const auto farWall = project(forward, {centered.ball.position.x, level.layout.halfSize.y, z});
         const auto nearWall = project(backward, {centered.ball.position.x, -level.layout.halfSize.y, z});
-        expect(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
-               "opposite pitch mirrors the north and south walls at both heights");
+        expectNear({{farWall.x, nearWall.x}, {farWall.y, -nearWall.y}, {farWall.z, nearWall.z}},
+                   "opposite pitch mirrors the north and south walls at both heights");
     }
 
     for (float angle : {glm::radians(10.0f), glm::radians(30.0f)})
@@ -181,8 +182,8 @@ void mirroredTiltChecks()
                 project(forwardTilt, {centered.ball.position.x, level.layout.halfSize.y, height});
             const auto nearWall =
                 project(backwardTilt, {centered.ball.position.x, -level.layout.halfSize.y, height});
-            expect(near(farWall.x, nearWall.x) && near(farWall.y, -nearWall.y) && near(farWall.z, nearWall.z),
-                   "equal and opposite board pitch gives mirrored wall projections");
+            expectNear({{farWall.x, nearWall.x}, {farWall.y, -nearWall.y}, {farWall.z, nearWall.z}},
+                       "equal and opposite board pitch gives mirrored wall projections");
         }
     }
 }
@@ -194,8 +195,8 @@ void hillClearanceChecks()
     hill.layout.wallHeight = 1.25f;
     const float summit = hill.physics.terrain.amplitude() +
                          firstOf<StartAltar>(hill.layout.objects)->seat().shape->heights().high;
-    expect(near(boardGlassHeight(hill.layout, hill.physics.terrain), summit + 3.f * ballRadius),
-           "Glass clears a ball on a start hill at the highest terrain elevation");
+    expectNear({{boardGlassHeight(hill.layout, hill.physics.terrain), summit + 3.f * ballRadius}},
+               "Glass clears a ball on a start hill at the highest terrain elevation");
 
     hill.layout.wallHeight = .42f;
     WorldFrame closeUp;

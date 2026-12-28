@@ -57,7 +57,7 @@ add_library(imgui STATIC
 set_target_properties(imgui PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
 target_link_libraries(imgui PUBLIC SDL3::SDL3 Vulkan::Vulkan)
-# Modules without Vulkan or ImGui. tools/check_project.py checks which folder may include which.
+# One library per folder of src/. tools/check_project.py checks which folder may include which.
 function(add_module name)
     cmake_parse_arguments(PARSE_ARGV 1 _module "" "" "SOURCES;LIBRARIES")
     add_library(${name} STATIC ${_module_SOURCES})
@@ -102,10 +102,12 @@ add_module(vulkantest_play SOURCES
 add_module(vulkantest_view SOURCES
     src/view/altar_pulses.cpp
     src/view/altar_sites.cpp
+    src/view/board_drawing.cpp
     src/view/camera.cpp
+    src/view/garden_grid.cpp
     src/view/lava_flash.cpp
+    src/view/lava_light.cpp
     src/view/visibility.cpp
-    src/view/visual_geometry.cpp
     LIBRARIES vulkantest_play)
 add_module(vulkantest_input SOURCES
     src/input/input_system.cpp
@@ -183,17 +185,7 @@ add_custom_command(OUTPUT "${_turf_header}"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}"
     DEPENDS tools/bake_turf.py src/shared/altar_shape.h src/shared/texture_layers.h
     VERBATIM)
-set(APP_SOURCES
-    src/app/application.cpp
-    src/app/ball_haptics.cpp
-    src/app/board_loader.cpp
-    src/app/check_scenes.cpp
-    src/app/game_session.cpp
-    src/app/launch_options.cpp
-    src/app/main.cpp
-    src/app/renderer_checks.cpp
-    src/app/renderer_host.cpp
-    src/app/touch_routing.cpp
+add_module(vulkantest_render SOURCES
     src/render/bloom.cpp
     src/render/board_renderer.cpp
     src/render/contact_map.cpp
@@ -215,6 +207,13 @@ set(APP_SOURCES
     src/render/vk/pipeline.cpp
     src/render/vk/render_pass.cpp
     src/render/vk/resources.cpp
+    "${_shader_header}" "${_turf_header}"
+    LIBRARIES vulkantest_view imgui)
+target_include_directories(vulkantest_render PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+if(VULKANTEST_VALIDATION AND NOT ANDROID)
+    target_compile_definitions(vulkantest_render PRIVATE $<$<CONFIG:Debug>:VULKANTEST_VALIDATION>)
+endif()
+add_module(vulkantest_ui SOURCES
     src/ui/diagnostics.cpp
     src/ui/display_location.cpp
     src/ui/frame_timings.cpp
@@ -224,7 +223,19 @@ set(APP_SOURCES
     src/ui/physics_panel.cpp
     src/ui/run_hud.cpp
     src/ui/settings_panel.cpp
-    "${_shader_header}" "${_turf_header}")
+    LIBRARIES vulkantest_view vulkantest_input imgui)
+target_include_directories(vulkantest_ui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(APP_SOURCES
+    src/app/application.cpp
+    src/app/ball_haptics.cpp
+    src/app/board_loader.cpp
+    src/app/check_scenes.cpp
+    src/app/game_session.cpp
+    src/app/launch_options.cpp
+    src/app/main.cpp
+    src/app/renderer_checks.cpp
+    src/app/renderer_host.cpp
+    src/app/touch_routing.cpp)
 if(ANDROID)
     add_library(VulkanTest SHARED ${APP_SOURCES})
     set_target_properties(VulkanTest PROPERTIES OUTPUT_NAME main)
@@ -233,11 +244,7 @@ else()
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT VulkanTest)
     add_custom_command(TARGET VulkanTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:VulkanTest>)
 endif()
-target_link_libraries(VulkanTest PRIVATE imgui vulkantest_input vulkantest_view)
-target_include_directories(VulkanTest PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
-if(VULKANTEST_VALIDATION AND NOT ANDROID)
-    target_compile_definitions(VulkanTest PRIVATE $<$<CONFIG:Debug>:VULKANTEST_VALIDATION>)
-endif()
+target_link_libraries(VulkanTest PRIVATE vulkantest_render vulkantest_ui)
 if(VULKANTEST_TESTS AND NOT ANDROID)
     enable_testing()
     # One program per module, built from tests/<module>. It can run a single topic: BoardChecks wall-profile
@@ -258,7 +265,7 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     add_checks(Play LIBRARIES vulkantest_play)
     add_checks(View LIBRARIES vulkantest_view)
     add_checks(Input SOURCES src/app/ball_haptics.cpp LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
-    add_checks(Ui SOURCES src/ui/frame_timings.cpp LIBRARIES imgui vulkantest_input)
+    add_checks(Ui LIBRARIES vulkantest_ui)
     add_checks(Render LIBRARIES Vulkan::Vulkan)
     add_checks(App
         SOURCES src/app/board_loader.cpp src/app/game_session.cpp src/app/launch_options.cpp
@@ -266,6 +273,7 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
 endif()
 foreach(_target
     VulkanTest vulkantest_level vulkantest_board vulkantest_play vulkantest_view vulkantest_input
+    vulkantest_render vulkantest_ui
     LevelChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks AppChecks)
     if(TARGET ${_target})
         if(MSVC)

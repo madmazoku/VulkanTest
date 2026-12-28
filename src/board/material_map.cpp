@@ -24,7 +24,7 @@ MaterialMap::MaterialMap(const LevelLayout& level)
     : halfSize_(level.halfSize), size_(glm::max(glm::ivec2(glm::ceil(2.f * level.halfSize / spacing)), 1) + 1)
 {
     std::vector<Place> places(std::size_t(size_.x) * size_.y,
-                              {BoardMaterial::Smooth, BoardMaterial::Smooth, materialReach});
+                              {BoardMaterial::Lawn, BoardMaterial::Lawn, materialReach});
     // Later regions cover earlier ones.
     for (const auto& region : level.materialRegions)
     {

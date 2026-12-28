@@ -1,7 +1,7 @@
 #pragma once
 
 #include "play/simulation.h"
-#include "view/visual_geometry.h"
+#include "view/board_drawing.h"
 #include <cstdint>
 #include <future>
 #include <optional>

@@ -3,7 +3,7 @@
 #include "render/vk/graphics_device.h"
 #include "render/vk/render_pass.h"
 #include "render/vk/resources.h"
-#include "view/visual_geometry.h"
+#include "view/board_vertex.h"
 #include <glm/mat4x4.hpp>
 
 namespace vt

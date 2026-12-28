@@ -1,6 +1,6 @@
 #include "level/board_error.h"
 #include "play/simulation.h"
-#include "view/visual_geometry.h"
+#include "view/board_drawing.h"
 #include "view_checks.h"
 #include <algorithm>
 #include <cmath>
@@ -18,9 +18,8 @@ void boardVisualChecks()
     expect(0.f < idle && idle < active && active < shortGap, "Beacons fit below low glass at any progress");
     expect(beaconHeight(0.f, 0.f) == 0.f && beaconHeight(-.1f, 1.f) == 0.f,
            "No inverted beacon when the base reaches the glass");
-    expect(std::abs(beaconHeight(2.f, 0.f) - 1.70f) < .0001f &&
-               std::abs(beaconHeight(2.f, 1.f) - 1.90f) < .0001f,
-           "Standard beacons retain their idle and active clearances");
+    expectNear({{beaconHeight(2.f, 0.f), 1.70f, .0001}, {beaconHeight(2.f, 1.f), 1.90f, .0001}},
+               "Standard beacons retain their idle and active clearances");
 
     auto level = makePrototypeLevel();
     BoardMesh mesh(level);
@@ -70,7 +69,7 @@ void boardVisualChecks()
     uneven.layout.holes = {{{1.f, .5f}, .9f}};
     const BoardDrawing drawing(std::make_shared<BoardMesh>(uneven));
     const auto& hole = uneven.layout.holes.front();
-    expect(drawing.heatSources.size() == 1, "Every pit produces hot air");
+    expectEqual(drawing.heatSources.size(), 1, "Every pit produces hot air");
     if (!drawing.heatSources.empty())
     {
         const auto& source = drawing.heatSources.front();

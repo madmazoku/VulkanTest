@@ -97,7 +97,7 @@ void boardObjectChecks()
 
     LevelDefinition level;
     expect(startPlace(level.layout).center == level.layout.spawn &&
-               startPlace(level.layout).radius == ballRadius && level.layout.checkpointCount() == 0,
+               startPlace(level.layout).radius == ballRadius && level.layout.objects.empty(),
            "A board without altars starts at its spawn point");
 
     const StartAltar start(glm::vec2(-1, 0));
@@ -144,12 +144,11 @@ void boardObjectChecks()
                             std::make_shared<StartAltar>(glm::vec2(3, 1)), third};
     expect(objectsOf<CheckpointAltar>(level.layout.objects) ==
                    std::vector<const CheckpointAltar*>{first.get(), second.get(), third.get()} &&
-               level.layout.checkpointCount() == 3 &&
                indicesOf<CheckpointAltar>(level.layout.objects) == std::vector<std::size_t>{0, 2, 4},
            "A board takes any number of checkpoints and keeps their order");
     expect(firstOf<StartAltar>(level.layout.objects) && !firstOf<GoalAltar>(level.layout.objects),
            "An altar is found by its class");
-    expect(startPlace(level.layout).center == glm::vec2(3, 1),
-           "The start altar decides where the run starts");
+    expectEqual(startPlace(level.layout).center, glm::vec2(3, 1),
+                "The start altar decides where the run starts");
 }
 } // namespace vt::checks

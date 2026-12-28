@@ -23,8 +23,8 @@ void altarPulseChecks()
     const BoardObjects extraCheckpoints = {std::make_shared<CheckpointAltar>(glm::vec2(-2, 0)),
                                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
                                            std::make_shared<CheckpointAltar>(glm::vec2(2, 0))};
-    expect(AltarLayout(extraCheckpoints).sites().size() == 2,
-           "Extra checkpoints cannot exceed the available altar sites");
+    expectEqual(AltarLayout(extraCheckpoints).sites().size(), 2,
+                "Extra checkpoints cannot exceed the available altar sites");
 
     WorldFrame world;
     constexpr AltarPulses::Strengths rest{};

@@ -5,11 +5,12 @@
 namespace vt::checks
 {
 // Like expect, but a failure also shows the last SDL error.
-inline void check(bool condition, const char* message)
+inline void check(bool condition, const char* message,
+                  std::source_location where = std::source_location::current())
 {
     if (!condition)
         std::fprintf(stderr, "SDL: %s\n", SDL_GetError());
-    expect(condition, message);
+    expect(condition, message, where);
 }
 
 // gamepad_checks.cpp

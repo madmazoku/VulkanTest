@@ -44,8 +44,8 @@ vec3 ballRadiance(vec3 direction, float ratio) {
 // This same fraction replaces the room light that the sphere already obscures.
 float ballContribution(vec3 p, vec3 n, out vec3 radiance) {
     radiance = vec3(0.0);
-    float r = scene.ballRadius;
-    if (r <= 0.0) return 0.0;
+    if (scene.ballVisible == 0) return 0.0;
+    float r = ballRadius;
     vec3 delta = p - scene.ballCenter;
     float invD = inversesqrt(max(dot(delta, delta), r * r));
     vec3 dir = delta * invD;
@@ -65,10 +65,10 @@ float ballContribution(vec3 p, vec3 n, out vec3 radiance) {
 
 // A static patch is also hidden when the sphere lies between it and the receiver.
 float sphereVisibility(vec3 p, vec3 q, bool ball) {
-    if (ball || scene.ballRadius <= 0.0) return 1.0;
+    if (ball || scene.ballVisible == 0) return 1.0;
     vec3 pq = q - p;
     float t = clamp(dot(scene.ballCenter - p, pq) / max(dot(pq, pq), 1e-6), 0.0, 1.0);
-    return smoothstep(0.85, 1.15, distance(p + t * pq, scene.ballCenter) / scene.ballRadius);
+    return smoothstep(0.85, 1.15, distance(p + t * pq, scene.ballCenter) / ballRadius);
 }
 
 float patchVisibility(vec3 p, vec3 q, bool ball) {

@@ -7,7 +7,7 @@ void grassTrailChecks()
 {
     GrassTrail trail;
     const auto touch = [&](unsigned tick, glm::vec2 point)
-    { trail.update(tick, FloorContact{BoardMaterial::Smooth, 0, point}); };
+    { trail.update(tick, FloorContact{BoardMaterial::Lawn, 0, point}); };
     for (unsigned i = 0; i <= 240; ++i)
     {
         // A turn followed by a reversal and a change of speed on the same line.
@@ -33,7 +33,7 @@ void grassTrailChecks()
     touch(352, {2, 1});
     expect(trail.samples().back().start, "Grass after gravel starts a separate stroke");
     trail.update(352 + GrassTrail::lifetimeTicks - 1, {});
-    expect(trail.samples().size() == 1, "The last footprint recovers for three simulation seconds");
+    expectEqual(trail.samples().size(), 1, "The last footprint recovers for three simulation seconds");
     trail.update(352 + GrassTrail::lifetimeTicks, {});
     expect(trail.samples().empty(), "No footprint survives the recovery period");
     for (unsigned i = 0; i < 100; ++i)
@@ -74,7 +74,7 @@ void grassTrailChecks()
            "After the approach has recovered only the footprint under the resting ball remains");
 
     // The trail belongs to the material, not to its number.
-    level.layout.materialRegions = {circleRegion(level.layout.spawn, 20, BoardMaterial::Grip)};
+    level.layout.materialRegions = {circleRegion(level.layout.spawn, 20, BoardMaterial::Gravel)};
     ride.reset(level);
     steps(ride, 48, {1, 0});
     expect(ride.frame().grassTrail.samples().empty(), "Gravel keeps no trail");

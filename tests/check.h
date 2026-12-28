@@ -3,9 +3,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <iterator>
 #include <source_location>
 #include <span>
+#include <string>
+#include <type_traits>
+#include <utility>
 namespace vt::checks
 {
 // One subject of a check program. Name it on the command line to run it alone.
@@ -30,6 +34,61 @@ inline void expect(bool condition, const char* message,
 inline bool near(float a, float b)
 {
     return std::abs(a - b) < 1e-4f;
+}
+
+struct Near
+{
+    double actual, expected;
+    double tolerance = 1e-4;
+};
+
+// All the numbers must match. A failure prints the ones that do not.
+inline void expectNear(std::initializer_list<Near> values, const char* message,
+                       std::source_location where = std::source_location::current())
+{
+    bool matches = true;
+    for (const auto& [actual, expected, tolerance] : values)
+        if (!(std::abs(actual - expected) < tolerance))
+        {
+            std::fprintf(stderr, "Expected %.9g, got %.9g\n", expected, actual);
+            matches = false;
+        }
+    expect(matches, message, where);
+}
+
+template <typename Value> std::string printed(const Value& value)
+{
+    if constexpr (std::is_enum_v<Value>)
+        return std::to_string(static_cast<long long>(value));
+    else if constexpr (std::is_arithmetic_v<Value>)
+    {
+        char text[32];
+        std::snprintf(text, sizeof text, "%.9g", static_cast<double>(value));
+        return text;
+    }
+    else if constexpr (requires { value.has_value(); })
+        return value ? printed(*value) : "nothing";
+    else if constexpr (requires { value.x + value.y; })
+        return "(" + printed(value.x) + ", " + printed(value.y) + ")";
+    else
+        return value;
+}
+
+// Compares numbers, enumerators, optional values, vectors in the plane or strings. A failure prints both.
+template <typename Actual, typename Expected>
+void expectEqual(const Actual& actual, const Expected& expected, const char* message,
+                 std::source_location where = std::source_location::current())
+{
+    bool equal = false;
+    if constexpr (std::is_integral_v<Actual> && std::is_integral_v<Expected>)
+        equal = std::cmp_equal(actual, expected);
+    else if constexpr (std::is_arithmetic_v<Actual> && std::is_arithmetic_v<Expected>)
+        equal = static_cast<double>(actual) == static_cast<double>(expected);
+    else
+        equal = actual == expected;
+    if (!equal)
+        std::fprintf(stderr, "Expected %s, got %s\n", printed(expected).c_str(), printed(actual).c_str());
+    expect(equal, message, where);
 }
 
 // Print the result and return the exit code of the program.

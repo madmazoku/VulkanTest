@@ -11,7 +11,8 @@ void lavaFallChecks()
     largeLevel.layout.holes.front().center.y -= .25f;
     const glm::vec2 start = startPlace(largeLevel.layout).center;
     BoardSimulation prototype(largeLevel);
-    expect(largeLevel.layout.halfSize == glm::vec2(8, 10), "The playable prototype uses the expanded board");
+    expectEqual(largeLevel.layout.halfSize, glm::vec2(8, 10),
+                "The playable prototype uses the expanded board");
     const auto firstHole = largeLevel.layout.holes.front();
     bool rolledOverLip = false;
     for (int i = 0; i < 300 && !prototype.frame().fall; ++i)
@@ -47,7 +48,7 @@ void lavaFallChecks()
         prototype.step({{}, 25});
         ++waiting;
     }
-    expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
+    expectEqual(waiting, 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
     const auto marks = prototype.frame().grassTrail.samples();
     expect(!marks.empty() && marks.back().tick < prototype.frame().tick,
            "The prints before the pit survive, and the stone of the start takes none");

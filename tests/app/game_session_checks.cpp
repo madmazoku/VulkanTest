@@ -65,19 +65,19 @@ void stepTimingChecks()
 {
     GameSession session(LevelDefinition{});
     session.advance(levelInput(), maxAngle, 2.5f * step, true);
-    expect(tick(session) == 2, "A long frame runs every whole step that fits");
+    expectEqual(tick(session), 2, "A long frame runs every whole step that fits");
     session.advance(levelInput(), maxAngle, .75f * step, true);
-    expect(tick(session) == 3, "The rest of a frame counts toward the next step");
+    expectEqual(tick(session), 3, "The rest of a frame counts toward the next step");
     session.advance(levelInput(), maxAngle, .5f * step, true);
-    expect(tick(session) == 3, "A short frame waits for a whole step");
+    expectEqual(tick(session), 3, "A short frame waits for a whole step");
 
     const auto tilt = [&] { return glm::length(session.simulation().frame().tiltRadians); };
     session.advance(tiltedInput(), maxAngle, step, true);
-    expect(near(tilt(), glm::radians(maxAngle)), "The input tilts the board");
+    expectNear({{tilt(), glm::radians(maxAngle)}}, "The input tilts the board");
     auto lostDevice = tiltedInput();
     lostDevice.available = false;
     session.advance(lostDevice, maxAngle, step, true);
-    expect(tilt() == 0, "An unavailable device levels the board");
+    expectEqual(tilt(), 0, "An unavailable device levels the board");
 }
 
 void jumpChecks()
@@ -120,7 +120,7 @@ void jumpChecks()
     auto interrupted = queued(pressing(Action::Hop));
     interrupted.dropPendingInput();
     interrupted.advance(levelInput(), maxAngle, .75f * step, true);
-    expect(tick(interrupted) == 0, "Dropping the input also forgets the unused time");
+    expectEqual(tick(interrupted), 0, "Dropping the input also forgets the unused time");
     expect(riseSpeed(interrupted) < .1f, "Dropping the input forgets the queued jump");
 }
 
@@ -143,7 +143,7 @@ void interpolationChecks()
     session.hold();
     expect(shownPosition(session) == ball(session).position, "A held session shows the current state");
     session.advance(levelInput(), maxAngle, .9f * step, true);
-    expect(tick(session) == after.tick, "A held session forgets the unused time");
+    expectEqual(tick(session), after.tick, "A held session forgets the unused time");
 }
 
 void respawnChecks()
@@ -266,7 +266,7 @@ void boardLoadingChecks()
                !session.fog().sameAttempt(fog),
            "An adopted board starts at rest and unexplored");
     session.advance(levelInput(), maxAngle, .75f * step, true);
-    expect(tick(session) == 0, "An adopted board forgets the unused time");
+    expectEqual(tick(session), 0, "An adopted board forgets the unused time");
 
     fog = session.fog();
     loader.start(session.simulation(), settings, 913);

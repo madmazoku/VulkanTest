@@ -3,7 +3,9 @@
 #include "level/altar_runes.h"
 #include "play/hold_trigger.h"
 #include "view/altar_sites.h"
+#include "view/garden_grid.h"
 #include "view/lava_flash.h"
+#include "view/lava_light.h"
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -168,7 +170,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.framebufferSize = {float(extent.width), float(extent.height)};
 
     scene.ballCenter = world.ball.position;
-    scene.ballRadius = ballAboveLava(world) ? ballRadius : 0.f;
+    scene.ballVisible = ballAboveLava(world);
     scene.ballColor = glm::convertSRGBToLinear(ball.color);
     scene.ballPanels = ball.panels;
     scene.ballRoughness = ball.roughness;

@@ -63,7 +63,7 @@ void checkpointPassingChecks()
         chargedOnPass |= heldObject(board.frame()).has_value();
     }
     expect(chargedOnPass && !board.frame().respawnObject && !heldObject(board.frame()) &&
-               board.frame().visitedCheckpointCount() == 0 && board.level().layout.checkpointCount() == 1,
+               board.frame().visitedCheckpointCount() == 0,
            "Leaving a checkpoint before the hold completes clears its progress");
     for (int i = 0; i < 480 && !heldObject(board.frame()); ++i)
         board.step({{-1, 0}, 25});
@@ -98,8 +98,8 @@ void checkpointSwitchingChecks()
         board.step({{1, 0}, 16});
     expect(showedProgress && firstActive && board.frame().respawnObject == 1 && board.frame().fall,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
-    expect(board.frame().visitedCheckpointCount() == 2 && board.level().layout.checkpointCount() == 2,
-           "Switching checkpoints remembers both captured points and counts only distinct visits");
+    expectEqual(board.frame().visitedCheckpointCount(), 2,
+                "Switching checkpoints remembers both captured points and counts only distinct visits");
     const auto checkpointDeathTicks = board.frame().runTicks();
     expect(board.frame().losses == 1 && board.frame().respawns == 0,
            "A death after a checkpoint counts immediately too");
@@ -111,8 +111,8 @@ void checkpointSwitchingChecks()
            "After the fall, the ball respawns at the most recently activated checkpoint");
     expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
            "Checkpoint respawn preserves the clock and accumulated losses");
-    expect(board.frame().visitedCheckpointCount() == 2,
-           "Checkpoint respawn preserves the visited checkpoints");
+    expectEqual(board.frame().visitedCheckpointCount(), 2,
+                "Checkpoint respawn preserves the visited checkpoints");
     bool reactivationProgress = false;
     for (int i = 0; i < 1200 && board.frame().respawnObject != 0; ++i)
     {

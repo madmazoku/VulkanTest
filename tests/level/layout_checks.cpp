@@ -19,7 +19,7 @@ void layoutChecks()
         expect(layout.layout.objects.size() == 4 &&
                    objectsOf<StartAltar>(layout.layout.objects).size() == 1 &&
                    objectsOf<GoalAltar>(layout.layout.objects).size() == 1 &&
-                   layout.layout.checkpointCount() == 2,
+                   objectsOf<CheckpointAltar>(layout.layout.objects).size() == 2,
                "Each seed has one start, one goal and two checkpoints");
         for (const auto& passage : layout.layout.maze->passages)
             for (const auto& hole : layout.layout.holes)

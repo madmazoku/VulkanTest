@@ -80,7 +80,7 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3
         // the wall's margin leaves bare soil across the whole pebble and its shadow.
         keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16 && clearOfAltar(center);
     }
-    SurfacePaint ground = SurfacePaint(blend.plainColor, vec2(0), mix(0.52, 0.91, blend.plainCoarseness), 0.0, 0.0);
+    SurfacePaint ground = SurfacePaint(blend.plainColor, vec2(0), groundRoughness(blend.plainCoarseness), 0.0, 0.0);
     if (blend.plain < 1.0) {
         SurfacePaint cover = gardenPaint(point, blend.edge, grad, detail, keepStone, blend.lawn, blend.gravel,
                                          soilSlope);

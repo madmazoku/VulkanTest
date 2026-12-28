@@ -152,16 +152,16 @@ void fogTimingChecks()
     FogClock fog;
     const auto initial = fog;
     fog.advance(3600, 0);
-    expect(fog.stepsSince(initial) == 0, "Zero forgetting preserves the explored map");
+    expectEqual(fog.stepsSince(initial), 0, "Zero forgetting preserves the explored map");
     fog.advance(0, 1);
-    expect(fog.stepsSince(initial) == 0, "Paused time does not age the map");
+    expectEqual(fog.stepsSince(initial), 0, "Paused time does not age the map");
     // With the default three-second half-life, progress starts well before the third second.
     FogClock normal;
     for (unsigned tick = 1; tick <= 360; ++tick)
     {
         normal.advance(BoardSimulation::stepSeconds, 1.f / 3);
-        expect(normal.stepsSince(initial) == tick * FogClock::stepsPerHalfLife / 360,
-               "Forgetting advances throughout the half-life");
+        expectEqual(normal.stepsSince(initial), tick * FogClock::stepsPerHalfLife / 360,
+                    "Forgetting advances throughout the half-life");
     }
     for (int fps : {30, 60, 120, 240})
     {
@@ -180,11 +180,11 @@ void fogTimingChecks()
     fog.advance(.25, 2);
     fog.advance(200, 0);
     fog.advance(1, .5f);
-    expect(fog.stepsSince(initial) == FogClock::stepsPerHalfLife,
-           "Changing speed only affects future game time");
+    expectEqual(fog.stepsSince(initial), FogClock::stepsPerHalfLife,
+                "Changing speed only affects future game time");
     const auto recent = fog;
     fog.advance(1000, 1);
-    expect(fog.stepsSince(recent) == FogClock::expired, "Old data expires without wrapping");
+    expectEqual(fog.stepsSince(recent), FogClock::expired, "Old data expires without wrapping");
     fog.advance(0, std::numeric_limits<float>::infinity());
     expect(fog.instant() && fog.stepsSince(fog) == FogClock::expired, "Instant needs no elapsed time");
     fog.advance(0, 0);
@@ -217,7 +217,7 @@ void invalidFogTimingChecks()
     fog.advance(1, -inf);
     expect(!fog.instant() && fog.stepsSince(last) == 0, "Invalid timing leaves the clock unchanged");
     fog.advance(1, 1);
-    expect(fog.stepsSince(last) == FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
+    expectEqual(fog.stepsSince(last), FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
     fog.advance(0, inf);
     fog.advance(-1, 0);
     expect(fog.instant(), "Invalid input cannot disable instant forgetting");
@@ -251,8 +251,8 @@ void openBoardChecks()
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, 0});
     const auto half = mesh.halfSize();
-    expect(std::abs(range(frame, {1, 0}) - half.x) < .0001 && std::abs(range(frame, {0, 1}) - half.y) < .0001,
-           "Pits, start hill, checkpoints and goal do not block the view");
+    expectNear({{range(frame, {1, 0}), half.x, .0001}, {range(frame, {0, 1}), half.y, .0001}},
+               "Pits, start hill, checkpoints and goal do not block the view");
     const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
     expect(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
            "The rounded inner corner blocks only the end of a diagonal sightline");
@@ -274,8 +274,8 @@ void wallJunctionChecks()
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({-2, 1});
-    expect(std::abs(range(frame, {1, 0}) - (2 - MazeLayout::halfWidth)) < .005,
-           "Stop at the near wall face, not at its centerline");
+    expectNear({{range(frame, {1, 0}), (2 - MazeLayout::halfWidth), .005}},
+               "Stop at the near wall face, not at its centerline");
     expect(range(frame, {1, 1.5}) > 2.5, "View opens beyond the rounded end");
     compare(mesh, frame, 2048);
     expect(visibility.update(mesh.wallOutline().front().a).polygon.empty(),
@@ -300,7 +300,7 @@ void narrowOpeningChecks()
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, -19});
-    expect(std::abs(range(frame, {0, 1}) - 39) < .001, "No range limit through a distant slit");
+    expectNear({{range(frame, {0, 1}), 39, .001}}, "No range limit through a distant slit");
     expect(range(frame, {.01, 1}) < 31, "The wall next to the slit still blocks sight");
     compare(mesh, frame, 2048);
 }

@@ -175,7 +175,7 @@ MaterialRegion gravelPatches(const LevelLayout& level, std::uint32_t seed)
             values[y * nodes + x] =
                 interpolate(samples, cell.x, cell.y, glm::vec2(p) / float(divisions) - glm::vec2(cell));
         }
-    MaterialRegion gravel{BoardMaterial::Grip, OutlineTracer(glm::ivec2(nodes), std::move(values)).trace()};
+    MaterialRegion gravel{BoardMaterial::Gravel, OutlineTracer(glm::ivec2(nodes), std::move(values)).trace()};
     for (auto& outline : gravel.contours)
         for (auto& point : outline)
             point = (point - float(margin)) * step - level.halfSize;

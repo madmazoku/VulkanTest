@@ -53,7 +53,7 @@ void uiInputChecks()
         return result;
     };
     const auto initial = frame(400, 400, false);
-    expect(initial.source == InputSource::Mouse, "first sampled source is the selected source");
+    expectEqual(initial.source, InputSource::Mouse, "first sampled source is the selected source");
     auto background = frame(400, 400, false);
     expect(io.WantCaptureMouse && std::abs(background.zoomDelta - 0.12f) < 1e-5f,
            "full-screen panel background passes wheel zoom despite WantCaptureMouse");
@@ -63,7 +63,7 @@ void uiInputChecks()
     drag.motion.xrel = 50;
     input.onEvent(drag);
     expect(frame(400, 400, false).tilt.x > 0, "short right drag is kept without a held ImGui mouse button");
-    expect(frame(20, 20, false).zoomDelta == 0, "interactive widget consumes wheel input");
+    expectEqual(frame(20, 20, false).zoomDelta, 0, "interactive widget consumes wheel input");
     SDL_Event click{};
     click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
     click.button.button = SDL_BUTTON_LEFT;
@@ -80,14 +80,14 @@ void uiInputChecks()
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
     input.onEvent(drag);
     const auto started = frame(400, 400, false);
-    expect(dragOwner == RightDragOwner::Input, "right drag starts on the background");
+    expectEqual(dragOwner, RightDragOwner::Input, "right drag starts on the background");
     input.onEvent(drag);
     const auto crossed = frame(20, 20, false);
     expect(crossed.tilt.x > started.tilt.x && crossed.zoomDelta == 0,
            "input-owned right drag crosses a widget while wheel stays captured");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     frame(400, 400, false);
-    expect(dragOwner == RightDragOwner::None, "release clears right-drag ownership");
+    expectEqual(dragOwner, RightDragOwner::None, "release clears right-drag ownership");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
     const auto uiStarted = frame(20, 20, false);
     input.onEvent(drag);
@@ -98,7 +98,8 @@ void uiInputChecks()
     input.onEvent(click);
     const auto popup = frame(400, 400, true);
     expect(popup.zoomDelta == 0 && !popup.pressed(Action::Hop), "open popup consumes wheel and hop");
-    expect(frame(400, 400, false, true).zoomDelta == 0, "popup selection/close frame still captures wheel");
+    expectEqual(frame(400, 400, false, true).zoomDelta, 0,
+                "popup selection/close frame still captures wheel");
 
     frame(400, 400, false);
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);

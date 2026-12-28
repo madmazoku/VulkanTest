@@ -26,14 +26,14 @@ void rollingRumbleChecks()
     active.deviceId = motion.id;
     LevelDefinition level;
     WorldFrame world;
-    world.floorContact = FloorContact{BoardMaterial::Smooth, 1.f};
+    world.floorContact = FloorContact{BoardMaterial::Lawn, 1.f};
     BallHaptics feedback;
     feedback.update(active, world, level.layout.materials, 0, 100);
     const auto smooth = motion.probe.high;
     check(smooth > 0 && stick.probe.high == 0, "rolling rumble reaches only the active pad");
     const int writes = motion.probe.pulses;
     active.source = InputSource::Stick;
-    world.floorContact->material = BoardMaterial::Grip;
+    world.floorContact->material = BoardMaterial::Gravel;
     feedback.update(active, world, level.layout.materials, 0, 101);
     check(motion.probe.pulses == writes,
           "a frame or strategy change on the same pad does not restart a pulse");
@@ -51,7 +51,7 @@ void rollingRumbleChecks()
     world.floorContact.reset();
     feedback.update(active, world, level.layout.materials, 0, 382);
     check(stick.probe.high == 0, "loss of floor contact cuts rumble");
-    world.floorContact = FloorContact{BoardMaterial::Grip, 1.f};
+    world.floorContact = FloorContact{BoardMaterial::Gravel, 1.f};
     feedback.update(active, world, level.layout.materials, 0, 383);
     world.floorContact->tangentialSpeed = 0;
     feedback.update(active, world, level.layout.materials, 0, 384);
@@ -88,7 +88,7 @@ void impactRumbleChecks()
     active.deviceId = stick.id;
     LevelDefinition level;
     WorldFrame world;
-    world.floorContact = FloorContact{BoardMaterial::Grip, 1.f};
+    world.floorContact = FloorContact{BoardMaterial::Gravel, 1.f};
     {
         BallHaptics feedback;
         feedback.update(active, world, level.layout.materials, 0, 389);
@@ -115,7 +115,7 @@ void impactRumbleChecks()
         feedback.stop();
         feedback.update(active, world, level.layout.materials, 0, 481);
         check(stick.probe.high == 0, "pause cuts a hit and resuming does not replay it");
-        world.floorContact = FloorContact{BoardMaterial::Grip, 1.f};
+        world.floorContact = FloorContact{BoardMaterial::Gravel, 1.f};
         feedback.update(active, world, level.layout.materials, 1.f, 500);
         feedback.update(active, world, level.layout.materials, 0, 541);
         check(stick.probe.low == 0 && stick.probe.high == 0,

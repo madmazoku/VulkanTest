@@ -21,16 +21,16 @@ void goalSettlingChecks()
         board.step({{}, 0});
         const auto& frame = board.frame();
         settled = frame.objects[0].hold > 0 ? settled + 1 : 0;
-        expect(std::abs(frame.objects[0].hold - float(settled) / goalDurationTicks) < 1e-6f,
-               "The finish ring must advance uniformly over 0.4 seconds of uninterrupted settling");
+        expectNear({{frame.objects[0].hold, float(settled) / goalDurationTicks, 1e-6}},
+                   "The finish ring must advance uniformly over 0.4 seconds of uninterrupted settling");
     }
     expect(settled == goalDurationTicks && board.frame().finished && board.frame().objects[0].hold == 1,
            "The goal must catch a slow ball after the full settling time");
     const auto completeTick = board.frame().tick;
     const auto completeRunTicks = board.frame().runTicks();
     steps(board, 100, {-1, 0});
-    expect(board.frame().tick == completeTick, "A completed board must stay settled");
-    expect(board.frame().runTicks() == completeRunTicks, "Victory freezes the run clock");
+    expectEqual(board.frame().tick, completeTick, "A completed board must stay settled");
+    expectEqual(board.frame().runTicks(), completeRunTicks, "Victory freezes the run clock");
     expect(board.frame().tiltRadians.x < 0, "A completed board must keep following the tilt command");
 }
 
@@ -67,7 +67,7 @@ void completedRunChecks()
            "A completed normal run retains its elapsed time");
     const auto finishedRunTicks = board.frame().runTicks();
     steps(board, 120);
-    expect(board.frame().runTicks() == finishedRunTicks, "A completed normal run keeps its result");
+    expectEqual(board.frame().runTicks(), finishedRunTicks, "A completed normal run keeps its result");
 }
 
 void cupEntryChecks()

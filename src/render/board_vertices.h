@@ -1,6 +1,6 @@
 #pragma once
 
-#include "view/visual_geometry.h"
+#include "view/board_vertex.h"
 #include <cstddef>
 #include <span>
 #include <vulkan/vulkan.h>

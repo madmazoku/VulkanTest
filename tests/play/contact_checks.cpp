@@ -19,7 +19,7 @@ LevelDefinition contactLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {12, 6};
-    level.layout.materialRegions = {circleRegion({0, 2}, 3, BoardMaterial::Grip)};
+    level.layout.materialRegions = {circleRegion({0, 2}, 3, BoardMaterial::Gravel)};
     return level;
 }
 
@@ -74,7 +74,7 @@ void spinDecayChecks()
         top.angularVelocity.z = 8;
         for (int tick = 0; tick < 120; ++tick)
             advanceBall(ice, frictionless.physics.ball, top, gravity, dt);
-        expect(top.angularVelocity.z == 8.f, "A frictionless contact conserves normal spin");
+        expectEqual(top.angularVelocity.z, 8.f, "A frictionless contact conserves normal spin");
     }
 }
 
@@ -109,14 +109,16 @@ void floorMaterialChecks()
         floor = advanceBall(plane, level.physics.ball, floorBall, gravity, dt).floor;
         grip = advanceBall(plane, level.physics.ball, gripBall, gravity, dt).floor;
     }
-    expect(floor && grip && floor->material == BoardMaterial::Smooth &&
-               grip->material == BoardMaterial::Grip &&
+    expect(floor && grip && floor->material == BoardMaterial::Lawn &&
+               grip->material == BoardMaterial::Gravel &&
                std::abs(floor->tangentialSpeed - floorBall.velocity.x) < 1e-5f &&
                std::abs(grip->tangentialSpeed - gripBall.velocity.x) < 1e-5f,
            "Floor contact reports the actual finish and speed along its surface");
-    expect(gripBall.velocity.x + .2f < floorBall.velocity.x, "The same ball slows more on the Grip region");
-    const auto pair = combineMaterials(level.physics.ball.material, level.layout.materials[1].contact);
-    const auto reverse = combineMaterials(level.layout.materials[1].contact, level.physics.ball.material);
+    expect(gripBall.velocity.x + .2f < floorBall.velocity.x, "The same ball slows more on gravel");
+    const auto pair = combineMaterials(level.physics.ball.material,
+                                       materialIn(level.layout.materials, BoardMaterial::Border).contact);
+    const auto reverse = combineMaterials(materialIn(level.layout.materials, BoardMaterial::Border).contact,
+                                          level.physics.ball.material);
     expect(std::abs(pair.restitution - .38f) < 1e-6f && pair.staticFriction == reverse.staticFriction &&
                pair.slidingFriction == reverse.slidingFriction && pair.restitution == reverse.restitution &&
                pair.rollingResistance == reverse.rollingResistance,
@@ -133,7 +135,7 @@ void floorMaterialChecks()
         if (contact && (crossed.empty() || crossed.back() != contact->material))
             crossed.push_back(contact->material);
     }
-    const auto lawn = BoardMaterial::Smooth, basalt = mixed.layout.materialRegions[0].material;
+    const auto lawn = BoardMaterial::Lawn, basalt = mixed.layout.materialRegions[0].material;
     expect(std::size_t(basalt) >= defaultMaterials().size() &&
                crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
            "The ball feels an added material exactly inside its contours");
@@ -143,7 +145,8 @@ void wallImpactChecks()
 {
     const auto level = contactLevel();
     const BoardMesh plane(level);
-    const auto pair = combineMaterials(level.physics.ball.material, level.layout.materials[1].contact);
+    const auto pair = combineMaterials(level.physics.ball.material,
+                                       materialIn(level.layout.materials, BoardMaterial::Border).contact);
     // Hit the wall obliquely in one step, then integrate the remaining fraction on the rebound.
     auto impact = rolling({10, 0, .42f}, {430, 7, 0});
     impact.angularVelocity = {0, 0, 2};
@@ -167,13 +170,13 @@ void wallImpactChecks()
     };
     const float headOn = wallImpact(level, {4, 0, 0});
     const float glancing = wallImpact(level, {1, std::sqrt(15.f), 0});
-    expect(std::abs(headOn - level.physics.ball.mass * 4 * (1 + pair.restitution)) < 1e-5f &&
-               std::abs(4 * glancing - headOn) < 1e-5f,
-           "At equal speed, wall impact impulse follows the normal velocity");
+    expectNear(
+        {{headOn, level.physics.ball.mass * 4 * (1 + pair.restitution), 1e-5}, {4 * glancing, headOn, 1e-5}},
+        "At equal speed, wall impact impulse follows the normal velocity");
     auto heavier = level;
     heavier.physics.ball.mass *= 2;
-    expect(std::abs(wallImpact(heavier, {4, 0, 0}) - 2 * headOn) < 1e-5f,
-           "A heavier sphere transfers proportionally more momentum");
+    expectNear({{wallImpact(heavier, {4, 0, 0}), 2 * headOn, 1e-5}},
+               "A heavier sphere transfers proportionally more momentum");
 }
 
 void steadyContactChecks()
@@ -184,14 +187,14 @@ void steadyContactChecks()
     const auto rebound = advanceBall(plane, level.physics.ball, landing, {}, dt);
     expect(!rebound.floor && rebound.impactImpulse > 0 && landing.velocity.z > 0,
            "A rebound reports impact even when the final pose is airborne");
-    expect(advanceBall(plane, level.physics.ball, landing, {}, dt).impactImpulse == 0,
-           "A step after rebound does not replay the collision");
+    expectEqual(advanceBall(plane, level.physics.ball, landing, {}, dt).impactImpulse, 0,
+                "A step after rebound does not replay the collision");
     auto pressed = rolling({level.layout.halfSize.x - ballRadius, 0, ballRadius}, {0, 0, 0});
     float pressingImpulse = 0;
     for (int i = 0; i < 120; ++i)
         pressingImpulse = std::max(
             pressingImpulse, advanceBall(plane, level.physics.ball, pressed, {3, 0, -9}, dt).impactImpulse);
-    expect(pressingImpulse == 0, "Sustained pressure against the floor and wall generates no impacts");
+    expectEqual(pressingImpulse, 0, "Sustained pressure against the floor and wall generates no impacts");
 
     auto alongWall = rolling({level.layout.halfSize.x - ballRadius, -3, ballRadius}, {0, 6, 0});
     float grazingImpulse = 0;
@@ -315,9 +318,8 @@ void floorSeamChecks()
     {
         advanceBall(smoothMesh, smoothLevel.physics.ball, smooth, gravity, dt);
         advanceBall(withSeams, level.physics.ball, tessellated, gravity, dt);
-        expect(std::abs(tessellated.velocity.z) < 1e-5f &&
-                   std::abs(tessellated.position.z - ballRadius) < 1e-5f,
-               "Crossing a coplanar seam never creates a vertical kick");
+        expectNear({{tessellated.velocity.z, 0, 1e-5}, {tessellated.position.z, ballRadius, 1e-5}},
+                   "Crossing a coplanar seam never creates a vertical kick");
     }
     expect(glm::distance(tessellated.position, smooth.position) < 1e-4f,
            "Flat motion is independent of the triangles used to tile the floor");

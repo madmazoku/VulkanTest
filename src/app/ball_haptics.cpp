@@ -160,7 +160,7 @@ void BallHaptics::playRolling(const std::optional<FloorContact>& contact, const 
                               Uint64 nowMs)
 {
     const float speed = contact ? contact->tangentialSpeed : 0.f;
-    const float grain = contact ? materials[static_cast<std::size_t>(contact->material)].grain : 0.f;
+    const float grain = contact ? materialIn(materials, contact->material).grain : 0.f;
     const float strength = .40f * grain * speed / (1.f + speed);
     if (strength < .01f)
     {

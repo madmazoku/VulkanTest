@@ -80,8 +80,8 @@ void meshChecks()
         expect(mesh.candidates({hole.center, 0}, {hole.center, 0}, .03f).empty(),
                "The center of an opening has no floor triangles");
     }
-    expect(std::abs(expectedArea - floorArea) < .002f,
-           "The floor area excludes exactly the four polygonal openings");
+    expectNear({{floorArea, expectedArea, .002}},
+               "The floor area excludes exactly the four polygonal openings");
     expect(!lipEdges.empty() &&
                std::includes(floorEdges.begin(), floorEdges.end(), lipEdges.begin(), lipEdges.end()),
            "The floor and bevel share indexed edges around each hole");
@@ -121,13 +121,13 @@ void meshChecks()
                "A query under the board can reach the open throat walls without hitting the floor");
     }
 
-    level.layout.materialRegions = {circleRegion({0, 0}, .9f, BoardMaterial::Grip),
+    level.layout.materialRegions = {circleRegion({0, 0}, .9f, BoardMaterial::Gravel),
                                     circleRegion({.6f, 0}, .10f, BoardMaterial::Border)};
     BoardSimulation board(level);
     const auto surface = board.mesh();
-    expect(surface->materialAt(BoardSurface::Floor, {0, -.25f, 0}) == BoardMaterial::Grip &&
-               surface->materialAt(BoardSurface::Floor, {0, .25f, 0}) == BoardMaterial::Grip &&
-               surface->materialAt(BoardSurface::Floor, {0, 1, 0}) == BoardMaterial::Smooth &&
+    expect(surface->materialAt(BoardSurface::Floor, {0, -.25f, 0}) == BoardMaterial::Gravel &&
+               surface->materialAt(BoardSurface::Floor, {0, .25f, 0}) == BoardMaterial::Gravel &&
+               surface->materialAt(BoardSurface::Floor, {0, 1, 0}) == BoardMaterial::Lawn &&
                surface->materialAt(BoardSurface::Floor, {.6f, 0, 0}) == BoardMaterial::Border,
            "Circle coverage crosses floor triangle edges and later regions override earlier ones");
     expect(surface->materialAt(BoardSurface::Frame, {0, -.25f, 1}) == BoardMaterial::Border &&

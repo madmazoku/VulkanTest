@@ -78,10 +78,10 @@ enum class BoardSurface : std::uint8_t
 // A place in LevelLayout::materials.
 enum class BoardMaterial : std::uint8_t
 {
-    Smooth,
+    Lawn,
     Border,
     Hole,
-    Grip,
+    Gravel,
     Cup,
     Stone // The slabs and arrows of the altars.
 };
@@ -92,14 +92,19 @@ inline SurfaceMaterials defaultMaterials()
 {
     using enum FloorCover;
     return {
-        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn, {1, 1, 1}, .0485926f},           // Smooth
+        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn, {1, 1, 1}, .0485926f},           // Lawn
         {{.10f, .07f, .010f, .475f}, .067f, false, Plain, {.23f, .38f, .45f}},          // Border
         {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},           // Hole
-        {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Grip
+        {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Gravel
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
         // Rolls like the lawn but keeps no trail. altar.glsl draws it with the carving of each altar.
         {{.65f, .45f, .020f, .25f}, .133f, false, Plain, {.42f, .41f, .40f}}, // Stone
     };
+}
+
+inline const SurfaceMaterial& materialIn(const SurfaceMaterials& table, BoardMaterial material)
+{
+    return table[static_cast<std::size_t>(material)];
 }
 
 struct TerrainSettings
@@ -128,7 +133,7 @@ struct PhysicsSettings
 // of the contours, so a contour within another one leaves an opening.
 struct MaterialRegion
 {
-    BoardMaterial material = BoardMaterial::Grip;
+    BoardMaterial material = BoardMaterial::Gravel;
     std::vector<std::vector<glm::vec2>> contours;
     bool operator==(const MaterialRegion&) const = default;
 };
@@ -161,9 +166,7 @@ struct LevelLayout
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
     SurfaceMaterials materials = defaultMaterials();
-    std::vector<MaterialRegion> materialRegions; // Later ones cover earlier ones. The rest is Smooth.
-
-    std::size_t checkpointCount() const;
+    std::vector<MaterialRegion> materialRegions; // Later ones cover earlier ones. The rest is lawn.
 
     // Mazes and objects are compared by identity: every generated layout owns new ones.
     bool operator==(const LevelLayout&) const = default;

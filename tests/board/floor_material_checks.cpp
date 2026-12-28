@@ -22,7 +22,7 @@ void regionShapeChecks()
     level.layout.materials.push_back({{}, .2f});
     const auto added = static_cast<BoardMaterial>(level.layout.materials.size() - 1);
     level.layout.materialRegions = {
-        {BoardMaterial::Grip, {corner, opening}}, {added, {stripe}}, {BoardMaterial::Smooth, {top}}};
+        {BoardMaterial::Gravel, {corner, opening}}, {added, {stripe}}, {BoardMaterial::Lawn, {top}}};
     for (int i = 0; i < 6; ++i)
         level.layout.materialRegions.push_back(circleRegion({3, -3.5f + .8f * i}, .3f, added));
     const MaterialMap map(level.layout);
@@ -33,7 +33,7 @@ void regionShapeChecks()
         {
             const auto p =
                 (glm::vec2(x + .37f, y + .63f) / glm::vec2(80, 100) * 2.f - 1.f) * level.layout.halfSize;
-            auto expected = BoardMaterial::Smooth;
+            auto expected = BoardMaterial::Lawn;
             float border = gpu::materialReach;
             for (const auto& region : level.layout.materialRegions)
             {
@@ -61,8 +61,8 @@ void regionShapeChecks()
     expect(compared > 3000 && same, "Regions of any shape and number cover the floor in their order");
     expect(measured, "The map measures the distance to the nearest border");
     const auto gravel = map.at({1.8f, -2.5f}), lawn = map.at({2.2f, -2.5f}), open = map.at({3.8f, 4.5f});
-    expect(gravel.material == BoardMaterial::Grip && gravel.neighbor == BoardMaterial::Smooth &&
-               lawn.material == BoardMaterial::Smooth && lawn.neighbor == BoardMaterial::Grip &&
+    expect(gravel.material == BoardMaterial::Gravel && gravel.neighbor == BoardMaterial::Lawn &&
+               lawn.material == BoardMaterial::Lawn && lawn.neighbor == BoardMaterial::Gravel &&
                std::abs(gravel.depth - .2f) < .001f && std::abs(lawn.depth - .2f) < .001f,
            "Both sides of a border know the other material and the distance to it");
     expect(open.neighbor == open.material && std::abs(open.depth - gpu::materialReach) < .001f,
@@ -70,19 +70,20 @@ void regionShapeChecks()
 
     const std::vector<glm::vec2> left{{-2, -2}, {0, -2}, {0, 2}, {-2, 2}};
     const std::vector<glm::vec2> right{{0, -2}, {2, -2}, {2, 2}, {0, 2}};
-    level.layout.materialRegions = {{BoardMaterial::Grip, {left}}, {added, {right}}};
+    level.layout.materialRegions = {{BoardMaterial::Gravel, {left}}, {added, {right}}};
     const MaterialMap touching(level.layout);
-    expect(touching.at({-.2f, 0}).neighbor == added && touching.at({.2f, 0}).neighbor == BoardMaterial::Grip,
+    expect(touching.at({-.2f, 0}).neighbor == added &&
+               touching.at({.2f, 0}).neighbor == BoardMaterial::Gravel,
            "Regions with a common side are neighbours without the ground between them");
     // The side runs through the nodes of the map, where the distance to it is zero.
     bool covered = true;
     for (int i = -30; i <= 30; ++i)
         for (const float x : {-.01f, 0.f, .01f})
-            covered &= touching.at({x, .06f * float(i)}).material != BoardMaterial::Smooth;
+            covered &= touching.at({x, .06f * float(i)}).material != BoardMaterial::Lawn;
     expect(covered, "The ground does not show between regions with a common side");
-    level.layout.materialRegions[1].material = BoardMaterial::Grip;
+    level.layout.materialRegions[1].material = BoardMaterial::Gravel;
     const MaterialMap joined(level.layout);
-    expect(joined.at({0, 0}).material == BoardMaterial::Grip && joined.at({0, 0}).depth > .4f,
+    expect(joined.at({0, 0}).material == BoardMaterial::Gravel && joined.at({0, 0}).depth > .4f,
            "A common side inside one material is not a border");
 }
 } // namespace
@@ -92,7 +93,7 @@ void floorMaterialMapChecks()
     regionShapeChecks();
     auto prototype = makePrototypeLevel();
     BoardSimulation board(prototype);
-    expect(board.mesh()->materialAt(BoardSurface::Floor, {-1.4f, -1, 0}) == BoardMaterial::Grip &&
+    expect(board.mesh()->materialAt(BoardSurface::Floor, {-1.4f, -1, 0}) == BoardMaterial::Gravel &&
                board.mesh()->materialAt(BoardSurface::Floor, {startPlace(prototype.layout).center, 0}) ==
                    BoardMaterial::Stone,
            "The starting layout has a repeatable comparison patch");
@@ -110,7 +111,7 @@ void floorMaterialMapChecks()
                 const float angle = .4f * float(i);
                 const float distance = altar.radius * altar.rim * (float(i) + .5f) / 65;
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
-                coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Grip;
+                coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Gravel;
                 const auto material = generated.materialAt(BoardSurface::Floor, {p, 0});
                 allStone &= material == BoardMaterial::Stone || material == BoardMaterial::Cup;
             }
@@ -147,7 +148,7 @@ void floorMaterialMapChecks()
                                 { return h.radius > 0 && glm::distance(p, h.center) < h.radius; }))
                     continue;
                 ++playable;
-                if (mesh->materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Grip)
+                if (mesh->materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Gravel)
                     ++rough;
             }
         const float fraction = float(rough) / playable;
@@ -169,15 +170,15 @@ void floorMaterialMapChecks()
                !std::ranges::equal(nodes, another.materialMap().nodes()),
            "Equal seeds outline the same patches and different seeds change them");
     auto overridden = layout;
-    overridden.layout.materialRegions.push_back(circleRegion({0, 0}, 40, BoardMaterial::Smooth));
+    overridden.layout.materialRegions.push_back(circleRegion({0, 0}, 40, BoardMaterial::Lawn));
     const BoardMesh overrideMesh(overridden);
     bool found = false;
     for (auto vertex : original.vertices())
-        if (original.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Grip)
+        if (original.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Gravel)
         {
             found = true;
-            expect(overrideMesh.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Smooth,
-                   "Later regions cover generated patches");
+            expectEqual(overrideMesh.materialAt(BoardSurface::Floor, vertex), BoardMaterial::Lawn,
+                        "Later regions cover generated patches");
             break;
         }
     expect(found, "The override test must actually find generated rough floor");

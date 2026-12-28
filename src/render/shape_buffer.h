@@ -2,7 +2,7 @@
 
 #include "render/vk/graphics_device.h"
 #include "render/vk/resources.h"
-#include "view/visual_geometry.h"
+#include "view/board_vertex.h"
 
 namespace vt
 {

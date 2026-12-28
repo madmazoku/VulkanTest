@@ -44,7 +44,7 @@ void finishEventChecks()
         if (events.has<RunFinished>())
             expect(board.frame().finished, "The finish is reported on the final tick");
     }
-    expect(all.count<RunFinished>() == 1, "A completed run reports the finish once");
+    expectEqual(all.count<RunFinished>(), 1, "A completed run reports the finish once");
 }
 
 void landingEventChecks()
@@ -84,7 +84,7 @@ void wallEventChecks()
     StepEvents all;
     for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
         all.append(board.step({{1, 0}, 25}));
-    expect(all.count<BallImpact>() == 1, "A ball rolling across the board hits the frame");
+    expectEqual(all.count<BallImpact>(), 1, "A ball rolling across the board hits the frame");
     all.each<BallImpact>(
         [](const BallImpact& impact)
         {
@@ -136,11 +136,11 @@ void containerChecks()
 
     int order = 0;
     events.each<ButtonPressed>([&](const ButtonPressed& press) { order = 10 * order + press.button; });
-    expect(order == 73, "Repeated events keep their order and data");
+    expectEqual(order, 73, "Repeated events keep their order and data");
     expect(events.count<BallImpact>() == 3 && strongestImpact(events) == 2 && !events.has<BallLost>(),
            "Every reader finds only the events it asks for");
 
-    expect(events.count<GameEvent>() == 5, "A reader that knows no classes sees every event");
+    expectEqual(events.count<GameEvent>(), 5, "A reader that knows no classes sees every event");
 }
 } // namespace
 

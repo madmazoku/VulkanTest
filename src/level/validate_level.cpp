@@ -84,7 +84,7 @@ void validateHoles(const LevelLayout& level)
         require(hole.radius * apothem > ballRadius + clearance, name + " is too narrow for the ball");
         for (std::size_t j = 0; j < i; ++j)
             require(glm::distance(hole.center, level.holes[j].center) >= hole.radius + level.holes[j].radius,
-                    name + " overlaps hole " + std::to_string(j));
+                    name + numbered(" overlaps hole", j));
     }
 }
 
@@ -127,34 +127,40 @@ bool overlaps(const FloorArea& a, const FloorArea& b)
     return distanceTo(a.axis, b.axis) < a.radius + b.radius;
 }
 
+struct OccupiedFloor
+{
+    FloorArea area;
+    std::size_t object;
+};
+
 // Every wall must leave room around the objects and holes for its rounded foot.
 void validateWalls(const LevelLayout& level, const MazeLayout& maze)
 {
-    std::vector<FloorArea> occupied;
-    for (const auto& object : level.objects)
-    {
-        const auto areas = footprint(*object);
-        occupied.insert(occupied.end(), areas.begin(), areas.end());
-    }
+    std::vector<OccupiedFloor> occupied;
+    for (std::size_t i = 0; i < level.objects.size(); ++i)
+        for (const auto& area : footprint(*level.objects[i]))
+            occupied.push_back({area, i});
     const auto finiteSegment = [](const MazeSegment& s) { return finite(s.a) && finite(s.b); };
-    if (!std::all_of(maze.passages.begin(), maze.passages.end(), finiteSegment))
-        throw BoardError("Invalid maze passage coordinates");
-    for (const auto& axis : maze.axes)
+    for (std::size_t i = 0; i < maze.passages.size(); ++i)
+        if (!finiteSegment(maze.passages[i]))
+            throw BoardError(numbered("Maze passage", i) + " has invalid coordinates");
+    for (std::size_t i = 0; i < maze.axes.size(); ++i)
     {
+        const auto& axis = maze.axes[i];
         if (!finiteSegment(axis))
-            throw BoardError("Invalid maze wall coordinates");
+            throw BoardError(numbered("Maze wall", i) + " has invalid coordinates");
         const auto blocked = [&](glm::vec2 center, float radius)
         { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
         const FloorArea wall{axis, MazeLayout::halfWidth + MazeLayout::fillet};
-        for (const auto& area : occupied)
+        for (const auto& [area, object] : occupied)
             if (overlaps(wall, area))
-                throw BoardError("A maze wall overlaps an object");
-        for (const auto& hole : level.holes)
-            if (blocked(hole.center, hole.radius))
-                throw BoardError("A maze wall overlaps a hole");
+                throw BoardError(numbered("Maze wall", i) + numbered(" overlaps object", object));
+        for (std::size_t j = 0; j < level.holes.size(); ++j)
+            if (blocked(level.holes[j].center, level.holes[j].radius))
+                throw BoardError(numbered("Maze wall", i) + numbered(" overlaps hole", j));
         const auto start = startPlace(level);
         if (blocked(start.center, std::max(start.radius, ballRadius)))
-            throw BoardError("A maze wall overlaps the start");
+            throw BoardError(numbered("Maze wall", i) + " overlaps the start");
     }
 }
 
@@ -167,7 +173,7 @@ void validateObjects(const LevelLayout& level)
         throw BoardError("The board has more than one goal altar");
     if (indicesOf<CheckpointAltar>(level.objects).size() > gpu::altarSiteCount - gpu::firstCheckpointSite)
         throw BoardError("Too many checkpoints to draw");
-    std::vector<FloorArea> occupied;
+    std::vector<OccupiedFloor> occupied;
     for (std::size_t i = 0; i < level.objects.size(); ++i)
     {
         require(bool(level.objects[i]), numbered("Object", i) + " is missing");
@@ -181,7 +187,7 @@ void validateObjects(const LevelLayout& level)
                     numbered("Object", i) + " has an invalid hold zone");
         }
         if (!finite(seat.center) || !std::isfinite(object.outerRadius()) || object.outerRadius() <= 0)
-            throw BoardError("Invalid board object");
+            throw BoardError(numbered("Object", i) + " needs a position and a positive size");
         for (const auto& part : object.parts())
             require(static_cast<std::size_t>(part.material) < level.materials.size(),
                     numbered("Object", i) + " uses an unknown material");
@@ -190,15 +196,16 @@ void validateObjects(const LevelLayout& level)
         {
             const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
             if (glm::any(glm::greaterThanEqual(extent, level.halfSize)))
-                throw BoardError("An object does not fit inside the frame");
-            for (const auto& hole : level.holes)
-                if (overlaps(area, FloorArea::disc(hole.center, hole.radius)))
-                    throw BoardError("An object overlaps a hole");
-            for (const auto& other : occupied)
+                throw BoardError(numbered("Object", i) + " does not fit inside the frame");
+            for (std::size_t j = 0; j < level.holes.size(); ++j)
+                if (overlaps(area, FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
+                    throw BoardError(numbered("Object", i) + numbered(" overlaps hole", j));
+            for (const auto& [other, owner] : occupied)
                 if (overlaps(area, other))
-                    throw BoardError("Objects overlap");
+                    throw BoardError(numbered("Object", i) + numbered(" overlaps object", owner));
         }
-        occupied.insert(occupied.end(), areas.begin(), areas.end());
+        for (const auto& area : areas)
+            occupied.push_back({area, i});
     }
 }
 } // namespace

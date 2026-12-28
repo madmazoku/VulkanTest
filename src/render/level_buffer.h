@@ -2,7 +2,7 @@
 
 #include "render/vk/graphics_device.h"
 #include "render/vk/staged_upload.h"
-#include "view/visual_geometry.h"
+#include "view/board_drawing.h"
 #include <array>
 #include <cstddef>
 #include <span>

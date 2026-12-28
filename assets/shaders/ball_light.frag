@@ -11,7 +11,7 @@ const float pi = 3.14159265;
 
 void main() {
     pixel = vec4(0.0);
-    if (scene.ballRadius <= 0.0 || scene.ballMetallic >= 1.0) return;
+    if (scene.ballVisible == 0 || scene.ballMetallic >= 1.0) return;
 
     // Each texel looks at the sphere from one board-space direction. The
     // slices sample R/d from 0 (distant disk) to 1 (contact point).
@@ -33,7 +33,7 @@ void main() {
         float c = sqrt((1.0 - r2) * (1.0 - r2 * ratio * ratio)) + r2 * ratio;
         float a = 2.39996323 * float(i); // Golden angle.
         vec3 n = axis * c + (east * cos(a) + north * sin(a)) * sqrt(max(0.0, 1.0 - c * c));
-        vec3 p = scene.ballCenter + scene.ballRadius * n;
+        vec3 p = scene.ballCenter + ballRadius * n;
         vec3 paint = football(mat3(scene.boardToBall) * n);
         vec4 field = textureLod(contactMap, boardUV(p.xy), 0.0);
         sum += diffuseSource(p, n, paint, ballContact(p, n, field));

@@ -27,7 +27,8 @@ RollMeasurement measureRolling(BoardSimulation& board)
     expect(travelTicks < 600, "The ball must reach the measuring line at a 10 degree tilt");
     const float coastStart = board.frame().ball.position.x;
     steps(board, 1200);
-    expect(glm::length(board.frame().ball.velocity) == 0, "The ball must come to rest on the measuring lane");
+    expectEqual(glm::length(board.frame().ball.velocity), 0,
+                "The ball must come to rest on the measuring lane");
     return {travelTicks, board.frame().ball.position.x - coastStart};
 }
 } // namespace
@@ -40,15 +41,15 @@ void physicsSettingsChecks()
     const auto defaults = lane.physics;
     BoardSimulation board(lane);
     board.step({{1, 0}, 1.9f});
-    expect(board.frame().ball.velocity.x == 0, "The default ball must stay put at 1.9 degrees");
+    expectEqual(board.frame().ball.velocity.x, 0, "The default ball must stay put at 1.9 degrees");
     board.step({{1, 0}, 2.1f});
     expect(board.frame().ball.velocity.x > 0, "The default ball must roll at 2.1 degrees");
 
     board.reset(lane);
     const auto reference = measureRolling(board);
-    expect(std::abs(reference.travelTicks * BoardSimulation::stepSeconds - 1.35f) < .015f &&
-               std::abs(reference.coastDistance - 2.964f) < .03f,
-           "The default material pair reproduces the measured 2A travel and coast");
+    expectNear({{reference.travelTicks * BoardSimulation::stepSeconds, 1.35f, .015},
+                {reference.coastDistance, 2.964f, .03}},
+               "The default material pair reproduces the measured 2A travel and coast");
     board.restartWithPhysics(defaults);
     const auto replay = measureRolling(board);
     expect(reference.travelTicks == replay.travelTicks && reference.coastDistance == replay.coastDistance,
@@ -104,7 +105,7 @@ void physicsSettingsChecks()
     for (std::uint32_t seed = 0; seed < 16; ++seed)
     {
         board.reset(makeRandomLevel(seed, settings));
-        expect(board.level().physics.ball.mass == settings.ball.mass, "New layouts retain the settings");
+        expectEqual(board.level().physics.ball.mass, settings.ball.mass, "New layouts retain the settings");
         const auto randomizedStart = startPlace(board.level().layout).center;
         board.restartWithPhysics(defaults);
         expect(startPlace(board.level().layout).center == randomizedStart &&

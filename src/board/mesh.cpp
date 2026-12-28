@@ -2,10 +2,7 @@
 #include "board/floor_mesh.h"
 #include "board/terrain_relief.h"
 #include "board/wall_mesh.h"
-#include <algorithm>
-#include <glm/common.hpp>
 #include <glm/geometric.hpp>
-#include <glm/vector_relational.hpp>
 #include <utility>
 
 namespace vt
@@ -44,7 +41,7 @@ float heightOfFloor(const TriangleGrid& grid, std::span<const glm::vec3> vertice
 BoardMaterial baseMaterial(BoardSurface surface)
 {
     if (surface == BoardSurface::Floor)
-        return BoardMaterial::Smooth;
+        return BoardMaterial::Lawn;
     if (surface == BoardSurface::Hole || surface == BoardSurface::Lava)
         return BoardMaterial::Hole;
     return BoardMaterial::Border;
@@ -109,37 +106,6 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
         if (const auto material = object->materialAt(point))
             return *material;
     return materialMap_.at(point).material;
-}
-
-bool BoardMesh::clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin) const
-{
-    const float reach = radius + MazeLayout::fillet;
-    if (glm::any(glm::greaterThanEqual(glm::abs(center) + reach, layout_.halfSize)))
-        return false;
-    for (const auto& hole : layout_.holes)
-        if (glm::distance(center, hole.center) <= hole.radius + radius)
-            return false;
-    for (const auto& object : layout_.objects)
-        if (glm::distance(center, object->seat().center) <= object->outerRadius() + radius)
-            return false;
-    const auto keepAway = [&](BoardMaterial material)
-    {
-        const auto cover = properties(material).cover;
-        return cover == FloorCover::Lawn ? -1.f : radius + (cover == FloorCover::Gravel ? gravelMargin : 0.f);
-    };
-    if (materialMap_.within(center, radius + gravelMargin, keepAway))
-        return false;
-    // The outline follows the upright face, including the curved ends. The foot
-    // reaches a further fillet radius into the lawn.
-    for (const auto& edge : wallOutline_)
-    {
-        if (center.y + reach < std::min(edge.a.y, edge.b.y) ||
-            center.y - reach > std::max(edge.a.y, edge.b.y))
-            continue;
-        if (distanceTo(center, edge) <= reach)
-            return false;
-    }
-    return true;
 }
 
 } // namespace vt
