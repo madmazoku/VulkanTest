@@ -97,10 +97,14 @@ void materialValueChecks()
 {
     expect(rejects([](auto& l) { l.layout.materials[0].contact.restitution = 1.1f; }),
            "Unbounded restitution must be rejected");
+    expect(rejects([](auto& l) { l.layout.materials[0].solidFinish = static_cast<SolidFinish>(99); }),
+           "A material needs a known solid finish");
     expect(rejects([](auto& l) { l.layout.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
     expect(rejects([](auto& l) { l.layout.materials[0].coarseness = -.1f; }), "Coarseness is a share");
     expect(rejects([](auto& l) { l.layout.materials[0].color.y = std::nanf(""); }), "A color must be valid");
     expect(rejects([](auto& l) { l.layout.materials.pop_back(); }), "A board needs all built-in materials");
+    expect(rejects([](auto& l) { l.layout.solidMaterials.partition = static_cast<BoardMaterial>(255); }),
+           "A solid face must use a material that exists on the board");
     const auto paveWith = [](std::size_t material)
     {
         return rejects(

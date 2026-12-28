@@ -27,6 +27,14 @@ SHARED_CONST int coverPlain = 0; // One color.
 SHARED_CONST int coverLawn = 1;
 SHARED_CONST int coverGravel = 2;
 
+// Optical profile on solid walls, independent of their geometry and contact properties.
+SHARED_CONST int solidPlain = 0;
+SHARED_CONST int solidMasonry = 1;
+SHARED_CONST float wallBaseRed = 0.23f;
+SHARED_CONST float wallBaseGreen = 0.38f;
+SHARED_CONST float wallBaseBlue = 0.45f;
+SHARED_CONST float defaultCoarseness = 0.333333333f;
+
 // Places of the altars in SceneData::altars. Checkpoint i takes firstCheckpointSite + i.
 SHARED_CONST int startSite = 0;
 SHARED_CONST int goalSite = 1;

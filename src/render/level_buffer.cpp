@@ -25,7 +25,7 @@ std::vector<gpu::MaterialLook> materialLooks(const BoardMesh& mesh)
         looks.push_back({glm::convertSRGBToLinear(material.color),
                          static_cast<int>(material.cover),
                          material.coarseness,
-                         0.f,
+                         static_cast<int>(material.solidFinish),
                          {}});
     looks.resize(gpu::materialCapacity); // The uniform block has a fixed size.
     return looks;
@@ -41,7 +41,7 @@ template <typename Value> std::byte* store(std::byte* target, std::span<const Va
 } // namespace
 
 LevelBuffer::LevelBuffer(const GraphicsDevice& gpu, const BoardDrawing& drawing)
-    : surfaces_(drawing.ranges), glow_(drawing.glow)
+    : surfaces_(drawing.ranges), batches_(drawing.batches), glow_(drawing.glow)
 {
     const auto& mesh = *drawing.mesh;
     const std::span nodes = mesh.materialMap().nodes();

@@ -80,19 +80,23 @@ void landingEventChecks()
 
 void wallEventChecks()
 {
-    BoardSimulation board((LevelDefinition()));
-    StepEvents all;
-    for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
-        all.append(board.step({{1, 0}, 25}));
-    expectEqual(all.count<BallImpact>(), 1, "A ball rolling across the board hits the frame");
-    all.each<BallImpact>(
-        [](const BallImpact& impact)
-        {
-            expect(impact.target.surface == BoardSurface::Frame &&
-                       impact.target.material == BoardMaterial::Border &&
-                       impact.target.owner.part == BoardPart::Wall,
-                   "An impact names the wall and its material");
-        });
+    for (const auto material : {BoardMaterial::Border, BoardMaterial::Stone})
+    {
+        LevelDefinition level;
+        level.layout.solidMaterials.frame = material;
+        BoardSimulation board(level);
+        StepEvents all;
+        for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
+            all.append(board.step({{1, 0}, 25}));
+        expectEqual(all.count<BallImpact>(), 1, "A ball rolling across the board hits the frame");
+        all.each<BallImpact>(
+            [material](const BallImpact& impact)
+            {
+                expect(impact.target.surface == BoardSurface::Frame && impact.target.material == material &&
+                           impact.target.owner.part == BoardPart::Wall,
+                       "An impact names the wall and its selected material");
+            });
+    }
 }
 
 void lossEventChecks()

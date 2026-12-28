@@ -33,6 +33,21 @@ void boardVisualChecks()
                 smooth |= glm::distance(normals[index], tri.normal) > .05f;
             }
     expect(unit && smooth, "Curved floor lighting uses shared unit normals independent of collision faces");
+    level.layout.solidMaterials.frame = BoardMaterial::Stone;
+    level.layout.solidMaterials.crown = BoardMaterial::Gravel;
+    const BoardDrawing painted(std::make_shared<BoardMesh>(level));
+    for (const auto& batch : painted.batches)
+    {
+        if (batch.surface == BoardSurface::Frame)
+            expectEqual(batch.material, BoardMaterial::Stone,
+                        "The frame keeps its chosen material in the draw batch");
+        if (batch.surface == BoardSurface::WallTop)
+            expectEqual(batch.material, BoardMaterial::Gravel, "The crown has an independent draw material");
+    }
+    for (const auto& triangle : painted.mesh->triangles())
+        if (triangle.surface == BoardSurface::Frame)
+            expectEqual(painted.mesh->materialAt(triangle, {}), BoardMaterial::Stone,
+                        "The physical face and its draw batch share the material");
     level.layout.holes = {};
     std::vector<BoardVertex> glow;
     appendLavaGlow(glow, level.layout.holes);

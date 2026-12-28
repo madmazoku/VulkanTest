@@ -233,7 +233,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
     // Floor, walls and ball write depth.
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, opaquePipeline_);
     if (!frame.view.skyOnly)
-        drawSurfaces(commands, *frame.drawing.mesh);
+        drawSurfaces(commands);
     shapes_.bindVertices(commands);
     if (!frame.view.skyOnly && ballAboveLava(world))
         drawRange(commands, shapes_.ball(),
@@ -251,15 +251,16 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
     drawBeacons(commands, frame);
 }
 
-void BoardRenderer::drawSurfaces(VkCommandBuffer commands, const BoardMesh& mesh) const
+void BoardRenderer::drawSurfaces(VkCommandBuffer commands) const
 {
     level_.bindVertices(commands);
     for (const auto surface : opaqueSurfaceOrder)
-        if (const auto range = level_.range(surface); range.count)
-            drawRange(commands, range, board_,
-                      {.mode = gpu::drawSurface,
-                       .color = {mesh.properties(baseMaterial(surface)).color, 1},
-                       .surface = static_cast<int>(surface)});
+        for (const auto& batch : level_.batches())
+            if (batch.surface == surface)
+                drawRange(commands, batch.range, board_,
+                          {.mode = gpu::drawSurface,
+                           .surface = static_cast<int>(surface),
+                           .material = static_cast<int>(batch.material)});
 }
 
 void BoardRenderer::drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const
@@ -296,7 +297,7 @@ void BoardRenderer::drawRange(VkCommandBuffer commands, BoardDrawRange range, co
                              .mode = paint.mode,
                              .surface = paint.surface,
                              .progress = paint.progress,
-                             .reserved = 0};
+                             .material = paint.material};
     vkCmdPushConstants(commands, layout_, drawStages, 0, sizeof(push), &push);
     vkCmdDraw(commands, range.count, 1, range.first, 0);
 }

@@ -51,7 +51,7 @@ class BoardRenderer
     void lightFromBall(VkCommandBuffer commands) const;
 
     // Steps of draw().
-    void drawSurfaces(VkCommandBuffer commands, const BoardMesh& mesh) const;
+    void drawSurfaces(VkCommandBuffer commands) const;
     void drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const;
     // How the main shader draws a range of vertices.
     struct Paint
@@ -60,6 +60,7 @@ class BoardRenderer
         glm::vec4 color{1}; // sRGB.
         int surface = -1;   // Only for drawSurface.
         float progress = 0; // Only for drawBeacon.
+        int material = 0;   // Only for drawSurface.
     };
     // The vertices must be bound.
     void drawRange(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& model,

@@ -86,7 +86,7 @@ struct MaterialLook
     vec3 color; // Linear. The color of a plain cover or the tint of gravel.
     int cover;  // One of the cover constants.
     float coarseness;
-    float reserved0;
+    int solidFinish; // One of the solid material profiles.
     vec2 reserved1;
 };
 
@@ -209,7 +209,7 @@ struct DrawData
     int mode;       // One of the draw constants.
     int surface;    // One of the surface constants, only for drawSurface.
     float progress; // Capture fraction [0..1] for drawBeacon.
-    float reserved;
+    int material;   // Material table index for drawSurface.
 };
 
 struct HeatData
@@ -272,7 +272,8 @@ VT_ALIGNED(SceneData, trailCount);
 VT_ALIGNED(SceneData, trailBounds);
 VT_ALIGNED(SceneData, trailPoints);
 static_assert(offsetof(SceneData, meteorHead) % 8 == 0 && offsetof(SceneData, ballLightSize) % 8 == 0 &&
-              offsetof(DrawData, progress) == 88);
+              offsetof(DrawData, progress) == 88 && offsetof(DrawData, material) == 92 &&
+              offsetof(MaterialLook, solidFinish) == 20);
 VT_ALIGNED(HeatData, sight);
 VT_ALIGNED(HeatData, mouth);
 VT_ALIGNED(HeatData, rise);

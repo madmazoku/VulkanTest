@@ -16,16 +16,27 @@ std::uint32_t MeshBuilder::index(glm::vec3 position)
 
 void MeshBuilder::triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c)
 {
+    triangle({surface, materials.forSurface(surface)}, a, b, c);
+}
+
+void MeshBuilder::triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c)
+{
     const auto cross = glm::cross(b - a, c - a);
     const float area = glm::length(cross);
     if (area > 0)
-        triangles.push_back({{index(a), index(b), index(c)}, cross / area, surface, owner});
+        triangles.push_back(
+            {{index(a), index(b), index(c)}, cross / area, style.surface, owner, style.material});
 }
 
 void MeshBuilder::quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
 {
-    triangle(surface, a, b, c);
-    triangle(surface, a, c, d);
+    quad({surface, materials.forSurface(surface)}, a, b, c, d);
+}
+
+void MeshBuilder::quad(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
+{
+    triangle(style, a, b, c);
+    triangle(style, a, c, d);
 }
 
 // A sphere can touch a face or wrap around an exposed edge. Interior seams and

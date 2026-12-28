@@ -10,6 +10,7 @@
 #include <glm/vec3.hpp>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <vector>
 
 namespace vt
@@ -32,6 +33,12 @@ enum class FloorCover : std::uint8_t
     Gravel = gpu::coverGravel
 };
 
+enum class SolidFinish : std::uint8_t
+{
+    Plain = gpu::solidPlain,
+    Masonry = gpu::solidMasonry
+};
+
 // What a surface of the board is made of, for the ball, the hand and the eye. The shaders take the look
 // of the floor from here and never derive it from the contact. Two kinds of the same covering are two of
 // these.
@@ -42,7 +49,8 @@ struct SurfaceMaterial
     bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
     FloorCover cover = FloorCover::Plain;
     glm::vec3 color{1}; // In sRGB. Paints a plain cover and the sides of a pit, tints the stones of gravel.
-    float coarseness = 1.f / 3; // From 0, smooth and glossy, to 1, coarse and matte. Only for the look.
+    float coarseness = gpu::defaultCoarseness; // Smooth and glossy (0) to coarse and matte (1).
+    SolidFinish solidFinish = SolidFinish::Plain;
     bool operator==(const SurfaceMaterial&) const = default;
 };
 
@@ -86,14 +94,53 @@ enum class BoardMaterial : std::uint8_t
     Stone // The slabs and arrows of the altars.
 };
 
+// Defaults for geometry builders. Individual faces can use other materials.
+struct SolidMaterialIds
+{
+    BoardMaterial frame = BoardMaterial::Border;
+    BoardMaterial partition = BoardMaterial::Border;
+    BoardMaterial crown = BoardMaterial::Border;
+    BoardMaterial shaft = BoardMaterial::Hole;
+    BoardMaterial lava = BoardMaterial::Hole;
+
+    BoardMaterial forSurface(BoardSurface surface) const
+    {
+        switch (surface)
+        {
+        case BoardSurface::Floor:
+            return BoardMaterial::Lawn; // The actual material comes from the floor map.
+        case BoardSurface::Frame:
+            return frame;
+        case BoardSurface::InnerWall:
+            return partition;
+        case BoardSurface::WallTop:
+            return crown;
+        case BoardSurface::Hole:
+            return shaft;
+        case BoardSurface::Lava:
+            return lava;
+        case BoardSurface::Count:
+            break;
+        }
+        throw std::invalid_argument("Unknown board surface");
+    }
+    bool operator==(const SolidMaterialIds&) const = default;
+};
+
 // The table of a board. BoardMaterial numbers its first entries, a board can add more.
 using SurfaceMaterials = std::vector<SurfaceMaterial>;
 inline SurfaceMaterials defaultMaterials()
 {
     using enum FloorCover;
     return {
-        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn, {1, 1, 1}, .0485926f},           // Lawn
-        {{.10f, .07f, .010f, .475f}, .067f, false, Plain, {.23f, .38f, .45f}},          // Border
+        {{.65f, .45f, .020f, .25f}, .133f, true, Lawn, {1, 1, 1}, .0485926f}, // Lawn
+        {{.10f, .07f, .010f, .475f},
+         .067f,
+         false,
+         Plain,
+         {gpu::wallBaseRed, gpu::wallBaseGreen, gpu::wallBaseBlue},
+         gpu::defaultCoarseness,
+         SolidFinish::Masonry},                                                         // Border
         {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},           // Hole
         {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Gravel
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
@@ -166,6 +213,7 @@ struct LevelLayout
     std::optional<std::uint32_t> floorPatternSeed;
     std::vector<BoardHole> holes;
     SurfaceMaterials materials = defaultMaterials();
+    SolidMaterialIds solidMaterials{};
     std::vector<MaterialRegion> materialRegions; // Later ones cover earlier ones. The rest is lawn.
 
     // Mazes and objects are compared by identity: every generated layout owns new ones.

@@ -12,6 +12,13 @@
 
 namespace vt
 {
+struct SurfaceBatch
+{
+    BoardSurface surface;
+    BoardMaterial material;
+    BoardDrawRange range;
+};
+
 // Everything drawn on a board that stays the same while its mesh does.
 struct BoardDrawing
 {
@@ -20,6 +27,7 @@ struct BoardDrawing
     GardenGrid garden;
     AltarLayout altars;
     std::array<BoardDrawRange, static_cast<std::size_t>(BoardSurface::Count)> ranges{};
+    std::vector<SurfaceBatch> batches;
     BoardDrawRange glow{};
     std::vector<BoardVertex> vertices;
     std::vector<HeatSource> heatSources;

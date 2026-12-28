@@ -43,21 +43,16 @@ std::optional<float> heightOfFloor(const TriangleGrid& grid, std::span<const glm
 }
 } // namespace
 
-BoardMaterial baseMaterial(BoardSurface surface)
-{
-    if (surface == BoardSurface::Floor)
-        return BoardMaterial::Lawn;
-    if (surface == BoardSurface::Hole || surface == BoardSurface::Lava)
-        return BoardMaterial::Hole;
-    return BoardMaterial::Border;
-}
-
 BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     : layout_(layout), terrain_(terrain), materialMap_(layout), grid_(layout.halfSize + boardWallThickness)
 {
     altars_ = objectsOf<Altar>(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
-    MeshBuilder floor{vertices_, triangles_, {}};
+    MeshBuilder floor{.vertices = vertices_,
+                      .triangles = triangles_,
+                      .indices = {},
+                      .owner = {},
+                      .materials = layout.solidMaterials};
     buildFloor(floor, layout, terrain, seats);
 
     // The walls stand on the finished floor. Find it by its own grid, because the triangles under
@@ -147,7 +142,7 @@ glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals
 BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) const
 {
     if (surface != BoardSurface::Floor)
-        return baseMaterial(surface);
+        return layout_.solidMaterials.forSurface(surface);
     const glm::vec2 point(position);
     // Objects hide the ground. floor_paint.glsl draws the same priority.
     for (const auto* altar : altars_)

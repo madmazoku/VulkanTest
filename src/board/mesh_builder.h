@@ -27,12 +27,19 @@ struct MeshOwner
     bool operator==(const MeshOwner&) const = default;
 };
 
+struct SurfaceStyle
+{
+    BoardSurface surface;
+    BoardMaterial material;
+};
+
 struct BoardMeshTriangle
 {
     std::array<std::uint32_t, 3> vertices;
     glm::vec3 normal;
     BoardSurface surface;
     MeshOwner owner;
+    BoardMaterial material;
     std::array<bool, 3> exposedEdges{}; // Open boundaries and convex creases for sphere sweeps.
 };
 
@@ -52,11 +59,14 @@ struct MeshBuilder
     std::vector<BoardMeshTriangle>& triangles;
     std::unordered_map<glm::vec3, std::uint32_t, PointHash> indices;
     MeshOwner owner{}; // Of the triangles added next.
+    SolidMaterialIds materials{};
 
     std::uint32_t index(glm::vec3 position);
     // Skips triangles without an area.
     void triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c);
+    void triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c);
     void quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d);
+    void quad(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d);
 };
 
 // Fills BoardMeshTriangle::exposedEdges once all triangles are in place.

@@ -11,8 +11,6 @@ namespace vt
 
 class Altar;
 
-BoardMaterial baseMaterial(BoardSurface surface);
-
 class BoardMesh
 {
   public:
@@ -96,8 +94,14 @@ class BoardMesh
         return layout_.floorPatternSeed;
     }
 
-    // Walls and holes have one material all over. On the floor objects cover the regions.
+    // The layout default for solids; the actual face can specify another material.
+    // Floor material comes from the shared map and carved objects.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
+    BoardMaterial materialAt(const BoardMeshTriangle& triangle, glm::vec3 position) const
+    {
+        return triangle.surface == BoardSurface::Floor ? materialAt(triangle.surface, position)
+                                                       : triangle.material;
+    }
     const SurfaceMaterial& properties(BoardMaterial material) const
     {
         return materialIn(layout_.materials, material);

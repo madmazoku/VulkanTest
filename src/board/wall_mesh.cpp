@@ -216,7 +216,11 @@ WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
                     const FloorHeight& floorHeight)
 {
     const auto footprint = buildWallFootprint(level, terrain);
-    MeshBuilder mesh{vertices, triangles, {}};
+    MeshBuilder mesh{.vertices = vertices,
+                     .triangles = triangles,
+                     .indices = {},
+                     .owner = {},
+                     .materials = level.solidMaterials};
     mesh.owner = {BoardPart::Wall};
     mesh.indices.reserve(footprint.top.size() * 2);
     WallBuilder builder(level, std::move(mesh), floorHeight);

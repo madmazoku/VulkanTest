@@ -35,6 +35,10 @@ class LevelBuffer
     {
         return surfaces_;
     }
+    std::span<const SurfaceBatch> batches() const
+    {
+        return batches_;
+    }
     BoardDrawRange glow() const
     {
         return glow_;
@@ -50,6 +54,7 @@ class LevelBuffer
     boardvk::StagedUpload upload_;
     Block materialMap_, materialLooks_, garden_, lavaLights_, vertices_;
     std::array<BoardDrawRange, static_cast<std::size_t>(BoardSurface::Count)> surfaces_{};
+    std::vector<SurfaceBatch> batches_;
     BoardDrawRange glow_{};
 };
 } // namespace vt

@@ -73,7 +73,7 @@ vec3 shadePitShaft(Fragment f, float cracks) {
 vec3 shadeWall(Fragment f, int surface) {
     float coating = floorCoating(surface);
     BoardFinish finish = groundFinish(f, surface, coating);
-    addMasonry(finish, f, coating);
+    addWallFinish(finish, f, coating);
     return lightFinish(finish, f, normalize(localDirection), receiverWall, 0.0);
 }
 

@@ -65,14 +65,16 @@ BoardFinish groundFinish(Fragment f, int surface, float coating) {
     bool shaft = surface == surfaceHole;
     bool openFloor = surface == surfaceFloor;
     bool wall = !shaft && !openFloor;
-    SurfacePaint paint = SurfacePaint(draw.color.rgb, vec2(0), 0.65, 0.0, 0.0);
+    MaterialLook solid = materials.looks[draw.material];
+    SurfacePaint paint = SurfacePaint(solid.color, vec2(0), groundRoughness(solid.coarseness), 0.0, 0.0);
     vec3 markerEmission = vec3(0.0);
     if (coating > 0.0) {
         paint = floorPaint(openFloor ? materialPoint : localPosition.xy, openFloor, f.groundGrad, true,
                            localDirection, f.eye, markerEmission);
         if (wall) bankPaint(paint, f.footprint);
     }
-    float roughness = shaft ? mix(0.88, paint.roughness, coating) : paint.roughness;
+    float shaftRoughness = clamp(0.88 + 0.30 * (solid.coarseness - defaultCoarseness), 0.05, 1.0);
+    float roughness = shaft ? mix(shaftRoughness, paint.roughness, coating) : paint.roughness;
     BoardFinish finish = plainFinish(f, OpticalMaterial(paint.color, roughness, 0.0, markerEmission));
     finish.normal = normalize(finish.normal - mat3(draw.model) * vec3(paint.slope, 0) * (shaft ? coating : 1.0));
     if (coating > 0.0) {
@@ -83,14 +85,20 @@ BoardFinish groundFinish(Fragment f, int surface, float coating) {
     return finish;
 }
 
-// Lay the stones of a wall over the part that its bank leaves bare.
-void addMasonry(inout BoardFinish finish, Fragment f, float coating) {
+// Lay the selected solid material over the part that its bank leaves bare.
+void addWallFinish(inout BoardFinish finish, Fragment f, float coating) {
     if (coating >= 1.0) return;
-    vec3 rockColor, rockNormal = f.smoothNormal;
-    float rockRoughness;
-    mat3 toBoard = mat3(scene.worldToBoard);
-    masonry(localPosition, normalize(localDirection), toBoard * f.eye, toBoard * f.light,
-            f.footprint, coating, rockColor, rockNormal, rockRoughness, finish.wallShading);
+    MaterialLook solid = materials.looks[draw.material];
+    vec3 rockColor = solid.color, rockNormal = f.smoothNormal;
+    float rockRoughness = groundRoughness(solid.coarseness);
+    if (solid.solidFinish == solidMasonry) {
+        mat3 toBoard = mat3(scene.worldToBoard);
+        masonry(localPosition, normalize(localDirection), toBoard * f.eye, toBoard * f.light,
+                f.footprint, coating, rockColor, rockNormal, rockRoughness, finish.wallShading);
+        // The established stone palette corresponds to the default wall tint.
+        rockColor *= solid.color / linearRgb(vec3(wallBaseRed, wallBaseGreen, wallBaseBlue));
+        rockRoughness = clamp(rockRoughness + 0.30 * (solid.coarseness - defaultCoarseness), 0.05, 1.0);
+    }
     finish.material.baseColor = mix(rockColor, finish.material.baseColor, coating);
     finish.material.roughness = mix(rockRoughness, finish.material.roughness, coating);
     finish.normal = normalize(mix(rockNormal, finish.normal, coating));

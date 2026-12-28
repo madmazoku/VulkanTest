@@ -67,6 +67,8 @@ void validateMaterials(const SurfaceMaterials& materials)
         require(material.cover == FloorCover::Plain || material.cover == FloorCover::Lawn ||
                     material.cover == FloorCover::Gravel,
                 name + ": unknown floor cover");
+        require(material.solidFinish == SolidFinish::Plain || material.solidFinish == SolidFinish::Masonry,
+                name + ": unknown solid finish");
         require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");
         require(within(material.coarseness, 0, 1), name + ": coarseness must be between 0 and 1");
         for (int channel = 0; channel < 3; ++channel)
@@ -272,6 +274,10 @@ void validateLevel(const LevelDefinition& level)
     validateContact(physics.ball.material, "The ball");
     validateTerrain(physics.terrain);
     validateMaterials(layout.materials);
+    for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop,
+                               BoardSurface::Hole, BoardSurface::Lava})
+        require(static_cast<std::size_t>(layout.solidMaterials.forSurface(surface)) < layout.materials.size(),
+                "A solid surface uses an unknown material");
     validateHoles(layout);
     validateRegions(layout);
 }

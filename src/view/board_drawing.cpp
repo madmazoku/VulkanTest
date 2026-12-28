@@ -9,14 +9,28 @@ namespace vt
 BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
 {
+    // Surface ranges serve geometry-only passes; their subranges serve the material pass.
+    std::array<std::array<std::uint32_t, gpu::materialCapacity>,
+               static_cast<std::size_t>(BoardSurface::Count)>
+        cursor{};
     for (const auto& tri : mesh->triangles())
-        ranges[static_cast<size_t>(tri.surface)].count += 3;
-    std::array<std::uint32_t, static_cast<size_t>(BoardSurface::Count)> cursor;
+        cursor[static_cast<std::size_t>(tri.surface)][static_cast<std::size_t>(tri.material)] += 3;
     std::uint32_t total = 0;
-    for (size_t i = 0; i < ranges.size(); ++i)
+    for (std::size_t surface = 0; surface < cursor.size(); ++surface)
     {
-        ranges[i].first = cursor[i] = total;
-        total += ranges[i].count;
+        const auto first = total;
+        for (std::size_t material = 0; material < cursor[surface].size(); ++material)
+        {
+            auto& count = cursor[surface][material];
+            if (!count)
+                continue;
+            batches.push_back(
+                {static_cast<BoardSurface>(surface), static_cast<BoardMaterial>(material), {total, count}});
+            const auto end = total + count;
+            count = total;
+            total = end;
+        }
+        ranges[surface] = {first, total - first};
     }
     vertices.resize(total);
     const auto normals = floorShadingNormals(*mesh);
@@ -26,7 +40,7 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     for (const auto& tri : mesh->triangles())
     {
         const auto surface = tri.surface;
-        auto& next = cursor[static_cast<size_t>(surface)];
+        auto& next = cursor[static_cast<std::size_t>(surface)][static_cast<std::size_t>(tri.material)];
         for (auto index : tri.vertices)
         {
             const auto point = mesh->vertices()[index];
