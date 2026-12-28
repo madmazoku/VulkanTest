@@ -11,7 +11,7 @@ vec3 displayRgb(vec3 linear) {
                lessThanEqual(linear, vec3(0.0031308)));
 }
 
-// Fit bright reflections into the SDR scene attachment without clipping
+// Fit bright reflections and bloom into the SDR output without clipping
 // individual channels. Values below the shoulder retain their original exposure.
 vec3 compressHighlight(vec3 color) {
     const float knee = 0.8;

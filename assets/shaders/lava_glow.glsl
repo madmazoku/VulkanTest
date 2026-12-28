@@ -21,7 +21,7 @@ float impactGlow(vec2 xy) {
 vec4 crackLight(vec2 xy, vec2 uv, float aa) {
     float heat = lavaHeat(xy);
     float flash = impactGlow(xy);
-    // Push hot molten cracks into HDR so thin lines survive the half-res bloom downsample.
+    // Push hot molten cracks into HDR so thin lines survive the quarter-resolution bloom.
     vec3 ember = mix(vec3(0.14, 0.003, 0.001), vec3(2.8, 0.36, 0.02), heat);
     if (uv.y < 0.0) {
         float d = abs(uv.x);
