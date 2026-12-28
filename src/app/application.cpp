@@ -374,7 +374,9 @@ void Application::playFrame(Uint64 now, float seconds)
     const InputFrame input = pollInput(commands, hasFocus, seconds);
     if (input.pressed(Action::Quit))
         running_ = false;
-    const bool toggledMenu = commands.toggle || input.pressed(Action::Settings);
+    // Without its device the ball would roll on by itself, so stop at the menu.
+    const bool pauseForLostDevice = input_.takeDeviceLoss() && !menu_.open();
+    const bool toggledMenu = pauseForLostDevice || commands.toggle || input.pressed(Action::Settings);
     if (toggledMenu)
     {
         menu_.toggle();

@@ -89,8 +89,10 @@ void strategyReplacementChecks()
                   frame.boardAcceleration == Vec3(0),
               "only active strategy is calibrated");
         const int oldFrames = first->frames;
+        check(!input.takeDeviceLoss(), "a working device is not lost");
         first->attached = false;
         frame = input.poll(0.016f);
+        check(input.takeDeviceLoss() && !input.takeDeviceLoss(), "the loss of a device is reported once");
         check(selections == 2 && first->destroyed == 1 && frame.source == InputSource::Mouse,
               "disconnect destroys old strategy and selects replacement");
         input.onEvent(event);

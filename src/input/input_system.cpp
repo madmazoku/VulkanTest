@@ -114,6 +114,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
         strategy_.reset();
         requested_.reset();
         strategy_ = activateAuto();
+        deviceLost_ = true;
     }
 
     InputFrame frame = strategy_->getFrame({deltaSeconds, maxAngleDegrees_, context});

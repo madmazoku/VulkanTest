@@ -2,6 +2,7 @@
 
 #include "input/input_strategy.h"
 #include <optional>
+#include <utility>
 
 namespace vt
 {
@@ -27,6 +28,11 @@ class InputSystem
     void discardPending();
     InputFrame poll(float deltaSeconds, InputContext context = {});
     void trigger(Action action);
+    // True once after the active device was disconnected and poll() chose another source.
+    bool takeDeviceLoss()
+    {
+        return std::exchange(deviceLost_, false);
+    }
     void addZoom(float delta);
     const MotionDiagnostics& diagnostics() const;
 
@@ -45,6 +51,7 @@ class InputSystem
     std::unique_ptr<IInputStrategy> strategy_;
     ActionFlags uiPresses_{};
     float uiZoom_ = 0;
+    bool deviceLost_ = false;
     MotionDiagnostics noSensors_;
 };
 
