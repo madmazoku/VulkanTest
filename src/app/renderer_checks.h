@@ -37,6 +37,10 @@ class RendererChecks
     // Moves to the next frame and prepares its board. The caller changes the renderer as asked.
     Lifecycle finishFrame(GameSession& session, BoardLoader& loader, SDL_Window* window);
     bool finished() const;
+    unsigned frameNumber() const
+    {
+        return frame_;
+    }
 
   private:
     std::string captureDirectory_;

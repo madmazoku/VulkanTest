@@ -98,7 +98,7 @@ Application::Application(SDL_Window* window, const LaunchOptions& options, Rende
     view_.heatHaze = options_.heatHaze;
 }
 
-void Application::run()
+bool Application::run()
 {
     lastFrameNs_ = SDL_GetTicksNS();
     while (running_)
@@ -107,6 +107,13 @@ void Application::run()
         if (running_)
             runFrame();
     }
+    if (checks_ && !checks_->finished())
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks interrupted at frame %u",
+                     checks_->frameNumber());
+        return false;
+    }
+    return true;
 }
 
 void Application::handleEvents()
@@ -408,6 +415,13 @@ void Application::playFrame(Uint64 now, float seconds)
     }
 
     const bool presented = drawBoard(visible);
+    if (checks_ && !presented)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %u",
+                     checks_->frameNumber());
+        running_ = false;
+        return;
+    }
     if (!presented)
         frameTimings_.reset();
     else if (measuring)

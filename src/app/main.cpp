@@ -13,7 +13,8 @@ enum ExitCode
     Success = 0,
     Failure = 1,
     ValidationErrors = 2,
-    ValidationUnavailable = 3
+    ValidationUnavailable = 3,
+    ChecksIncomplete = 4
 };
 
 void setSdlHints()
@@ -29,9 +30,10 @@ void setSdlHints()
 ExitCode play(SDL_Window* window, const LaunchOptions& options)
 {
     Renderer renderer;
+    bool completed;
     {
         Application application(window, options, renderer);
-        application.run();
+        completed = application.run();
     }
     const bool validated = renderer.validated();
     renderer.shutdown();
@@ -41,6 +43,8 @@ ExitCode play(SDL_Window* window, const LaunchOptions& options)
                      "Renderer checks need a Debug build and the Vulkan validation layer");
         return ValidationUnavailable;
     }
+    if (!completed)
+        return ChecksIncomplete;
     if (options.rendererChecks)
         SDL_Log("Renderer lifecycle checks completed: validation=%u", renderer.validationErrors());
     return renderer.validationErrors() ? ValidationErrors : Success;

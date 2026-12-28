@@ -23,7 +23,8 @@ class Application
 {
   public:
     Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer);
-    void run();
+    // Returns false when a scripted renderer check is interrupted.
+    bool run();
 
   private:
     // Window events.
