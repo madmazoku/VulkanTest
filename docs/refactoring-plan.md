@@ -335,8 +335,7 @@ level, input ─────► только GLM и стандартная би�
 строка `Frame passes ready`. Ошибка построения поля получила свой тип `BoardError`, а прерывание игры собрано
 в одну функцию `Application::interruptPlay`.
 
-Остальные упрощения — когда дойдём до этого кода: таблица сцен вместо номеров кадров в `renderer_checks`,
-деление `altarStone`, параметры `makeGlassCamera`, состояния `BallHaptics`,
+Остальные упрощения — когда дойдём до этого кода: деление `altarStone`, параметры `makeGlassCamera`, состояния `BallHaptics`,
 `VisibilityMask::record`.
 
 ### Поле меняется версиями

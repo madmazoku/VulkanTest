@@ -106,8 +106,8 @@ bool Application::run()
     }
     if (checks_ && !checks_->finished())
     {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks interrupted at frame %u",
-                     checks_->frameNumber());
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks interrupted at frame %s",
+                     checks_->frameName().c_str());
         return false;
     }
     return true;
@@ -391,9 +391,7 @@ void Application::playFrame(Uint64 now, float seconds)
 
     WorldFrame visible = session_.interpolated();
     const glm::vec2 tilt = viewingTilt(input, visible);
-    if (checks_)
-        checks_->poseMarkers(visible, session_);
-    else if (options_.previewMarkers)
+    if (options_.previewMarkers && !checks_) // The checks imply the preview but pose the ball later.
         poseMarkerPreview(visible, session_);
     endControls(input, visible, camera);
 
@@ -406,7 +404,7 @@ void Application::playFrame(Uint64 now, float seconds)
              .wireframe = settings.wireframe};
     if (checks_)
     {
-        checks_->poseScene(visible, view_, session_.level());
+        checks_->pose(visible, view_, session_);
         checks_->advanceFog(session_.fog());
     }
     else
@@ -419,8 +417,8 @@ void Application::playFrame(Uint64 now, float seconds)
     const bool presented = drawBoard(visible);
     if (checks_ && !presented)
     {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %u",
-                     checks_->frameNumber());
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
+                     checks_->frameName().c_str());
         running_ = false;
         return;
     }
@@ -564,12 +562,12 @@ void Application::finishFrame()
     }
     switch (checks_->finishFrame(session_, loader_, window_))
     {
-    case RendererChecks::Lifecycle::Keep:
+    case RendererChange::None:
         break;
-    case RendererChecks::Lifecycle::Suspend:
+    case RendererChange::Suspend:
         rendererHost_.suspend();
         break;
-    case RendererChecks::Lifecycle::Shutdown:
+    case RendererChange::Shutdown:
         // A second shutdown must be harmless.
         rendererHost_.shutdown();
         rendererHost_.shutdown();

@@ -186,6 +186,7 @@ set(APP_SOURCES
     src/app/application.cpp
     src/app/ball_haptics.cpp
     src/app/board_loader.cpp
+    src/app/check_scenes.cpp
     src/app/game_session.cpp
     src/app/launch_options.cpp
     src/app/main.cpp
