@@ -1,4 +1,5 @@
 #include "board/mesh_builder.h"
+#include "level/board_error.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
 #include <utility>
@@ -31,7 +32,13 @@ void MeshBuilder::quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3
 // concave corners already have covering faces and must not create cylindrical bumps.
 void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
-    std::unordered_map<std::uint64_t, std::pair<std::size_t, int>> owners;
+    struct EdgeOwner
+    {
+        std::size_t triangle;
+        int edge;
+        bool paired = false;
+    };
+    std::unordered_map<std::uint64_t, EdgeOwner> owners;
     owners.reserve(triangles.size() * 2);
     for (std::size_t i = 0; i < triangles.size(); ++i)
     {
@@ -40,15 +47,19 @@ void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTr
         {
             const auto [low, high] = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
             const auto key = (std::uint64_t(low) << 32) | high;
-            auto [it, first] = owners.try_emplace(key, i, e);
+            auto [it, first] = owners.try_emplace(key, EdgeOwner{i, e});
             tri.exposedEdges[e] = first;
             if (first)
                 continue;
-            auto& adjacent = triangles[it->second.first];
+            auto& owner = it->second;
+            if (owner.paired)
+                throw BoardError("Non-manifold mesh edge has more than two incident faces");
+            owner.paired = true;
+            auto& adjacent = triangles[owner.triangle];
             const auto edge = vertices[tri.vertices[(e + 1) % 3]] - vertices[tri.vertices[e]];
             const bool convex =
                 glm::dot(glm::cross(adjacent.normal, tri.normal), edge) < -1e-5f * glm::length(edge);
-            adjacent.exposedEdges[it->second.second] = tri.exposedEdges[e] = convex;
+            adjacent.exposedEdges[owner.edge] = tri.exposedEdges[e] = convex;
         }
     }
 }

@@ -1,5 +1,6 @@
 #include "board/wall_footprint.h"
 #include "board/terrain_relief.h"
+#include "level/board_error.h"
 #include "level/level_definition.h"
 #include <algorithm>
 #include <array>
@@ -16,6 +17,10 @@ namespace
 // Only nearby axes contribute to the narrow band containing the crown contour.
 class CrownField
 {
+    static constexpr float partitionSearchDistance = .55f;
+    static constexpr float filterRadius = .055f;
+    static constexpr float binReach = partitionSearchDistance + filterRadius;
+
     struct Axis
     {
         glm::vec2 start, delta;
@@ -36,8 +41,8 @@ class CrownField
             if (!clipped)
                 continue;
             const auto& segment = *clipped;
-            const auto lo = cell(glm::min(segment.a, segment.b) - .6f);
-            const auto hi = cell(glm::max(segment.a, segment.b) + .6f);
+            const auto lo = cell(glm::min(segment.a, segment.b) - binReach);
+            const auto hi = cell(glm::max(segment.a, segment.b) + binReach);
             const auto d = segment.b - segment.a;
             const float length2 = glm::dot(d, d);
             Axis axis{segment.a, d, length2 > 0 ? 1.f / length2 : 0.f};
@@ -49,11 +54,11 @@ class CrownField
 
     float operator()(glm::vec2 p) const
     {
-        return filtered(p).distance - (MazeLayout::halfWidth - MazeLayout::crownRadius);
+        return filtered(p, false).distance - (MazeLayout::halfWidth - MazeLayout::crownRadius);
     }
     glm::vec2 normal(glm::vec2 p) const
     {
-        const auto g = filteredGradient(p);
+        const auto g = filtered(p, true).gradient;
         return glm::dot(g, g) > 1.e-12f ? glm::normalize(g) : glm::vec2{1, 0};
     }
 
@@ -66,8 +71,8 @@ class CrownField
 
     static FieldSample nearestPartition(glm::vec2 q, std::span<const Axis> axes)
     {
-        glm::vec2 nearest{.55f, 0};
-        float best = .55f * .55f;
+        glm::vec2 nearest{partitionSearchDistance, 0};
+        float best = partitionSearchDistance * partitionSearchDistance;
         for (const auto& axis : axes)
         {
             const auto r = q - axis.start;
@@ -118,31 +123,25 @@ class CrownField
 
     // Average the distance and its analytic derivative over the same small symmetric kernel.
     // This preserves the exact normals along straight sides and rounds the join between capsules.
-    FieldSample filtered(glm::vec2 p) const
+    FieldSample filtered(glm::vec2 p, bool wantGradient) const
     {
         const auto bin = cell(p);
         const auto& axes = bins_[bin.y * size_.x + bin.x];
-        constexpr glm::vec2 dx{.055f, 0}, dy{0, .055f};
-        const auto center = sample(p, axes, false);
-        // The filter cannot change the sign outside this band.
-        if (std::abs(center.distance - (MazeLayout::halfWidth - MazeLayout::crownRadius)) > .055f)
+        const auto center = sample(p, axes, wantGradient);
+        // The filter cannot change the sign outside this band. A normal still
+        // needs the derivative of the exact same filtered field.
+        if (!wantGradient &&
+            std::abs(center.distance - (MazeLayout::halfWidth - MazeLayout::crownRadius)) > filterRadius)
             return center;
-        const float value = (4.f * center.distance + sample(p + dx, axes, false).distance +
-                             sample(p - dx, axes, false).distance + sample(p + dy, axes, false).distance +
-                             sample(p - dy, axes, false).distance) *
-                            .125f;
-        return {value, {}};
-    }
-
-    glm::vec2 filteredGradient(glm::vec2 p) const
-    {
-        const auto bin = cell(p);
-        const auto& axes = bins_[bin.y * size_.x + bin.x];
-        constexpr glm::vec2 dx{.055f, 0}, dy{0, .055f};
-        return (4.f * sample(p, axes, true).gradient + sample(p + dx, axes, true).gradient +
-                sample(p - dx, axes, true).gradient + sample(p + dy, axes, true).gradient +
-                sample(p - dy, axes, true).gradient) *
-               .125f;
+        constexpr glm::vec2 dx{filterRadius, 0}, dy{0, filterRadius};
+        FieldSample result{4.f * center.distance, 4.f * center.gradient};
+        for (const auto offset : {dx, -dx, dy, -dy})
+        {
+            const auto neighbor = sample(p + offset, axes, wantGradient);
+            result.distance += neighbor.distance;
+            result.gradient += neighbor.gradient;
+        }
+        return {result.distance * .125f, result.gradient * .125f};
     }
     glm::ivec2 cell(glm::vec2 p) const
     {
@@ -243,6 +242,8 @@ class CrownTracer
     // The closed edges of the crowns, without repeated points.
     std::vector<std::vector<WallPoint>> takeLoops()
     {
+        if (std::any_of(next_.begin(), next_.end(), [](int next) { return next < 0; }))
+            throw BoardError("Open wall crown contour");
         std::vector<std::vector<WallPoint>> loops;
         for (int first = 0; first < int(points_.size()); ++first)
         {
@@ -258,7 +259,9 @@ class CrownTracer
             } while (i >= 0 && i != first && next_[i] >= 0);
             if (loop.size() > 1 && loop.front().position == loop.back().position)
                 loop.pop_back();
-            if (i == first && loop.size() >= 3)
+            if (i != first)
+                throw BoardError("Wall crown contour does not close");
+            if (loop.size() >= 3)
                 loops.push_back(std::move(loop));
         }
         return loops;
@@ -340,7 +343,11 @@ class CrownTracer
         {
             const int a = clipped[i].rim, b = clipped[(i + 1) % count].rim;
             if (a >= 0 && b >= 0)
+            {
+                if (next_[a] >= 0 && next_[a] != b)
+                    throw BoardError("Branching wall crown contour");
                 next_[a] = b;
+            }
         }
     }
 
