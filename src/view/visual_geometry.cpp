@@ -65,9 +65,10 @@ GardenGrid::GardenGrid(const BoardMesh& mesh)
         }
 }
 
-BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source) : mesh(std::move(source)), garden(*mesh)
+BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
+    : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
 {
-    if (objectsOf<CheckpointAltar>(mesh->objects()).size() > maxDrawnCheckpoints)
+    if (altars.checkpointCount() > maxDrawnCheckpoints)
         throw BoardError("Too many checkpoints to draw");
     for (const auto& tri : mesh->triangles())
         ranges[static_cast<size_t>(tri.surface)].count += 3;

@@ -3,21 +3,26 @@
 
 namespace vt
 {
-std::vector<AltarSite> altarSites(const BoardObjects& objects)
+AltarLayout::AltarLayout(const BoardObjects& objects, std::optional<std::uint32_t> seed)
+    : runes_(altarRunePhrases(seed))
 {
-    std::vector<AltarSite> result;
-    const auto starts = indicesOf<StartAltar>(objects), goals = indicesOf<GoalAltar>(objects);
-    if (!starts.empty())
-        result.push_back({gpu::startSite, starts.front()});
-    if (!goals.empty())
-        result.push_back({gpu::goalSite, goals.front()});
-    std::size_t site = gpu::firstCheckpointSite;
-    for (const auto object : indicesOf<CheckpointAltar>(objects))
+    std::array<std::optional<std::size_t>, gpu::altarSiteCount> indices{};
+    for (std::size_t object = 0; object < objects.size(); ++object)
     {
-        if (site >= gpu::altarSiteCount)
-            break;
-        result.push_back({site++, object});
+        const auto* value = objects[object].get();
+        if (dynamic_cast<const StartAltar*>(value) && !indices[gpu::startSite])
+            indices[gpu::startSite] = object;
+        else if (dynamic_cast<const GoalAltar*>(value) && !goal_)
+            indices[gpu::goalSite] = goal_ = object;
+        else if (dynamic_cast<const CheckpointAltar*>(value))
+        {
+            const auto site = gpu::firstCheckpointSite + checkpointCount_++;
+            if (site < indices.size())
+                indices[site] = object;
+        }
     }
-    return result;
+    for (std::size_t site = 0; site < indices.size(); ++site)
+        if (indices[site])
+            sites_[count_++] = {site, *indices[site]};
 }
 } // namespace vt

@@ -1,8 +1,10 @@
 #pragma once
 
+#include "level/altar_runes.h"
 #include "level/board_object.h"
+#include <array>
 #include <cstddef>
-#include <vector>
+#include <span>
 
 namespace vt
 {
@@ -13,6 +15,33 @@ struct AltarSite
     std::size_t object; // Its place in LevelLayout::objects.
 };
 
-// The start, the goal and the checkpoints that the board has, in the order of their sites.
-std::vector<AltarSite> altarSites(const BoardObjects& objects);
+// Immutable placement data, prepared with the board drawing.
+class AltarLayout
+{
+  public:
+    explicit AltarLayout(const BoardObjects& objects, std::optional<std::uint32_t> seed = {});
+    std::span<const AltarSite> sites() const
+    {
+        return {sites_.data(), count_};
+    }
+    std::optional<std::size_t> goal() const
+    {
+        return goal_;
+    }
+    std::size_t checkpointCount() const
+    {
+        return checkpointCount_;
+    }
+    const AltarRunePhrases& runes() const
+    {
+        return runes_;
+    }
+
+  private:
+    std::array<AltarSite, gpu::altarSiteCount> sites_{};
+    std::size_t count_ = 0;
+    std::optional<std::size_t> goal_;
+    std::size_t checkpointCount_ = 0;
+    AltarRunePhrases runes_;
+};
 } // namespace vt

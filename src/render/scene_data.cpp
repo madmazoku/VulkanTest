@@ -55,14 +55,14 @@ glm::uvec2 packRunes(const AltarRunePhrase& phrase)
     return words;
 }
 
-void packAltars(SceneData& scene, const LevelLayout& layout, const WorldFrame& world,
-                const AltarPulses::Strengths& pulses)
+void packAltars(SceneData& scene, const LevelLayout& layout, const AltarLayout& altars,
+                const WorldFrame& world, const AltarPulses::Strengths& pulses)
 {
     scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(startTint);
     scene.altars[gpu::startSite].highlight = 1;
     scene.altars[gpu::goalSite].tint = glm::convertSRGBToLinear(goalTint(world.finished));
     // A site without an altar keeps a zero radius.
-    for (const auto& [site, object] : altarSites(layout.objects))
+    for (const auto& [site, object] : altars.sites())
     {
         if (object >= world.objects.size())
             continue;
@@ -89,7 +89,7 @@ void packAltars(SceneData& scene, const LevelLayout& layout, const WorldFrame& w
         }
     }
 
-    const auto phrases = altarRunePhrases(layout.floorPatternSeed);
+    const auto& phrases = altars.runes();
     for (std::size_t site = 0; site < phrases.size(); ++site)
     {
         scene.altars[site].runes = packRunes(phrases[site]);
@@ -140,10 +140,11 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
 
     scene.boardSize = 2.0f * level.layout.halfSize;
     scene.lavaLevel = lavaHeight;
-    if (const auto* goal = firstOf<GoalAltar>(level.layout.objects))
+    if (const auto goal = frame.drawing.altars.goal())
     {
-        scene.cupMaterial = static_cast<int>(goal->seat().centerMaterial);
-        scene.cupRadius = goal->seat().radius * goal->seat().centerMaterialRadius;
+        const auto& seat = level.layout.objects[*goal]->seat();
+        scene.cupMaterial = static_cast<int>(seat.centerMaterial);
+        scene.cupRadius = seat.radius * seat.centerMaterialRadius;
     }
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;
@@ -152,7 +153,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.throatScale = throatScale;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
-    packAltars(scene, level.layout, world, passes.altarPulses);
+    packAltars(scene, level.layout, frame.drawing.altars, world, passes.altarPulses);
     scene.sight = passes.sight;
 
     if (world.fall)

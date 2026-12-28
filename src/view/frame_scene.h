@@ -14,5 +14,6 @@ struct FrameScene
     const WorldFrame& world; // What to show: an interpolated or posed state, not necessarily the last step.
     const BoardView& view;
     VisibilityFrame sight;
+    std::uint64_t attempt = 0;
 };
 } // namespace vt

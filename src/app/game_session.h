@@ -30,6 +30,10 @@ class GameSession
     {
         return drawing_;
     }
+    std::uint64_t attempt() const
+    {
+        return attempt_;
+    }
     FogClock& fog()
     {
         return fog_;
@@ -63,6 +67,7 @@ class GameSession
     BoardDrawing drawing_;
     FogClock fog_;
     WorldFrame previous_;
+    std::uint64_t attempt_ = 0;
     double accumulator_ = 0; // Seconds not simulated yet.
     float pendingLift_ = 0;
 };

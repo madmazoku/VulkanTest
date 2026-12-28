@@ -1,6 +1,7 @@
 #pragma once
 
 #include "board/mesh.h"
+#include "view/altar_sites.h"
 #include <array>
 
 namespace vt
@@ -56,6 +57,7 @@ struct BoardDrawing
     explicit BoardDrawing(std::shared_ptr<const BoardMesh> source);
     std::shared_ptr<const BoardMesh> mesh;
     GardenGrid garden;
+    AltarLayout altars;
     std::array<BoardDrawRange, static_cast<size_t>(BoardSurface::Count)> ranges{};
     BoardDrawRange glow{};
     std::vector<BoardVertex> vertices;

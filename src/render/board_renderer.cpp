@@ -303,12 +303,13 @@ void BoardRenderer::prepare(VkCommandBuffer commands, VkExtent2D extent, const F
     const bool skyPreview = view.skyOnly && lightingTargetsReady_;
     if (!skyPreview)
         visibilityMask_.record(commands, frame.sight);
-    const SceneData scene = makeSceneData(
-        extent, frame, camera,
-        {.sight = visibilityMask_.mapping(),
-         .contactScale = contacts_.scale(),
-         .linearShadows = shadows_.linear(),
-         .altarPulses = altarPulses_.update(frame.level.layout.objects, world, view.ambientSeconds)});
+    const SceneData scene =
+        makeSceneData(extent, frame, camera,
+                      {.sight = visibilityMask_.mapping(),
+                       .contactScale = contacts_.scale(),
+                       .linearShadows = shadows_.linear(),
+                       .altarPulses = altarPulses_.update(frame.drawing.altars, world, view.ambientSeconds,
+                                                          frame.attempt)});
     board_ = camera.board;
 
     // Replace the uniforms in command order: wait for earlier frames' reads, then publish the new values.
@@ -418,7 +419,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         draw(beacon_, {p, base}, {radius * .27f, radius * .27f, height},
              {tint, glm::mix(.36f, .60f, progress)}, gpu::drawBeacon);
     };
-    for (const auto& [site, object] : altarSites(level.layout.objects))
+    for (const auto& [site, object] : frame.drawing.altars.sites())
     {
         const auto& altar = *level.layout.objects[object];
         if (site == gpu::goalSite)

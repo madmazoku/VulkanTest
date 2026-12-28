@@ -20,12 +20,17 @@ float completionPulse(float age)
 }
 } // namespace
 
-AltarPulses::Strengths AltarPulses::update(const BoardObjects& objects, const WorldFrame& world,
-                                           float seconds)
+AltarPulses::Strengths AltarPulses::update(const AltarLayout& altars, const WorldFrame& world, float seconds,
+                                           std::uint64_t attempt)
 {
+    if (attempt != attempt_)
+    {
+        reset();
+        attempt_ = attempt;
+    }
     const bool finishing = world.finished && !finished_;
     const bool moved = world.respawnObject != respawnObject_;
-    for (const auto& [site, object] : altarSites(objects))
+    for (const auto& [site, object] : altars.sites())
         if (site == gpu::goalSite ? finishing
                                   : site != gpu::startSite && moved && world.respawnObject == object)
             startSeconds_[site] = seconds;

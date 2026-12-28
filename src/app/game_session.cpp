@@ -56,6 +56,7 @@ void GameSession::dropPendingInput()
 void GameSession::restart(FogReset fog)
 {
     simulation_.reset(simulation_.level());
+    ++attempt_;
     if (fog == FogReset::Clear)
         fog_.restart();
     hold();
@@ -70,6 +71,7 @@ void GameSession::adopt(LoadedBoard next)
         drawing_ = std::move(*next.drawing);
     }
     simulation_ = std::move(next.simulation);
+    ++attempt_;
     fog_.restart();
     hold();
 }
@@ -77,6 +79,7 @@ void GameSession::adopt(LoadedBoard next)
 void GameSession::show(const LevelDefinition& level, bool wallsBlockView)
 {
     simulation_.reset(level);
+    ++attempt_;
     fog_.restart();
     drawing_ = BoardDrawing(simulation_.mesh());
     visibility_ =

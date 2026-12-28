@@ -1,7 +1,7 @@
 #pragma once
 
-#include "level/board_object.h"
 #include "play/world_frame.h"
+#include "view/altar_sites.h"
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -18,7 +18,8 @@ class AltarPulses
     using Strengths = std::array<float, gpu::altarSiteCount>;
 
     // Seconds follow BoardView::ambientSeconds. Moving back in time ends the running pulses.
-    Strengths update(const BoardObjects& objects, const WorldFrame& world, float seconds);
+    Strengths update(const AltarLayout& altars, const WorldFrame& world, float seconds,
+                     std::uint64_t attempt = 0);
     void reset()
     {
         *this = {};
@@ -27,6 +28,7 @@ class AltarPulses
   private:
     std::optional<std::size_t> respawnObject_;
     bool finished_ = false;
+    std::uint64_t attempt_ = 0;
     std::array<std::optional<float>, gpu::altarSiteCount> startSeconds_; // Of the latest pulse.
 };
 } // namespace vt
