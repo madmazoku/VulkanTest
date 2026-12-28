@@ -431,8 +431,8 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
                             grad[0] / altarSpan, grad[1] / altarSpan);
     vec4 rock = textureGrad(garden, vec3(p * 0.77 + scene.altars[site].center, stoneGrainLayer),
                             grad[0] * 0.77, grad[1] * 0.77) - 0.5;
-    vec3 granite = masonryAlbedo(true);
-    vec3 sandstone = masonryAlbedo(false);
+    vec3 granite = graniteAlbedo;
+    vec3 sandstone = fieldstoneAlbedo;
     vec3 stone = mix(granite, sandstone, altarDesign(kind).sandstone);
     float grain = dot(rock.rgb, vec3(0.38, 0.25, 0.33));
     vec3 color = stone * (1.0 + grain) * slab.r + 0.034 * smoothstep(0.15, 0.32, rock.a);

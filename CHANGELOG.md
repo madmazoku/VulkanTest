@@ -40,6 +40,7 @@
 - Draw the start, the goal and the checkpoints by rules of their own instead of telling them apart by number.
 - Derive the durations of captures and losses from the simulation rate.
 - Check the game buttons, the open menu and the packed grass trail.
+- Describe the granite of the frame and the fieldstone of the walls with one structure each.
 
 ## [0.19.0] - Unreleased (AI-19)
 

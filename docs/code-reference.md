@@ -374,7 +374,7 @@
 | [Отражённый свет](../assets/shaders/indirect_light.glsl) | reflectedLight, ballContribution, floorLight, wallLight | Оценивают взаимное затенение и однократный перенос цвета в координатах доски. [diffuseSource](../assets/shaders/diffuse_source.glsl) вычисляет освещение отражающего участка. |
 | [Алтари](../assets/shaders/altar.glsl) | altarStone, sampleJewels, sampleRune, waveEnvelope | Камни, стрелки, самоцветы и руны площадок. Форму площадок задают [алтари уровня](../src/level/altar.h). |
 | [Насыпь у стен](../assets/shaders/garden.glsl) | bankPaint, SurfacePaint | На галтели `bankPaint` смешивает исходное покрытие с матовой землёй и угловатой щебёнкой. Вес профиля привязывает переход к местному уровню пола. |
-| [Каменная кладка](../assets/shaders/masonry.glsl) | stoneAt, reliefIntersection, reliefLight, masonry | Полевой камень перегородок и гранит рамы с глубокими швами. |
+| [Каменная кладка](../assets/shaders/masonry.glsl) | Masonry, graniteBlocks, fieldstones, stoneAt, reliefIntersection, reliefLight, masonry | Полевой камень перегородок и гранит рамы с глубокими швами. Всё, чем они отличаются, собрано в `Masonry`. |
 | [Материалы поля](../assets/shaders/board_surface.glsl) | Fragment, BoardFinish, groundFinish, addMasonry, footballFinish | Собирает материал каждой поверхности для основного шейдера [board.frag](../assets/shaders/board.frag), который выбирает вид поверхности и порядок слоёв. |
 
 ### Оптические материалы

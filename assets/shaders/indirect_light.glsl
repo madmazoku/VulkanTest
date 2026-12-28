@@ -138,7 +138,7 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
             float facing = clamp(dot(n, ray) * inversesqrt(max(dot(ray, ray), 1e-8)), 0.0, 1.0);
             vec2 halfSize = 0.5 * scene.boardSize;
             bool frame = any(greaterThan(abs(xy), halfSize - 0.12));
-            vec3 color = masonryAlbedo(frame);
+            vec3 color = frame ? graniteAlbedo : fieldstoneAlbedo;
             return facing * patchVisibility(p, q, ball) * diffuseSource(q, vec3(-toward, 0.0), color, 0.0);
         }
         previous = coverage;
