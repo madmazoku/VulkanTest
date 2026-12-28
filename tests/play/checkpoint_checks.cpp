@@ -9,7 +9,7 @@ void checkpointTimingChecks()
     LevelDefinition level;
     level.layout.spawn = {0, 2.5f};
     level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(0, -2.5f))};
+                            std::make_shared<CheckpointAltar>(glm::vec2(0, -2.85f))};
     BoardSimulation board(level);
     bool interrupted = false;
     for (std::size_t target : {0u, 1u, 0u})

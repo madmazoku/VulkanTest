@@ -136,7 +136,7 @@ void meshChecks()
            "Floor patches do not change the material of walls and shafts");
     board.restartWithPhysics(level.physics);
     expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");
-    level.layout.holes[0].radius += .1f;
+    level.layout.holes[0].radius += .05f; // Keep the enlarged rim clear of the start arrow.
     board.reset(level);
     expect(board.mesh() != surface && board.mesh()->matches(level.layout, level.physics.terrain),
            "An altered hole replaces the shared mesh");

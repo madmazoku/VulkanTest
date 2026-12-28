@@ -78,6 +78,22 @@ void boardObjectChecks()
         }
         expect(rejected, "Missing objects and invalid hold rules are rejected");
     }
+    LevelDefinition arrow;
+    arrow.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0), 1.f)};
+    arrow.layout.holes = {{{2.24f, 0}, .60f}};
+    bool overlapRejected = false;
+    try
+    {
+        validatePlacement(arrow);
+    }
+    catch (const BoardError&)
+    {
+        overlapRejected = true;
+    }
+    expect(overlapRejected, "A pit cannot intersect a checkpoint arrow");
+    arrow.layout.holes[0].center = {1.584f, 1.584f};
+    validatePlacement(arrow); // At the same distance diagonally, there is room for the pit.
+
     LevelDefinition level;
     expect(startPlace(level.layout).center == level.layout.spawn &&
                startPlace(level.layout).radius == ballRadius && level.layout.checkpointCount() == 0,

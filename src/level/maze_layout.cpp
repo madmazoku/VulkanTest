@@ -43,6 +43,15 @@ float distanceTo(glm::vec2 p, const MazeSegment& e)
     return glm::distance(p, e.a + t * d);
 }
 
+float distanceTo(const MazeSegment& a, const MazeSegment& b)
+{
+    auto side = [](glm::vec2 d, glm::vec2 v) { return d.x * v.y - d.y * v.x; };
+    if (side(a.b - a.a, b.a - a.a) * side(a.b - a.a, b.b - a.a) < 0 &&
+        side(b.b - b.a, a.a - b.a) * side(b.b - b.a, a.b - b.a) < 0)
+        return 0;
+    return std::min({distanceTo(a.a, b), distanceTo(a.b, b), distanceTo(b.a, a), distanceTo(b.b, a)});
+}
+
 namespace
 {
 constexpr int columns = 5, rows = 6, rooms = columns * rows;
@@ -168,15 +177,6 @@ void curveWalls(MazeLayout& maze, const std::vector<MazeSegment>& ribs)
         }
 }
 
-float separation(const MazeSegment& a, const MazeSegment& b)
-{
-    auto side = [](glm::vec2 d, glm::vec2 v) { return d.x * v.y - d.y * v.x; };
-    if (side(a.b - a.a, b.a - a.a) * side(a.b - a.a, b.b - a.a) < 0 &&
-        side(b.b - b.a, a.a - b.a) * side(b.b - b.a, a.b - b.a) < 0)
-        return 0;
-    return std::min({distanceTo(a.a, b), distanceTo(a.b, b), distanceTo(b.a, a), distanceTo(b.b, a)});
-}
-
 void shuffle(std::vector<Portal>& portals, std::mt19937& rng)
 {
     for (std::size_t i = portals.size(); i > 1; --i)
@@ -270,7 +270,7 @@ bool passagesClear(const MazeLayout& maze)
 {
     for (const auto& axis : maze.axes)
         for (const auto& passage : maze.passages)
-            if (separation(axis, passage) < laneRadius + MazeLayout::halfWidth + MazeLayout::fillet + .025f)
+            if (distanceTo(axis, passage) < laneRadius + MazeLayout::halfWidth + MazeLayout::fillet + .025f)
                 return false;
     return true;
 }

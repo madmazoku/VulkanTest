@@ -439,9 +439,9 @@ def arrow_stones(kind, a, b):
     """Separate stones along a radius. Both checkpoint tips use the same profile."""
     # Inner end, outer end, head length, head half-width, shaft half-width.
     inner, outer, length, width, stem = (
-        (1.205, 1.800, .298, .222, .098),  # Outward
-        (1.290, 1.693, .213, .169, .078),  # Inward
-        (1.190, 1.805, .207, .152, .071),  # Paired
+        (1.205, SHAPE["startArrowTip"], .298, SHAPE["startArrowHalfWidth"], .098),
+        (1.290, SHAPE["goalArrowTip"], .213, SHAPE["goalArrowHalfWidth"], .078),
+        (1.190, SHAPE["checkpointArrowTip"], .207, SHAPE["checkpointArrowHalfWidth"], .071),
     )[kind]
     if kind == 0:
         u = outer - a

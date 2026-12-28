@@ -25,5 +25,6 @@ struct MazeLayout
 
 std::optional<MazeSegment> clipSegment(MazeSegment edge, glm::vec2 halfSize);
 float distanceTo(glm::vec2 p, const MazeSegment& segment);
+float distanceTo(const MazeSegment& a, const MazeSegment& b);
 void generateMaze(LevelLayout& level, unsigned seed);
 } // namespace vt

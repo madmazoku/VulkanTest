@@ -12,6 +12,14 @@ SHARED_CONST float startArrowReach = 1.84f;
 SHARED_CONST float goalArrowReach = 1.73f; // These arrows face inward and have shorter tails.
 SHARED_CONST float checkpointArrowReach = 1.84f;
 
+// Outer arrow tips and maximum head half-widths, shared with the texture baker.
+SHARED_CONST float startArrowTip = 1.800f;
+SHARED_CONST float goalArrowTip = 1.693f;
+SHARED_CONST float checkpointArrowTip = 1.805f;
+SHARED_CONST float startArrowHalfWidth = 0.222f;
+SHARED_CONST float goalArrowHalfWidth = 0.169f;
+SHARED_CONST float checkpointArrowHalfWidth = 0.152f;
+
 // Jewelled channels. The simulation brakes and captures the ball at the lines of the goal and checkpoints.
 SHARED_CONST float startChannelRadius = 0.555f;
 SHARED_CONST float goalChannelRadius = 0.800f;
