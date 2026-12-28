@@ -32,31 +32,27 @@ InputSystem::InputSystem(InputStrategyFactory factory, std::function<std::vector
 // Auto falls back only at selection time, never because a sensor sample arrives late.
 std::unique_ptr<IInputStrategy> InputSystem::activateAuto()
 {
-    const auto options = sources_ ? sources_() : std::vector<InputOption>{};
-    for (const auto source : autoOrder)
-    {
-        if (sources_)
-        {
-            for (const auto& option : options)
-                if (option.selection.source == source)
-                {
-                    auto candidate = factory_(option.selection);
-                    if (candidate && candidate->activate())
-                        return candidate;
-                }
-        }
-        else
-        {
-            auto candidate = factory_(source);
-            if (candidate && candidate->activate())
-                return candidate;
-        }
-    }
+    std::vector<InputSelection> candidates;
     if (sources_)
     {
-        auto keyboard = factory_(InputSource::Keyboard);
-        if (keyboard && keyboard->activate())
-            return keyboard;
+        const auto options = sources_();
+        for (const auto source : autoOrder)
+            for (const auto& option : options)
+                if (option.selection.source == source)
+                    candidates.push_back(option.selection);
+        // Keyboard is the last resort even when SDL reports no physical keyboard.
+        if (candidates.empty() || candidates.back().source != InputSource::Keyboard)
+            candidates.emplace_back(InputSource::Keyboard);
+    }
+    else
+        for (const auto source : autoOrder)
+            candidates.emplace_back(source);
+
+    for (const auto& selection : candidates)
+    {
+        auto candidate = factory_(selection);
+        if (candidate && candidate->activate())
+            return candidate;
     }
     throw std::runtime_error("No input strategy could be activated");
 }

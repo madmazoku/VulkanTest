@@ -33,7 +33,7 @@ class Application
     void forwardEvent(const SDL_Event& event);
     void handleTouch(const SDL_TouchFingerEvent& touch);
     void handleKey(const SDL_KeyboardEvent& key);
-    // The player loses control for a while: ends the vibration and the pinch, ignores a queued jump
+    // The player loses control for a while: forgets queued input, ends vibration and the pinch
     // and leaves the gap out of the frame timings. The game goes on by itself in the next play frame.
     void interruptPlay();
     void enterBackground();

@@ -172,7 +172,7 @@ void Renderer::releaseSwapchain() noexcept
     swapchain_.reset();
 }
 
-// Notes what the next beginFrame() has to repair. False means that the frame is lost.
+// Notes what the next beginFrame() has to repair and reports the operation outcome.
 FrameResult Renderer::surfaceResult(VkResult result)
 {
     if (result == VK_NOT_READY || result == VK_TIMEOUT)

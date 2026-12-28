@@ -23,6 +23,12 @@
 - Fix `gravelReliefLayer` and `gravelPlacementLayer` documentation in `src/shared/texture_layers.h`, make the bare-soil tone recovery explicit in `assets/shaders/garden.glsl`, validate `seat.radius`/`seat.rim`/`part.area` finiteness and bounds, keep `BoardObject::boundsRadius()` covering all parts, use `FloorArea` in `HoldZone`, and check `BoardObject::occupies()` for grounded occupancy.
 - Make `DeviceMotionInput` open/close sensors in `activate()`/`deactivate()`, present even if frame capture fails to save, reset `loadingFrames_` and retry transient swapchain rebuilds in `--renderer-checks`, add `-B` to repository Python commands, and cover `makeSceneData()` in `RenderChecks`.
 
+- Use common floor footprints for placement and plants, and include ordinary object parts in the material map.
+- Drop queued IMU data during loading and other interruptions, try all motion controllers in priority order, and clamp tilt settings.
+- Validate altar dimensions and shape ranges, refresh occupancy on spawn, and fall back to the prototype after a failed first load.
+- Share visual altar state between runes and beacons, type menu commands and frame outcomes, and use the same version metadata in all packagers.
+- Separate general 2D geometry, texture bakers and independent test scenarios.
+
 ## [0.19.0] - Unreleased (AI-19)
 
 - Keep the vertices of the board in video memory. On a desktop graphics card the shadow pass of a large board no longer reads them over the bus.

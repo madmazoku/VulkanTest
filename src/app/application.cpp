@@ -227,6 +227,7 @@ void Application::handleKey(const SDL_KeyboardEvent& key)
 
 void Application::interruptPlay()
 {
+    input_.discardPending();
     haptics_.stop();
     pinch_.reset();
     suppressLift_ = true;
@@ -270,8 +271,6 @@ void Application::runFrame()
     }
     if (loader_.loading())
     {
-        // Presses made on the loading screen must not act on the new board.
-        input_.discardPending();
         if (!loader_.ready())
         {
             drawLoadingFrame(now);
@@ -289,7 +288,6 @@ void Application::runFrame()
 void Application::idle()
 {
     // Sensor and gamepad events keep arriving, so waiting for an event would not idle.
-    input_.discardPending();
     interruptPlay();
     SDL_Delay(100);
 }
@@ -353,7 +351,7 @@ bool Application::adoptLoadedBoard()
             zoomPending_ = true;
         }
         menu_.reportLoadError(error.what());
-        return false;
+        return firstBoard;
     }
 }
 
