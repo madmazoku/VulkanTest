@@ -89,7 +89,8 @@ struct MaterialLook
     vec3 color; // Linear. The color of a plain cover or the tint of gravel.
     int cover;  // One of the cover constants.
     float coarseness;
-    float reserved[3];
+    float reserved0;
+    vec2 reserved1;
 };
 
 // How to read the visibility mask. Distances are in metres.
@@ -208,9 +209,10 @@ struct DrawData
 {
     mat4 model;
     vec4 color;
-    int mode;    // One of the draw constants.
-    int surface; // One of the surface constants, only for drawSurface.
-    vec2 reserved;
+    int mode;       // One of the draw constants.
+    int surface;    // One of the surface constants, only for drawSurface.
+    float progress; // Capture fraction [0..1] for drawBeacon.
+    float reserved;
 };
 
 struct HeatData
@@ -256,16 +258,24 @@ VT_ALIGNED(SceneData, lightDirection);
 VT_ALIGNED(SceneData, eye);
 VT_ALIGNED(SceneData, roomUp);
 VT_ALIGNED(SceneData, boardSize);
+VT_ALIGNED(SceneData, cupRadius);
+VT_ALIGNED(SceneData, wallHeight);
+VT_ALIGNED(SceneData, materialMapSize);
 VT_ALIGNED(SceneData, altars);
 VT_ALIGNED(SceneData, sight);
 VT_ALIGNED(SceneData, lavaImpact);
 VT_ALIGNED(SceneData, skyOffset);
+VT_ALIGNED(SceneData, cloudDrift);
+VT_ALIGNED(SceneData, meteorDirection);
 VT_ALIGNED(SceneData, ballCenter);
 VT_ALIGNED(SceneData, ballColor);
 VT_ALIGNED(SceneData, ballRoughness);
 VT_ALIGNED(SceneData, boardToBall);
+VT_ALIGNED(SceneData, trailCount);
 VT_ALIGNED(SceneData, trailBounds);
 VT_ALIGNED(SceneData, trailPoints);
+static_assert(offsetof(SceneData, meteorHead) % 8 == 0 && offsetof(SceneData, ballLightSize) % 8 == 0 &&
+              offsetof(DrawData, progress) == 88);
 VT_ALIGNED(HeatData, sight);
 VT_ALIGNED(HeatData, mouth);
 VT_ALIGNED(HeatData, rise);

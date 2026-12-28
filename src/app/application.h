@@ -64,6 +64,8 @@ class Application
     SDL_Window* window_;
     const LaunchOptions options_;
     std::optional<RendererChecks> checks_; // Empty outside --renderer-checks.
+    bool checkRetry_ = false;
+    unsigned checkRetries_ = 0;
 
     InputSystem input_;
     BallHaptics haptics_;

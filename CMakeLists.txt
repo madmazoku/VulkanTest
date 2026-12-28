@@ -266,7 +266,7 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     add_checks(View LIBRARIES vulkantest_view)
     add_checks(Input SOURCES src/app/ball_haptics.cpp LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
     add_checks(Ui LIBRARIES vulkantest_ui)
-    add_checks(Render LIBRARIES Vulkan::Vulkan)
+    add_checks(Render LIBRARIES vulkantest_render)
     add_checks(App
         SOURCES src/app/board_loader.cpp src/app/game_session.cpp src/app/launch_options.cpp
         LIBRARIES vulkantest_view SDL3::SDL3)

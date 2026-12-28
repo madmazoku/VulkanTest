@@ -210,7 +210,19 @@ bool Renderer::drawFrame(const FrameScene& frame)
     if (capture)
     {
         swapchain_->waitForFrame();
-        capture_.save(capturePath.c_str());
+        std::exception_ptr saveError;
+        try
+        {
+            capture_.save(capturePath.c_str());
+        }
+        catch (...)
+        {
+            saveError = std::current_exception();
+        }
+        const bool ok = surfaceUsable(swapchain_->present());
+        if (saveError)
+            std::rethrow_exception(saveError);
+        return ok;
     }
     return surfaceUsable(swapchain_->present());
 }
@@ -218,8 +230,8 @@ bool Renderer::drawFrame(const FrameScene& frame)
 void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool capture)
 {
     const auto extent = swapchain_->extent();
-    const auto camera = makeBoardCamera(float(extent.width) / extent.height, frame.level.layout,
-                                        frame.level.physics.terrain, frame.world, frame.view);
+    const auto camera =
+        makeBoardCamera(float(extent.width) / extent.height, *frame.drawing.mesh, frame.world, frame.view);
     board_->prepare(commands, extent, frame, camera);
     {
         const auto pass = scene_->begin(commands);

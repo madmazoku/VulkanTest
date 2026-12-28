@@ -66,7 +66,7 @@ MotionEstimator обрабатывает датчики и калибровку.
 
 ```powershell
 .\tools\format-code.ps1 -Check
-python tools/check_project.py
+python -B tools/check_project.py
 python -B -m unittest discover -s tests -p "test_*.py" -v
 ```
 

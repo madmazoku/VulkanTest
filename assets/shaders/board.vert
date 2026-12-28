@@ -40,7 +40,9 @@ void main() {
     localPosition = mode == drawFootball ? (scene.worldToBoard * world).xyz : position;
     localDirection = normal;
     worldPosition = world.xyz;
-    worldNormal = normalize(transpose(inverse(mat3(draw.model))) * normal);
+    mat3 modelBasis = mat3(draw.model);
+    // Only drawBeacon scales axes unevenly; other draws are rigid or uniformly scaled.
+    worldNormal = normalize((mode == drawBeacon ? transpose(inverse(modelBasis)) : modelBasis) * normal);
     vertexOpacity = opacity;
     materialPoint = materialCoordinates;
 }

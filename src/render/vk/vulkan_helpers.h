@@ -20,8 +20,10 @@ struct VulkanError final : std::runtime_error
 
 inline void logResult(VkResult result)
 {
-    if (result != VK_SUCCESS)
+    if (result < 0)
         std::fprintf(stderr, "[vulkan] Error: VkResult = %d\n", static_cast<int>(result));
+    else if (result != VK_SUCCESS)
+        std::fprintf(stderr, "[vulkan] Status: VkResult = %d\n", static_cast<int>(result));
 }
 
 // Positive codes are not errors and are only logged.

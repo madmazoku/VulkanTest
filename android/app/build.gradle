@@ -7,7 +7,7 @@ def fullVersion = System.getenv('VULKANTEST_VERSION') ?: new File(repositoryRoot
 def pythonExecutable = System.getenv('VULKANTEST_PYTHON') ?: (System.getProperty('os.name').toLowerCase().contains('windows') ? 'python' : 'python3')
 
 def versionJson = providers.exec {
-    commandLine(pythonExecutable,
+    commandLine(pythonExecutable, '-B',
         new File(repositoryRoot, 'tools/version.py').absolutePath, '--version', fullVersion, '--json')
 }.standardOutput.asText.get()
 def versionInfo = new groovy.json.JsonSlurper().parseText(versionJson)

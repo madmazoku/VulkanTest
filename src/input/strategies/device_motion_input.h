@@ -27,6 +27,8 @@ class DeviceMotionInput final : public IInputStrategy
     }
     void onEvent(const SDL_Event& event) override;
     InputFrame getFrame(const InputUpdate& update) override;
+    bool activate() override;
+    void deactivate() override;
     void calibrate() override;
     const MotionDiagnostics* diagnostics() const override;
 

@@ -19,6 +19,9 @@
 - Print the expected and the actual value when a comparison in a check fails.
 - Run CI on pull requests only. A merged branch contains the current `master`, so the second run after the merge repeated the first one.
 - Keep all altar colors in `src/shared/altar_colors.h` and the differences between the three designs in one shader function.
+- Remove `LevelDefinition` from `FrameScene` (reading mesh terrain, size and objects through `BoardMesh`), guard `world.objects` lookups with `objectStateIn()`, and pass beacon capture progress explicitly via `DrawData::progress`.
+- Fix `gravelReliefLayer` and `gravelPlacementLayer` documentation in `src/shared/texture_layers.h`, make the bare-soil tone recovery explicit in `assets/shaders/garden.glsl`, validate `seat.radius`/`seat.rim`/`part.area` finiteness and bounds, keep `BoardObject::boundsRadius()` covering all parts, use `FloorArea` in `HoldZone`, and check `BoardObject::occupies()` for grounded occupancy.
+- Make `DeviceMotionInput` open/close sensors in `activate()`/`deactivate()`, present even if frame capture fails to save, reset `loadingFrames_` and retry transient swapchain rebuilds in `--renderer-checks`, add `-B` to repository Python commands, and cover `makeSceneData()` in `RenderChecks`.
 
 ## [0.19.0] - Unreleased (AI-19)
 

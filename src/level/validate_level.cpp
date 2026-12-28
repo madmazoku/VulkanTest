@@ -182,15 +182,23 @@ void validateObjects(const LevelLayout& level)
         if (const auto rule = object.holdRule())
         {
             require(rule->ticks > 0, numbered("Object", i) + " needs a positive hold duration");
-            require(finite(rule->zone.center) && std::isfinite(rule->zone.radius) && rule->zone.radius >= 0 &&
+            require(finite(rule->zone.area.axis.a) && finite(rule->zone.area.axis.b) &&
+                        std::isfinite(rule->zone.area.radius) && rule->zone.area.radius >= 0 &&
                         rule->zone.maxSpeed >= 0,
                     numbered("Object", i) + " has an invalid hold zone");
         }
-        if (!finite(seat.center) || !std::isfinite(object.outerRadius()) || object.outerRadius() <= 0)
+        if (!finite(seat.center) || !std::isfinite(seat.radius) || seat.radius < 0 ||
+            !std::isfinite(seat.rim) || seat.rim < 1.f || !std::isfinite(object.outerRadius()) ||
+            object.outerRadius() <= 0)
             throw BoardError(numbered("Object", i) + " needs a position and a positive size");
         for (const auto& part : object.parts())
+        {
+            require(finite(part.area.axis.a) && finite(part.area.axis.b) && std::isfinite(part.area.radius) &&
+                        part.area.radius >= 0,
+                    numbered("Object", i) + " has an invalid floor part");
             require(static_cast<std::size_t>(part.material) < level.materials.size(),
                     numbered("Object", i) + " uses an unknown material");
+        }
         const auto areas = footprint(object);
         for (const auto& area : areas)
         {

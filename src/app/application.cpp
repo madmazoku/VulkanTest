@@ -309,8 +309,7 @@ void Application::drawSkyFrame(Uint64 now)
     view_.skyOnly = true;
     view_.heatHaze = false;
     view_.ambientSeconds = options_.smoke ? float(frames_) / 60.f : toSeconds(now);
-    renderer_.drawFrame(
-        {session_.level(), session_.drawing(), session_.simulation().frame(), view_, {}, session_.attempt()});
+    renderer_.drawFrame({session_.drawing(), session_.simulation().frame(), view_, {}, session_.attempt()});
     if (options_.smoke && ++frames_ >= skySmokeFrames)
         running_ = false;
 }
@@ -326,8 +325,8 @@ void Application::drawLoadingFrame(Uint64 now)
     drawLoadingIndicator(viewport->GetCenter(), rendererHost_.interfaceScale());
     view_.ambientSeconds = toSeconds(now);
     const auto& world = session_.simulation().frame();
-    renderer_.drawFrame({session_.level(), session_.drawing(), world, view_,
-                         session_.look(glm::vec2(world.ball.position)), session_.attempt()});
+    renderer_.drawFrame({session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position)),
+                         session_.attempt()});
     if (checks_)
         checks_->countLoadingFrame();
 }
@@ -423,14 +422,16 @@ void Application::playFrame(Uint64 now, float seconds)
 void Application::checkFrame(float seconds)
 {
     const InputFrame input = pollInput(beginControls(), focused(), seconds);
-    checks_->simulate(session_);
+    if (!checkRetry_)
+        checks_->simulate(session_);
     WorldFrame visible = session_.interpolated();
     const auto& settings = menu_.settings();
     view_ = {.viewingTilt = visible.tiltRadians,
              .skyBrightness = settings.skyBrightness(),
              .wireframe = settings.wireframe};
     checks_->pose(visible, view_, session_);
-    checks_->advanceFog(session_.fog());
+    if (!checkRetry_)
+        checks_->advanceFog(session_.fog());
     endControls(input, visible, view_.mode);
 
     auto sight = session_.look(glm::vec2(visible.ball.position));
@@ -440,11 +441,18 @@ void Application::checkFrame(float seconds)
         renderer_.captureNextFrame(path);
     if (!drawBoard(visible, sight))
     {
+        if (renderer_.rebuilding() && ++checkRetries_ <= 8)
+        {
+            checkRetry_ = true;
+            return;
+        }
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
                      checks_->frameName().c_str());
         running_ = false;
         return;
     }
+    checkRetry_ = false;
+    checkRetries_ = 0;
     switch (checks_->finishFrame(session_, loader_, window_))
     {
     case RendererChange::None:
@@ -560,7 +568,7 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
                   .world = world,
                   .stats = frameTimings_.stats(),
                   .checkpointCount = altars.checkpointCount(),
-                  .ballInGoal = goal && world.objects[*goal].occupied,
+                  .ballInGoal = goal && objectStateIn(world, *goal).occupied,
                   .camera = camera,
                   .display = display_,
                   .hasTouch = touchPresent_,
@@ -571,8 +579,7 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
 
 bool Application::drawBoard(const WorldFrame& visible, const VisibilityFrame& sight)
 {
-    return renderer_.drawFrame(
-        {session_.level(), session_.drawing(), visible, view_, sight, session_.attempt()});
+    return renderer_.drawFrame({session_.drawing(), visible, view_, sight, session_.attempt()});
 }
 
 bool Application::focused() const

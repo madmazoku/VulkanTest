@@ -21,7 +21,7 @@ class WinningPlate : public BoardObject
     explicit WinningPlate(glm::vec2 center) : BoardObject(plateSeat(center), .6f) {}
     std::optional<HoldRule> holdRule() const override
     {
-        return HoldRule{{seat().center, seat().radius}, 5};
+        return HoldRule{HoldZone::disc(seat().center, seat().radius), 5};
     }
     void onHold(RunControl& run) const override
     {

@@ -38,12 +38,21 @@ struct ObjectPart
     BoardMaterial material;
 };
 
-// A circle on the floor and the pace at which the ball counts as staying in it.
+// An area on the floor and the pace at which the ball counts as staying in it.
 struct HoldZone
 {
-    glm::vec2 center{0};
-    float radius = 0; // An empty zone never holds the ball.
+    FloorArea area;
     float maxSpeed = std::numeric_limits<float>::infinity();
+
+    static HoldZone disc(glm::vec2 center, float radius,
+                         float maxSpeed = std::numeric_limits<float>::infinity())
+    {
+        return {FloorArea::disc(center, radius), maxSpeed};
+    }
+    bool contains(glm::vec2 point) const
+    {
+        return area.contains(point);
+    }
 };
 
 // The ball activates the object by staying in the zone for this many simulation steps in a row.
@@ -83,10 +92,16 @@ class BoardObject
     {
         return seat_;
     }
-    // The circle around the whole object, in metres. Flowers and generated walls and holes keep out of it.
+    // The circle around the whole object, in metres. Flowers and generated walls and holes keep out of it
+    // (for altars this includes the painted arrow tips outside the stone slab).
     float outerRadius() const
     {
         return outerRadius_;
+    }
+    // Automatically covers seat center and every floor part, used for fast broad-phase rejection.
+    float boundsRadius() const
+    {
+        return boundsRadius_;
     }
     // What the object covers the floor with. Later parts lie over earlier ones.
     std::span<const ObjectPart> parts() const
@@ -95,6 +110,9 @@ class BoardObject
     }
     // Empty where the ground shows.
     std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
+    // Whether the ball resting at this floor point counts as occupying the object.
+    // Defaults to the seat circle when present, otherwise to the object's floor parts.
+    virtual bool occupies(glm::vec2 point) const;
     // Empty for objects that the ball does not activate.
     virtual std::optional<HoldRule> holdRule() const
     {
@@ -108,14 +126,12 @@ class BoardObject
     virtual void onHold(RunControl&) const {}
 
   protected:
-    BoardObject(FloorSeat seat, float outerRadius, std::vector<ObjectPart> parts = {})
-        : seat_(std::move(seat)), outerRadius_(outerRadius), parts_(std::move(parts))
-    {
-    }
+    BoardObject(FloorSeat seat, float outerRadius, std::vector<ObjectPart> parts = {});
 
   private:
     FloorSeat seat_;
     float outerRadius_;
+    float boundsRadius_;
     std::vector<ObjectPart> parts_;
 };
 

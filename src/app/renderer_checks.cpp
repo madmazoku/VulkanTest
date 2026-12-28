@@ -142,6 +142,7 @@ RendererChange RendererChecks::finishFrame(GameSession& session, BoardLoader& lo
         SDL_Log("Seed %u ready in %.1f ms, %u loading frames", static_cast<unsigned>(checkMazeSeed),
                 double(SDL_GetTicksNS() - loadStartNs_) / 1.e6, loadingFrames_);
         loadStartNs_ = 0;
+        loadingFrames_ = 0;
     }
     ++frame_;
     if (finished())
@@ -155,7 +156,10 @@ RendererChange RendererChecks::finishFrame(GameSession& session, BoardLoader& lo
     const auto entered = SDL_GetTicksNS();
     const auto change = active.scene.enter({session, loader, window});
     if (loader.loading())
+    {
         loadStartNs_ = entered;
+        loadingFrames_ = 0;
+    }
     return change;
 }
 

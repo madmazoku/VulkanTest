@@ -153,7 +153,8 @@ const ObjectPart* GoalAltar::cup() const
 
 std::optional<HoldRule> GoalAltar::holdRule() const
 {
-    return HoldRule{{seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed}, goalSettleTicks};
+    return HoldRule{HoldZone::disc(seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed),
+                    goalSettleTicks};
 }
 
 void GoalAltar::onHold(RunControl& run) const
@@ -169,7 +170,8 @@ CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
 
 std::optional<HoldRule> CheckpointAltar::holdRule() const
 {
-    return HoldRule{{seat().center, seat().radius * gpu::checkpointChannelRadius}, checkpointTicks};
+    return HoldRule{HoldZone::disc(seat().center, seat().radius * gpu::checkpointChannelRadius),
+                    checkpointTicks};
 }
 
 void CheckpointAltar::onHold(RunControl& run) const

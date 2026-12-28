@@ -10,14 +10,14 @@ void main() {
     vec2 texel = 1.0 / vec2(textureSize(source, 0));
     vec2 uv = gl_FragCoord.xy * texel;
     // Symmetric Gaussian, sigma = 4 texels. Linear sampling combines adjacent taps.
-    vec4 sum = texture(source, uv);
+    vec4 sum = textureLod(source, uv, 0.0);
     float total = 1.0;
     for (int i = 1; i < 12; i += 2) {
         vec2 x = vec2(i, i + 1);
         vec2 w = exp(-x * x / 32.0);
         float weight = w.x + w.y;
         vec2 d = blur.axis * texel * (float(i) + w.y / weight);
-        sum += weight * (texture(source, uv - d) + texture(source, uv + d));
+        sum += weight * (textureLod(source, uv - d, 0.0) + textureLod(source, uv + d, 0.0));
         total += 2.0 * weight;
     }
     filtered = sum / total;

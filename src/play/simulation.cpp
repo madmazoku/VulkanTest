@@ -226,10 +226,8 @@ bool BoardSimulation::advanceFall(StepEvents& events)
 void BoardSimulation::updateObjects(StepEvents& events)
 {
     for (std::size_t i = 0; i < level_.layout.objects.size(); ++i)
-    {
-        const auto& seat = level_.layout.objects[i]->seat();
-        frame_.objects[i].occupied = ballInZone({seat.center, seat.radius}, frame_);
-    }
+        frame_.objects[i].occupied = frame_.floorContact && !frame_.fall &&
+                                     level_.layout.objects[i]->occupies(glm::vec2(frame_.ball.position));
     for (auto& held : heldObjects_)
         if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
         {

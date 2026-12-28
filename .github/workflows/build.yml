@@ -72,7 +72,7 @@ jobs:
       - name: Package
         if: inputs.package
         shell: pwsh
-        run: python tools/package_desktop.py --build out/build/windows-release --platform windows-x64 --version "$env:VULKANTEST_VERSION"
+        run: python -B tools/package_desktop.py --build out/build/windows-release --platform windows-x64 --version "$env:VULKANTEST_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.package
         with:
@@ -115,7 +115,7 @@ jobs:
       - name: Package
         if: inputs.package
         shell: bash
-        run: python3 tools/package_desktop.py --build out/build/linux-release --platform steamdeck-x64 --version "$VULKANTEST_VERSION"
+        run: python3 -B tools/package_desktop.py --build out/build/linux-release --platform steamdeck-x64 --version "$VULKANTEST_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.package
         with:
@@ -174,7 +174,7 @@ jobs:
         run: bash gradlew ${{ inputs.package && 'assembleRelease' || 'assembleDebug' }} --console=plain --project-cache-dir ../out/android/gradle
       - name: Package APK
         if: inputs.package
-        run: python3 tools/package_android.py --version "$VULKANTEST_VERSION"
+        run: python3 -B tools/package_android.py --version "$VULKANTEST_VERSION"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: inputs.package
         with:

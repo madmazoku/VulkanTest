@@ -23,7 +23,7 @@ class InvalidHold : public BoardObject
     InvalidHold() : BoardObject(FloorSeat{.center = {2, 2}}, 1) {}
     std::optional<HoldRule> holdRule() const override
     {
-        return HoldRule{{seat().center, .3f}, 0};
+        return HoldRule{HoldZone::disc(seat().center, .3f), 0};
     }
 };
 
@@ -105,14 +105,17 @@ void boardObjectChecks()
 
     const GoalAltar goal(glm::vec2(1, 0));
     const auto finish = goal.holdRule();
-    expect(finish && finish->zone.center == goal.seat().center && finish->zone.radius < goal.seat().radius &&
-               finish->zone.maxSpeed < 1 && finish->ticks > 1,
+    expect(finish && finish->zone.area.axis.a == goal.seat().center &&
+               finish->zone.area.axis.b == goal.seat().center &&
+               finish->zone.area.radius < goal.seat().radius && finish->zone.maxSpeed < 1 &&
+               finish->ticks > 1,
            "The goal wants the ball to settle in its middle");
 
     const CheckpointAltar checkpoint(glm::vec2(1, 2));
     const auto capture = checkpoint.holdRule();
-    expect(!checkpoint.seat().shape && capture && capture->zone.center == checkpoint.seat().center &&
-               capture->zone.radius < checkpoint.seat().radius,
+    expect(!checkpoint.seat().shape && capture && capture->zone.area.axis.a == checkpoint.seat().center &&
+               capture->zone.area.axis.b == checkpoint.seat().center &&
+               capture->zone.area.radius < checkpoint.seat().radius,
            "A checkpoint is a flat slab captured inside its channel");
 
     const auto& slab = checkpoint.seat();
@@ -129,6 +132,16 @@ void boardObjectChecks()
 
     expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
            "An object needs neither a trigger nor a material");
+
+    class StripObject final : public BoardObject
+    {
+      public:
+        StripObject() : BoardObject({{0, 0}, 0}, .2f, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
+    };
+    const StripObject strip;
+    expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
+               !strip.occupies({1.9f, .3f}),
+           "Elongated parts keep their material and occupancy beyond outerRadius");
 
     expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
            "Only the start decides where a run begins");

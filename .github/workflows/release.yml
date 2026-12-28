@@ -25,8 +25,8 @@ jobs:
         run: |
           git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
           git merge-base --is-ancestor "$GITHUB_SHA" origin/master
-          python3 tools/version.py --tag "$RELEASE_TAG" --github-output "$GITHUB_OUTPUT" --json
-          python3 tools/check_project.py
+          python3 -B tools/version.py --tag "$RELEASE_TAG" --github-output "$GITHUB_OUTPUT" --json
+          python3 -B tools/check_project.py
   build:
     needs: validate
     uses: ./.github/workflows/build.yml

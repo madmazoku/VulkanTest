@@ -114,7 +114,9 @@ SurfacePaint gardenPaint(vec2 point, float edge, mat2 grad, bool detail,
                 slope = relief.rg * 255.0 - 128.0;
             } else {
                 // Expose bare earth without the rejected stone's outline or highlight.
-                stones = vec4(vec3(50, 31, 18) * (relief.a / 128.0), 0.0);
+                // Alpha stores round(128 * tone) in UNORM, so recover tone explicitly.
+                float soilTone = relief.a * (255.0 / 128.0);
+                stones = vec4((vec3(50, 31, 18) / 255.0) * soilTone, 0.0);
                 slope = soilSlope;
             }
             slope = transpose(patchTurn) * slope / 104.0;

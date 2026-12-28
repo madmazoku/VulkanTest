@@ -36,10 +36,7 @@ std::vector<SDL_JoystickID> connectedGamepads()
 
 std::unique_ptr<IInputStrategy> openDeviceMotion()
 {
-    auto device = std::make_unique<DeviceMotionInput>();
-    if (device->diagnostics()->hasAccel)
-        return device;
-    return nullptr;
+    return hasDeviceAccelerometer() ? std::make_unique<DeviceMotionInput>() : nullptr;
 }
 
 std::unique_ptr<IInputStrategy> openGamepadInput(InputSelection selection)

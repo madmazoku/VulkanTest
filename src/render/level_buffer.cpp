@@ -24,6 +24,7 @@ std::vector<gpu::MaterialLook> materialLooks(const BoardMesh& mesh)
         looks.push_back({glm::convertSRGBToLinear(material.color),
                          static_cast<int>(material.cover),
                          material.coarseness,
+                         0.f,
                          {}});
     return looks;
 }

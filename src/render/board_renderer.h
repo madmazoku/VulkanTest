@@ -55,7 +55,7 @@ class BoardRenderer
     void drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const;
     // Color in sRGB. The vertices must be bound.
     void drawRange(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& model, glm::vec4 color,
-                   int mode, int surface = -1) const;
+                   int mode, int surface = -1, float progress = 0.f) const;
 
     boardvk::TurfTexture turf_;
     SkyTexture sky_;

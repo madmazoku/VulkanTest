@@ -8,7 +8,7 @@ layout(push_constant) uniform ParamsBlock { BloomData params; };
 
 vec3 safeSample(vec2 uv) {
     // Clamp extreme emission spikes so peak flare glyphs stay legible inside their bloom halo.
-    return min(max(texture(source, uv).rgb, vec3(0.0)), vec3(4.5));
+    return min(max(textureLod(source, uv, 0.0).rgb, vec3(0.0)), vec3(4.5));
 }
 
 void main() {

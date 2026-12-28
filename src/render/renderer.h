@@ -47,6 +47,10 @@ class Renderer
     {
         return surfaceLost_;
     }
+    bool rebuilding() const
+    {
+        return rebuild_;
+    }
     // Whether the validation layer is active now.
     bool validated() const
     {

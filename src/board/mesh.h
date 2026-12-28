@@ -53,6 +53,10 @@ class BoardMesh
     {
         return layout_.materials;
     }
+    const TerrainSettings& terrain() const
+    {
+        return terrain_;
+    }
 
     std::span<const BoardHole> holes() const
     {
