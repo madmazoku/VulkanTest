@@ -1,6 +1,6 @@
 #pragma once
 
-#include "shared/shader_interface.h"
+#include "shared/board_constants.h"
 #include <cstddef>
 #include <cstdint>
 #include <glm/vec2.hpp>

@@ -2,6 +2,7 @@
 
 #include "board/material_map.h"
 #include "board/triangle_grid.h"
+#include <glm/vec4.hpp>
 #include <span>
 #include <vector>
 

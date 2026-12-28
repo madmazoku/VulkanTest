@@ -47,11 +47,13 @@ void packTrail(SceneData& scene, const WorldFrame& world)
 
 glm::uvec2 packRunes(const AltarRunePhrase& phrase)
 {
-    constexpr std::size_t glyphsPerWord = 6;
+    constexpr std::size_t glyphsPerWord = gpu::runeGlyphsPerWord;
+    static_assert(altarRuneSlots <= 2 * glyphsPerWord && glyphsPerWord * gpu::runeBitsPerGlyph <= 32 &&
+                  elderFutharkCount <= (1u << gpu::runeBitsPerGlyph));
     glm::uvec2 words{0};
     for (std::size_t slot = 0; slot < phrase.size(); ++slot)
-        words[static_cast<glm::length_t>(slot / glyphsPerWord)] |= std::uint32_t(phrase[slot])
-                                                                   << (5u * (slot % glyphsPerWord));
+        words[static_cast<glm::length_t>(slot / glyphsPerWord)] |=
+            std::uint32_t(phrase[slot]) << (gpu::runeBitsPerGlyph * (slot % glyphsPerWord));
     return words;
 }
 
@@ -77,7 +79,9 @@ void packAltars(SceneData& scene, const LevelLayout& layout, const AltarLayout& 
         else if (site == gpu::goalSite)
         {
             altar.progress = state.hold;
-            altar.capture = world.finished ? 2.f : state.occupied ? 1.f : 0.f;
+            altar.capture = world.finished   ? gpu::altarCaptureComplete
+                            : state.occupied ? gpu::altarCaptureHolding
+                                             : gpu::altarCaptureIdle;
         }
         else
         {
@@ -85,7 +89,7 @@ void packAltars(SceneData& scene, const LevelLayout& layout, const AltarLayout& 
             altar.progress = checkpointProgress(world, object);
             altar.tint = glm::convertSRGBToLinear(checkpointTint(respawnsHere));
             altar.highlight = state.visited ? 1.f : 0.f;
-            altar.capture = inZone ? 1.f : 0.f;
+            altar.capture = inZone ? gpu::altarCaptureHolding : gpu::altarCaptureIdle;
         }
     }
 

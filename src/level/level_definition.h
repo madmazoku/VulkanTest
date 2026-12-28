@@ -3,10 +3,11 @@
 #include "level/board_object.h"
 #include "level/contour.h"
 #include "level/maze_layout.h"
-#include "shared/shader_interface.h"
+#include "shared/board_constants.h"
 #include <cstddef>
 #include <cstdint>
 #include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
 #include <memory>
 #include <optional>
 #include <vector>

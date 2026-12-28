@@ -179,16 +179,16 @@ vec4 sampleRune(int site, vec2 p, float footprint, out vec2 rad, out vec2 tanDir
     if (abs(r - rMid) > 1.50 * hh) return vec4(0.0, 0.0, 0.5, 0.5);
 
     float cw = mod(atan(p.x, p.y), altarTau);
-    slot = clamp(int(floor(cw * (12.0 / altarTau))), 0, 11);
-    float a = (float(slot) + 0.5) * (altarTau / 12.0);
+    slot = clamp(int(floor(cw * (float(runeSlotCount) / altarTau))), 0, runeSlotCount - 1);
+    float a = (float(slot) + 0.5) * (altarTau / float(runeSlotCount));
     rad = vec2(sin(a), cos(a));
     tanDir = vec2(cos(a), -sin(a));
     float gx = dot(p, tanDir) / hh;
     float gy = (dot(p, rad) - rMid) / hh;
     if (abs(gx) > 0.94 || abs(gy) > 1.48) return vec4(0.0, 0.0, 0.5, 0.5);
 
-    uint word = scene.altars[site].runes[slot >= 6 ? 1 : 0];
-    uint glyph = (word >> (5u * uint(slot % 6))) & 31u;
+    uint word = scene.altars[site].runes[slot / runeGlyphsPerWord];
+    uint glyph = (word >> (uint(runeBitsPerGlyph) * uint(slot % runeGlyphsPerWord))) & ((1u << uint(runeBitsPerGlyph)) - 1u);
     vec2 cellOrigin = vec2(float(glyph & 7u), float(glyph >> 3)) * vec2(0.125, 0.25);
     vec2 localUV = vec2(0.5 + gx * (runeAtlasScale / 64.0), 0.5 + gy * (runeAtlasScale / 128.0));
     vec2 uv = cellOrigin + localUV * vec2(0.125, 0.25);
@@ -342,7 +342,7 @@ void applyAltarRunes(inout SurfacePaint paint, inout vec3 emission, int site, in
     const float span = 4.2;
     float u = progress >= 1.0 ? 1.0
             : progress <= 0.0 ? 0.0
-            : clamp((progress * (12.0 + span) - float(slot)) / span, 0.0, 1.0);
+            : clamp((progress * (float(runeSlotCount) + span) - float(slot)) / span, 0.0, 1.0);
     const float steadyGlow = 0.72;
     float env = progress >= 1.0 ? steadyGlow : progress <= 0.0 ? 0.0 : waveEnvelope(u);
     float blendT = clamp(env / steadyGlow, 0.0, 1.0);
@@ -424,8 +424,8 @@ SurfacePaint altarStone(int site, vec2 p, mat2 grad, float relief, float footpri
     if (cup) cupMosaic(paint, p, grad);
 
     float captureState = scene.altars[site].capture;
-    float zoneLit = clamp(captureState, 0.0, 1.0);
-    bool goalComplete = site == goalSite && captureState >= 1.5;
+    float zoneLit = clamp(captureState, altarCaptureIdle, altarCaptureHolding);
+    bool goalComplete = site == goalSite && captureState >= (altarCaptureHolding + altarCaptureComplete) * 0.5;
     // Symmetrical exponential cusp (~3.6 s period): long steady glow, brief bright bloom peak, smooth return.
     float breathPhase = fract(scene.seconds / 3.6);
     float goalBreath = goalComplete ? exp(-11.0 * abs(breathPhase - 0.5)) : 0.0;

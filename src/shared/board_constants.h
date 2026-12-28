@@ -1,0 +1,51 @@
+#ifndef VULKANTEST_BOARD_CONSTANTS_H
+#define VULKANTEST_BOARD_CONSTANTS_H
+
+// Board constants used by the simulation, the view and GLSL.
+#ifdef __cplusplus
+#define SHARED_CONST inline constexpr
+namespace vt::gpu
+{
+#else
+#define SHARED_CONST const
+#endif
+
+// The ball never changes its size. In metres, like every length on the board.
+SHARED_CONST float ballRadius = 0.40f;
+
+// Stable identifiers of board surfaces. The values index BoardSurface.
+SHARED_CONST int surfaceFloor = 0;
+SHARED_CONST int surfaceFrame = 1;
+SHARED_CONST int surfaceHole = 2;
+SHARED_CONST int surfaceLava = 3;
+SHARED_CONST int surfaceInnerWall = 4;
+SHARED_CONST int surfaceWallTop = 5;
+SHARED_CONST int surfaceCount = 6;
+
+// Covers of the materials. The values index FloorCover.
+SHARED_CONST int coverPlain = 0; // One color.
+SHARED_CONST int coverLawn = 1;
+SHARED_CONST int coverGravel = 2;
+
+// Places of the altars in SceneData::altars. Checkpoint i takes firstCheckpointSite + i.
+SHARED_CONST int startSite = 0;
+SHARED_CONST int goalSite = 1;
+SHARED_CONST int firstCheckpointSite = 2;
+SHARED_CONST int altarSiteCount = 4;
+
+SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
+SHARED_CONST int trailCapacity = 32;
+
+// The visibility mask keeps the age of a memory in 8 bits. The largest age means unexplored or forgotten.
+SHARED_CONST int fogStepsPerHalfLife = 32;
+SHARED_CONST int fogExpiredAge = 255;
+
+#include "altar_shape.h"
+
+SHARED_CONST int runeSlotCount = 12;
+
+#ifdef __cplusplus
+} // namespace vt::gpu
+#endif
+#undef SHARED_CONST
+#endif

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "board/mesh.h"
+#include "shared/shader_interface.h"
 #include "view/altar_sites.h"
 #include <array>
 

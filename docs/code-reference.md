@@ -245,7 +245,7 @@
 
 | Модуль | Имена | За что отвечает |
 |---|---|---|
-| [Общие данные с шейдерами](../src/shared/shader_interface.h) | gpu::SceneData, AltarData, MaterialLook, SightMapping, TrailPoint, DrawData, HeatData, BloomData, ContactData, MaskData | Один заголовок для C++ и GLSL: номера поверхностей, режимы отрисовки, виды покрытия, размеры сеток, номера привязок и структуры буферов. |
+| [Общие данные с шейдерами](../src/shared/shader_interface.h) | gpu::SceneData, AltarData, MaterialLook, SightMapping, TrailPoint, DrawData, HeatData, BloomData, ContactData, MaskData | Общий заголовок для C++ и GLSL: режимы отрисовки, номера привязок и структуры буферов. Параметры доски и стабильные идентификаторы поверхностей лежат в [board_constants.h](../src/shared/board_constants.h). Порядок отрисовки задан отдельно в BoardRenderer. |
 | [Слои текстуры сада](../src/shared/texture_layers.h) | gpu::lawnLayer, gravelLayer, altarStoneLayer, runeLayer и другие | Номера слоёв запечённой текстуры для C++, GLSL и `tools/bake_turf.py`. Генератор раскладывает слои по этим именам и останавливается, если слой пуст или занят дважды. |
 | [Размеры алтарей](../src/shared/altar_shape.h) | gpu::startRimRadius, goalChannelRadius, checkpointRuneRadius и другие | Радиусы плиты, канавки с самоцветами и рун в долях радиуса площадки, место под стрелки, зона остановки на финише, масштабы запечённых текстур. |
 

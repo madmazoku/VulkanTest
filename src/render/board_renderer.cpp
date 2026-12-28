@@ -26,6 +26,23 @@ using namespace boardvk;
 
 using gpu::SceneData;
 
+// Surface IDs index mesh ranges and shader data. The rendering order can be tuned separately.
+constexpr std::array opaqueSurfaceOrder{BoardSurface::Floor, BoardSurface::Frame,     BoardSurface::Hole,
+                                        BoardSurface::Lava,  BoardSurface::InnerWall, BoardSurface::WallTop};
+static_assert(
+    []
+    {
+        std::array<bool, static_cast<std::size_t>(BoardSurface::Count)> seen{};
+        for (const auto surface : opaqueSurfaceOrder)
+        {
+            const auto id = static_cast<std::size_t>(surface);
+            if (id >= seen.size() || seen[id])
+                return false;
+            seen[id] = true;
+        }
+        return opaqueSurfaceOrder.size() == seen.size();
+    }());
+
 // Level buffer order: material map and table, garden, light grid, vertices. The blocks use the std430 layout.
 static_assert(sizeof(LavaLightGrid::ranges) % 16 == 0 && sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
@@ -383,11 +400,12 @@ void BoardRenderer::draw(VkCommandBuffer commands, VkExtent2D extent, const Fram
         return;
     }
     vkCmdBindVertexBuffers(commands, 0, 1, &surfaceVertices_.get(), &surfaceVertexOffset_);
-    for (std::size_t i = 0; i < surfaceRanges_.size(); ++i)
+    for (const auto surface : opaqueSurfaceOrder)
     {
+        const auto i = static_cast<std::size_t>(surface);
         if (!surfaceRanges_[i].count)
             continue;
-        const auto material = baseMaterial(static_cast<BoardSurface>(i));
+        const auto material = baseMaterial(surface);
         draw(surfaceRanges_[i], glm::vec3(0), glm::vec3(1),
              {frame.drawing.mesh->properties(material).color, 1}, gpu::drawSurface, glm::quat(1, 0, 0, 0),
              static_cast<int>(i));

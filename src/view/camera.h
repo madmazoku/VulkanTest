@@ -1,6 +1,7 @@
 #pragma once
 
 #include "play/world_frame.h"
+#include <glm/mat4x4.hpp>
 
 namespace vt
 {
