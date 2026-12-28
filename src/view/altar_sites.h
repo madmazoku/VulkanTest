@@ -24,7 +24,7 @@ struct AltarVisual
     glm::vec3 tint{0}; // sRGB
     float progress = 0, highlight = 0;
     float capture = gpu::altarCaptureIdle;
-    std::optional<float> beaconProgress;
+    std::optional<float> beaconProgress{};
 };
 using AltarVisuals = std::array<std::optional<AltarVisual>, gpu::altarSiteCount>;
 
