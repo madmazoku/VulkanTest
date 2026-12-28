@@ -279,7 +279,10 @@ void Application::runFrame()
         if (adoptLoadedBoard())
             seconds = 0;
     }
-    playFrame(now, seconds);
+    if (checks_)
+        checkFrame(seconds);
+    else
+        playFrame(now, seconds);
 }
 
 void Application::idle()
@@ -371,10 +374,7 @@ void Application::playFrame(Uint64 now, float seconds)
 
     const auto previousTick = session_.simulation().frame().tick;
     const bool playing = !loader_.loading() && !menu_.open() && !toggledMenu && !commands.restart;
-    // The checks script every pose. A connected controller must not move the ball.
-    if (checks_)
-        checks_->simulate(session_);
-    else if (playing && hasFocus)
+    if (playing && hasFocus)
         advanceBall(input, !suppressLift_ && !commands.chooseSource, now, seconds);
     else
     {
@@ -391,7 +391,7 @@ void Application::playFrame(Uint64 now, float seconds)
 
     WorldFrame visible = session_.interpolated();
     const glm::vec2 tilt = viewingTilt(input, visible);
-    if (options_.previewMarkers && !checks_) // The checks imply the preview but pose the ball later.
+    if (options_.previewMarkers)
         poseMarkerPreview(visible, session_);
     endControls(input, visible, camera);
 
@@ -402,26 +402,11 @@ void Application::playFrame(Uint64 now, float seconds)
              .ambientSeconds = toSeconds(now),
              .skyBrightness = settings.skyBrightness(),
              .wireframe = settings.wireframe};
-    if (checks_)
-    {
-        checks_->pose(visible, view_, session_);
-        checks_->advanceFog(session_.fog());
-    }
-    else
-    {
-        // The simulation tick stops in menus, in the background and after a win.
-        const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
-        session_.fog().advance(played, settings.forgetRate);
-    }
+    // The simulation tick stops in menus, in the background and after a win.
+    const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
+    session_.fog().advance(played, settings.forgetRate);
 
-    const bool presented = drawBoard(visible);
-    if (checks_ && !presented)
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
-                     checks_->frameName().c_str());
-        running_ = false;
-        return;
-    }
+    const bool presented = drawBoard(visible, session_.look(glm::vec2(visible.ball.position)));
     if (!presented)
         frameTimings_.reset();
     else if (measuring)
@@ -430,7 +415,51 @@ void Application::playFrame(Uint64 now, float seconds)
         limiter_.wait();
     else
         limiter_.reset();
-    finishFrame();
+    if (++frames_ >= smokeFrames && options_.smoke)
+        running_ = false;
+}
+
+// The script moves the ball and the camera. The menu is drawn, but neither it nor a controller acts.
+void Application::checkFrame(float seconds)
+{
+    const InputFrame input = pollInput(beginControls(), focused(), seconds);
+    checks_->simulate(session_);
+    WorldFrame visible = session_.interpolated();
+    const auto& settings = menu_.settings();
+    view_ = {.viewingTilt = visible.tiltRadians,
+             .skyBrightness = settings.skyBrightness(),
+             .wireframe = settings.wireframe};
+    checks_->pose(visible, view_, session_);
+    checks_->advanceFog(session_.fog());
+    endControls(input, visible, view_.mode);
+
+    auto sight = session_.look(glm::vec2(visible.ball.position));
+    if (checks_->dropsSight())
+        sight.polygon = {};
+    if (const auto path = checks_->capturePath(); !path.empty())
+        renderer_.captureNextFrame(path);
+    if (!drawBoard(visible, sight))
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
+                     checks_->frameName().c_str());
+        running_ = false;
+        return;
+    }
+    switch (checks_->finishFrame(session_, loader_, window_))
+    {
+    case RendererChange::None:
+        break;
+    case RendererChange::Suspend:
+        rendererHost_.suspend();
+        break;
+    case RendererChange::Shutdown:
+        // A second shutdown must be harmless.
+        rendererHost_.shutdown();
+        rendererHost_.shutdown();
+        break;
+    }
+    if (checks_->finished())
+        running_ = false;
 }
 
 MenuCommands Application::beginControls()
@@ -540,41 +569,10 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
     ImGui::End();
 }
 
-bool Application::drawBoard(const WorldFrame& visible)
+bool Application::drawBoard(const WorldFrame& visible, const VisibilityFrame& sight)
 {
-    const auto& level = session_.level();
-    auto sight = session_.look(glm::vec2(visible.ball.position));
-    if (checks_ && checks_->dropsSight())
-        sight.polygon = {};
-    if (const auto path = checks_ ? checks_->capturePath() : std::string(); !path.empty())
-        renderer_.captureNextFrame(path);
-    return renderer_.drawFrame({level, session_.drawing(), visible, view_, sight, session_.attempt()});
-}
-
-void Application::finishFrame()
-{
-    ++frames_;
-    if (!checks_)
-    {
-        if (options_.smoke && frames_ >= smokeFrames)
-            running_ = false;
-        return;
-    }
-    switch (checks_->finishFrame(session_, loader_, window_))
-    {
-    case RendererChange::None:
-        break;
-    case RendererChange::Suspend:
-        rendererHost_.suspend();
-        break;
-    case RendererChange::Shutdown:
-        // A second shutdown must be harmless.
-        rendererHost_.shutdown();
-        rendererHost_.shutdown();
-        break;
-    }
-    if (checks_->finished())
-        running_ = false;
+    return renderer_.drawFrame(
+        {session_.level(), session_.drawing(), visible, view_, sight, session_.attempt()});
 }
 
 bool Application::focused() const

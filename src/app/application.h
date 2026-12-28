@@ -46,6 +46,7 @@ class Application
     void drawLoadingFrame(Uint64 now);
     bool adoptLoadedBoard();
     void playFrame(Uint64 now, float seconds);
+    void checkFrame(float seconds); // Instead of a play frame in --renderer-checks.
 
     // Parts of a play frame, in call order.
     MenuCommands beginControls();
@@ -55,8 +56,7 @@ class Application
     void advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds);
     void updateDisplay(const InputFrame& input, Uint64 now);
     void endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera);
-    bool drawBoard(const WorldFrame& visible);
-    void finishFrame();
+    bool drawBoard(const WorldFrame& visible, const VisibilityFrame& sight);
 
     bool focused() const;
     void resetZoom();

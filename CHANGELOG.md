@@ -13,6 +13,7 @@
 - Let every board object describe the floor it covers. Placement checks and floor materials read the same parts, and altars get a stone material of their own. Rolling over them feels the same, but the stone no longer records a grass trail.
 - Try the inputs of **Auto** in one order: a controller whose motion sensors fail falls back to a stick, then to the next source. Names, hints and bindings of the inputs come from one table.
 - Identify simulation events by their class only.
+- Play the renderer checks in a frame of their own, so neither the menu nor a controller can disturb a scene.
 - Keep all altar colors in `src/shared/altar_colors.h` and the differences between the three designs in one shader function.
 
 ## [0.19.0] - Unreleased (AI-19)
