@@ -55,7 +55,7 @@ vec3 diffuseSource(vec3 p, vec3 n, vec3 albedo, float blocked) {
         // A shadow map fits the visible receivers. Fade the direct term at its
         // edge instead of clamping a distant patch to an unrelated shadow.
         float edge = max(abs(clip.x), abs(clip.y));
-        float covered = 1.0 - smoothstep(0.94, 1.0, edge);
+        float covered = 1.0 - smoothstep(shadowFadeStart, 1.0, edge);
         direct = sunIrradiance * nl * covered *
                  textureLod(shadowMap, vec3(clip.xy * 0.5 + 0.5, clip.z), 0.0);
     }

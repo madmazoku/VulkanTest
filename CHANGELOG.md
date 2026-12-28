@@ -42,6 +42,7 @@
 - Check the game buttons, the open menu and the packed grass trail.
 - Describe the start, the goal and the checkpoints in shader files of their own, made of common parts.
 - Describe the granite of the frame and the fieldstone of the walls with one structure each.
+- Share the reach of the light reflected by the floor between the camera and the shaders.
 
 ## [0.19.0] - Unreleased (AI-19)
 

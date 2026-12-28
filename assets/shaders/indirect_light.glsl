@@ -86,12 +86,12 @@ float floorHeight(vec2 xy, float fallback) {
 // Alpha carries coverage so empty samples leave the room light unchanged.
 vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
     float r = ballRadius;
-    float reach = clamp(h, 0.55 * r, 2.0 * r);
+    float reach = clamp(h, 0.55 * r, floorLightReach * r);
     vec2 center = p.xy + n.xy * reach;
     vec4 sum = vec4(0.0);
     const vec2 taps[4] = vec2[](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1));
     for (int i = 0; i < 4; ++i) {
-        vec2 xy = center + 0.55 * reach * taps[i];
+        vec2 xy = center + floorLightSpread * reach * taps[i];
         vec4 field = geometry(xy);
         if (field.a <= 0.0) continue;
         vec3 q = vec3(xy, groundHeight(field));

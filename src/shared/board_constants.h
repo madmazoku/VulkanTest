@@ -41,6 +41,14 @@ SHARED_CONST float materialReach = 0.5f; // The map measures distances to a bord
 SHARED_CONST int trailCapacity = 32;
 SHARED_CONST int materialCapacity = 256; // BoardMaterial is one byte.
 
+// Light that the floor reflects onto the ball and the walls. The shadow map also covers the places it comes
+// from.
+SHARED_CONST float floorLightReach = 2.0f; // Largest distance to the middle of the samples, in ball radii.
+SHARED_CONST float floorLightSpread =
+    0.55f; // Distance of the samples from their middle, as a share of the reach.
+SHARED_CONST float shadowFadeStart =
+    0.94f; // Reflected light loses the shadow map between here and its edge at 1.
+
 // The visibility mask keeps the age of a memory in 8 bits. The largest age means unexplored or forgotten.
 SHARED_CONST int fogStepsPerHalfLife = 32;
 SHARED_CONST int fogExpiredAge = 255;

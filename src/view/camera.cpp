@@ -1,5 +1,6 @@
 #include "view/camera.h"
 #include "board/mesh.h"
+#include "shared/board_constants.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -180,7 +181,8 @@ ShadowProjection shadowProjectionFor(const BoardCamera& camera, const BoardEnvel
             const auto far = toBoard * glm::dvec4(x, y, 1, 1);
             const auto ray = glm::dvec3(far) - eye * far.w;
             if (ray.z >= 0)
-                return projection({}, radius / .94f); // A corner looks past the board horizon.
+                return projection({},
+                                  radius / gpu::shadowFadeStart); // A corner looks past the board horizon.
             for (float z : {bottom, top})
             {
                 const glm::dvec2 point(toLight * (eye + ray * ((z - eye.z) / ray.z)));
@@ -191,14 +193,12 @@ ShadowProjection shadowProjectionFor(const BoardCamera& camera, const BoardEnvel
 
     // Leave room for the filter footprint, normal bias and rounding to the texel grid.
     constexpr float margin = 4;
-    // A floor probe reaches 1.55 * 2 radii from its receiver. Keep the same
-    // direct light for nearby secondary sources when they leave the viewport.
-    const float bounceReach = 3.1f * ballRadius;
-    constexpr float bounceCoverage = .94f; // diffuseSource edge fade begins here.
+    // Keep the same direct light for nearby secondary sources when they leave the viewport.
+    constexpr float bounceReach = (1 + gpu::floorLightSpread) * gpu::floorLightReach * ballRadius;
     const float halfSpan = (.5f * float(std::max(high.x - low.x, high.y - low.y)) + bounceReach) /
-                           bounceCoverage * shadowSize / (shadowSize - 2 * margin);
+                           gpu::shadowFadeStart * shadowSize / (shadowSize - 2 * margin);
     if (halfSpan >= radius)
-        return projection({}, radius / .94f);
+        return projection({}, radius / gpu::shadowFadeStart);
     return projection(glm::vec2((high + low) * .5), halfSpan);
 }
 
