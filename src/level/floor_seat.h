@@ -1,14 +1,11 @@
 #pragma once
 
-#include <cstdint>
 #include <glm/vec2.hpp>
 #include <memory>
 #include <span>
 
 namespace vt
 {
-enum class BoardMaterial : std::uint8_t;
-
 // Quintic Hermite weight. Its slope and curvature vanish at both joins.
 float smootherStep(float t);
 
@@ -52,9 +49,6 @@ struct FloorSeat
     // The numbers below are in seat radii.
     float rim = 1;                          // Outer edge of the object, where the apron starts.
     std::shared_ptr<const SeatShape> shape; // Empty for a flat slab.
-    // A disc of its own material in the middle. It may lie deeper than the slab.
-    float centerMaterialRadius = 0;
-    BoardMaterial centerMaterial{};
 
     // The apron starts exactly at the stone rim.
     static constexpr float apronWidth = .42f;

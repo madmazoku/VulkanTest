@@ -144,11 +144,10 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
 
     scene.boardSize = 2.0f * level.layout.halfSize;
     scene.lavaLevel = lavaHeight;
-    if (const auto goal = frame.drawing.altars.goal())
+    if (const auto& cup = frame.drawing.altars.cup())
     {
-        const auto& seat = level.layout.objects[*goal]->seat();
-        scene.cupMaterial = static_cast<int>(seat.centerMaterial);
-        scene.cupRadius = seat.radius * seat.centerMaterialRadius;
+        scene.cupMaterial = static_cast<int>(cup->material);
+        scene.cupRadius = cup->area.radius;
     }
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;

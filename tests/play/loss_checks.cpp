@@ -49,8 +49,9 @@ void lavaFallChecks()
     }
     expect(waiting == 72, "The respawn timer starts at lava contact and lasts exactly 0.6 seconds");
     const auto marks = prototype.frame().grassTrail.samples();
-    expect(marks.size() > 1 && marks.back().start && marks.back().point == start,
-           "Surviving prints must not connect the pit to the respawn point");
+    expect(!marks.empty() && marks.back().tick < prototype.frame().tick,
+           "The prints before the pit survive, and the stone of the start takes none");
+    const auto lastPrint = marks.empty() ? 0 : marks.back().tick;
     expect(!prototype.frame().fall && prototype.frame().respawns == 1 &&
                prototype.frame().ball.position ==
                    glm::vec3(start, prototype.mesh()->floorHeight(start) + ballRadius) &&
@@ -63,6 +64,15 @@ void lavaFallChecks()
     steps(prototype, 120);
     expect(prototype.frame().runTicks() == deathRunTicks + 192 && prototype.frame().losses == 1,
            "Waiting back on the start cannot stop or reset the clock");
+    const auto newPrint = [&]
+    {
+        const auto prints = prototype.frame().grassTrail.samples();
+        return !prints.empty() && prints.back().tick > lastPrint;
+    };
+    for (int i = 0; i < 120 && !newPrint(); ++i)
+        prototype.step({{1, 0}, 25});
+    expect(newPrint() && prototype.frame().grassTrail.samples().back().start,
+           "The first print after the respawn must not connect to the pit");
 }
 
 void pitBevelChecks()

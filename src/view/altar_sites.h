@@ -28,6 +28,11 @@ class AltarLayout
     {
         return goal_;
     }
+    // The braking bottom of the goal, if it has one.
+    const std::optional<ObjectPart>& cup() const
+    {
+        return cup_;
+    }
     std::size_t checkpointCount() const
     {
         return checkpointCount_;
@@ -41,6 +46,7 @@ class AltarLayout
     std::array<AltarSite, gpu::altarSiteCount> sites_{};
     std::size_t count_ = 0;
     std::optional<std::size_t> goal_;
+    std::optional<ObjectPart> cup_;
     std::size_t checkpointCount_ = 0;
     AltarRunePhrases runes_;
 };

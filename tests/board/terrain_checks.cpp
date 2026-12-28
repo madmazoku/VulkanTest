@@ -27,7 +27,7 @@ void levelTerrainChecks()
     const auto beside = [&](float share)
     { return glm::vec3(goal.center + glm::vec2(share * goal.radius, 0), 0); };
     expect(flat->materialAt(BoardSurface::Floor, beside(.79f)) == BoardMaterial::Cup &&
-               flat->materialAt(BoardSurface::Floor, beside(.81f)) != BoardMaterial::Cup,
+               flat->materialAt(BoardSurface::Floor, beside(.81f)) == BoardMaterial::Stone,
            "The braking material covers the inner eighty percent of the cup radius");
     steps(board, 120);
     expect(glm::distance(glm::vec2(board.frame().ball.position), start.center) < .001f,

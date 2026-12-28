@@ -2,6 +2,7 @@
 #include "level/board_error.h"
 #include "level/validate_level.h"
 #include "level_checks.h"
+#include <glm/geometric.hpp>
 #include <memory>
 #include <string>
 #include <vector>
@@ -114,7 +115,20 @@ void boardObjectChecks()
                capture->zone.radius < checkpoint.seat().radius,
            "A checkpoint is a flat slab captured inside its channel");
 
-    expect(!Decoration().holdRule(), "An object needs no trigger");
+    const auto& slab = checkpoint.seat();
+    const auto along = [&](glm::vec2 direction, float distance)
+    { return checkpoint.materialAt(slab.center + direction * (distance * slab.radius)); };
+    expect(checkpoint.materialAt(slab.center) == BoardMaterial::Stone &&
+               along({1, 0}, 1.5f) == BoardMaterial::Stone && along({0, -1}, 1.5f) == BoardMaterial::Stone,
+           "The slab and the arrows of an altar are stone");
+    expect(!along(glm::normalize(glm::vec2(1, 1)), 1.5f) && !along({1, 0}, 1.9f),
+           "The ground shows between the arrows and beyond them");
+    expect(goal.cup() && goal.materialAt(goal.seat().center) == BoardMaterial::Cup &&
+               !GoalAltar(glm::vec2(0), 1, 0).cup(),
+           "A cup covers the stone in the middle of the goal");
+
+    expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
+           "An object needs neither a trigger nor a material");
 
     expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
            "Only the start decides where a run begins");

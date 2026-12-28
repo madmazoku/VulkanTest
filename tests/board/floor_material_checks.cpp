@@ -94,11 +94,11 @@ void floorMaterialMapChecks()
     BoardSimulation board(prototype);
     expect(board.mesh()->materialAt(BoardSurface::Floor, {-1.4f, -1, 0}) == BoardMaterial::Grip &&
                board.mesh()->materialAt(BoardSurface::Floor, {startPlace(prototype.layout).center, 0}) ==
-                   BoardMaterial::Smooth,
+                   BoardMaterial::Stone,
            "The starting layout has a repeatable comparison patch");
 
     int coveredGravel = 0;
-    bool smoothStone = true;
+    bool allStone = true;
     for (std::uint32_t seed = 0; seed < 32; ++seed)
     {
         const auto layout = makeRandomLevel(seed);
@@ -111,10 +111,11 @@ void floorMaterialMapChecks()
                 const float distance = altar.radius * altar.rim * (float(i) + .5f) / 65;
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
                 coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Grip;
-                smoothStone &= generated.materialAt(BoardSurface::Floor, {p, 0}) != BoardMaterial::Grip;
+                const auto material = generated.materialAt(BoardSurface::Floor, {p, 0});
+                allStone &= material == BoardMaterial::Stone || material == BoardMaterial::Cup;
             }
     }
-    expect(coveredGravel > 0 && smoothStone, "Altar stone hides the friction of gravel under it");
+    expect(coveredGravel > 0 && allStone, "The slab of an altar hides the gravel under it");
 
     float lowest = 1, highest = 0;
     for (std::uint32_t seed = 0; seed < 16; ++seed)

@@ -104,16 +104,10 @@ BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) co
     if (surface != BoardSurface::Floor)
         return baseMaterial(surface);
     const glm::vec2 point(position);
-    // The altar slab hides the ground. floor_paint.glsl draws the same priority.
+    // Objects hide the ground. floor_paint.glsl draws the same priority.
     for (const auto& object : layout_.objects)
-    {
-        const auto& seat = object->seat();
-        const float distance = glm::distance(point, seat.center);
-        if (distance < seat.radius * seat.centerMaterialRadius)
-            return seat.centerMaterial;
-        if (distance < seat.rim * seat.radius)
-            return BoardMaterial::Smooth;
-    }
+        if (const auto material = object->materialAt(point))
+            return *material;
     return materialMap_.at(point).material;
 }
 

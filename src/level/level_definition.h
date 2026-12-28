@@ -52,7 +52,6 @@ inline constexpr unsigned boardTicksPerSecond = 120;
 inline constexpr float lavaHeight = -1.8f;
 inline constexpr float defaultWallHeight = 2.f;
 static_assert(defaultWallHeight > 2.5f * ballRadius, "A hop lifts the ball by 1.5 radii, below the wall top");
-inline constexpr float cupMaterialRadiusFactor = gpu::goalChannelRadius;
 inline constexpr float throatScale = .84f;
 inline constexpr float holeBevelDepth = .28f;
 inline constexpr int holeCircleHalfSegments = 32;
@@ -83,7 +82,8 @@ enum class BoardMaterial : std::uint8_t
     Border,
     Hole,
     Grip,
-    Cup
+    Cup,
+    Stone // The slabs and arrows of the altars.
 };
 
 // The table of a board. BoardMaterial numbers its first entries, a board can add more.
@@ -97,6 +97,8 @@ inline SurfaceMaterials defaultMaterials()
         {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},           // Hole
         {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Grip
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
+        // Rolls like the lawn but keeps no trail. altar.glsl draws it with the carving of each altar.
+        {{.65f, .45f, .020f, .25f}, .133f, false, Plain, {.42f, .41f, .40f}}, // Stone
     };
 }
 

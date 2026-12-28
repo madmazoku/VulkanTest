@@ -12,8 +12,12 @@ AltarLayout::AltarLayout(const BoardObjects& objects, std::optional<std::uint32_
         const auto* value = objects[object].get();
         if (dynamic_cast<const StartAltar*>(value) && !indices[gpu::startSite])
             indices[gpu::startSite] = object;
-        else if (dynamic_cast<const GoalAltar*>(value) && !goal_)
+        else if (const auto* finish = dynamic_cast<const GoalAltar*>(value); finish && !goal_)
+        {
             indices[gpu::goalSite] = goal_ = object;
+            if (const auto* bottom = finish->cup())
+                cup_ = *bottom;
+        }
         else if (dynamic_cast<const CheckpointAltar*>(value))
         {
             const auto site = gpu::firstCheckpointSite + checkpointCount_++;

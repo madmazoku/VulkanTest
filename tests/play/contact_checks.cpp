@@ -134,7 +134,8 @@ void floorMaterialChecks()
             crossed.push_back(contact->material);
     }
     const auto lawn = BoardMaterial::Smooth, basalt = mixed.layout.materialRegions[0].material;
-    expect(basalt > BoardMaterial::Cup && crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
+    expect(std::size_t(basalt) >= defaultMaterials().size() &&
+               crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
            "The ball feels an added material exactly inside its contours");
 }
 

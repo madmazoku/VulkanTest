@@ -23,6 +23,8 @@ class GoalAltar : public BoardObject
   public:
     // A zero cup depth leaves the slab flat.
     explicit GoalAltar(glm::vec2 center, float radius = goalPadRadius, float cupDepth = .24f);
+    // The braking bottom of the cup, or null on a flat slab.
+    const ObjectPart* cup() const;
     std::optional<HoldRule> holdRule() const override;
     void onHold(RunControl& run) const override;
 };

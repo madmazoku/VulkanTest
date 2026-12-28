@@ -85,11 +85,7 @@ FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
     seat.radius = radius;
     seat.rim = gpu::goalRimRadius;
     if (cupDepth > 0)
-    {
         seat.shape = std::make_shared<Cup>(radius, cupDepth);
-        seat.centerMaterial = BoardMaterial::Cup;
-        seat.centerMaterialRadius = cupMaterialRadiusFactor;
-    }
     return seat;
 }
 
@@ -101,10 +97,41 @@ FloorSeat checkpointSeat(glm::vec2 center, float radius)
     seat.rim = gpu::checkpointRimRadius;
     return seat;
 }
+
+// The slab and its four arrows, in pad radii. tools/bake_turf.py draws the same outline in detail.
+struct StoneOutline
+{
+    float rim;
+    float arrowTip;
+    float arrowHalfWidth; // Of the head. The arrow is taken to be this wide all along.
+};
+constexpr StoneOutline startStone{gpu::startRimRadius, gpu::startArrowTip, gpu::startArrowHalfWidth};
+constexpr StoneOutline goalStone{gpu::goalRimRadius, gpu::goalArrowTip, gpu::goalArrowHalfWidth};
+constexpr StoneOutline checkpointStone{gpu::checkpointRimRadius, gpu::checkpointArrowTip,
+                                       gpu::checkpointArrowHalfWidth};
+
+std::vector<ObjectPart> stoneParts(glm::vec2 center, float radius, const StoneOutline& outline)
+{
+    std::vector<ObjectPart> parts{{FloorArea::disc(center, outline.rim * radius), BoardMaterial::Stone}};
+    const float reach = (outline.arrowTip - outline.arrowHalfWidth) * radius;
+    for (const auto direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
+        parts.push_back(
+            {{{center, center + direction * reach}, outline.arrowHalfWidth * radius}, BoardMaterial::Stone});
+    return parts;
+}
+
+std::vector<ObjectPart> goalParts(glm::vec2 center, float radius, float cupDepth)
+{
+    auto parts = stoneParts(center, radius, goalStone);
+    if (cupDepth > 0)
+        parts.push_back({FloorArea::disc(center, gpu::goalChannelRadius * radius), BoardMaterial::Cup});
+    return parts;
+}
 } // namespace
 
 StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
-    : BoardObject(startSeat(center, radius, hillHeight), gpu::startArrowReach * radius)
+    : BoardObject(startSeat(center, radius, hillHeight), gpu::startArrowReach * radius,
+                  stoneParts(center, radius, startStone))
 {
 }
 
@@ -114,8 +141,14 @@ void StartAltar::onRunStart(RunControl& run) const
 }
 
 GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
-    : BoardObject(goalSeat(center, radius, cupDepth), gpu::goalArrowReach * radius)
+    : BoardObject(goalSeat(center, radius, cupDepth), gpu::goalArrowReach * radius,
+                  goalParts(center, radius, cupDepth))
 {
+}
+
+const ObjectPart* GoalAltar::cup() const
+{
+    return seat().shape ? &parts().back() : nullptr;
 }
 
 std::optional<HoldRule> GoalAltar::holdRule() const
@@ -129,7 +162,8 @@ void GoalAltar::onHold(RunControl& run) const
 }
 
 CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
-    : BoardObject(checkpointSeat(center, radius), gpu::checkpointArrowReach * radius)
+    : BoardObject(checkpointSeat(center, radius), gpu::checkpointArrowReach * radius,
+                  stoneParts(center, radius, checkpointStone))
 {
 }
 

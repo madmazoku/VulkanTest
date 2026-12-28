@@ -1,15 +1,43 @@
 #pragma once
 
 #include "level/floor_seat.h"
+#include "level/maze_layout.h"
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
 namespace vt
 {
+enum class BoardMaterial : std::uint8_t;
+
+// The points of the floor closer to the axis than the radius. An axis of zero length makes a disc.
+struct FloorArea
+{
+    MazeSegment axis;
+    float radius = 0;
+
+    static FloorArea disc(glm::vec2 center, float radius)
+    {
+        return {{center, center}, radius};
+    }
+    bool contains(glm::vec2 point) const
+    {
+        return distanceTo(point, axis) < radius;
+    }
+};
+
+// A piece of an object that lies on the floor, with its own material.
+struct ObjectPart
+{
+    FloorArea area;
+    BoardMaterial material;
+};
+
 // A circle on the floor and the pace at which the ball counts as staying in it.
 struct HoldZone
 {
@@ -41,8 +69,8 @@ class RunControl
 };
 
 // Something fixed to the board. The seat tells the mesh builder how to join it to the terrain.
-// A derived class brings its own seat, trigger, data and behaviour. Drawing belongs to the view and the
-// renderer. The object itself never changes: its state in a run is an ObjectState of the simulation.
+// A derived class brings its own seat, parts, trigger, data and behaviour. Drawing belongs to the view and
+// the renderer. The object itself never changes: its state in a run is an ObjectState of the simulation.
 class BoardObject
 {
   public:
@@ -55,11 +83,18 @@ class BoardObject
     {
         return seat_;
     }
-    // The complete silhouette, in metres. Walls, holes and flowers keep out of it.
+    // The circle around the whole object, in metres. Flowers and generated walls and holes keep out of it.
     float outerRadius() const
     {
         return outerRadius_;
     }
+    // What the object covers the floor with. Later parts lie over earlier ones.
+    std::span<const ObjectPart> parts() const
+    {
+        return parts_;
+    }
+    // Empty where the ground shows.
+    std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
     // Empty for objects that the ball does not activate.
     virtual std::optional<HoldRule> holdRule() const
     {
@@ -73,11 +108,15 @@ class BoardObject
     virtual void onHold(RunControl&) const {}
 
   protected:
-    BoardObject(FloorSeat seat, float outerRadius) : seat_(std::move(seat)), outerRadius_(outerRadius) {}
+    BoardObject(FloorSeat seat, float outerRadius, std::vector<ObjectPart> parts = {})
+        : seat_(std::move(seat)), outerRadius_(outerRadius), parts_(std::move(parts))
+    {
+    }
 
   private:
     FloorSeat seat_;
     float outerRadius_;
+    std::vector<ObjectPart> parts_;
 };
 
 using BoardObjects = std::vector<std::shared_ptr<const BoardObject>>;
