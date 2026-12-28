@@ -46,6 +46,7 @@ class Application
     void drawLoadingFrame(Uint64 now);
     bool adoptLoadedBoard();
     void playFrame(Uint64 now, float seconds);
+    void showPlayFrame(const InputFrame& input, Uint64 now, double played, bool measurePlay);
     void checkFrame(float seconds); // Instead of a play frame in --renderer-checks.
 
     // Parts of a play frame, in call order.
@@ -56,7 +57,7 @@ class Application
     void advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds);
     void updateDisplay(const InputFrame& input, Uint64 now);
     void endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera);
-    bool drawBoard(const WorldFrame& visible, const VisibilityFrame& sight);
+    FrameResult drawBoard(const WorldFrame& visible, const VisibilityFrame& sight);
 
     bool focused() const;
     void resetZoom();
@@ -64,8 +65,6 @@ class Application
     SDL_Window* window_;
     const LaunchOptions options_;
     std::optional<RendererChecks> checks_; // Empty outside --renderer-checks.
-    bool checkRetry_ = false;
-    unsigned checkRetries_ = 0;
 
     InputSystem input_;
     BallHaptics haptics_;

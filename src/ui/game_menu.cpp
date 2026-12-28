@@ -61,7 +61,8 @@ void GameMenu::drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuC
     if (view.finished)
     {
         widgets.continueRowIfWider(150);
-        commands.newLayout = hudButton(widgets, "Next layout");
+        if (hudButton(widgets, "Next layout"))
+            commands.board = NewLayout{};
     }
     else if (view.hasTouch)
     {
@@ -84,9 +85,11 @@ void GameMenu::drawLevelButtons(MenuWidgets& widgets, const ControlsView& view, 
     ImGui::SeparatorText("Level");
     if (view.seed)
         ImGui::Text("Seed %u", *view.seed);
-    commands.restart = widgets.button("Restart");
+    if (widgets.button("Restart"))
+        commands.board = Restart{};
     ImGui::SameLine();
-    commands.newLayout = widgets.button("New layout");
+    if (widgets.button("New layout"))
+        commands.board = NewLayout{};
 }
 
 MenuCommands GameMenu::controls(const ControlsView& view)

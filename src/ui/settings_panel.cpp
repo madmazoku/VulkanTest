@@ -62,11 +62,11 @@ void ControlsPanel::drawSources(MenuWidgets& widgets, const ControlsView& view, 
             refreshSources_ = false;
         }
         if (ImGui::Selectable("Auto", !view.requestedSource))
-            commands.chooseSource.emplace(std::nullopt);
+            commands.chooseSource = ChooseSource{};
         for (const auto& source : sources_)
         {
             if (ImGui::Selectable(source.label.c_str(), view.requestedSource == source.selection))
-                commands.chooseSource.emplace(source.selection);
+                commands.chooseSource = ChooseSource{source.selection};
         }
         ImGui::EndCombo();
     }

@@ -11,6 +11,7 @@
 #include <exception>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace vt
 {
@@ -333,8 +334,7 @@ void Application::drawLoadingFrame(Uint64 now)
 
 bool Application::adoptLoadedBoard()
 {
-    // If even the first load fails, play continues on the default board.
-    loadingFirstBoard_ = false;
+    const bool firstBoard = std::exchange(loadingFirstBoard_, false);
     try
     {
         session_.adopt(loader_.take());
@@ -347,6 +347,11 @@ bool Application::adoptLoadedBoard()
         if (checks_)
             throw; // The remaining scenes would silently show the previous board.
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Board loading failed: %s", error.what());
+        if (firstBoard)
+        {
+            session_.show(makePrototypeLevel());
+            zoomPending_ = true;
+        }
         menu_.reportLoadError(error.what());
         return false;
     }
@@ -372,7 +377,8 @@ void Application::playFrame(Uint64 now, float seconds)
     applyBoardCommands(commands);
 
     const auto previousTick = session_.simulation().frame().tick;
-    const bool playing = !loader_.loading() && !menu_.open() && !toggledMenu && !commands.restart;
+    const bool playing = !loader_.loading() && !menu_.open() && !toggledMenu &&
+                         std::holds_alternative<std::monostate>(commands.board);
     if (playing && hasFocus)
         advanceBall(input, !suppressLift_ && !commands.chooseSource, now, seconds);
     else
@@ -381,10 +387,17 @@ void Application::playFrame(Uint64 now, float seconds)
         session_.hold();
     }
 
+    const double played =
+        double(session_.simulation().frame().tick - previousTick) * BoardSimulation::stepSeconds;
+    showPlayFrame(input, now, played, playing && (hasFocus || options_.smoke));
+}
+
+void Application::showPlayFrame(const InputFrame& input, Uint64 now, double played, bool measurePlay)
+{
     updateDisplay(input, now);
     const CameraMode camera = resolveCamera(menu_.settings().camera, input.builtInMotion, display_);
     // Automated smoke windows may never acquire input focus.
-    const bool measuring = menu_.settings().showMeasurements && playing && (hasFocus || options_.smoke);
+    const bool measuring = menu_.settings().showMeasurements && measurePlay;
     if (!measuring)
         frameTimings_.reset();
 
@@ -402,10 +415,10 @@ void Application::playFrame(Uint64 now, float seconds)
              .skyBrightness = settings.skyBrightness(),
              .wireframe = settings.wireframe};
     // The simulation tick stops in menus, in the background and after a win.
-    const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
     session_.fog().advance(played, settings.forgetRate);
 
-    const bool presented = drawBoard(visible, session_.look(glm::vec2(visible.ball.position)));
+    const bool presented =
+        drawBoard(visible, session_.look(glm::vec2(visible.ball.position))) == FrameResult::Presented;
     if (!presented)
         frameTimings_.reset();
     else if (measuring)
@@ -422,7 +435,7 @@ void Application::playFrame(Uint64 now, float seconds)
 void Application::checkFrame(float seconds)
 {
     const InputFrame input = pollInput(beginControls(), focused(), seconds);
-    if (!checkRetry_)
+    if (!checks_->retrying())
         checks_->simulate(session_);
     WorldFrame visible = session_.interpolated();
     const auto& settings = menu_.settings();
@@ -430,7 +443,7 @@ void Application::checkFrame(float seconds)
              .skyBrightness = settings.skyBrightness(),
              .wireframe = settings.wireframe};
     checks_->pose(visible, view_, session_);
-    if (!checkRetry_)
+    if (!checks_->retrying())
         checks_->advanceFog(session_.fog());
     endControls(input, visible, view_.mode);
 
@@ -439,20 +452,16 @@ void Application::checkFrame(float seconds)
         sight.polygon = {};
     if (const auto path = checks_->capturePath(); !path.empty())
         renderer_.captureNextFrame(path);
-    if (!drawBoard(visible, sight))
+    const auto result = drawBoard(visible, sight);
+    if (result != FrameResult::Presented)
     {
-        if (renderer_.rebuilding() && ++checkRetries_ <= 8)
-        {
-            checkRetry_ = true;
+        if (result == FrameResult::RetryAfterRebuild && checks_->retryAfterRebuild())
             return;
-        }
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
                      checks_->frameName().c_str());
         running_ = false;
         return;
     }
-    checkRetry_ = false;
-    checkRetries_ = 0;
     switch (checks_->finishFrame(session_, loader_, window_))
     {
     case RendererChange::None:
@@ -501,7 +510,7 @@ void Application::applyInputCommands(const MenuCommands& commands)
     if (commands.chooseSource)
     {
         haptics_.stop();
-        menu_.reportSelection(input_.selectSource(*commands.chooseSource));
+        menu_.reportSelection(input_.selectSource(commands.chooseSource->selection));
         nextDisplayCheck_ = 0;
     }
     if (commands.maxAngleDegrees)
@@ -523,14 +532,13 @@ InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, f
 
 void Application::applyBoardCommands(const MenuCommands& commands)
 {
-    if (commands.newLayout)
+    if (std::holds_alternative<NewLayout>(commands.board))
         loader_.start(session_.simulation(), session_.level().physics, SDL_rand_bits());
-    else if (commands.restartWithPhysics)
-        loader_.start(session_.simulation(), *commands.restartWithPhysics);
-    else if (commands.restart)
-        session_.restart();
-    if (commands.restart)
+    else if (const auto* apply = std::get_if<ApplyPhysics>(&commands.board))
+        loader_.start(session_.simulation(), apply->settings);
+    else if (std::holds_alternative<Restart>(commands.board))
     {
+        session_.restart();
         resetZoom();
         pinch_.reset();
         menu_.close();
@@ -542,7 +550,7 @@ void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 n
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
     if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
-        haptics_.update(input, session_.simulation().frame(), session_.level().layout.materials,
+        haptics_.update(input, session_.simulation().frame(), session_.simulation().mesh()->materials(),
                         strongestImpact(events), SDL_NS_TO_MS(now));
     else
         haptics_.stop();
@@ -577,7 +585,7 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
     ImGui::End();
 }
 
-bool Application::drawBoard(const WorldFrame& visible, const VisibilityFrame& sight)
+FrameResult Application::drawBoard(const WorldFrame& visible, const VisibilityFrame& sight)
 {
     return renderer_.drawFrame({session_.drawing(), visible, view_, sight, session_.attempt()});
 }

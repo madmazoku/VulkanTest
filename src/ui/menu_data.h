@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <variant>
 
 namespace vt
 {
@@ -29,17 +30,33 @@ struct MenuSettings
     }
 };
 
+// An absent command keeps the current input, an empty selection chooses Auto.
+struct ChooseSource
+{
+    std::optional<InputSelection> selection;
+};
+
+struct Restart
+{
+};
+struct NewLayout
+{
+};
+struct ApplyPhysics
+{
+    PhysicsSettings settings;
+};
+using BoardCommand = std::variant<std::monostate, Restart, NewLayout, ApplyPhysics>;
+
 // What the application must do after the controls are drawn, and who owns the pointer.
 struct MenuCommands
 {
-    std::optional<std::optional<InputSelection>> chooseSource;
+    std::optional<ChooseSource> chooseSource;
     std::optional<float> maxAngleDegrees;
-    std::optional<PhysicsSettings> restartWithPhysics;
+    BoardCommand board;
     bool calibrate = false;
     bool hop = false;
     bool toggle = false;
-    bool restart = false;
-    bool newLayout = false;
     ControlsUse controls;
 };
 

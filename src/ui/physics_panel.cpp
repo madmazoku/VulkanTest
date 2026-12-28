@@ -34,12 +34,12 @@ void PhysicsPanel::draw(MenuWidgets& widgets, const ControlsView& view, MenuSett
     widgets.checkbox("Show live measurements", settings.showMeasurements);
 
     if (widgets.button("Apply and replay"))
-        commands.restartWithPhysics = draft;
+        commands.board = ApplyPhysics{draft};
     widgets.continueRowIfWider(330);
     if (widgets.button("Reset and replay"))
     {
         draft = view.defaultPhysics;
-        commands.restartWithPhysics = draft;
+        commands.board = ApplyPhysics{draft};
     }
 }
 } // namespace vt

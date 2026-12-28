@@ -15,6 +15,13 @@ struct SDL_Window;
 
 namespace vt
 {
+enum class FrameResult
+{
+    Presented,
+    RetryAfterRebuild,
+    Unavailable
+};
+
 // Draws the board and the interface into a window. Owns the GPU device, which survives the loss
 // of the window surface together with the explored area.
 class Renderer
@@ -30,8 +37,8 @@ class Renderer
     [[nodiscard]] bool start(SDL_Window* window);
     // Opens an interface frame. False means that nothing can be drawn now.
     [[nodiscard]] bool beginFrame(SDL_Window* window, std::uint32_t minimumImages = 2);
-    // True when the swapchain accepted the present request, including VK_SUBOPTIMAL_KHR.
-    bool drawFrame(const FrameScene& frame);
+    // Reports whether the frame was presented, requires a surface rebuild, or is unavailable.
+    FrameResult drawFrame(const FrameScene& frame);
 
     // Allow captureNextFrame(). Call before start(): the swapchain must support copying.
     void enableFrameCapture();
@@ -46,10 +53,6 @@ class Renderer
     bool surfaceLost() const
     {
         return surfaceLost_;
-    }
-    bool rebuilding() const
-    {
-        return rebuild_;
     }
     // Whether the validation layer is active now.
     bool validated() const
@@ -67,7 +70,7 @@ class Renderer
     bool createDevice(SDL_Window* window);
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
-    bool surfaceUsable(VkResult result);
+    FrameResult surfaceResult(VkResult result);
     void record(VkCommandBuffer commands, const FrameScene& frame, bool capture);
 
     std::atomic<unsigned> validationErrors_{0};

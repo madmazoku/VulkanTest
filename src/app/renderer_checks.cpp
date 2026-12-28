@@ -126,6 +126,12 @@ std::string RendererChecks::capturePath() const
     return name.empty() ? std::string{} : captureDirectory_ + "/" + name;
 }
 
+bool RendererChecks::retryAfterRebuild()
+{
+    constexpr unsigned maxRetries = 8;
+    return ++retries_ <= maxRetries;
+}
+
 void RendererChecks::countLoadingFrame()
 {
     if (loadStartNs_)
@@ -144,6 +150,7 @@ RendererChange RendererChecks::finishFrame(GameSession& session, BoardLoader& lo
         loadStartNs_ = 0;
         loadingFrames_ = 0;
     }
+    retries_ = 0;
     ++frame_;
     if (finished())
     {

@@ -173,37 +173,38 @@ void Renderer::releaseSwapchain() noexcept
 }
 
 // Notes what the next beginFrame() has to repair. False means that the frame is lost.
-bool Renderer::surfaceUsable(VkResult result)
+FrameResult Renderer::surfaceResult(VkResult result)
 {
     if (result == VK_NOT_READY || result == VK_TIMEOUT)
-        return false;
+        return FrameResult::Unavailable;
     if (result == VK_ERROR_SURFACE_LOST_KHR || result == VK_ERROR_OUT_OF_DATE_KHR)
     {
         surfaceLost_ |= result == VK_ERROR_SURFACE_LOST_KHR;
         rebuild_ = true;
-        return false;
+        return FrameResult::RetryAfterRebuild;
     }
     if (result == VK_SUBOPTIMAL_KHR)
         suboptimal_ = true;
     else
         check(result);
-    return true;
+    return FrameResult::Presented;
 }
 
-bool Renderer::drawFrame(const FrameScene& frame)
+FrameResult Renderer::drawFrame(const FrameScene& frame)
 {
     const bool capture = !capturePath_.empty();
     ImGui::Render();
     auto& interfaceData = *ImGui::GetDrawData();
     if (interfaceData.DisplaySize.x <= 0 || interfaceData.DisplaySize.y <= 0)
-        return false;
+        return FrameResult::Unavailable;
     // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
     const auto extent = swapchain_->extent();
     interfaceData.FramebufferScale = {float(extent.width) / interfaceData.DisplaySize.x,
                                       float(extent.height) / interfaceData.DisplaySize.y};
     board_->setMesh(*gpu_, frame.drawing);
-    if (!surfaceUsable(swapchain_->acquire()))
-        return false;
+    const auto acquired = surfaceResult(swapchain_->acquire());
+    if (acquired != FrameResult::Presented)
+        return acquired;
     const std::string capturePath = std::exchange(capturePath_, {});
     record(swapchain_->beginCommands(), frame, capture);
     swapchain_->submit();
@@ -219,12 +220,12 @@ bool Renderer::drawFrame(const FrameScene& frame)
         {
             saveError = std::current_exception();
         }
-        const bool ok = surfaceUsable(swapchain_->present());
+        const auto result = surfaceResult(swapchain_->present());
         if (saveError)
             std::rethrow_exception(saveError);
-        return ok;
+        return result;
     }
-    return surfaceUsable(swapchain_->present());
+    return surfaceResult(swapchain_->present());
 }
 
 void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool capture)
