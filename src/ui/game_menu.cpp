@@ -32,23 +32,40 @@ void GameMenu::scrollByTouch()
         ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
 }
 
+const GameMenu::HudButton* GameMenu::hudButtonAt(glm::vec2 point) const
+{
+    const auto button =
+        std::find_if(hudButtons_.begin(), hudButtons_.end(),
+                     [point](const HudButton& shown)
+                     {
+                         const auto& r = shown.bounds;
+                         return point.x >= r.x && point.x < r.z && point.y >= r.y && point.y < r.w;
+                     });
+    return button != hudButtons_.end() ? &*button : nullptr;
+}
+
 bool GameMenu::touchOnField(glm::vec2 point) const
 {
-    return !open_ && !hudButtons_.empty() &&
-           std::none_of(hudButtons_.begin(), hudButtons_.end(), [point](glm::vec4 r)
-                        { return point.x >= r.x && point.x < r.z && point.y >= r.y && point.y < r.w; });
+    return !open_ && !hudButtons_.empty() && !hudButtonAt(point);
+}
+
+void GameMenu::pressByTouch(glm::vec2 point)
+{
+    if (const auto* button = hudButtonAt(point); button && !open_)
+        touched_.push_back(button->label);
 }
 
 // While the menu is closed, a touch outside these buttons goes to the field.
-bool GameMenu::hudButton(MenuWidgets& widgets, const char* label)
+bool GameMenu::hudButton(MenuWidgets& widgets, const char* label, PressOn press)
 {
-    const bool pressed = widgets.button(label);
+    const bool released = widgets.button(label);
+    const bool clicked = press == PressOn::Down ? ImGui::IsItemActivated() : released;
     if (!open_)
     {
         const auto low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
-        hudButtons_.emplace_back(low.x, low.y, high.x, high.y);
+        hudButtons_.push_back({label, {low.x, low.y, high.x, high.y}});
     }
-    return pressed;
+    return clicked || std::find(touched_.begin(), touched_.end(), label) != touched_.end();
 }
 
 void GameMenu::drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands)
@@ -67,7 +84,7 @@ void GameMenu::drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuC
     else if (view.hasTouch)
     {
         widgets.continueRowIfWider(75);
-        commands.hop = hudButton(widgets, "Hop");
+        commands.hop = hudButton(widgets, "Hop", PressOn::Down);
     }
 }
 
@@ -101,6 +118,7 @@ MenuCommands GameMenu::controls(const ControlsView& view)
     MenuWidgets widgets(view.scale);
     hudButtons_.clear();
     drawButtons(widgets, view, commands);
+    touched_.clear();
     drawLoadError();
     if (open_)
     {

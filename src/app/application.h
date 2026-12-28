@@ -31,6 +31,7 @@ class Application
     void handleEvents();
     void handleEvent(const SDL_Event& event);
     void forwardEvent(const SDL_Event& event);
+    bool takesTouch() const;
     void handleTouch(const SDL_TouchFingerEvent& touch);
     void handleKey(const SDL_KeyboardEvent& key);
     // The player loses control for a while: forgets queued input, ends vibration and the pinch

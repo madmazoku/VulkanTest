@@ -14,8 +14,7 @@ bool hasDirectTouch()
     return direct;
 }
 
-void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window* window,
-                     const GameMenu& menu)
+void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window* window, GameMenu& menu)
 {
     if (e.windowID != SDL_GetWindowID(window) || SDL_GetTouchDeviceType(e.touchID) != SDL_TOUCH_DEVICE_DIRECT)
         return;
@@ -31,8 +30,11 @@ void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window
     if (e.type == SDL_EVENT_FINGER_DOWN)
     {
         // ImGui hit boxes use window coordinates even on high-DPI displays.
-        const bool field =
-            SDL_GetWindowSize(window, &width, &height) && menu.touchOnField({e.x * width, e.y * height});
+        const bool sized = SDL_GetWindowSize(window, &width, &height);
+        const glm::vec2 point{e.x * width, e.y * height};
+        const bool field = sized && menu.touchOnField(point);
+        if (sized && !field)
+            menu.pressByTouch(point);
         pinch.down(e.touchID, e.fingerID, pixels, field);
     }
     else if (e.type == SDL_EVENT_FINGER_MOTION)

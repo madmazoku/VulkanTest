@@ -193,20 +193,27 @@ void Application::handleEvent(const SDL_Event& event)
 
 void Application::forwardEvent(const SDL_Event& event)
 {
-    // SDL also synthesizes a mouse button for the first touch. A field gesture must
-    // never arm an ImGui button, even if multiple finger samples arrive in one frame.
+    // SDL also synthesizes a mouse button for the first touch. While the menu is closed, handleTouch()
+    // serves all the fingers alike, so ImGui must not see this one a second time.
     const bool mouseDown = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
     const bool fieldPress = mouseDown && menu_.touchOnField({event.button.x, event.button.y});
-    if (rendererHost_.active() && !(fieldPress && event.button.which == SDL_TOUCH_MOUSEID))
+    const bool finger = mouseDown && event.button.which == SDL_TOUCH_MOUSEID;
+    const bool servedAsTouch = finger && !menu_.open() && (fieldPress || takesTouch());
+    if (rendererHost_.active() && !servedAsTouch)
         ImGui_ImplSDL3_ProcessEvent(&event);
     // A click starting on the HUD stays there even if the pointer moves before poll().
     if (!mouseDown || fieldPress)
         input_.onEvent(event);
 }
 
+bool Application::takesTouch() const
+{
+    return rendererHost_.active() && !background_ && focused();
+}
+
 void Application::handleTouch(const SDL_TouchFingerEvent& touch)
 {
-    if (!rendererHost_.active() || background_ || !focused())
+    if (!takesTouch())
         return;
     if (touch.type == SDL_EVENT_FINGER_DOWN &&
         SDL_GetTouchDeviceType(touch.touchID) == SDL_TOUCH_DEVICE_DIRECT)
@@ -228,6 +235,7 @@ void Application::handleKey(const SDL_KeyboardEvent& key)
 void Application::interruptPlay()
 {
     input_.discardPending();
+    menu_.forgetTouches();
     haptics_.stop();
     pinch_.reset();
     suppressLift_ = true;

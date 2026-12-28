@@ -4,6 +4,7 @@
 #include "ui/physics_panel.h"
 #include "ui/settings_panel.h"
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace vt
@@ -41,6 +42,13 @@ class GameMenu
         return adjustingSky_;
     }
     bool touchOnField(glm::vec2 point) const;
+    // SDL turns only the first finger into a mouse. This presses the button under any of them,
+    // in the next controls(). Does nothing while the menu is open.
+    void pressByTouch(glm::vec2 point);
+    void forgetTouches()
+    {
+        touched_.clear();
+    }
 
     void devicesChanged()
     {
@@ -57,7 +65,19 @@ class GameMenu
     }
 
   private:
-    bool hudButton(MenuWidgets& widgets, const char* label);
+    enum class PressOn
+    {
+        Release, // The player can still slide off the button.
+        Down     // At once, for actions of the ball.
+    };
+    struct HudButton
+    {
+        std::string_view label;
+        glm::vec4 bounds; // In window coordinates.
+    };
+
+    bool hudButton(MenuWidgets& widgets, const char* label, PressOn press = PressOn::Release);
+    const HudButton* hudButtonAt(glm::vec2 point) const;
     void drawButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
     void drawLoadError() const;
     void drawLevelButtons(MenuWidgets& widgets, const ControlsView& view, MenuCommands& commands);
@@ -69,7 +89,7 @@ class GameMenu
     bool touchScroll_ = false;
     bool adjustingSky_ = false;
     std::string loadError_;
-    // Bounds of the last displayed gameplay buttons, in window coordinates.
-    std::vector<glm::vec4> hudButtons_;
+    std::vector<HudButton> hudButtons_; // The gameplay buttons shown last.
+    std::vector<std::string_view> touched_;
 };
 } // namespace vt

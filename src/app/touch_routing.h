@@ -8,7 +8,6 @@
 namespace vt
 {
 bool hasDirectTouch();
-// Passes touches that start on the field, outside the interface, to the pinch gesture.
-void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window* window,
-                     const GameMenu& menu);
+// Passes touches that start on the field to the pinch gesture and the others to the game buttons.
+void routeBoardTouch(PinchZoom& pinch, const SDL_TouchFingerEvent& e, SDL_Window* window, GameMenu& menu);
 } // namespace vt
