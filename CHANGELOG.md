@@ -49,6 +49,14 @@
 - Move the sky, the shadow projection and the zoom of the board into modules of their own.
 - Keep the saved measurements of the generated boards independent of where flowers grow.
 - Share the reach of the light reflected by the floor between the camera and the shaders.
+- Clear both input and simulation queues whenever play is interrupted, so a queued hop cannot survive a pause.
+- Read the same baked altar outline in physics and shaders. Gaps between the slab and arrows retain the ground material; the goal mosaic and its physical braking area share one radius.
+- Reject unsafe respawn requests and insufficient wall clearance, measure the finished floor height range, and publish only valid initial runs.
+- Share source selection and separate gamepad and Android haptic outputs. Back off after a rejected rumble command and reopen the Android vibrator when needed.
+- Validate desktop package versions against metadata copied after a successful link.
+- Reject non-manifold mesh edges and broken wall outlines, and build each board presentation and visibility cache from the same geometry before adoption.
+- Separate the owner, geometric surface, material and optical profile of solid faces. Group the main draw by surface and material while retaining larger geometry-only ranges.
+- Rank Vulkan devices only after negotiating the required image formats, shader limits and presentation support.
 
 ## [0.19.0] - Unreleased (AI-19)
 
