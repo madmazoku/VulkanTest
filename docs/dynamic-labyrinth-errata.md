@@ -26,7 +26,7 @@ that stage, and its second planned commit.
 
 **Current work** · [Refactoring](refactoring-plan.md) without behavior changes.
 
-**Next · [1F](#pr-1f)** · Test small rendering changes against `v0.15.0`.
+**Next · [1F](#pr-1f)** · Measure each small rendering change against its immediate parent revision, using the same scene, device, build mode and resolution. The `v0.15.0` measurements remain a historical reference.
 Start with opaque draw order. Review each change separately and keep only measured
 wins at unchanged image quality. No performance change has been accepted yet.
 

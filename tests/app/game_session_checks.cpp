@@ -171,12 +171,14 @@ void restartChecks()
     const auto mesh = session.simulation().mesh();
     const glm::vec3 home = ball(session).position;
     FogClock fog = session.fog();
+    const auto attempt = session.attempt();
     session.advance(tiltedInput(), maxAngle, 60.5f * step, true);
     session.restart(FogReset::Keep);
     expect(tick(session) == 0 && shownPosition(session) == home, "A restart shows the ball at the start");
     expect(session.simulation().mesh() == mesh && session.drawing().mesh == mesh,
            "A restart keeps the board");
     expect(session.fog().sameAttempt(fog), "A restart can keep the explored area when requested");
+    expect(session.attempt() != attempt, "A restart begins a new visual attempt even when fog is kept");
     fog = session.fog();
     session.advance(tiltedInput(), maxAngle, 10.5f * step, true);
     session.restart();
