@@ -2,6 +2,7 @@
 #include "board/floor_mesh.h"
 #include "board/terrain_relief.h"
 #include "board/wall_mesh.h"
+#include <algorithm>
 #include <glm/geometric.hpp>
 #include <utility>
 
@@ -81,6 +82,19 @@ bool BoardMesh::matches(const LevelLayout& layout, const TerrainSettings& terrai
 float BoardMesh::floorHeight(glm::vec2 p) const
 {
     return heightOfFloor(grid_, vertices_, triangles_, p);
+}
+
+HeightRange BoardMesh::floorRange() const
+{
+    HeightRange shapes;
+    for (const auto& object : layout_.objects)
+        if (const auto& shape = object->seat().shape)
+        {
+            const auto heights = shape->heights();
+            shapes = {std::min(shapes.low, heights.low), std::max(shapes.high, heights.high)};
+        }
+    // The start hill is added to the local terrain, which may already be at its peak.
+    return {shapes.low - terrain_.amplitude(), terrain_.amplitude() + shapes.high};
 }
 
 glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const

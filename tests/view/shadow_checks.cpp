@@ -1,5 +1,7 @@
+#include "board/mesh.h"
 #include "camera_projection.h"
 #include "play/simulation.h"
+#include "view/shadow_projection.h"
 #include "view_checks.h"
 #include <algorithm>
 #include <cmath>
@@ -11,17 +13,16 @@ void shadowChecks()
 {
     LevelDefinition level;
     level.layout.halfSize = {16, 20};
+    const BoardMesh mesh(level);
     for (const auto mode : {CameraMode::TiltBoard, CameraMode::BehindGlass})
     {
         WorldFrame world;
         world.ball.position = {0, 17, ballRadius};
         const BoardView close{mode, 1.9f, {}};
-        const auto camera = makeBoardCamera(9.f / 7, level.layout, level.physics.terrain, world, close);
-        const auto shadow = makeShadowProjection(camera, level.layout, level.physics.terrain, world);
-        const auto wide =
-            makeBoardCamera(9.f / 7, level.layout, level.physics.terrain, world, {mode, 1.f, {}});
-        expect(shadow.texelSize <
-                   makeShadowProjection(wide, level.layout, level.physics.terrain, world).texelSize,
+        const auto camera = makeBoardCamera(9.f / 7, mesh, world, close);
+        const auto shadow = makeShadowProjection(camera, mesh, world);
+        const auto wide = makeBoardCamera(9.f / 7, mesh, world, {mode, 1.f, {}});
+        expect(shadow.texelSize < makeShadowProjection(wide, mesh, world).texelSize,
                "close zoom spends more shadow texels on the visible floor");
 
         const glm::vec3 caster(0, level.layout.halfSize.y, level.layout.wallHeight);
@@ -43,13 +44,13 @@ void shadowChecks()
             const glm::vec3 patch = edge + glm::vec3(.8f * x, 0, 0);
             const auto clip = shadow.viewProjection * glm::vec4(patch, 1);
             expect(std::abs(project(camera, patch).x) > 1 &&
-                       std::max(std::abs(clip.x), std::abs(clip.y)) < .94f,
+                       std::max(std::abs(clip.x), std::abs(clip.y)) < gpu::shadowFadeStart,
                    "offscreen bounce patch lies inside the full sunlight region");
         }
 
         world.ball.position.x += .013f;
-        const auto shifted = makeBoardCamera(9.f / 7, level.layout, level.physics.terrain, world, close);
-        const auto moved = makeShadowProjection(shifted, level.layout, level.physics.terrain, world);
+        const auto shifted = makeBoardCamera(9.f / 7, mesh, world, close);
+        const auto moved = makeShadowProjection(shifted, mesh, world);
         const glm::vec2 delta =
             glm::vec2(moved.viewProjection[3] - shadow.viewProjection[3]) * (.5f * shadowSize);
         expect(near(moved.texelSize, shadow.texelSize) && glm::length(delta - glm::round(delta)) < .002f,
@@ -61,9 +62,8 @@ void shadowChecks()
                 for (float zoom : {minBoardZoom, maxBoardZoom})
                 {
                     world.tiltRadians = tilt;
-                    const auto view = makeBoardCamera(aspect, level.layout, level.physics.terrain, world,
-                                                      {mode, zoom, tilt});
-                    const auto map = makeShadowProjection(view, level.layout, level.physics.terrain, world);
+                    const auto view = makeBoardCamera(aspect, mesh, world, {mode, zoom, tilt});
+                    const auto map = makeShadowProjection(view, mesh, world);
                     const auto matrix = map.viewProjection * view.board;
                     bool covered = true;
                     int visible = 0;

@@ -23,6 +23,8 @@ class BoardMesh
     }
     // Zero where there is no floor: over a pit, under a wall and outside the frame.
     float floorHeight(glm::vec2 position) const;
+    // Bounds of the terrain together with the hills and cups of the objects. The floor may not reach them.
+    HeightRange floorRange() const;
     glm::vec3 floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const;
     std::span<const glm::vec4> wallNormals() const
     {

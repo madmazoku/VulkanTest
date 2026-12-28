@@ -6,6 +6,8 @@
 #include "view/garden_grid.h"
 #include "view/lava_flash.h"
 #include "view/lava_light.h"
+#include "view/shadow_projection.h"
+#include "view/sky_motion.h"
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>

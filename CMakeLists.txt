@@ -108,6 +108,8 @@ add_module(vulkantest_view SOURCES
     src/view/garden_grid.cpp
     src/view/lava_flash.cpp
     src/view/lava_light.cpp
+    src/view/shadow_projection.cpp
+    src/view/sky_motion.cpp
     src/view/visibility.cpp
     LIBRARIES vulkantest_play)
 add_module(vulkantest_input SOURCES

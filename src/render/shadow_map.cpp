@@ -3,7 +3,7 @@
 #include "render/board_vertices.h"
 #include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
-#include "view/camera.h"
+#include "view/shadow_projection.h"
 
 namespace vt
 {
