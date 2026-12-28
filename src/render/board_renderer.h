@@ -53,9 +53,17 @@ class BoardRenderer
     // Steps of draw().
     void drawSurfaces(VkCommandBuffer commands, const BoardMesh& mesh) const;
     void drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const;
-    // Color in sRGB. The vertices must be bound.
-    void drawRange(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& model, glm::vec4 color,
-                   int mode, int surface = -1, float progress = 0.f) const;
+    // How the main shader draws a range of vertices.
+    struct Paint
+    {
+        int mode;           // One of the draw constants of shader_interface.h.
+        glm::vec4 color{1}; // sRGB.
+        int surface = -1;   // Only for drawSurface.
+        float progress = 0; // Only for drawBeacon.
+    };
+    // The vertices must be bound.
+    void drawRange(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& model,
+                   const Paint& paint) const;
 
     boardvk::TurfTexture turf_;
     SkyTexture sky_;

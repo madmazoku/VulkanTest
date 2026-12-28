@@ -238,15 +238,15 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
     if (!frame.view.skyOnly && ballAboveLava(world))
         drawRange(commands, shapes_.ball(),
                   modelMatrix(board_, world.ball.position, glm::vec3(ballRadius), world.ball.orientation),
-                  glm::vec4(1), gpu::drawFootball);
-    drawRange(commands, screenTriangle, board_, glm::vec4(1), gpu::drawSky);
+                  {.mode = gpu::drawFootball});
+    drawRange(commands, screenTriangle, board_, {.mode = gpu::drawSky});
     if (frame.view.skyOnly)
         return;
     if (level_.glow().count)
     {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, glowPipeline_);
         level_.bindVertices(commands);
-        drawRange(commands, level_.glow(), board_, glm::vec4(1), gpu::drawLavaGlow);
+        drawRange(commands, level_.glow(), board_, {.mode = gpu::drawLavaGlow});
     }
     drawBeacons(commands, frame);
 }
@@ -256,8 +256,10 @@ void BoardRenderer::drawSurfaces(VkCommandBuffer commands, const BoardMesh& mesh
     level_.bindVertices(commands);
     for (const auto surface : opaqueSurfaceOrder)
         if (const auto range = level_.range(surface); range.count)
-            drawRange(commands, range, board_, {mesh.properties(baseMaterial(surface)).color, 1},
-                      gpu::drawSurface, static_cast<int>(surface));
+            drawRange(commands, range, board_,
+                      {.mode = gpu::drawSurface,
+                       .color = {mesh.properties(baseMaterial(surface)).color, 1},
+                       .surface = static_cast<int>(surface)});
 }
 
 void BoardRenderer::drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const
@@ -280,14 +282,21 @@ void BoardRenderer::drawBeacons(VkCommandBuffer commands, const FrameScene& fram
         const float radius = visual->radius * .27f;
         drawRange(commands, shapes_.beacon(),
                   modelMatrix(board_, {visual->center, base}, {radius, radius, height}),
-                  {visual->tint, glm::mix(.36f, .60f, progress)}, gpu::drawBeacon, -1, progress);
+                  {.mode = gpu::drawBeacon,
+                   .color = {visual->tint, glm::mix(.36f, .60f, progress)},
+                   .progress = progress});
     }
 }
 
 void BoardRenderer::drawRange(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& model,
-                              glm::vec4 color, int mode, int surface, float progress) const
+                              const Paint& paint) const
 {
-    const gpu::DrawData push{model, glm::convertSRGBToLinear(color), mode, surface, progress, 0.f};
+    const gpu::DrawData push{.model = model,
+                             .color = glm::convertSRGBToLinear(paint.color),
+                             .mode = paint.mode,
+                             .surface = paint.surface,
+                             .progress = paint.progress,
+                             .reserved = 0};
     vkCmdPushConstants(commands, layout_, drawStages, 0, sizeof(push), &push);
     vkCmdDraw(commands, range.count, 1, range.first, 0);
 }

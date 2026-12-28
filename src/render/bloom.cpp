@@ -6,6 +6,7 @@
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
+#include <glm/vec2.hpp>
 
 namespace vt
 {
@@ -89,38 +90,48 @@ void Bloom::createPipelines(VkDevice device)
 
 void Bloom::record(VkCommandBuffer commands) const
 {
-    const auto drawMip = [&](VkRenderPass pass, VkFramebuffer fb, VkExtent2D dst, VkExtent2D src,
-                             VkPipeline pipeline, VkDescriptorSet srcSet, float a, float b)
+    // Draws one level of the pyramid from another image.
+    struct Step
     {
-        const ScopedRenderPass renderPass(commands, pass, fb, dst);
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &srcSet, 0,
+        VkRenderPass pass;
+        VkPipeline pipeline;
+        VkFramebuffer target;
+        VkExtent2D targetExtent;
+        VkDescriptorSet source;
+        VkExtent2D sourceExtent;
+        glm::vec2 tuning; // See BloomData.
+    };
+    const auto draw = [&](const Step& step)
+    {
+        const ScopedRenderPass renderPass(commands, step.pass, step.target, step.targetExtent);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, step.pipeline);
+        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &step.source, 0,
                                 nullptr);
-        const BloomData push{{1.f / float(src.width), 1.f / float(src.height)},
-                             {1.f / float(dst.width), 1.f / float(dst.height)},
-                             {a, b}};
+        const BloomData push{{1.f / float(step.sourceExtent.width), 1.f / float(step.sourceExtent.height)},
+                             {1.f / float(step.targetExtent.width), 1.f / float(step.targetExtent.height)},
+                             step.tuning};
         vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(push), &push);
         vkCmdDraw(commands, 3, 1, 0, 0);
     };
 
-    // Downsample from HDR scene into the pyramid (soft threshold only on mip 0).
-    VkExtent2D srcExtent = sceneExtent_;
-    VkDescriptorSet srcSet = sceneSet_;
+    // Downsample the HDR scene into the pyramid. Only the first step drops the dark pixels.
+    constexpr glm::vec2 softThreshold{.90f, .30f}, keepAll{0, 0};
     for (std::size_t i = 0; i < levelCount; ++i)
-    {
-        const float threshold = i == 0 ? 0.90f : 0.f;
-        const float knee = i == 0 ? 0.30f : 0.f;
-        drawMip(downPass_, levels_[i].downFramebuffer, levels_[i].extent, srcExtent, downPipeline_, srcSet,
-                threshold, knee);
-        srcExtent = levels_[i].extent;
-        srcSet = levels_[i].readSet;
-    }
-    // Upsample additively back to mip 0 for a smooth, wide optical falloff.
+        draw({.pass = downPass_,
+              .pipeline = downPipeline_,
+              .target = levels_[i].downFramebuffer,
+              .targetExtent = levels_[i].extent,
+              .source = i ? levels_[i - 1].readSet : sceneSet_,
+              .sourceExtent = i ? levels_[i - 1].extent : sceneExtent_,
+              .tuning = i ? keepAll : softThreshold});
+    // Upsample additively back to the finest level for a smooth, wide optical falloff.
     for (std::size_t i = levelCount - 1; i > 0; --i)
-    {
-        const auto& src = levels_[i];
-        const auto& dst = levels_[i - 1];
-        drawMip(upPass_, dst.upFramebuffer, dst.extent, src.extent, upPipeline_, src.readSet, 1.0f, 1.0f);
-    }
+        draw({.pass = upPass_,
+              .pipeline = upPipeline_,
+              .target = levels_[i - 1].upFramebuffer,
+              .targetExtent = levels_[i - 1].extent,
+              .source = levels_[i].readSet,
+              .sourceExtent = levels_[i].extent,
+              .tuning = {1, 1}});
 }
 } // namespace vt
