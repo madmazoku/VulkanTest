@@ -53,6 +53,16 @@ class CompareFrames(unittest.TestCase):
         write_frame(self.after / 'frame-0010.bmp', self.pixels, width=2)
         self.assertEqual(self.compare(tolerance=255), 1)
 
+    def test_manifest_rejects_incomplete_or_missing_frames(self):
+        write_frame(self.after / 'frame-0010.bmp', self.pixels)
+        manifest = self.before / 'frames.txt'
+        manifest.write_text('incomplete\nframe-0010.bmp\n', encoding='utf-8')
+        self.assertEqual(self.compare(), 1)
+        manifest.write_text('complete\nframe-0010.bmp\nframe-0020.bmp\n', encoding='utf-8')
+        self.assertEqual(self.compare(), 1)
+        manifest.write_text('complete\nframe-0010.bmp\n', encoding='utf-8')
+        self.assertEqual(self.compare(), 0)
+
     def test_empty_directories_fail(self):
         (self.before / 'frame-0010.bmp').unlink()
         self.assertEqual(self.compare(), 1)

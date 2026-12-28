@@ -42,7 +42,17 @@ def difference(a, b):
 
 def compare(before, after, tolerance=0, report=print):
     """Return the number of frames that are missing, resized or differ by more than the tolerance."""
-    names = {path.name for directory in (before, after) for path in directory.glob("frame-*.bmp")}
+    names = set()
+    for directory in (before, after):
+        actual = {path.name for path in directory.glob("frame-*.bmp")}
+        manifest = directory / "frames.txt"
+        if manifest.is_file():
+            lines = manifest.read_text(encoding="utf-8").splitlines()
+            status, *expected = lines or ["incomplete"]
+            if status != "complete" or not expected or actual != set(expected):
+                report(f"{directory}: incomplete capture or unexpected frame names")
+                return 1
+        names.update(actual)
     if not names:
         report("No frames to compare")
         return 1

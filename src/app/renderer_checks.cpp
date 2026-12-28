@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <glm/gtc/quaternion.hpp>
 #include <iterator>
 #include <limits>
@@ -31,8 +33,6 @@ constexpr unsigned bounceMaterials[] = {5, 1, 2, 3, 7, 7};
 
 constexpr std::uint32_t mazeSeed = 913;
 
-// First frame of the sky brightness sweep inside the grazing-ray scene (global frame 237).
-constexpr unsigned firstSkyFrame = 237;
 constexpr unsigned markerSweepFrames = 40;   // The sweep repeats after changing the active checkpoint.
 constexpr unsigned northWallViewFrames = 64; // For each of the two cameras.
 
@@ -68,8 +68,35 @@ enum class SceneEntry
     MaterialLevel
 };
 
+enum class SceneId
+{
+    Markers,
+    Beacon,
+    HiddenShaft,
+    RoundedWall,
+    GrazingRay,
+    WallTip,
+    OppositeTip,
+    SightCut,
+    Corner,
+    Retreat,
+    FogDecay,
+    NorthWall,
+    Heat,
+    GlassHeat,
+    Fall,
+    Lighting,
+    Hop,
+    Material,
+    Bounce,
+    Partition,
+    LavaLight,
+    FloorMaterials,
+};
+
 struct CheckScene
 {
+    SceneId id;
     SceneKind kind;
     unsigned frames;
     SceneEntry entry = SceneEntry::None;
@@ -77,28 +104,29 @@ struct CheckScene
 };
 
 constexpr CheckScene scenes[] = {
-    {SceneKind::Markers, 2 * markerSweepFrames},
-    {SceneKind::Sight, 80, SceneEntry::LoadMaze, 4}, // Beacon on generated maze (seed 913).
-    {SceneKind::Sight, 64, SceneEntry::Shutdown},    // Partly hidden shaft after shutdown.
-    {SceneKind::Sight, 8},                           // Rounded wall.
-    {SceneKind::Sight, 8},                           // Grazing ray and sky brightness sweep.
-    {SceneKind::Sight, 8},                           // Rounded tip and three-way joint.
-    {SceneKind::Sight, 8},                           // Opposite tip and joint with the frame.
-    {SceneKind::Sight, 65},                          // Moving sight cut.
-    {SceneKind::Sight, 97, SceneEntry::CornerLevel}, // L-shaped corner wall.
-    {SceneKind::Sight, 7},                           // Retreat behind corner before suspend.
-    {SceneKind::Sight, 68, SceneEntry::Suspend},     // Hold view through suspend and fog decay.
-    {SceneKind::NorthWall, 2 * northWallViewFrames, SceneEntry::FlatLevel},
-    {SceneKind::Heat, 120},
-    {SceneKind::GlassHeat, 120},
-    {SceneKind::Fall, 170, SceneEntry::FallLevel},
-    {SceneKind::Lighting, roomViews + 2 * static_cast<unsigned>(std::size(lifts))},
-    {SceneKind::Hop, 60, SceneEntry::RestartKeepFog},
-    {SceneKind::Material, static_cast<unsigned>(std::size(materialChecks))},
-    {SceneKind::Bounce, 3 * static_cast<unsigned>(std::size(bounceMaterials))},
-    {SceneKind::Partition, 2, SceneEntry::PartitionLevel},
-    {SceneKind::LavaLight, 10, SceneEntry::LavaLightLevel},
-    {SceneKind::FloorMaterials, 3, SceneEntry::MaterialLevel},
+    {SceneId::Markers, SceneKind::Markers, 2 * markerSweepFrames},
+    {SceneId::Beacon, SceneKind::Sight, 80, SceneEntry::LoadMaze, 4}, // Beacon on generated maze (seed 913).
+    {SceneId::HiddenShaft, SceneKind::Sight, 64, SceneEntry::Shutdown}, // Partly hidden shaft after shutdown.
+    {SceneId::RoundedWall, SceneKind::Sight, 8},                        // Rounded wall.
+    {SceneId::GrazingRay, SceneKind::Sight, 8},  // Grazing ray and sky brightness sweep.
+    {SceneId::WallTip, SceneKind::Sight, 8},     // Rounded tip and three-way joint.
+    {SceneId::OppositeTip, SceneKind::Sight, 8}, // Opposite tip and joint with the frame.
+    {SceneId::SightCut, SceneKind::Sight, 65},   // Moving sight cut.
+    {SceneId::Corner, SceneKind::Sight, 97, SceneEntry::CornerLevel}, // L-shaped corner wall.
+    {SceneId::Retreat, SceneKind::Sight, 7},                          // Retreat behind corner before suspend.
+    {SceneId::FogDecay, SceneKind::Sight, 68,
+     SceneEntry::Suspend}, // Hold view through suspend and fog decay.
+    {SceneId::NorthWall, SceneKind::NorthWall, 2 * northWallViewFrames, SceneEntry::FlatLevel},
+    {SceneId::Heat, SceneKind::Heat, 120},
+    {SceneId::GlassHeat, SceneKind::GlassHeat, 120},
+    {SceneId::Fall, SceneKind::Fall, 170, SceneEntry::FallLevel},
+    {SceneId::Lighting, SceneKind::Lighting, roomViews + 2 * static_cast<unsigned>(std::size(lifts))},
+    {SceneId::Hop, SceneKind::Hop, 60, SceneEntry::RestartKeepFog},
+    {SceneId::Material, SceneKind::Material, static_cast<unsigned>(std::size(materialChecks))},
+    {SceneId::Bounce, SceneKind::Bounce, 3 * static_cast<unsigned>(std::size(bounceMaterials))},
+    {SceneId::Partition, SceneKind::Partition, 2, SceneEntry::PartitionLevel},
+    {SceneId::LavaLight, SceneKind::LavaLight, 10, SceneEntry::LavaLightLevel},
+    {SceneId::FloorMaterials, SceneKind::FloorMaterials, 3, SceneEntry::MaterialLevel},
 };
 
 struct ActiveScene
@@ -107,12 +135,12 @@ struct ActiveScene
     unsigned local;
 };
 
-constexpr unsigned sceneStart(SceneKind kind)
+constexpr unsigned sceneStart(SceneId id)
 {
     unsigned offset = 0;
     for (const auto& scene : scenes)
     {
-        if (scene.kind == kind)
+        if (scene.id == id)
             return offset;
         offset += scene.frames;
     }
@@ -127,18 +155,36 @@ constexpr unsigned totalFrames()
     return total;
 }
 
-constexpr unsigned firstBeaconFrame = sceneStart(SceneKind::Sight);
-constexpr unsigned firstHiddenShaftFrame = 160;
-constexpr unsigned firstRoundedWallFrame = 224;
-constexpr unsigned firstGrazingRayFrame = 232;
-constexpr unsigned firstWallTipFrame = 240;
-constexpr unsigned firstOppositeTipFrame = 248;
-constexpr unsigned firstSightCutFrame = 256;
-constexpr unsigned firstCornerFrame = 321;
-constexpr unsigned firstMemoryFrame = 418; // The view stays behind the corner and forgets the pit.
-constexpr unsigned firstLightingFrame = sceneStart(SceneKind::Lighting);
-constexpr unsigned firstLavaLightFrame = sceneStart(SceneKind::LavaLight);
+constexpr unsigned at(SceneId id, unsigned local = 0)
+{
+    for (const auto& scene : scenes)
+        if (scene.id == id && local < scene.frames)
+            return sceneStart(id) + local;
+    throw std::logic_error("Invalid renderer check phase or local frame");
+}
+
+constexpr unsigned firstBeaconFrame = at(SceneId::Beacon);
+constexpr unsigned firstHiddenShaftFrame = at(SceneId::HiddenShaft);
+constexpr unsigned firstRoundedWallFrame = at(SceneId::RoundedWall);
+constexpr unsigned firstGrazingRayFrame = at(SceneId::GrazingRay);
+constexpr unsigned firstWallTipFrame = at(SceneId::WallTip);
+constexpr unsigned firstOppositeTipFrame = at(SceneId::OppositeTip);
+constexpr unsigned firstSightCutFrame = at(SceneId::SightCut);
+constexpr unsigned firstCornerFrame = at(SceneId::Corner);
+constexpr unsigned firstMemoryFrame = at(SceneId::Retreat);
+constexpr unsigned firstLightingFrame = at(SceneId::Lighting);
+constexpr unsigned firstLavaLightFrame = at(SceneId::LavaLight);
+constexpr unsigned firstSkyFrame = at(SceneId::GrazingRay, 5);
 constexpr unsigned endFrame = totalFrames();
+
+constexpr unsigned decayStart = at(SceneId::FogDecay, 9);
+constexpr unsigned decayEnd = at(SceneId::FogDecay, 57);
+constexpr unsigned revisit = at(SceneId::FogDecay, 58);
+constexpr unsigned restartMemory = at(SceneId::FogDecay, 60);
+constexpr unsigned revisitAfterRestart = at(SceneId::FogDecay, 61);
+constexpr unsigned instantMemory = at(SceneId::FogDecay, 62);
+constexpr unsigned instantAfterRevisit = at(SceneId::FogDecay, 64);
+constexpr unsigned restartInstant = at(SceneId::FogDecay, 66);
 
 static_assert(firstBeaconFrame == 80 && firstLightingFrame == 1031 && firstLavaLightFrame == 1131 &&
               endFrame == 1144);
@@ -153,6 +199,18 @@ ActiveScene sceneAt(unsigned frame)
         offset += scene.frames;
     }
     return {&scenes[std::size(scenes) - 1], 0};
+}
+
+std::string captureName(unsigned frame)
+{
+    // Sample long scenes. Later scenes change with every frame, apart from the hop.
+    constexpr unsigned sampling = 10;
+    const auto kind = sceneAt(frame).scene->kind;
+    if (frame % sampling != 0 && (frame < firstLightingFrame || kind == SceneKind::Hop))
+        return {};
+    char name[32];
+    std::snprintf(name, sizeof(name), "frame-%04u.bmp", frame);
+    return name;
 }
 
 constexpr bool within(unsigned frame, unsigned first, unsigned end)
@@ -187,7 +245,7 @@ glm::vec2 sightPoint(unsigned frame)
     if (frame < firstRoundedWallFrame)
         return {-9, 1 + .55f * std::sin((frame - firstHiddenShaftFrame) * .08f)};
     if (frame < firstGrazingRayFrame)
-        return {-6.46f, -13.67f + .045f * (float(frame) - 228)};
+        return {-6.46f, -13.67f + .045f * (float(frame) - at(SceneId::RoundedWall, 4))};
     if (frame < firstWallTipFrame)
         return {13, -15}; // A hidden wall runs close to a grazing sight ray.
     if (frame < firstOppositeTipFrame)
@@ -195,10 +253,10 @@ glm::vec2 sightPoint(unsigned frame)
     if (frame < firstSightCutFrame)
         return {14.1f, -14.35f}; // Opposite tip and its joint with the frame.
     if (frame < firstCornerFrame)
-        return {12.36f, -13.3f + .01f * (float(frame) - 288)};
+        return {12.36f, -13.3f + .01f * (float(frame) - at(SceneId::SightCut, 32))};
     if (frame < firstMemoryFrame)
         return {-2.65f, -.65f - .01f * (frame - firstCornerFrame)};
-    const bool seesPit = frame == firstMemoryFrame || frame == 483 || frame == 486;
+    const bool seesPit = frame == firstMemoryFrame || frame == revisit || frame == revisitAfterRestart;
     return seesPit ? glm::vec2(-.25f, 2.65f)   // See the pit beyond the wall.
                    : glm::vec2(-2.65f, -.65f); // Only the memory remains.
 }
@@ -404,6 +462,22 @@ void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec
 
 RendererChecks::RendererChecks(std::string captureDirectory) : captureDirectory_(std::move(captureDirectory))
 {
+    writeCaptureManifest(false);
+}
+
+void RendererChecks::writeCaptureManifest(bool complete) const
+{
+    if (captureDirectory_.empty())
+        return;
+    const auto path = std::filesystem::u8path(captureDirectory_) / "frames.txt";
+    std::ofstream manifest(path, std::ios::trunc);
+    manifest << (complete ? "complete" : "incomplete") << '\n';
+    for (unsigned frame = 0; frame < endFrame; ++frame)
+        if (const auto name = captureName(frame); !name.empty())
+            manifest << name << '\n';
+    manifest.close();
+    if (!manifest)
+        throw std::runtime_error("Could not write renderer capture manifest");
 }
 
 std::uint32_t RendererChecks::minimumImages() const
@@ -518,30 +592,26 @@ void RendererChecks::advanceFog(FogClock& fog) const
 {
     // Keep the original sight tests isolated. Then retreat behind the corner,
     // hold the view through suspension, decay, revisit, restart and forget instantly.
-    if (frame_ == 485 || frame_ == 491)
+    if (frame_ == restartMemory || frame_ == restartInstant)
         fog.restart();
-    const bool instant = frame_ < 417 || frame_ == 487 || frame_ >= 489;
-    const double seconds = within(frame_, 434, 482) ? 1. / 6 : 0;
+    const bool instant =
+        frame_ < at(SceneId::Corner, 96) || frame_ == instantMemory || frame_ >= instantAfterRevisit;
+    const double seconds = within(frame_, decayStart, decayEnd) ? 1. / 6 : 0;
     fog.advance(seconds, instant ? std::numeric_limits<float>::infinity() : 1.f);
 }
 
 bool RendererChecks::dropsSight() const
 {
     // Drop a view during decay, on switching to instant mode and on restart at the same spot.
-    return frame_ == 435 || frame_ == 489 || frame_ == 491;
+    return frame_ == decayStart + 1 || frame_ == instantAfterRevisit || frame_ == restartInstant;
 }
 
 std::string RendererChecks::capturePath() const
 {
-    // Sample the long camera and fog scenes. Later scenes change with every frame, apart from the hop.
-    constexpr unsigned sampling = 10;
-    const auto kind = sceneAt(frame_).scene->kind;
-    const bool saved = frame_ % sampling == 0 || (frame_ >= firstLightingFrame && kind != SceneKind::Hop);
-    if (captureDirectory_.empty() || !saved)
+    if (captureDirectory_.empty())
         return {};
-    char name[32];
-    std::snprintf(name, sizeof(name), "/frame-%04u.bmp", frame_);
-    return captureDirectory_ + name;
+    const auto name = captureName(frame_);
+    return name.empty() ? std::string{} : captureDirectory_ + "/" + name;
 }
 
 void RendererChecks::countLoadingFrame()
@@ -564,7 +634,10 @@ RendererChecks::Lifecycle RendererChecks::finishFrame(GameSession& session, Boar
     }
     const unsigned nextFrame = ++frame_;
     if (nextFrame >= endFrame)
+    {
+        writeCaptureManifest(true);
         return Lifecycle::Keep;
+    }
     const auto active = sceneAt(nextFrame);
     if (active.local != 0)
         return Lifecycle::Keep;

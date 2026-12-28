@@ -43,6 +43,7 @@ class RendererChecks
     }
 
   private:
+    void writeCaptureManifest(bool complete) const;
     std::string captureDirectory_;
     unsigned frame_ = 0;
     std::uint64_t loadStartNs_ = 0; // Zero unless the board load is being measured.
