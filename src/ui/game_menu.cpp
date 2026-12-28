@@ -141,7 +141,7 @@ void GameMenu::status(const StatusView& view) const
     }
     if (settings_.showMeasurements)
         drawMeasurements(view);
-    else if (view.markerPreview)
+    else if (view.posed)
     {
         ImGui::TextDisabled("Marker preview");
         return;

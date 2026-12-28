@@ -4,16 +4,23 @@
 
 namespace vt
 {
+enum class LaunchMode
+{
+    Game,
+    MarkerPreview, // The prototype board with the altars in the middle of a capture.
+    SkyPreview,    // The sky alone.
+    RendererChecks // The scripted scenes, which begin on the prototype board. Implies smoke.
+};
+
 struct LaunchOptions
 {
-    bool smoke = false;          // Exit by itself after a short run.
-    bool rendererChecks = false; // Play the scripted scenes. Implies smoke and previewMarkers.
-    bool previewMarkers = false;
-    bool previewSky = false;
+    LaunchMode mode = LaunchMode::Game;
+    bool smoke = false; // Exit by itself after a short run.
     bool showMeasurements = false;
     bool wireframe = false;
-    std::string invalidArgument;  // The first unknown or incomplete option. The program must not start.
     std::string captureDirectory; // Renderer checks save their frames here unless empty.
+    // The first option that is unknown, incomplete or at odds with the mode. The program must not start.
+    std::string invalidArgument;
 };
 
 LaunchOptions parseLaunchOptions(int argc, char** argv);

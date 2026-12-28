@@ -20,12 +20,22 @@ LaunchOptions parse(std::vector<std::string> arguments)
 void launchOptionChecks()
 {
     const auto plain = parse({});
-    expect(plain.invalidArgument.empty() && !plain.smoke, "no options start a normal game");
+    expect(plain.invalidArgument.empty() && plain.mode == LaunchMode::Game && !plain.smoke,
+           "no options start a normal game");
 
-    const auto checks = parse({"--preview-sky", "--renderer-checks", "--capture-frames", "out/frames"});
-    expect(checks.invalidArgument.empty() && checks.rendererChecks && checks.smoke && checks.previewMarkers &&
-               !checks.previewSky && checks.captureDirectory == "out/frames",
-           "renderer checks imply a short run with markers and replace the sky preview");
+    const auto checks = parse({"--renderer-checks", "--capture-frames", "out/frames"});
+    expect(checks.invalidArgument.empty() && checks.mode == LaunchMode::RendererChecks && checks.smoke &&
+               checks.captureDirectory == "out/frames",
+           "renderer checks imply a short run");
+    const auto sky = parse({"--smoke", "--preview-sky", "--preview-sky"});
+    expect(sky.invalidArgument.empty() && sky.mode == LaunchMode::SkyPreview && sky.smoke,
+           "a preview can be short, and repeating it changes nothing");
+
+    expect(parse({"--preview-sky", "--renderer-checks"}).invalidArgument == "--renderer-checks" &&
+               parse({"--preview-markers", "--preview-sky"}).invalidArgument == "--preview-sky",
+           "a second mode is reported instead of being ignored");
+    expect(parse({"--capture-frames", "out/frames"}).invalidArgument == "--capture-frames",
+           "only renderer checks capture frames");
 
     expect(parse({"--smoke", "--renderer-check", "--typo"}).invalidArgument == "--renderer-check",
            "the first unknown option is reported");

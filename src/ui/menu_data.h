@@ -85,6 +85,6 @@ struct StatusView
     CameraMode camera{};
     DisplayLocation display{};
     bool hasTouch = false;
-    bool markerPreview = false;
+    bool posed = false; // The world is set up for a look, so hints for the player make no sense.
 };
 } // namespace vt

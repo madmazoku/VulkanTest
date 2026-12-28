@@ -37,7 +37,8 @@ ExitCode play(SDL_Window* window, const LaunchOptions& options)
     }
     const bool validated = renderer.validated();
     renderer.shutdown();
-    if (options.rendererChecks && !validated)
+    const bool checking = options.mode == LaunchMode::RendererChecks;
+    if (checking && !validated)
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "Renderer checks need a Debug build and the Vulkan validation layer");
@@ -45,7 +46,7 @@ ExitCode play(SDL_Window* window, const LaunchOptions& options)
     }
     if (!completed)
         return ChecksIncomplete;
-    if (options.rendererChecks)
+    if (checking)
         SDL_Log("Renderer lifecycle checks completed: validation=%u", renderer.validationErrors());
     return renderer.validationErrors() ? ValidationErrors : Success;
 }
@@ -56,7 +57,7 @@ int main(int argc, char** argv)
     const LaunchOptions options = parseLaunchOptions(argc, argv);
     if (!options.invalidArgument.empty())
     {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unknown or incomplete option: %s",
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Unknown, incomplete or conflicting option: %s",
                      options.invalidArgument.c_str());
         return Failure;
     }
@@ -66,9 +67,10 @@ int main(int argc, char** argv)
         SDL_Log("SDL init: %s", SDL_GetError());
         return Failure;
     }
-    SDL_Window* window =
-        SDL_CreateWindow(options.previewSky ? "VulkanTest - Sky" : "VulkanTest - First Board", 1100, 820,
-                         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    const char* title =
+        options.mode == LaunchMode::SkyPreview ? "VulkanTest - Sky" : "VulkanTest - First Board";
+    SDL_Window* window = SDL_CreateWindow(
+        title, 1100, 820, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window)
     {
         SDL_Log("Window: %s", SDL_GetError());

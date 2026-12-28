@@ -29,7 +29,7 @@ constexpr unsigned skySmokeFrames = 480;
 
 std::optional<RendererChecks> prepareChecks(const LaunchOptions& options, Renderer& renderer)
 {
-    if (!options.rendererChecks)
+    if (options.mode != LaunchMode::RendererChecks)
         return {};
     // A shutdown before the first start must be harmless.
     renderer.shutdown();
@@ -75,6 +75,12 @@ glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
                                     : visible.tiltRadians;
 }
 
+// These modes show a posed world on the prototype board instead of a run.
+bool posesWorld(LaunchMode mode)
+{
+    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks;
+}
+
 MenuSettings startSettings(const LaunchOptions& options)
 {
     MenuSettings settings;
@@ -88,10 +94,10 @@ Application::Application(SDL_Window* window, const LaunchOptions& options, Rende
     : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
       touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
       renderer_(renderer), rendererHost_(window, renderer),
-      session_(options.previewMarkers ? makePrototypeLevel() : LevelDefinition{}),
+      session_(posesWorld(options.mode) ? makePrototypeLevel() : LevelDefinition{}),
       defaultPhysics_(session_.level().physics)
 {
-    if (!options_.previewMarkers && !options_.previewSky)
+    if (options_.mode == LaunchMode::Game)
         loader_.start(session_.simulation(), defaultPhysics_, SDL_rand_bits());
     loadingFirstBoard_ = loader_.loading();
 }
@@ -223,7 +229,7 @@ void Application::handleTouch(const SDL_TouchFingerEvent& touch)
 
 void Application::handleKey(const SDL_KeyboardEvent& key)
 {
-    if (options_.previewSky && (key.key == SDLK_ESCAPE || key.key == SDLK_AC_BACK))
+    if (options_.mode == LaunchMode::SkyPreview && (key.key == SDLK_ESCAPE || key.key == SDLK_AC_BACK))
         running_ = false;
     if (key.key == SDLK_AC_BACK && !key.repeat && !loader_.loading())
     {
@@ -272,7 +278,7 @@ void Application::runFrame()
         interruptPlay();
     if (!prepareRenderer())
         return;
-    if (options_.previewSky)
+    if (options_.mode == LaunchMode::SkyPreview)
     {
         drawSkyFrame(now);
         return;
@@ -411,7 +417,7 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
 
     WorldFrame visible = session_.interpolated();
     const glm::vec2 tilt = viewingTilt(input, visible);
-    if (options_.previewMarkers)
+    if (options_.mode == LaunchMode::MarkerPreview)
         poseMarkerPreview(visible, session_);
     endControls(input, visible, camera);
 
@@ -557,7 +563,8 @@ void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 n
 {
     zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
-    if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
+    const bool playing = running_ && options_.mode == LaunchMode::Game && !options_.smoke;
+    if (playing && menu_.settings().vibration)
         haptics_.update(input, session_.simulation().frame(), session_.simulation().mesh()->materials(),
                         strongestImpact(events), SDL_NS_TO_MS(now));
     else
@@ -576,7 +583,8 @@ void Application::updateDisplay(const InputFrame& input, Uint64 now)
 
 void Application::endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera)
 {
-    const auto& world = options_.previewMarkers ? visible : session_.simulation().frame();
+    const bool posed = posesWorld(options_.mode);
+    const auto& world = posed ? visible : session_.simulation().frame();
     const auto& altars = session_.drawing().altars;
     const auto goal = altars.goal();
     menu_.status({.input = input,
@@ -588,7 +596,7 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
                   .camera = camera,
                   .display = display_,
                   .hasTouch = touchPresent_,
-                  .markerPreview = options_.previewMarkers});
+                  .posed = posed});
     menu_.scrollByTouch();
     ImGui::End();
 }

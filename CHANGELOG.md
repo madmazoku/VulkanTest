@@ -36,6 +36,7 @@
 - Reject pits and objects under the rounded foot of the frame.
 - Read the board materials from a uniform buffer. The board shader now stays within the four storage buffers that Vulkan guarantees.
 - Build the native Release code of Android on pull requests.
+- Report launch options that exclude each other instead of ignoring some of them.
 - Draw the start, the goal and the checkpoints by rules of their own instead of telling them apart by number.
 
 ## [0.19.0] - Unreleased (AI-19)
