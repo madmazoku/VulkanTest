@@ -1,6 +1,7 @@
 """Install a desktop build into a fresh staging directory and archive it."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -41,6 +42,12 @@ def main():
     if not cmake:
         raise SystemExit("cmake not found")
     subprocess.run([cmake, "--install", str(args.build), "--config", "Release", "--prefix", str(stage)], check=True)
+    try:
+        built = json.loads((stage / "vulkantest-build.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise SystemExit("Desktop build metadata missing or invalid; rebuild before packaging") from error
+    if not isinstance(built, dict) or built.get("version") != info["version"]:
+        raise SystemExit("Desktop build version differs from the requested package version; rebuild it first")
     args.output.mkdir(parents=True, exist_ok=True)
     if args.platform == "windows-x64":
         archive = args.output / (label + ".zip")

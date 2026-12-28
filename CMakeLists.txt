@@ -251,6 +251,14 @@ if(ANDROID)
 else()
     add_executable(VulkanTest ${APP_SOURCES})
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT VulkanTest)
+    # Copy version metadata only when the executable has successfully linked.
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/vulkantest-build.json"
+         CONTENT "{\"version\": \"@VULKANTEST_VERSION@\"}\n" @ONLY)
+    add_custom_command(TARGET VulkanTest POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_BINARY_DIR}/generated/vulkantest-build.json"
+            "$<TARGET_FILE_DIR:VulkanTest>/vulkantest-build.json"
+        VERBATIM)
     add_custom_command(TARGET VulkanTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:VulkanTest>)
 endif()
 target_link_libraries(VulkanTest PRIVATE vulkantest_render vulkantest_ui)
@@ -301,6 +309,7 @@ endforeach()
 if(NOT ANDROID)
     set_target_properties(VulkanTest PROPERTIES INSTALL_RPATH "$ORIGIN/lib")
     install(TARGETS VulkanTest SDL3-shared RUNTIME DESTINATION . LIBRARY DESTINATION lib)
+    install(FILES "$<TARGET_FILE_DIR:VulkanTest>/vulkantest-build.json" DESTINATION .)
     # assets/runtime is also the Android asset root; shaders and notes are not runtime files.
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/runtime")
         install(DIRECTORY assets/runtime/ DESTINATION assets)

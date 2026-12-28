@@ -1,6 +1,7 @@
 """The desktop packager accepts the same authorised release suffix as version.py."""
 import contextlib
 import io
+import json
 import os
 from pathlib import Path
 import sys
@@ -26,6 +27,7 @@ class DesktopPackage(unittest.TestCase):
                 stage = Path(command[command.index('--prefix') + 1])
                 stage.mkdir(parents=True)
                 (stage / 'VulkanTest.exe').write_bytes(b'desktop fixture')
+                (stage / 'vulkantest-build.json').write_text(json.dumps({'version': version}), encoding='utf-8')
 
             argv = ['package_desktop', '--build', str(root / 'build'), '--platform',
                     'windows-x64', '--version', version, '--output', str(output)]
@@ -41,3 +43,25 @@ class DesktopPackage(unittest.TestCase):
             with zipfile.ZipFile(archive) as bundle:
                 self.assertEqual(bundle.read(label + '/VulkanTest.exe'), b'desktop fixture')
             self.assertTrue(archive.with_suffix('.zip.sha256').is_file())
+
+    def test_stale_desktop_build_is_rejected(self):
+        version = (ROOT / 'VERSION').read_text().strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output = root / 'releases'
+
+            def install(command, *, check):
+                stage = Path(command[command.index('--prefix') + 1])
+                stage.mkdir(parents=True)
+                (stage / 'VulkanTest.exe').write_bytes(b'stale desktop fixture')
+                (stage / 'vulkantest-build.json').write_text(json.dumps({'version': '0.0.1'}), encoding='utf-8')
+
+            argv = ['package_desktop', '--build', str(root / 'build'), '--platform',
+                    'windows-x64', '--version', version, '--output', str(output)]
+            with mock.patch.object(package, 'ROOT', root), \
+                 mock.patch.object(sys, 'argv', argv), \
+                 mock.patch.object(package.shutil, 'which', return_value='cmake'), \
+                 mock.patch.object(package.subprocess, 'run', side_effect=install):
+                with self.assertRaisesRegex(SystemExit, 'version differs'):
+                    package.main()
+            self.assertFalse(output.exists())

@@ -505,7 +505,7 @@ UI строит controls до poll и выводит только текущий
 - tools/embed_shaders.py: проверка выравнивания и заголовка SPIR-V и генерация C++-массивов шейдеров (`board.vert`, `board.frag`, `shadow.vert`, `visibility.vert`, `visibility.frag`, `fullscreen.vert`, `sky.frag`, `contact.vert`, `contact.frag`, `contact_blur.frag`, `ball_light.frag`, `fog_age.frag`, `heat_haze.frag`, `bloom_down.frag`, `bloom_up.frag`).
 - [tools/bake_turf.py](../tools/bake_turf.py) собирает слои, уровни детализации и заголовок. Генераторы разделены на [сад](../tools/bake_garden.py), [камень](../tools/bake_stone.py) и [алтари и руны](../tools/bake_altars.py); [общие функции](../tools/bake_common.py) читают общие константы и вычисляют периодические поля и нормали. Результат: девятнадцать слоёв [текстуры сада](#запечённая-текстура) размером 512 × 512.
 - VERSION + tools/version.py: числовая база, tag/prerelease, версия приложения и Android versionCode.
-- tools/package_desktop.py: CMake install в новый staging-каталог, архив и SHA-256.
+- tools/package_desktop.py: CMake install в новый staging-каталог, сверка `vulkantest-build.json` с запрошенной версией, архив и SHA-256. CMake копирует метаданные рядом с исполняемым файлом после успешной линковки.
 - tools/create-signing-key.py: однократное создание локального ключа без вывода паролей.
 - tools/upload-signing-secrets.py: передача ключа/паролей в GitHub Secrets через stdin.
 - tools/check_master.py: проверка настоящего PR head, а не синтетического merge-коммита Actions.

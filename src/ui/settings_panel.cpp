@@ -132,13 +132,4 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
     }
     return adjustingSky;
 }
-int forgetSpeedIndex(float rate)
-{
-    if (!std::isfinite(rate))
-        return std::isinf(rate) && rate > 0 ? IM_ARRAYSIZE(forgetSpeeds) - 1 : 0;
-    const auto closest = std::ranges::min_element(
-        forgetSpeeds, [rate](const ForgetSpeed& a, const ForgetSpeed& b)
-        { return std::abs(a.halfLivesPerSecond - rate) < std::abs(b.halfLivesPerSecond - rate); });
-    return static_cast<int>(closest - std::begin(forgetSpeeds));
-}
 } // namespace vt
