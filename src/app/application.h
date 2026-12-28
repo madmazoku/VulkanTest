@@ -34,8 +34,17 @@ class Application
     bool takesTouch() const;
     void handleTouch(const SDL_TouchFingerEvent& touch);
     void handleKey(const SDL_KeyboardEvent& key);
-    // The player loses control for a while: forgets queued input, ends vibration and the pinch
-    // and leaves the gap out of the frame timings. The game goes on by itself in the next play frame.
+    enum class PlayPhase
+    {
+        Playing,
+        Paused,
+        Loading,
+        Suspended
+    };
+    PlayPhase phase() const;
+    // Stop simulation between frames and forget an unfinished time step or jump.
+    void holdPlay();
+    // Also clear incoming device commands, gestures and timing on an interruption.
     void interruptPlay();
     void enterBackground();
 

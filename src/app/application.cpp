@@ -241,15 +241,31 @@ void Application::handleKey(const SDL_KeyboardEvent& key)
     if (key.key == SDLK_AC_BACK && !key.repeat && !loader_.loading())
     {
         menu_.toggle();
-        zoom_.endPinch();
+        interruptPlay();
     }
+}
+
+Application::PlayPhase Application::phase() const
+{
+    if (background_ || (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED))
+        return PlayPhase::Suspended;
+    if (loader_.loading())
+        return PlayPhase::Loading;
+    return menu_.open() ? PlayPhase::Paused : PlayPhase::Playing;
+}
+
+void Application::holdPlay()
+{
+    session_.hold();
+    haptics_.stop();
 }
 
 void Application::interruptPlay()
 {
+    holdPlay();
     input_.discardPending();
     menu_.forgetTouches();
-    haptics_.stop();
+    rightDrag_ = RightDragOwner::None;
     zoom_.endPinch();
     suppressLift_ = true;
     frameTimings_.reset();
@@ -259,8 +275,6 @@ void Application::enterBackground()
 {
     interruptPlay();
     background_ = true;
-    session_.dropPendingInput();
-    rightDrag_ = RightDragOwner::None;
 #ifdef __ANDROID__
     if (rendererHost_.active())
     {
@@ -276,12 +290,12 @@ void Application::runFrame()
     float seconds = std::clamp(float(now - lastFrameNs_) * 1e-9f, shortestFrame, longestFrame);
     lastFrameNs_ = now;
 
-    if (background_ || (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED))
+    if (phase() == PlayPhase::Suspended)
     {
         idle();
         return;
     }
-    if (!rendererHost_.active() || rendererHost_.lost() || loader_.loading())
+    if (!rendererHost_.active() || rendererHost_.lost() || phase() == PlayPhase::Loading)
         interruptPlay();
     if (!prepareRenderer())
         return;
@@ -290,7 +304,7 @@ void Application::runFrame()
         drawSkyFrame(now);
         return;
     }
-    if (loader_.loading())
+    if (phase() == PlayPhase::Loading)
     {
         if (!loader_.ready())
         {
@@ -300,10 +314,18 @@ void Application::runFrame()
         if (adoptLoadedBoard())
             seconds = 0;
     }
-    if (checks_)
+    switch (options_.mode)
+    {
+    case LaunchMode::RendererChecks:
         checkFrame(seconds);
-    else
+        break;
+    case LaunchMode::Game:
+    case LaunchMode::MarkerPreview:
         playFrame(now, seconds);
+        break;
+    case LaunchMode::SkyPreview:
+        break; // Already drawn above.
+    }
 }
 
 void Application::idle()
@@ -336,7 +358,6 @@ void Application::drawSkyFrame(Uint64 now)
 
 void Application::drawLoadingFrame(Uint64 now)
 {
-    session_.dropPendingInput();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     if (loadingFirstBoard_)
         ImGui::GetForegroundDrawList()->AddRectFilled(
@@ -392,20 +413,17 @@ void Application::playFrame(Uint64 now, float seconds)
     if (toggledMenu)
     {
         menu_.toggle();
-        zoom_.endPinch();
+        interruptPlay();
     }
     applyBoardCommands(commands);
 
     const auto previousTick = session_.simulation().frame().tick;
-    const bool playing = !loader_.loading() && !menu_.open() && !toggledMenu &&
+    const bool playing = phase() == PlayPhase::Playing && !toggledMenu &&
                          std::holds_alternative<std::monostate>(commands.board);
     if (playing && hasFocus)
         advanceBall(input, !suppressLift_ && !commands.chooseSource, now, seconds);
     else
-    {
-        haptics_.stop();
-        session_.hold();
-    }
+        holdPlay();
 
     const double played =
         double(session_.simulation().frame().tick - previousTick) * BoardSimulation::stepSeconds;
@@ -440,7 +458,7 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
     const bool presented =
         drawBoard(visible, session_.look(glm::vec2(visible.ball.position))) == FrameResult::Presented;
     if (!presented)
-        frameTimings_.reset();
+        interruptPlay();
     else if (measuring)
         frameTimings_.presented(SDL_GetTicksNS());
     if (presented && !options_.smoke)

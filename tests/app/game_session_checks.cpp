@@ -122,6 +122,10 @@ void jumpChecks()
     interrupted.advance(levelInput(), maxAngle, .75f * step, true);
     expectEqual(tick(interrupted), 0, "Dropping the input also forgets the unused time");
     expect(riseSpeed(interrupted) < .1f, "Dropping the input forgets the queued jump");
+
+    auto paused = queued(pressing(Action::Hop));
+    paused.hold();
+    expect(riseSpeed(paused) < .1f, "Holding play between physics steps cannot carry a jump into resume");
 }
 
 void interpolationChecks()
