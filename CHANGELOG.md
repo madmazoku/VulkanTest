@@ -39,6 +39,7 @@
 - Report launch options that exclude each other instead of ignoring some of them.
 - Draw the start, the goal and the checkpoints by rules of their own instead of telling them apart by number.
 - Derive the durations of captures and losses from the simulation rate.
+- Check the game buttons, the open menu and the packed grass trail.
 
 ## [0.19.0] - Unreleased (AI-19)
 

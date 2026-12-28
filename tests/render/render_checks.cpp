@@ -6,6 +6,7 @@ using namespace vt::checks;
 constexpr Topic topics[] = {
     {"swapchain", swapchainChecks},
     {"scene-data", sceneDataChecks},
+    {"trail", trailChecks},
 };
 } // namespace
 

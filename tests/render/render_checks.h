@@ -6,4 +6,6 @@ namespace vt::checks
 void swapchainChecks();
 // scene_data_checks.cpp
 void sceneDataChecks();
+// trail_checks.cpp
+void trailChecks();
 } // namespace vt::checks
