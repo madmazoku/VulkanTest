@@ -1,6 +1,5 @@
 #include "board_checks.h"
 #include "play/simulation.h"
-#include "view/garden_grid.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -78,16 +77,6 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
     // The generator adds the start, the goal and two checkpoints in this order.
     const auto altar = [&](std::size_t index) { return level.layout.objects.at(index)->seat().center; };
     const auto fromStart = [&](glm::vec2 p) { return glm::distance(altar(0), p); };
-    // Keep the historical sampling circle around each altar. Plant placement may use the
-    // more precise footprint, but this baseline measures geometry on the same sample set.
-    constexpr float sampleMargin = .1f;
-    const auto height = [&](glm::vec2 p)
-    {
-        for (const auto& object : mesh.objects())
-            if (glm::distance(p, object->seat().center) <= object->outerRadius() + sampleMargin)
-                return 0.f;
-        return roomForPlants(mesh, p, sampleMargin) ? std::abs(mesh.floorHeight(p)) : 0.f;
-    };
     return {
         {"number of pits", double(holes.size()), 0},
         {"number of walls", double(walls.size()), 0},
@@ -107,7 +96,7 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
         {"sum of pit radii", total(holes, [](const auto& hole) { return hole.radius; })},
         {"sum of distances from start to pits",
          total(holes, [&](const auto& hole) { return fromStart(hole.center); })},
-        {"sum of floor heights", total(samples, height)},
+        {"sum of floor heights", total(samples, [&](glm::vec2 p) { return std::abs(mesh.floorHeight(p)); })},
         {"floor area", area(BoardSurface::Floor)},
         {"frame area", area(BoardSurface::Frame)},
         {"pit side area", area(BoardSurface::Hole)},

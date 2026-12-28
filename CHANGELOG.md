@@ -44,6 +44,7 @@
 - Describe the granite of the frame and the fieldstone of the walls with one structure each.
 - Validate the hold rule, the seat, the parts and the place of an object in functions of their own.
 - Move the sky, the shadow projection and the zoom of the board into modules of their own.
+- Keep the saved measurements of the generated boards independent of where flowers grow.
 - Share the reach of the light reflected by the floor between the camera and the shaders.
 
 ## [0.19.0] - Unreleased (AI-19)
