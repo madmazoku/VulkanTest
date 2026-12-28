@@ -5,18 +5,13 @@
 #include "play/world_frame.h"
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace vt
 {
-// Where an altar of the board is drawn from.
-struct AltarSite
-{
-    std::size_t site;   // Its place in SceneData::altars.
-    std::size_t object; // Its place in LevelLayout::objects.
-};
-
-// Shared interpretation of one altar for the ground painting and its beacon.
+// What one altar looks like now, for the ground painting and its beacon.
 struct AltarVisual
 {
     glm::vec2 center;
@@ -32,11 +27,13 @@ using AltarVisuals = std::array<std::optional<AltarVisual>, gpu::altarSiteCount>
 class AltarLayout
 {
   public:
+    // Throws BoardError if the checkpoints do not fit the sites.
     explicit AltarLayout(const BoardObjects& objects, std::optional<std::uint32_t> seed = {});
     AltarVisuals visuals(const BoardObjects& objects, const WorldFrame& world) const;
-    std::span<const AltarSite> sites() const
+    // The places of the altars in LevelLayout::objects.
+    std::optional<std::size_t> start() const
     {
-        return {sites_.data(), count_};
+        return start_;
     }
     std::optional<std::size_t> goal() const
     {
@@ -47,9 +44,10 @@ class AltarLayout
     {
         return cup_;
     }
-    std::size_t checkpointCount() const
+    // In board order. Checkpoint i takes the site gpu::firstCheckpointSite + i.
+    std::span<const std::size_t> checkpoints() const
     {
-        return checkpointCount_;
+        return checkpoints_;
     }
     const AltarRunePhrases& runes() const
     {
@@ -57,11 +55,9 @@ class AltarLayout
     }
 
   private:
-    std::array<AltarSite, gpu::altarSiteCount> sites_{};
-    std::size_t count_ = 0;
-    std::optional<std::size_t> goal_;
+    std::optional<std::size_t> start_, goal_;
+    std::vector<std::size_t> checkpoints_;
     std::optional<ObjectPart> cup_;
-    std::size_t checkpointCount_ = 0;
     AltarRunePhrases runes_;
 };
 

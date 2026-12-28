@@ -28,12 +28,12 @@ AltarPulses::Strengths AltarPulses::update(const AltarLayout& altars, const Worl
         reset();
         attempt_ = attempt;
     }
-    const bool finishing = world.finished && !finished_;
-    const bool moved = world.respawnObject != respawnObject_;
-    for (const auto& [site, object] : altars.sites())
-        if (site == gpu::goalSite ? finishing
-                                  : site != gpu::startSite && moved && world.respawnObject == object)
-            startSeconds_[site] = seconds;
+    if (altars.goal() && world.finished && !finished_)
+        startSeconds_[gpu::goalSite] = seconds;
+    const auto checkpoints = altars.checkpoints();
+    for (std::size_t i = 0; i < checkpoints.size(); ++i)
+        if (world.respawnObject == checkpoints[i] && respawnObject_ != checkpoints[i])
+            startSeconds_[gpu::firstCheckpointSite + i] = seconds;
     finished_ = world.finished;
     respawnObject_ = world.respawnObject;
 

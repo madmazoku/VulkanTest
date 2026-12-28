@@ -1,7 +1,10 @@
 #include "level/altar.h"
+#include "level/board_error.h"
 #include "view/altar_pulses.h"
 #include "view/altar_sites.h"
 #include "view_checks.h"
+#include <algorithm>
+#include <array>
 
 namespace vt::checks
 {
@@ -12,19 +15,25 @@ void altarPulseChecks()
         std::make_shared<CheckpointAltar>(glm::vec2(0, 3)), std::make_shared<GoalAltar>(glm::vec2(0, 0)),
         std::make_shared<StartAltar>(glm::vec2(3, 0)), std::make_shared<CheckpointAltar>(glm::vec2(3, 3))};
     const AltarLayout altars(objects);
-    const auto sites = altars.sites();
-    expect(sites.size() == 4 && sites[0].site == 0 && sites[0].object == 2 && sites[1].site == 1 &&
-               sites[1].object == 1 && sites[2].site == 2 && sites[2].object == 0 && sites[3].site == 3 &&
-               sites[3].object == 3,
-           "Altars find their drawing sites in any order of the list");
+    expect(altars.start() == 2u && altars.goal() == 1u &&
+               std::ranges::equal(altars.checkpoints(), std::array{0u, 3u}),
+           "Altars are found in any order of the list");
     const AltarLayout missing({objects[3]});
-    expect(missing.sites().size() == 1 && missing.sites()[0].site == 2 && !missing.goal(),
-           "Missing altars leave their sites empty");
+    expect(!missing.start() && !missing.goal() && missing.checkpoints().size() == 1,
+           "A board can lack some of the altars");
     const BoardObjects extraCheckpoints = {std::make_shared<CheckpointAltar>(glm::vec2(-2, 0)),
                                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
                                            std::make_shared<CheckpointAltar>(glm::vec2(2, 0))};
-    expectEqual(AltarLayout(extraCheckpoints).sites().size(), 2,
-                "Extra checkpoints cannot exceed the available altar sites");
+    bool refused = false;
+    try
+    {
+        AltarLayout{extraCheckpoints};
+    }
+    catch (const BoardError&)
+    {
+        refused = true;
+    }
+    expect(refused, "Extra checkpoints cannot exceed the available altar sites");
 
     WorldFrame world;
     constexpr AltarPulses::Strengths rest{};

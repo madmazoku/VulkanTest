@@ -1,5 +1,4 @@
 #include "view/board_drawing.h"
-#include "level/board_error.h"
 #include "shared/shader_interface.h"
 #include <cmath>
 #include <glm/geometric.hpp>
@@ -7,16 +6,9 @@
 
 namespace vt
 {
-namespace
-{
-constexpr std::size_t maxCheckpoints = gpu::altarSiteCount - gpu::firstCheckpointSite;
-}
-
 BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
 {
-    if (altars.checkpointCount() > maxCheckpoints)
-        throw BoardError("Too many checkpoints to draw");
     for (const auto& tri : mesh->triangles())
         ranges[static_cast<size_t>(tri.surface)].count += 3;
     std::array<std::uint32_t, static_cast<size_t>(BoardSurface::Count)> cursor;

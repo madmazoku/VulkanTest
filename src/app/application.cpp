@@ -583,7 +583,7 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
                   .diagnostics = input_.diagnostics(),
                   .world = world,
                   .stats = frameTimings_.stats(),
-                  .checkpointCount = altars.checkpointCount(),
+                  .checkpointCount = altars.checkpoints().size(),
                   .ballInGoal = goal && objectStateIn(world, *goal).occupied,
                   .camera = camera,
                   .display = display_,
