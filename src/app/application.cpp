@@ -50,12 +50,6 @@ float toSeconds(Uint64 ns)
     return float(double(ns) / SDL_NS_PER_SECOND);
 }
 
-bool viewportReady()
-{
-    const ImVec2 size = ImGui::GetMainViewport()->Size;
-    return size.x > 0 && size.y > 0;
-}
-
 // Covers the part of the window free of notches and system bars.
 void placeControlsWindow(SDL_Window* window)
 {
@@ -138,7 +132,7 @@ void Application::handleEvent(const SDL_Event& event)
     if (event.type >= SDL_EVENT_DISPLAY_FIRST && event.type <= SDL_EVENT_DISPLAY_LAST)
     {
         nextDisplayCheck_ = 0;
-        pinch_.reset();
+        zoom_.endPinch();
         return;
     }
     switch (event.type)
@@ -155,12 +149,12 @@ void Application::handleEvent(const SDL_Event& event)
 
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         nextDisplayCheck_ = 0;
-        pinch_.reset();
+        zoom_.endPinch();
         break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
-        pinch_.reset();
+        zoom_.endPinch();
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WINDOW_MINIMIZED:
@@ -186,7 +180,7 @@ void Application::handleEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         nextDisplayCheck_ = 0;
-        pinch_.reset();
+        zoom_.endPinch();
         background_ = false;
         lastFrameNs_ = SDL_GetTicksNS();
         break;
@@ -227,7 +221,7 @@ void Application::handleTouch(const SDL_TouchFingerEvent& touch)
     if (touch.type == SDL_EVENT_FINGER_DOWN &&
         SDL_GetTouchDeviceType(touch.touchID) == SDL_TOUCH_DEVICE_DIRECT)
         touchPresent_ = true;
-    routeBoardTouch(pinch_, touch, window_, menu_);
+    routeBoardTouch(zoom_.pinch(), touch, window_, menu_);
 }
 
 void Application::handleKey(const SDL_KeyboardEvent& key)
@@ -237,7 +231,7 @@ void Application::handleKey(const SDL_KeyboardEvent& key)
     if (key.key == SDLK_AC_BACK && !key.repeat && !loader_.loading())
     {
         menu_.toggle();
-        pinch_.reset();
+        zoom_.endPinch();
     }
 }
 
@@ -246,7 +240,7 @@ void Application::interruptPlay()
     input_.discardPending();
     menu_.forgetTouches();
     haptics_.stop();
-    pinch_.reset();
+    zoom_.endPinch();
     suppressLift_ = true;
     frameTimings_.reset();
 }
@@ -353,7 +347,7 @@ bool Application::adoptLoadedBoard()
     try
     {
         session_.adopt(loader_.take());
-        zoomPending_ = true;
+        zoom_.refit();
         menu_.close();
         return true;
     }
@@ -365,7 +359,7 @@ bool Application::adoptLoadedBoard()
         if (firstBoard)
         {
             session_.show(makePrototypeLevel());
-            zoomPending_ = true;
+            zoom_.refit();
         }
         menu_.reportLoadError(error.what());
         return firstBoard;
@@ -374,8 +368,7 @@ bool Application::adoptLoadedBoard()
 
 void Application::playFrame(Uint64 now, float seconds)
 {
-    if (zoomPending_)
-        resetZoom();
+    fitZoom();
 
     const MenuCommands commands = beginControls();
     applyInputCommands(commands);
@@ -389,7 +382,7 @@ void Application::playFrame(Uint64 now, float seconds)
     if (toggledMenu)
     {
         menu_.toggle();
-        pinch_.reset();
+        zoom_.endPinch();
     }
     applyBoardCommands(commands);
 
@@ -426,7 +419,7 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
 
     const auto& settings = menu_.settings();
     view_ = {.mode = camera,
-             .zoom = zoom_,
+             .zoom = zoom_.value(),
              .viewingTilt = tilt,
              .ambientSeconds = toSeconds(now),
              .skyBrightness = settings.skyBrightness(),
@@ -540,7 +533,7 @@ void Application::applyInputCommands(const MenuCommands& commands)
 
 InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, float seconds)
 {
-    input_.addZoom(zoom_ * (pinch_.takeFactor() - 1));
+    input_.addZoom(zoom_.takePinch());
     // The open menu is modal for the mouse, so drags cannot tilt the board behind it.
     ControlsUse controls = commands.controls;
     controls.hovered |= menu_.open();
@@ -556,15 +549,15 @@ void Application::applyBoardCommands(const MenuCommands& commands)
     else if (std::holds_alternative<Restart>(commands.board))
     {
         session_.restart();
-        resetZoom();
-        pinch_.reset();
+        zoom_.refit();
+        fitZoom();
         menu_.close();
     }
 }
 
 void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds)
 {
-    zoom_ = std::clamp(zoom_ + input.zoomDelta, minBoardZoom, maxBoardZoom);
+    zoom_.change(input.zoomDelta);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
     const bool playing = running_ && options_.mode == LaunchMode::Game && !options_.smoke;
     if (playing && menu_.settings().vibration)
@@ -614,12 +607,9 @@ bool Application::focused() const
     return (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
-void Application::resetZoom()
+void Application::fitZoom()
 {
-    zoomPending_ = !viewportReady();
-    if (zoomPending_)
-        return;
     const ImVec2 size = ImGui::GetMainViewport()->Size;
-    zoom_ = defaultBoardZoom(size.x, size.y);
+    zoom_.fit(size.x, size.y);
 }
 } // namespace vt

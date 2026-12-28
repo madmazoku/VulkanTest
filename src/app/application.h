@@ -2,13 +2,13 @@
 
 #include "app/ball_haptics.h"
 #include "app/board_loader.h"
+#include "app/board_zoom.h"
 #include "app/frame_limiter.h"
 #include "app/game_session.h"
 #include "app/launch_options.h"
 #include "app/renderer_checks.h"
 #include "app/renderer_host.h"
 #include "input/input_system.h"
-#include "input/pinch_zoom.h"
 #include "ui/frame_timings.h"
 #include "ui/game_menu.h"
 #include "ui/ui_input.h"
@@ -61,7 +61,7 @@ class Application
     FrameResult drawBoard(const WorldFrame& visible, const VisibilityFrame& sight);
 
     bool focused() const;
-    void resetZoom();
+    void fitZoom();
 
     SDL_Window* window_;
     const LaunchOptions options_;
@@ -70,7 +70,6 @@ class Application
     InputSystem input_;
     BallHaptics haptics_;
     RightDragOwner rightDrag_ = RightDragOwner::None;
-    PinchZoom pinch_;
     bool touchPresent_;
     bool suppressLift_ = false; // Ignore a jump queued in this pass, such as before a focus loss.
 
@@ -86,8 +85,7 @@ class Application
     bool loadingFirstBoard_ = false;
 
     BoardView view_; // The last view shown. The loading screen keeps it.
-    float zoom_ = 1;
-    bool zoomPending_ = true; // Fit the board as soon as the viewport has a size.
+    BoardZoom zoom_;
     DisplayLocation display_ = DisplayLocation::Unknown;
     Uint64 nextDisplayCheck_ = 0;
 
