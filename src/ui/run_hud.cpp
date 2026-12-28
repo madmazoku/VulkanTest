@@ -1,5 +1,6 @@
 #include "ui/run_hud.h"
 #include "imgui.h"
+#include "input/source_info.h"
 #include "play/simulation.h"
 #include "shared/altar_colors.h"
 #include "ui/frame_timings.h"
@@ -55,30 +56,6 @@ void drawCheckpointRings()
     draw->AddCircle(center, .42f * size, checkpoint, 0, size * .08f);
     draw->AddCircle(center, .25f * size, checkpoint, 0, size * .07f);
     ImGui::Dummy({size, size});
-}
-
-void drawTiltHint(InputSource source)
-{
-    switch (source)
-    {
-    case InputSource::Mouse:
-        ImGui::TextUnformatted("Right-drag to tilt");
-        break;
-    case InputSource::Keyboard:
-        ImGui::TextUnformatted("Hold WASD or the arrow keys");
-        break;
-    case InputSource::DeviceMotion:
-        ImGui::TextUnformatted("Tilt your device");
-        break;
-    case InputSource::GamepadMotion:
-        ImGui::TextUnformatted("Tilt your controller");
-        break;
-    case InputSource::Stick:
-        ImGui::TextUnformatted("Tilt with the stick");
-        break;
-    default:
-        break;
-    }
 }
 } // namespace
 
@@ -141,7 +118,7 @@ void drawGoalHint(const StatusView& view)
     {
         ImGui::TextColored(goldText, "Roll to the gold ring");
         if (world.tick < 180 || glm::length(world.ball.velocity) < 0.03f)
-            drawTiltHint(view.input.source);
+            ImGui::TextUnformatted(sourceInfo(view.input.source).tiltHint);
     }
 }
 } // namespace vt

@@ -25,10 +25,8 @@ class MouseInput final : public IInputStrategy
   private:
     bool lost_ = false;
     bool pendingHop_ = false;
-    float tiltX_ = 0;
-    float tiltY_ = 0;
-    float pendingX_ = 0;
-    float pendingY_ = 0;
+    glm::vec2 tilt_{0};
+    glm::vec2 pendingTilt_{0};
     float wheel_ = 0;
 };
 

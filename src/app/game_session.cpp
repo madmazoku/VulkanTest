@@ -22,7 +22,7 @@ StepEvents GameSession::advance(const InputFrame& input, float maxAngleDegrees, 
     else
         pendingLift_ = std::max(pendingLift_, input.liftSpeed);
 
-    const glm::vec2 tilt = input.available ? glm::vec2(input.tiltX, input.tiltY) : glm::vec2(0);
+    const glm::vec2 tilt = input.available ? input.tilt : glm::vec2(0);
     StepEvents events;
     accumulator_ += seconds;
     while (accumulator_ >= BoardSimulation::stepSeconds)

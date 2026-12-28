@@ -1,6 +1,7 @@
 #include "ui/settings_panel.h"
 #include "imgui.h"
 #include "input/input_strategy.h"
+#include "input/source_info.h"
 #include "ui/menu_widgets.h"
 #include <algorithm>
 #include <iterator>
@@ -49,7 +50,7 @@ void ControlsPanel::drawSources(MenuWidgets& widgets, const ControlsView& view, 
                                        { return view.requestedSource == option.selection; });
     const char* label = selected != sources_.end()
                             ? selected->label.c_str()
-                            : (view.requestedSource ? sourceName(view.requestedSource->source) : "Auto");
+                            : (view.requestedSource ? sourceInfo(view.requestedSource->source).name : "Auto");
     const bool selecting = ImGui::BeginCombo("##Input source", label);
     widgets.noteUse();
     if (selecting)

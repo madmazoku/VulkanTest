@@ -3,6 +3,7 @@
 #include "input/input_frame.h"
 #include "play/world_frame.h"
 #include <SDL3/SDL.h>
+#include <optional>
 
 namespace vt
 {

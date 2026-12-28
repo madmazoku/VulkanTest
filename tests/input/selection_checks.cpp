@@ -60,7 +60,7 @@ void strategyReplacementChecks()
     auto second = std::make_shared<Probe>();
     first->frame.source = InputSource::GamepadMotion;
     first->frame.available = true;
-    first->frame.tiltX = 0.5f;
+    first->frame.tilt.x = 0.5f;
     first->frame.boardAcceleration = {0, 0, -12};
     second->frame.source = InputSource::Mouse;
     second->frame.available = true;
@@ -85,7 +85,7 @@ void strategyReplacementChecks()
         first->frame.available = true;
         input.trigger(Action::Calibrate);
         auto frame = input.poll(0.016f);
-        check(first->calibrations == 1 && second->calibrations == 0 && frame.tiltX == 0 &&
+        check(first->calibrations == 1 && second->calibrations == 0 && frame.tilt.x == 0 &&
                   frame.boardAcceleration == Vec3(0),
               "only active strategy is calibrated");
         const int oldFrames = first->frames;
@@ -110,10 +110,10 @@ void manualSelectionChecks()
     state->frame.available = true;
     int calls = 0;
     InputSystem input(
-        [&](std::optional<InputSelection> requested) -> std::unique_ptr<IInputStrategy>
+        [&](InputSelection requested) -> std::unique_ptr<IInputStrategy>
         {
             ++calls;
-            if (requested == InputSource::DeviceMotion)
+            if (requested.source == InputSource::DeviceMotion)
                 return nullptr;
             return std::make_unique<ProbeInput>(state);
         });

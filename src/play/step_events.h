@@ -1,6 +1,5 @@
 #pragma once
 
-#include "play/event_type.h"
 #include <algorithm>
 #include <cstddef>
 #include <memory>
@@ -9,24 +8,12 @@
 
 namespace vt
 {
-// Something that happened in the world. Each kind of event is a class derived from this one: it names its
-// type, carries its own data and is declared next to the code that sends it.
+// Something that happened in the world. Each kind of event is a class derived from this one: it carries
+// its own data and is declared next to the code that sends it.
 class GameEvent
 {
   public:
     virtual ~GameEvent() = default;
-    // For code that handles events without knowing their classes.
-    virtual EventType type() const = 0;
-};
-
-// Built-in and extension events can declare the numeric identity once in their base.
-template <EventType Type> class TypedEvent : public GameEvent
-{
-  public:
-    EventType type() const final
-    {
-        return Type;
-    }
 };
 
 // The events of one or several simulation steps, in the order they were added.

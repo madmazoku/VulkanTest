@@ -71,14 +71,15 @@ void gamepadSourceChecks()
     const auto stickChoice = makeSdlInputStrategy(InputSource::Stick);
     check(stickChoice && stickChoice->source() == InputSource::Stick,
           "manual stick choice overrides motion priority");
-    const auto selected = makeSdlInputStrategy();
+    InputSystem automatic;
+    const auto selected = automatic.poll(.016f).source;
 #ifdef __ANDROID__
     if (offers(InputSource::DeviceMotion))
-        check(selected->source() == InputSource::DeviceMotion,
+        check(selected == InputSource::DeviceMotion,
               "Android prefers the built-in accelerometer to an attached motion pad");
     else
 #endif
-        check(selected->source() == InputSource::GamepadMotion,
+        check(selected == InputSource::GamepadMotion,
               "startup prefers a motion pad when ordinary and motion pads exist");
 }
 
@@ -99,7 +100,7 @@ void gamepadStickChecks()
     while (SDL_PollEvent(&event))
         stick.onEvent(event);
     auto frame = stick.getFrame(update);
-    check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1 && frame.boardAcceleration == Vec3(0),
+    check(frame.available && frame.tilt.x > 0.99f && frame.tilt.y == 1 && frame.boardAcceleration == Vec3(0),
           "ordinary pad provides tilt without sensors");
     check(frame.pressed(Action::Calibrate), "ordinary pad supplies command bindings");
     stick.getFrame({0.016f, 25, {false, false, false}});
@@ -161,11 +162,11 @@ void gamepadSensorChecks()
     SDL_Gamepad* pad = SDL_OpenGamepad(motion.id);
     {
         InputSystem input(
-            [&](std::optional<InputSelection> source) -> std::unique_ptr<IInputStrategy>
+            [&](InputSelection source) -> std::unique_ptr<IInputStrategy>
             {
-                if (source == InputSource::DeviceMotion)
+                if (source.source == InputSource::DeviceMotion)
                     return nullptr;
-                if (source && source->source == InputSource::Stick)
+                if (source.source == InputSource::Stick)
                     return std::make_unique<GamepadStickInput>(openGamepad(motion.id));
                 return std::make_unique<GamepadMotionInput>(openGamepad(motion.id));
             });

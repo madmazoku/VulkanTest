@@ -1,5 +1,6 @@
 #include "ui/diagnostics.h"
 #include "imgui.h"
+#include "input/source_info.h"
 #include "ui/display_location.h"
 #include "vulkantest_version.h"
 
@@ -10,28 +11,8 @@ namespace
 void drawBindings(const InputFrame& input, bool hasTouch)
 {
     ImGui::SeparatorText("Bindings");
-    switch (input.source)
-    {
-    case InputSource::Keyboard:
-        ImGui::TextWrapped(
-            "WASD / arrows: tilt. Space: hop. C: neutral. E / R: zoom in / out. Esc: menu. Q: quit.");
-        break;
-    case InputSource::Mouse:
-        ImGui::TextWrapped("Right-drag: tilt. Left-click the field to hop. Wheel: zoom.");
-        break;
-    case InputSource::GamepadMotion:
-    case InputSource::Stick:
-        ImGui::TextWrapped(
-            "%s. West (Square / X): hop. South (Cross / A): neutral. R1/RB: zoom in. L1/LB: zoom out. "
-            "Start / Options: menu.",
-            input.source == InputSource::Stick ? "Left stick: tilt" : "Tilt the controller");
-        break;
-    case InputSource::DeviceMotion:
-        ImGui::TextWrapped("Tilt the device. Tap Menu or Neutral on screen.");
-        break;
-    default:
-        break;
-    }
+    const auto& source = sourceInfo(input.source);
+    ImGui::TextWrapped("%s. %s", source.tiltHint, source.bindings);
     if (usesMotion(input.source))
         ImGui::TextWrapped("Lift the device briefly and stop to hop.");
     if (hasTouch)
@@ -58,9 +39,9 @@ void drawInputDiagnostics(const StatusView& view)
                 view.camera == CameraMode::BehindGlass ? "Behind glass" : "Tilt board",
                 displayLocationName(view.display));
     ImGui::SeparatorText("Input Frame");
-    ImGui::TextWrapped("%s  |  %s", sourceName(input.source),
+    ImGui::TextWrapped("%s  |  %s", sourceInfo(input.source).name,
                        input.available ? "Available" : "Waiting for input");
-    ImGui::Text("Tilt X %+.3f    Tilt Y %+.3f", input.tiltX, input.tiltY);
+    ImGui::Text("Tilt X %+.3f    Tilt Y %+.3f", input.tilt.x, input.tilt.y);
     if (usesMotion(input.source))
         ImGui::Text("Board accel X %+.2f  Y %+.2f  Z %+.2f m/s^2", input.boardAcceleration.x,
                     input.boardAcceleration.y, input.boardAcceleration.z);

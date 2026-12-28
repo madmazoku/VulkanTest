@@ -1,4 +1,5 @@
 #include "input/input_strategy.h"
+#include "input/source_info.h"
 #include "input/strategies/device_motion_input.h"
 #include "input/strategies/gamepad_motion_input.h"
 #include "input/strategies/gamepad_stick_input.h"
@@ -41,77 +42,28 @@ std::unique_ptr<IInputStrategy> openDeviceMotion()
     return nullptr;
 }
 
-// Without a requested kind, a gamepad with motion sensors is better than an ordinary one.
-std::unique_ptr<IInputStrategy> openGamepadInput(std::optional<InputSelection> selection)
+std::unique_ptr<IInputStrategy> openGamepadInput(InputSelection selection)
 {
-    GamepadHandle ordinaryPad;
     for (const auto id : connectedGamepads())
     {
-        if (selection && selection->deviceId && id != selection->deviceId)
+        if (selection.deviceId && id != selection.deviceId)
             continue;
         auto pad = openGamepad(id);
         if (!pad)
             continue;
-        if (selection && selection->source == InputSource::Stick)
+        if (selection.source == InputSource::Stick)
             return std::make_unique<GamepadStickInput>(std::move(pad));
         if (GamepadMotionInput::accelerometerFor(pad.get()) != SDL_SENSOR_INVALID)
             return std::make_unique<GamepadMotionInput>(std::move(pad));
-        if (!selection && !ordinaryPad)
-            ordinaryPad = std::move(pad);
-    }
-    if (ordinaryPad)
-        return std::make_unique<GamepadStickInput>(std::move(ordinaryPad));
-    return nullptr;
-}
-
-std::unique_ptr<IInputStrategy> openSelected(InputSelection selection)
-{
-    switch (selection.source)
-    {
-    case InputSource::DeviceMotion:
-        return openDeviceMotion();
-    case InputSource::GamepadMotion:
-    case InputSource::Stick:
-        return openGamepadInput(selection);
-    case InputSource::Mouse:
-        return SDL_HasMouse() ? std::make_unique<MouseInput>() : nullptr;
-    case InputSource::Keyboard:
-        return SDL_HasKeyboard() ? std::make_unique<KeyboardInput>() : nullptr;
-    case InputSource::Count:
-        break;
     }
     return nullptr;
-}
-
-// A held device is the most natural controller, so Android tries its own sensors first.
-// On other systems a gamepad comes before them.
-std::unique_ptr<IInputStrategy> openBest()
-{
-#ifdef __ANDROID__
-    if (auto device = openDeviceMotion())
-        return device;
-    if (auto pad = openGamepadInput(std::nullopt))
-        return pad;
-#else
-    if (auto pad = openGamepadInput(std::nullopt))
-        return pad;
-    if (auto device = openDeviceMotion())
-        return device;
-#endif
-    if (SDL_HasMouse())
-    {
-        SDL_Log("Selected input: mouse");
-        return std::make_unique<MouseInput>();
-    }
-    SDL_Log("Selected input: keyboard");
-    return std::make_unique<KeyboardInput>();
 }
 } // namespace
 
 std::vector<InputOption> availableSdlInputSources()
 {
     std::vector<InputOption> sources;
-    auto add = [&](InputSource source) { sources.push_back({source, sourceName(source)}); };
+    auto add = [&](InputSource source) { sources.push_back({source, sourceInfo(source).name}); };
     if (hasDeviceAccelerometer())
         add(InputSource::DeviceMotion);
     for (const auto id : connectedGamepads())
@@ -123,7 +75,7 @@ std::vector<InputOption> availableSdlInputSources()
         const auto addPad = [&](InputSource kind)
         {
             sources.push_back({{kind, id},
-                               std::string(sourceName(kind)) + " #" + std::to_string(id) + " - " +
+                               std::string(sourceInfo(kind).name) + " #" + std::to_string(id) + " - " +
                                    (name ? name : "Gamepad")});
         };
         if (GamepadMotionInput::accelerometerFor(pad.get()) != SDL_SENSOR_INVALID)
@@ -137,9 +89,24 @@ std::vector<InputOption> availableSdlInputSources()
     return sources;
 }
 
-std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelection> selection)
+std::unique_ptr<IInputStrategy> makeSdlInputStrategy(InputSelection selection)
 {
-    return selection ? openSelected(*selection) : openBest();
+    switch (selection.source)
+    {
+    case InputSource::DeviceMotion:
+        return openDeviceMotion();
+    case InputSource::GamepadMotion:
+    case InputSource::Stick:
+        return openGamepadInput(selection);
+    case InputSource::Mouse:
+        return SDL_HasMouse() ? std::make_unique<MouseInput>() : nullptr;
+    case InputSource::Keyboard:
+        // The last resort of Auto, so it works without a keyboard, too.
+        return std::make_unique<KeyboardInput>();
+    case InputSource::Count:
+        break;
+    }
+    return nullptr;
 }
 
 } // namespace vt

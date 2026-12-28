@@ -112,6 +112,7 @@ add_module(vulkantest_input SOURCES
     src/input/motion.cpp
     src/input/motion_state.cpp
     src/input/select_input.cpp
+    src/input/source_info.cpp
     src/input/strategies/device_motion_input.cpp
     src/input/strategies/gamepad_input.cpp
     src/input/strategies/gamepad_motion_input.cpp

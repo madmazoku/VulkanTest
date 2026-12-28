@@ -28,7 +28,7 @@ InputFrame levelInput()
 InputFrame tiltedInput()
 {
     auto input = levelInput();
-    input.tiltX = 1;
+    input.tilt.x = 1;
     return input;
 }
 

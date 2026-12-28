@@ -5,13 +5,18 @@
 namespace vt
 {
 
-const char* sourceName(InputSource source)
+namespace
 {
-    constexpr const char* names[] = {"Device motion", "Controller motion", "Controller stick",
-                                     "Mouse (right-drag)", "Keyboard (WASD / arrows)"};
-    const auto index = static_cast<std::size_t>(source);
-    return index < std::size(names) ? names[index] : "Unknown";
-}
+// Auto takes the first source that works. A held device is the most natural controller, so Android tries
+// its own sensors first. On other systems a gamepad comes before them.
+constexpr InputSource autoOrder[] = {
+#ifdef __ANDROID__
+    InputSource::DeviceMotion, InputSource::GamepadMotion, InputSource::Stick,
+#else
+    InputSource::GamepadMotion, InputSource::Stick, InputSource::DeviceMotion,
+#endif
+    InputSource::Mouse, InputSource::Keyboard};
+} // namespace
 
 InputSystem::InputSystem() : InputSystem(makeSdlInputStrategy) {}
 
@@ -24,26 +29,11 @@ InputSystem::InputSystem(InputStrategyFactory factory) : factory_(std::move(fact
 // Auto falls back only at selection time, never because a sensor sample arrives late.
 std::unique_ptr<IInputStrategy> InputSystem::activateAuto()
 {
-    auto candidate = factory_(std::nullopt);
-    if (!candidate)
-        throw std::runtime_error("Input factory returned no strategy");
-    if (candidate->activate())
-        return candidate;
-    const auto failed = candidate->selection();
-    candidate.reset();
-    if (failed.source == InputSource::GamepadMotion)
+    for (const auto source : autoOrder)
     {
-        candidate = factory_(InputSelection{InputSource::Stick, failed.deviceId});
+        auto candidate = factory_(source);
         if (candidate && candidate->activate())
             return candidate;
-        candidate.reset();
-    }
-    for (const auto source : {InputSource::Mouse, InputSource::Keyboard})
-    {
-        candidate = factory_(source);
-        if (candidate && candidate->activate())
-            return candidate;
-        candidate.reset();
     }
     throw std::runtime_error("No input strategy could be activated");
 }
@@ -52,7 +42,7 @@ bool InputSystem::selectSource(std::optional<InputSelection> requested)
 {
     if (requested)
     {
-        auto replacement = factory_(requested);
+        auto replacement = factory_(*requested);
         if (!replacement)
             return false;
         strategy_->deactivate();
@@ -116,7 +106,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
     }
     if (frame.pressed(Action::Calibrate) || !context.focused || !frame.available)
     {
-        frame.tiltX = frame.tiltY = 0;
+        frame.tilt = {};
         frame.physicalTilt = {};
         frame.boardAcceleration = {};
         frame.liftSpeed = 0;

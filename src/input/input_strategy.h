@@ -3,7 +3,6 @@
 #include "input/input_frame.h"
 #include <functional>
 #include <memory>
-#include <optional>
 #include <vector>
 
 union SDL_Event;
@@ -44,7 +43,8 @@ class IInputStrategy
 // Enumerates capabilities only when the Settings source menu is opened.
 std::vector<InputOption> availableSdlInputSources();
 
-using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(std::optional<InputSelection>)>;
-std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelection> requested = std::nullopt);
+// Returns nullptr when there is no such device.
+using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(InputSelection)>;
+std::unique_ptr<IInputStrategy> makeSdlInputStrategy(InputSelection requested);
 
 } // namespace vt

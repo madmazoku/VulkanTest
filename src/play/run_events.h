@@ -8,7 +8,7 @@ namespace vt
 {
 // Events sent by BoardSimulation.
 
-struct BallImpact : TypedEvent<EventType::BallImpact>
+struct BallImpact : GameEvent
 {
     explicit BallImpact(float strongest, const ImpactTarget& struck = {}) : impulse(strongest), target(struck)
     {
@@ -19,26 +19,26 @@ struct BallImpact : TypedEvent<EventType::BallImpact>
 };
 
 // An airborne ball hit the floor, even if it bounced off at once.
-struct BallLanded : TypedEvent<EventType::BallLanded>
+struct BallLanded : GameEvent
 {
 };
 
-struct CheckpointCaptured : TypedEvent<EventType::CheckpointCaptured>
+struct CheckpointCaptured : GameEvent
 {
     explicit CheckpointCaptured(std::size_t checkpoint) : object(checkpoint) {}
 
     std::size_t object; // Its place in LevelLayout::objects.
 };
 
-struct BallLost : TypedEvent<EventType::BallLost>
+struct BallLost : GameEvent
 {
 };
 
-struct BallRespawned : TypedEvent<EventType::BallRespawned>
+struct BallRespawned : GameEvent
 {
 };
 
-struct RunFinished : TypedEvent<EventType::RunFinished>
+struct RunFinished : GameEvent
 {
 };
 

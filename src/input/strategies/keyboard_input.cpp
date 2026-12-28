@@ -36,7 +36,7 @@ float detail::stepKeyboardTilt(float current, float target, float deltaSeconds)
 
 void KeyboardInput::calibrate()
 {
-    tiltX_ = tiltY_ = 0;
+    tilt_ = {};
 }
 
 void KeyboardInput::onEvent(const SDL_Event& event)
@@ -80,15 +80,14 @@ InputFrame KeyboardInput::getFrame(const InputUpdate& update)
                               float(key(SDL_SCANCODE_A) || key(SDL_SCANCODE_LEFT));
         const float targetY = float(key(SDL_SCANCODE_W) || key(SDL_SCANCODE_UP)) -
                               float(key(SDL_SCANCODE_S) || key(SDL_SCANCODE_DOWN));
-        tiltX_ = detail::stepKeyboardTilt(tiltX_, targetX, update.deltaSeconds);
-        tiltY_ = detail::stepKeyboardTilt(tiltY_, targetY, update.deltaSeconds);
+        tilt_.x = detail::stepKeyboardTilt(tilt_.x, targetX, update.deltaSeconds);
+        tilt_.y = detail::stepKeyboardTilt(tilt_.y, targetY, update.deltaSeconds);
     }
     else
     {
         calibrate();
     }
-    frame.tiltX = tiltX_;
-    frame.tiltY = tiltY_;
+    frame.tilt = tilt_;
     frame.zoomDelta = (float(key(SDL_SCANCODE_E)) - float(key(SDL_SCANCODE_R))) * update.deltaSeconds;
 
     if (enabled)

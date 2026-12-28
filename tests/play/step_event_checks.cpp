@@ -1,6 +1,5 @@
 #include "play_checks.h"
 #include <glm/geometric.hpp>
-#include <vector>
 
 namespace vt::checks
 {
@@ -116,14 +115,9 @@ void lossEventChecks()
 }
 
 // An event the simulation knows nothing about.
-constexpr auto buttonPressedType = static_cast<EventType>(1000);
 struct ButtonPressed : GameEvent
 {
     explicit ButtonPressed(int number) : button(number) {}
-    EventType type() const override
-    {
-        return buttonPressedType;
-    }
 
     int button;
 };
@@ -146,11 +140,7 @@ void containerChecks()
     expect(events.count<BallImpact>() == 3 && strongestImpact(events) == 2 && !events.has<BallLost>(),
            "Every reader finds only the events it asks for");
 
-    std::vector<EventType> types;
-    events.each<GameEvent>([&](const GameEvent& event) { types.push_back(event.type()); });
-    expect(types == std::vector{EventType::BallImpact, buttonPressedType, EventType::BallImpact,
-                                EventType::BallImpact, buttonPressedType},
-           "A reader that knows no classes sees every event and its type");
+    expect(events.count<GameEvent>() == 5, "A reader that knows no classes sees every event");
 }
 } // namespace
 

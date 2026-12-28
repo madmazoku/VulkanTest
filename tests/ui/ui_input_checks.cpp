@@ -62,7 +62,7 @@ void uiInputChecks()
     drag.motion.state = SDL_BUTTON_RMASK;
     drag.motion.xrel = 50;
     input.onEvent(drag);
-    expect(frame(400, 400, false).tiltX > 0, "short right drag is kept without a held ImGui mouse button");
+    expect(frame(400, 400, false).tilt.x > 0, "short right drag is kept without a held ImGui mouse button");
     expect(frame(20, 20, false).zoomDelta == 0, "interactive widget consumes wheel input");
     SDL_Event click{};
     click.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -83,7 +83,7 @@ void uiInputChecks()
     expect(dragOwner == RightDragOwner::Input, "right drag starts on the background");
     input.onEvent(drag);
     const auto crossed = frame(20, 20, false);
-    expect(crossed.tiltX > started.tiltX && crossed.zoomDelta == 0,
+    expect(crossed.tilt.x > started.tilt.x && crossed.zoomDelta == 0,
            "input-owned right drag crosses a widget while wheel stays captured");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     frame(400, 400, false);
@@ -91,7 +91,7 @@ void uiInputChecks()
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, true);
     const auto uiStarted = frame(20, 20, false);
     input.onEvent(drag);
-    expect(frame(400, 400, false).tiltX == uiStarted.tiltX && dragOwner == RightDragOwner::Ui,
+    expect(frame(400, 400, false).tilt.x == uiStarted.tilt.x && dragOwner == RightDragOwner::Ui,
            "right drag started over UI stays captured after leaving the widget");
     io.AddMouseButtonEvent(ImGuiMouseButton_Right, false);
     frame(400, 400, false);

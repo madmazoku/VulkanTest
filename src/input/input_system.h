@@ -1,6 +1,7 @@
 #pragma once
 
 #include "input/input_strategy.h"
+#include <optional>
 
 namespace vt
 {

@@ -100,12 +100,12 @@ void mouseChecks()
     event.motion.state = SDL_BUTTON_RMASK;
     event.motion.xrel = 500;
     mouse.onEvent(event);
-    expect(mouse.poll(0.016f).tiltX == 1, "mouse tilt clamps to contract range");
-    expect(mouse.poll(0.016f).tiltX == 1, "mouse tilt persists after release");
+    expect(mouse.poll(0.016f).tilt.x == 1, "mouse tilt clamps to contract range");
+    expect(mouse.poll(0.016f).tilt.x == 1, "mouse tilt persists after release");
     expect(!mouse.poll(0.016f, {false, false, false}).available, "focus loss disables gameplay input");
     mouse.trigger(Action::Calibrate);
     auto frame = mouse.poll(0.016f);
-    expect(frame.pressed(Action::Calibrate) && frame.tiltX == 0, "calibration resets active mouse tilt");
+    expect(frame.pressed(Action::Calibrate) && frame.tilt.x == 0, "calibration resets active mouse tilt");
     event = {};
     event.type = SDL_EVENT_MOUSE_MOTION;
     event.motion.state = SDL_BUTTON_RMASK;
@@ -121,7 +121,7 @@ void mouseChecks()
     mouse.onEvent(event);
     mouse.discardPending();
     frame = mouse.poll(0.016f);
-    expect(frame.tiltX == 0 && frame.zoomDelta == 0 && !frame.pressed(Action::Hop),
+    expect(frame.tilt.x == 0 && frame.zoomDelta == 0 && !frame.pressed(Action::Hop),
            "mouse input queued during loading is dropped");
     event = {};
     event.type = SDL_EVENT_KEY_DOWN;
