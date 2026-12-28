@@ -11,8 +11,8 @@ struct WallMesh
 {
     // One per wall vertex: the ideal profile normal, plus the weight of the floor tangent.
     std::vector<glm::vec4> normals;
-    std::vector<MazeSegment> outline;       // The upright faces inside the frame.
-    std::vector<MazeSegment> buriedOutline; // Closed loops around the floor hidden under the walls.
+    std::vector<Segment2> outline;       // The upright faces inside the frame.
+    std::vector<Segment2> buriedOutline; // Closed loops around the floor hidden under the walls.
 };
 
 // Height of the finished floor inside the frame. Empty when the whole floor lies at zero.
@@ -27,5 +27,5 @@ WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
 // the same geometry as the floor used to position the wall. Hidden faces can be dropped whole.
 // Uses only the cells of the grid.
 void removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
-                       std::span<const MazeSegment> closedOutline, const TriangleGrid& grid);
+                       std::span<const Segment2> closedOutline, const TriangleGrid& grid);
 } // namespace vt

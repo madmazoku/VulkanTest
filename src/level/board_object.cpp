@@ -26,27 +26,31 @@ bool BoardObject::overlapsFloor(const FloorArea& area) const
 {
     if (distanceTo(seat_.center, area.axis) >= outerRadius_ + area.radius)
         return false;
-    return std::any_of(footprint_.begin(), footprint_.end(), [&](const FloorArea& part)
-                       { return distanceTo(part.axis, area.axis) < part.radius + area.radius; });
+    return std::any_of(footprint_.begin(), footprint_.end(),
+                       [&](const FloorArea& part) { return part.overlaps(area); });
+}
+
+const ObjectPart* BoardObject::partAt(glm::vec2 point) const
+{
+    if (glm::distance(point, seat_.center) >= outerRadius_)
+        return nullptr;
+    for (auto part = parts_.rbegin(); part != parts_.rend(); ++part)
+        if (part->area.contains(point))
+            return &*part;
+    return nullptr;
 }
 
 std::optional<BoardMaterial> BoardObject::materialAt(glm::vec2 point) const
 {
-    if (glm::distance(point, seat_.center) >= outerRadius_)
-        return {};
-    for (auto part = parts_.rbegin(); part != parts_.rend(); ++part)
-        if (part->area.contains(point))
-            return part->material;
+    if (const auto* part = partAt(point))
+        return part->material;
     return {};
 }
 
 std::optional<BoardMaterial> BoardObject::customMaterialAt(glm::vec2 point) const
 {
-    if (glm::distance(point, seat_.center) >= outerRadius_)
-        return {};
-    for (auto part = parts_.rbegin(); part != parts_.rend(); ++part)
-        if (part->customPaint && part->area.contains(point))
-            return part->material;
+    if (const auto* part = partAt(point); part && part->customPaint)
+        return part->material;
     return {};
 }
 

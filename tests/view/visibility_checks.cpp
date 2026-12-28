@@ -42,7 +42,7 @@ double range(VisibilityFrame frame, glm::dvec2 ray)
     return nearest;
 }
 
-void compare(glm::vec2 h, std::span<const MazeSegment> walls, VisibilityFrame frame, int rays)
+void compare(glm::vec2 h, std::span<const Segment2> walls, VisibilityFrame frame, int rays)
 {
     const auto p = frame.origin;
     expect(frame.polygon.size() >= 3, "A valid position must have a polygon");
@@ -232,7 +232,7 @@ void invalidFogTimingChecks()
 void westwardRayChecks()
 {
     const glm::vec2 halfSize{4, 5};
-    const MazeSegment walls[] = {
+    const Segment2 walls[] = {
         {{-1, +0.f}, {-1, 1}}, {{-1, 1}, {-2, 1}}, {{-2, 1}, {-2, -0.f}}, {{-2, -0.f}, {-1, +0.f}}};
     // Use independent instances so signed zeros cannot hit the stationary view cache.
     VisibilitySystem positive(halfSize, walls), negative(halfSize, walls);

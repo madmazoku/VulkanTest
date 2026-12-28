@@ -10,7 +10,7 @@
 namespace vt
 {
 class BoardMesh;
-struct MazeSegment;
+struct Segment2;
 
 // The renderer consumes an absolute clock, even across skipped frames.
 // The green channel of the visibility texture holds 8 bits of logarithmic age.
@@ -49,7 +49,7 @@ class VisibilitySystem
   public:
     explicit VisibilitySystem(const BoardMesh& mesh);
     // Non-crossing wall contours clipped to the arena. The constructor copies their endpoints.
-    VisibilitySystem(glm::vec2 halfSize, std::span<const MazeSegment> wallOutline);
+    VisibilitySystem(glm::vec2 halfSize, std::span<const Segment2> wallOutline);
     VisibilityFrame update(glm::vec2 origin, FogClock clock = {});
 
   private:

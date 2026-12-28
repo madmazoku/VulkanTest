@@ -50,7 +50,7 @@ VisibilitySystem::VisibilitySystem(const BoardMesh& mesh)
 {
 }
 
-VisibilitySystem::VisibilitySystem(glm::vec2 halfSize, std::span<const MazeSegment> wallOutline)
+VisibilitySystem::VisibilitySystem(glm::vec2 halfSize, std::span<const Segment2> wallOutline)
     : halfSize_(halfSize)
 {
     // Adjacent contour edges share an endpoint and therefore an angular event.

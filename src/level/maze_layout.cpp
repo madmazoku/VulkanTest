@@ -12,46 +12,6 @@
 
 namespace vt
 {
-std::optional<MazeSegment> clipSegment(MazeSegment edge, glm::vec2 halfSize)
-{
-    float enter = 0, leave = 1;
-    const auto delta = edge.b - edge.a;
-    for (int axis = 0; axis < 2; ++axis)
-    {
-        if (delta[axis] == 0)
-        {
-            if (std::abs(edge.a[axis]) > halfSize[axis])
-                return std::nullopt;
-            continue;
-        }
-        const float t0 = (-halfSize[axis] - edge.a[axis]) / delta[axis],
-                    t1 = (halfSize[axis] - edge.a[axis]) / delta[axis];
-        enter = std::max(enter, std::min(t0, t1));
-        leave = std::min(leave, std::max(t0, t1));
-    }
-    if (enter >= leave)
-        return std::nullopt;
-    return MazeSegment{glm::clamp(glm::mix(edge.a, edge.b, enter), -halfSize, halfSize),
-                       glm::clamp(glm::mix(edge.a, edge.b, leave), -halfSize, halfSize)};
-}
-
-float distanceTo(glm::vec2 p, const MazeSegment& e)
-{
-    const auto d = e.b - e.a;
-    const float length2 = glm::dot(d, d);
-    const float t = length2 > 0 ? std::clamp(glm::dot(p - e.a, d) / length2, 0.f, 1.f) : 0;
-    return glm::distance(p, e.a + t * d);
-}
-
-float distanceTo(const MazeSegment& a, const MazeSegment& b)
-{
-    auto side = [](glm::vec2 d, glm::vec2 v) { return d.x * v.y - d.y * v.x; };
-    if (side(a.b - a.a, b.a - a.a) * side(a.b - a.a, b.b - a.a) < 0 &&
-        side(b.b - b.a, a.a - b.a) * side(b.b - b.a, a.b - b.a) < 0)
-        return 0;
-    return std::min({distanceTo(a.a, b), distanceTo(a.b, b), distanceTo(b.a, a), distanceTo(b.b, a)});
-}
-
 namespace
 {
 constexpr int columns = 5, rows = 6, rooms = columns * rows;
@@ -67,7 +27,7 @@ using Links = std::array<std::vector<int>, rooms>; // The rooms reachable from e
 struct Portal
 {
     int first, second;
-    MazeSegment edge;
+    Segment2 edge;
     bool open = false;
 };
 
@@ -123,7 +83,7 @@ std::vector<Portal> partition(const Sites& site, glm::vec2 half)
     return result;
 }
 
-void curveWalls(MazeLayout& maze, const std::vector<MazeSegment>& ribs)
+void curveWalls(MazeLayout& maze, const std::vector<Segment2>& ribs)
 {
     using Key = std::pair<int, int>;
     auto key = [](glm::vec2 p) -> Key
@@ -228,9 +188,9 @@ Links linkRooms(const std::vector<Portal>& portals)
 }
 
 // From the centre of each room to the middle of each of its doorways.
-std::vector<MazeSegment> passagesThrough(const std::vector<Portal>& portals, const Sites& sites)
+std::vector<Segment2> passagesThrough(const std::vector<Portal>& portals, const Sites& sites)
 {
-    std::vector<MazeSegment> passages;
+    std::vector<Segment2> passages;
     for (const auto& p : portals)
         if (p.open)
         {
@@ -242,9 +202,9 @@ std::vector<MazeSegment> passagesThrough(const std::vector<Portal>& portals, con
 }
 
 // Straight walls between the rooms, with gaps at the doorways.
-std::vector<MazeSegment> wallRibs(const std::vector<Portal>& portals)
+std::vector<Segment2> wallRibs(const std::vector<Portal>& portals)
 {
-    std::vector<MazeSegment> ribs;
+    std::vector<Segment2> ribs;
     for (const auto& p : portals)
     {
         if (!p.open)

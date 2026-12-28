@@ -61,7 +61,7 @@ LevelDefinition makeMaterialLevel()
 
 LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& settings)
 {
-    auto level = makePrototypeLevel();
+    LevelDefinition level;
     level.physics = settings;
     level.layout.floorPatternSeed = seed;
     generateMaze(level.layout, seed);

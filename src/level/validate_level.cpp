@@ -108,11 +108,6 @@ bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
                        { return glm::distance(hole.center, center) < hole.radius + margin; });
 }
 
-bool overlaps(const FloorArea& a, const FloorArea& b)
-{
-    return distanceTo(a.axis, b.axis) < a.radius + b.radius;
-}
-
 struct OccupiedFloor
 {
     FloorArea area;
@@ -126,7 +121,7 @@ void validateWalls(const LevelLayout& level, const MazeLayout& maze)
     for (std::size_t i = 0; i < level.objects.size(); ++i)
         for (const auto& area : level.objects[i]->footprint())
             occupied.push_back({area, i});
-    const auto finiteSegment = [](const MazeSegment& s) { return finite(s.a) && finite(s.b); };
+    const auto finiteSegment = [](const Segment2& s) { return finite(s.a) && finite(s.b); };
     for (std::size_t i = 0; i < maze.passages.size(); ++i)
         if (!finiteSegment(maze.passages[i]))
             throw BoardError(numbered("Maze passage", i) + " has invalid coordinates");
@@ -139,7 +134,7 @@ void validateWalls(const LevelLayout& level, const MazeLayout& maze)
         { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
         const FloorArea wall{axis, MazeLayout::halfWidth + MazeLayout::fillet};
         for (const auto& [area, object] : occupied)
-            if (overlaps(wall, area))
+            if (wall.overlaps(area))
                 throw BoardError(numbered("Maze wall", i) + numbered(" overlaps object", object));
         for (std::size_t j = 0; j < level.holes.size(); ++j)
             if (blocked(level.holes[j].center, level.holes[j].radius))
@@ -205,10 +200,10 @@ void validateObjects(const LevelLayout& level)
             if (glm::any(glm::greaterThanEqual(extent, level.halfSize)))
                 throw BoardError(numbered("Object", i) + " does not fit inside the frame");
             for (std::size_t j = 0; j < level.holes.size(); ++j)
-                if (overlaps(area, FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
+                if (area.overlaps(FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
                     throw BoardError(numbered("Object", i) + numbered(" overlaps hole", j));
             for (const auto& [other, owner] : occupied)
-                if (overlaps(area, other))
+                if (area.overlaps(other))
                     throw BoardError(numbered("Object", i) + numbered(" overlaps object", owner));
         }
         for (const auto& area : areas)

@@ -77,6 +77,7 @@ add_module(vulkantest_level SOURCES
     src/level/builtin_levels.cpp
     src/level/contour.cpp
     src/level/floor_seat.cpp
+    src/level/geometry2d.cpp
     src/level/gravel_patches.cpp
     src/level/maze_layout.cpp
     src/level/validate_level.cpp)

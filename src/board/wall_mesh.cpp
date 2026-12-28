@@ -227,11 +227,11 @@ WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
 }
 
 void removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMeshTriangle>& triangles,
-                       std::span<const MazeSegment> closedOutline, const TriangleGrid& grid)
+                       std::span<const Segment2> closedOutline, const TriangleGrid& grid)
 {
     if (closedOutline.empty())
         return;
-    std::vector<std::vector<MazeSegment>> rows(grid.size().y);
+    std::vector<std::vector<Segment2>> rows(grid.size().y);
     for (const auto& edge : closedOutline)
     {
         const auto a = grid.cell(edge.a), b = grid.cell(edge.b);

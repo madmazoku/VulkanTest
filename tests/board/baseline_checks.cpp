@@ -78,9 +78,16 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
     // The generator adds the start, the goal and two checkpoints in this order.
     const auto altar = [&](std::size_t index) { return level.layout.objects.at(index)->seat().center; };
     const auto fromStart = [&](glm::vec2 p) { return glm::distance(altar(0), p); };
-    // The floor ends at pits and under walls, where a sample could fall on either side.
+    // Keep the historical sampling circle around each altar. Plant placement may use the
+    // more precise footprint, but this baseline measures geometry on the same sample set.
+    constexpr float sampleMargin = .1f;
     const auto height = [&](glm::vec2 p)
-    { return roomForPlants(mesh, p, .1f) ? std::abs(mesh.floorHeight(p)) : 0.f; };
+    {
+        for (const auto& object : mesh.objects())
+            if (glm::distance(p, object->seat().center) <= object->outerRadius() + sampleMargin)
+                return 0.f;
+        return roomForPlants(mesh, p, sampleMargin) ? std::abs(mesh.floorHeight(p)) : 0.f;
+    };
     return {
         {"number of pits", double(holes.size()), 0},
         {"number of walls", double(walls.size()), 0},

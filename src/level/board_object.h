@@ -1,7 +1,7 @@
 #pragma once
 
 #include "level/floor_seat.h"
-#include "level/maze_layout.h"
+#include "level/geometry2d.h"
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -18,7 +18,7 @@ enum class BoardMaterial : std::uint8_t;
 // The points of the floor closer to the axis than the radius. An axis of zero length makes a disc.
 struct FloorArea
 {
-    MazeSegment axis;
+    Segment2 axis;
     float radius = 0;
 
     static FloorArea disc(glm::vec2 center, float radius)
@@ -28,6 +28,10 @@ struct FloorArea
     bool contains(glm::vec2 point) const
     {
         return distanceTo(point, axis) < radius;
+    }
+    bool overlaps(const FloorArea& other) const
+    {
+        return distanceTo(axis, other.axis) < radius + other.radius;
     }
 };
 
@@ -131,6 +135,7 @@ class BoardObject
     BoardObject(FloorSeat seat, float artworkRadius = 0, std::vector<ObjectPart> parts = {});
 
   private:
+    const ObjectPart* partAt(glm::vec2 point) const;
     FloorSeat seat_;
     float outerRadius_;
     std::vector<ObjectPart> parts_;

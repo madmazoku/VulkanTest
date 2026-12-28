@@ -18,7 +18,7 @@ struct FloorCut
 struct FloorCell
 {
     bool covered = false;
-    std::vector<MazeSegment> edges;
+    std::vector<Segment2> edges;
 };
 
 // The flat floor as a grid of cells, each split by its diagonal. Openings are cut first, then
