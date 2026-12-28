@@ -24,8 +24,10 @@ layout(std430, set = 0, binding = gardenGridBinding) readonly buffer GardenGrid 
     GardenHeader header;
     GardenGroup groups[];
 } gardenGrid;
-layout(std430, set = 0, binding = materialLooksBinding) readonly buffer MaterialLooks {
-    MaterialLook looks[];
+// Not a storage buffer: Vulkan promises only four outputs and storage buffers together in a fragment
+// shader. The color and the three buffers above use them all.
+layout(set = 0, binding = materialLooksBinding) uniform MaterialLooks {
+    MaterialLook looks[materialCapacity];
 } materials;
 
 #endif

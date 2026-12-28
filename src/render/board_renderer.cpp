@@ -77,11 +77,11 @@ void BoardRenderer::createDescriptors(VkDevice device)
                                         {gpu::lavaLightsBinding, storage},
                                         {gpu::gardenBinding},
                                         {gpu::gardenGridBinding, storage},
-                                        {gpu::materialLooksBinding, storage}};
+                                        {gpu::materialLooksBinding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER}};
     descriptorLayout_ = makeDescriptorLayout(device, slots);
     descriptorPool_ = makeDescriptorPool(device, slots);
     descriptors_ = allocateDescriptors(device, descriptorPool_, descriptorLayout_);
-    // setMesh() binds the storage buffers.
+    // setMesh() binds the tables of the level.
     bindUniforms(device, descriptors_, gpu::sceneBinding, {scene_, 0, sizeof(SceneData)});
     bindImage(device, descriptors_, gpu::shadowMapBinding, shadows_.descriptor());
     bindImage(device, descriptors_, gpu::sightMaskBinding, visibilityMask_.descriptor());

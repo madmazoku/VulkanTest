@@ -1,6 +1,7 @@
 #include "level/validate_level.h"
 #include "level/altar.h"
 #include "level/board_error.h"
+#include "shared/board_constants.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -55,7 +56,8 @@ void validateTerrain(const TerrainSettings& terrain)
 void validateMaterials(const SurfaceMaterials& materials)
 {
     require(materials.size() >= defaultMaterials().size(), "The board lacks some of the built-in materials");
-    require(materials.size() <= 256, "The board has more than 256 materials"); // BoardMaterial is one byte.
+    require(materials.size() <= gpu::materialCapacity,
+            "The board has more than " + std::to_string(gpu::materialCapacity) + " materials");
     for (std::size_t i = 0; i < materials.size(); ++i)
     {
         const auto& material = materials[i];

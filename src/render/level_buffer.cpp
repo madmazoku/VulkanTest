@@ -14,7 +14,8 @@ namespace
 {
 using namespace boardvk;
 
-// The tables use the std430 layout.
+// The storage buffers use the std430 layout and the materials std140, with the same strides here.
+static_assert(sizeof(gpu::MaterialLook) == 32); // A multiple of 16, as std140 needs.
 static_assert(sizeof(LavaLightGrid::ranges) % 16 == 0 && sizeof(glm::ivec4) == 16 && sizeof(glm::vec4) == 16);
 
 std::vector<gpu::MaterialLook> materialLooks(const BoardMesh& mesh)
@@ -26,6 +27,7 @@ std::vector<gpu::MaterialLook> materialLooks(const BoardMesh& mesh)
                          material.coarseness,
                          0.f,
                          {}});
+    looks.resize(gpu::materialCapacity); // The uniform block has a fixed size.
     return looks;
 }
 
@@ -53,7 +55,7 @@ LevelBuffer::LevelBuffer(const GraphicsDevice& gpu, const BoardDrawing& drawing)
     VkDeviceSize end = 0;
     const auto reserve = [&](VkDeviceSize bytes)
     {
-        constexpr VkDeviceSize alignment = 256; // Maximum Vulkan storage buffer offset alignment.
+        constexpr VkDeviceSize alignment = 256; // The largest that Vulkan allows for both kinds of buffers.
         const Block block{(end + alignment - 1) / alignment * alignment, bytes};
         end = block.offset + bytes;
         return block;
@@ -67,7 +69,7 @@ LevelBuffer::LevelBuffer(const GraphicsDevice& gpu, const BoardDrawing& drawing)
     // Every frame reads the vertices several times, so they must not stay in host memory.
     buffer_ = Buffer(gpu, end,
                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
-                         VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                         VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     upload_ = StagedUpload(gpu, end);
     const auto mapped = upload_.map();
@@ -84,9 +86,10 @@ void LevelBuffer::bindTables(VkDevice device, VkDescriptorSet set) const
     const auto bind = [&](std::uint32_t binding, const Block& block)
     { bindStorage(device, set, binding, {buffer_, block.offset, block.bytes}); };
     bind(gpu::materialMapBinding, materialMap_);
-    bind(gpu::materialLooksBinding, materialLooks_);
     bind(gpu::gardenGridBinding, garden_);
     bind(gpu::lavaLightsBinding, lavaLights_);
+    bindUniforms(device, set, gpu::materialLooksBinding,
+                 {buffer_, materialLooks_.offset, materialLooks_.bytes});
 }
 
 void LevelBuffer::upload(VkCommandBuffer commands)
@@ -95,9 +98,10 @@ void LevelBuffer::upload(VkCommandBuffer commands)
         return;
     const VkBufferCopy copy{0, 0, buffer_.size()};
     vkCmdCopyBuffer(commands, upload_.source(), buffer_, 1, &copy);
-    memoryBarrier(commands, {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT},
-                  {VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-                   VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT});
+    memoryBarrier(
+        commands, {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT},
+        {VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+         VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_UNIFORM_READ_BIT});
 }
 
 void LevelBuffer::bindVertices(VkCommandBuffer commands) const

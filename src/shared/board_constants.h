@@ -39,6 +39,7 @@ SHARED_CONST float altarCaptureComplete = 2.0f;
 
 SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
 SHARED_CONST int trailCapacity = 32;
+SHARED_CONST int materialCapacity = 256; // BoardMaterial is one byte.
 
 // The visibility mask keeps the age of a memory in 8 bits. The largest age means unexplored or forgotten.
 SHARED_CONST int fogStepsPerHalfLife = 32;
