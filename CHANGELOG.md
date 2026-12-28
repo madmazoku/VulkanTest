@@ -35,6 +35,7 @@
 - Scale the interface once on Wayland displays with a scale factor.
 - Reject pits and objects under the rounded foot of the frame.
 - Read the board materials from a uniform buffer. The board shader now stays within the four storage buffers that Vulkan guarantees.
+- Build the native Release code of Android on pull requests.
 
 ## [0.19.0] - Unreleased (AI-19)
 
