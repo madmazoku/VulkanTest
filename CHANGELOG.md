@@ -3,6 +3,7 @@
 ## [0.20.0] - Unreleased (AI-20)
 
 - End Vulkan render passes automatically with `boardvk::ScopedRenderPass` and use hardware `VK_ATTACHMENT_LOAD_OP_CLEAR` for `ContactMap` through `boardvk::ColorTarget`.
+- Split `BoardRenderer`: `LevelBuffer` holds one level in video memory, `ShapeBuffer` the shared shapes. Render passes, barriers and format checks go through common helpers, and the renderer passes one `GraphicsDevice` instead of a pair of handles.
 - Describe every scene of `--renderer-checks` in one record of `src/app/check_scenes.cpp` without changing frame numbering or captures. Error messages name the scene.
 - Consolidate board descriptor bindings into `assets/shaders/board_bindings.glsl` (keeping `push_constant DrawData` out of `ball_light.frag`) and pass carving normal/view vectors explicitly into `carvingHit()`.
 - Narrow `startPlace()` and `validateWalls()` to take `const LevelLayout&`.

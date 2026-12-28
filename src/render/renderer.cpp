@@ -84,8 +84,8 @@ bool Renderer::createDevice(SDL_Window* window)
         return false;
     gpu_.emplace(instance_->get(), surface_->get());
     interfaceDescriptors_ = InterfaceRenderer::makeDescriptors(gpu_->device());
-    board_.emplace(gpu_->physical(), gpu_->device());
-    scene_.emplace(gpu_->physical(), gpu_->device());
+    board_.emplace(*gpu_);
+    scene_.emplace(*gpu_);
     board_->createPipelines(gpu_->device(), scene_->renderPass());
     return true;
 }
@@ -152,8 +152,8 @@ void Renderer::createSwapchain(const SwapchainPlan& plan)
 {
     swapchain_.emplace(*gpu_, surface_->get(), plan, captureEnabled_);
     const auto started = SDL_GetTicksNS();
-    scene_->setOutput(gpu_->physical(), gpu_->device(), swapchain_->extent(), swapchain_->outputPass(),
-                      swapchain_->format(), board_->visibilityMask().descriptor());
+    scene_->setOutput(*gpu_, swapchain_->extent(), swapchain_->outputPass(), swapchain_->format(),
+                      board_->visibilityMask().descriptor());
     const auto milliseconds = [](Uint64 begin, Uint64 end) { return double(end - begin) / 1.e6; };
     SDL_Log("Frame passes ready: scene %.1f ms", milliseconds(started, SDL_GetTicksNS()));
     plan_ = plan;
@@ -201,7 +201,7 @@ bool Renderer::drawFrame(const FrameScene& frame)
     const auto extent = swapchain_->extent();
     interfaceData.FramebufferScale = {float(extent.width) / interfaceData.DisplaySize.x,
                                       float(extent.height) / interfaceData.DisplaySize.y};
-    board_->setMesh(gpu_->physical(), gpu_->device(), frame.drawing);
+    board_->setMesh(*gpu_, frame.drawing);
     if (!surfaceUsable(swapchain_->acquire()))
         return false;
     const std::string capturePath = std::exchange(capturePath_, {});
@@ -223,7 +223,7 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool ca
     board_->prepare(commands, extent, frame, camera);
     {
         const auto pass = scene_->begin(commands);
-        board_->draw(commands, extent, frame);
+        board_->draw(commands, frame);
     }
     scene_->bloom(commands);
 
@@ -234,8 +234,7 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool ca
             interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
     }
     if (capture)
-        capture_.record(gpu_->physical(), gpu_->device(), commands, swapchain_->image(), extent,
-                        swapchain_->format());
+        capture_.record(*gpu_, commands, swapchain_->image(), extent, swapchain_->format());
 }
 
 void Renderer::enableFrameCapture()

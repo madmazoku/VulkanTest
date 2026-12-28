@@ -1,10 +1,10 @@
 #include "render/contact_map.h"
 #include "board_shaders.h"
+#include "render/board_vertices.h"
 #include "render/vk/descriptors.h"
 #include "render/vk/pipeline.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
-#include <cstddef>
 #include <iterator>
 
 namespace vt
@@ -15,18 +15,17 @@ using namespace boardvk;
 constexpr VkExtent2D extent{768, 768};
 constexpr auto pushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
-ColorTarget makeImage(VkPhysicalDevice physical, VkDevice device, VkAttachmentLoadOp load)
+ColorTarget makeImage(const GraphicsDevice& gpu, VkAttachmentLoadOp load)
 {
-    return ColorTarget(physical, device, extent, VK_FORMAT_R8G8B8A8_UNORM, load,
-                       VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
+    return ColorTarget(gpu, extent, VK_FORMAT_R8G8B8A8_UNORM, load, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE);
 }
 } // namespace
 
-ContactMap::ContactMap(VkPhysicalDevice physical, VkDevice device)
-    : images_{makeImage(physical, device, VK_ATTACHMENT_LOAD_OP_CLEAR),
-              makeImage(physical, device, VK_ATTACHMENT_LOAD_OP_DONT_CARE),
-              makeImage(physical, device, VK_ATTACHMENT_LOAD_OP_DONT_CARE)}
+ContactMap::ContactMap(const GraphicsDevice& gpu)
+    : images_{makeImage(gpu, VK_ATTACHMENT_LOAD_OP_CLEAR), makeImage(gpu, VK_ATTACHMENT_LOAD_OP_DONT_CARE),
+              makeImage(gpu, VK_ATTACHMENT_LOAD_OP_DONT_CARE)}
 {
+    const auto device = gpu.device();
     constexpr DescriptorSlot slots[] = {{gpu::sourceBinding}};
     setLayout_ = makeDescriptorLayout(device, slots);
     pool_ = makeDescriptorPool(device, slots, static_cast<uint32_t>(std::size(sets_)));
@@ -39,15 +38,11 @@ ContactMap::ContactMap(VkPhysicalDevice physical, VkDevice device)
     const VkPushConstantRange range{pushStages, 0, sizeof(glm::vec4)};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
-    const VkVertexInputBindingDescription vertices[] = {
-        {0, sizeof(BoardVertex), VK_VERTEX_INPUT_RATE_VERTEX}};
-    const VkVertexInputAttributeDescription position[] = {
-        {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(BoardVertex, position)}};
     project_ = makePipeline(device, images_[0].pass(), layout_,
                             {.vertexShader = shaders::contactVertex,
                              .fragmentShader = shaders::contactFragment,
-                             .vertexBuffers = vertices,
-                             .vertexAttributes = position});
+                             .vertexBuffers = boardVertexBuffers,
+                             .vertexAttributes = boardVertexPosition});
     blur_ = makePipeline(
         device, images_[0].pass(), layout_,
         {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::contactBlurFragment});
@@ -64,20 +59,19 @@ void ContactMap::setMesh(const BoardMesh& mesh)
     ready_ = false;
 }
 
-void ContactMap::record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSize offset,
-                        std::span<const BoardDrawRange> ranges)
+void ContactMap::record(VkCommandBuffer commands, const LevelBuffer& level)
 {
     if (ready_)
         return;
     {
         const auto pass = images_[0].begin(commands);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, project_);
-        vkCmdBindVertexBuffers(commands, 0, 1, &vertices, &offset);
+        level.bindVertices(commands);
         // Paint the floor first. The upper parts of walls overwrite any floor buried below them.
         for (const auto surface :
              {BoardSurface::Floor, BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
         {
-            const auto range = ranges[static_cast<size_t>(surface)];
+            const auto range = level.range(surface);
             if (!range.count)
                 continue;
             const gpu::ContactData push{scale_, wallHeight_, surface == BoardSurface::Floor ? 0.f : 1.f};

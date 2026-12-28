@@ -1,7 +1,7 @@
 #pragma once
 
+#include "render/level_buffer.h"
 #include "render/vk/color_target.h"
-#include "view/visual_geometry.h"
 
 namespace vt
 {
@@ -9,10 +9,9 @@ namespace vt
 class ContactMap
 {
   public:
-    ContactMap(VkPhysicalDevice physical, VkDevice device);
+    explicit ContactMap(const boardvk::GraphicsDevice& gpu);
     void setMesh(const BoardMesh& mesh);
-    void record(VkCommandBuffer commands, VkBuffer vertices, VkDeviceSize offset,
-                std::span<const BoardDrawRange> ranges);
+    void record(VkCommandBuffer commands, const LevelBuffer& level);
 
     VkDescriptorImageInfo descriptor() const
     {

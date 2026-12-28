@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <utility>
 
 namespace vt::boardvk
 {
@@ -31,7 +30,7 @@ struct DepthBias
 };
 
 // Triangle lists in the first subpass, one sample per pixel. The defaults suit a triangle that covers
-// the target. Viewport and scissor are always dynamic, see coverTarget().
+// the target. Viewport and scissor are always dynamic, see ScopedRenderPass.
 struct PipelineDesc
 {
     std::span<const std::uint32_t> vertexShader;
@@ -47,29 +46,4 @@ struct PipelineDesc
 };
 
 Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc);
-
-// Sets the viewport and scissor to the whole target.
-void coverTarget(VkCommandBuffer commands, VkExtent2D extent);
-
-// Begins a render pass and ends it when the scope exits.
-class ScopedRenderPass
-{
-  public:
-    ScopedRenderPass(VkCommandBuffer commands, const VkRenderPassBeginInfo& info) : commands_(commands)
-    {
-        vkCmdBeginRenderPass(commands_, &info, VK_SUBPASS_CONTENTS_INLINE);
-    }
-    ~ScopedRenderPass()
-    {
-        if (commands_)
-            vkCmdEndRenderPass(commands_);
-    }
-    ScopedRenderPass(const ScopedRenderPass&) = delete;
-    ScopedRenderPass& operator=(const ScopedRenderPass&) = delete;
-    ScopedRenderPass(ScopedRenderPass&& other) noexcept : commands_(std::exchange(other.commands_, {})) {}
-    ScopedRenderPass& operator=(ScopedRenderPass&&) = delete;
-
-  private:
-    VkCommandBuffer commands_;
-};
 } // namespace vt::boardvk

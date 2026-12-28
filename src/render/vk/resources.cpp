@@ -1,4 +1,5 @@
 #include "render/vk/resources.h"
+#include "render/vk/graphics_device.h"
 #include "render/vk/vulkan_helpers.h"
 #include <cstdint>
 #include <stdexcept>
@@ -19,15 +20,15 @@ uint32_t memoryType(VkPhysicalDevice physical, uint32_t allowed, VkMemoryPropert
     throw std::runtime_error("No suitable Vulkan memory type for the board renderer");
 }
 
-DeviceMemory allocate(VkPhysicalDevice physical, VkDevice device, const VkMemoryRequirements& requirements,
+DeviceMemory allocate(const GraphicsDevice& gpu, const VkMemoryRequirements& requirements,
                       VkMemoryPropertyFlags properties)
 {
     VkMemoryAllocateInfo allocation{};
     allocation.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     allocation.allocationSize = requirements.size;
-    allocation.memoryTypeIndex = memoryType(physical, requirements.memoryTypeBits, properties);
+    allocation.memoryTypeIndex = memoryType(gpu.physical(), requirements.memoryTypeBits, properties);
     DeviceMemory memory;
-    check(vkAllocateMemory(device, &allocation, nullptr, memory.receive(device)));
+    check(vkAllocateMemory(gpu.device(), &allocation, nullptr, memory.receive(gpu.device())));
     return memory;
 }
 } // namespace
@@ -44,10 +45,11 @@ MappedMemory::~MappedMemory()
     vkUnmapMemory(device_, memory_);
 }
 
-Buffer::Buffer(VkPhysicalDevice physical, VkDevice device, VkDeviceSize bytes, VkBufferUsageFlags usage,
+Buffer::Buffer(const GraphicsDevice& gpu, VkDeviceSize bytes, VkBufferUsageFlags usage,
                VkMemoryPropertyFlags properties)
     : size_(bytes)
 {
+    const auto device = gpu.device();
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = bytes;
@@ -56,7 +58,7 @@ Buffer::Buffer(VkPhysicalDevice physical, VkDevice device, VkDeviceSize bytes, V
     check(vkCreateBuffer(device, &info, nullptr, buffer_.receive(device)));
     VkMemoryRequirements requirements{};
     vkGetBufferMemoryRequirements(device, buffer_, &requirements);
-    memory_ = allocate(physical, device, requirements, properties);
+    memory_ = allocate(gpu, requirements, properties);
     check(vkBindBufferMemory(device, buffer_, memory_, 0));
 }
 
@@ -65,13 +67,14 @@ MappedMemory Buffer::map() const
     return MappedMemory(memory_.device(), memory_);
 }
 
-Image::Image(VkPhysicalDevice physical, VkDevice device, const VkImageCreateInfo& info,
-             VkImageAspectFlags aspect, VkImageViewType viewType)
+Image::Image(const GraphicsDevice& gpu, const VkImageCreateInfo& info, VkImageAspectFlags aspect,
+             VkImageViewType viewType)
 {
+    const auto device = gpu.device();
     check(vkCreateImage(device, &info, nullptr, image_.receive(device)));
     VkMemoryRequirements requirements{};
     vkGetImageMemoryRequirements(device, image_, &requirements);
-    memory_ = allocate(physical, device, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    memory_ = allocate(gpu, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
     check(vkBindImageMemory(device, image_, memory_, 0));
 
     VkImageViewCreateInfo view{};

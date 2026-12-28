@@ -1,6 +1,7 @@
 #pragma once
 
-#include "render/vk/pipeline.h"
+#include "render/vk/graphics_device.h"
+#include "render/vk/render_pass.h"
 #include "render/vk/resources.h"
 #include "view/visual_geometry.h"
 #include <glm/mat4x4.hpp>
@@ -12,7 +13,7 @@ namespace vt
 class ShadowMap
 {
   public:
-    ShadowMap(VkPhysicalDevice physical, VkDevice device);
+    explicit ShadowMap(const boardvk::GraphicsDevice& gpu);
 
     [[nodiscard]] boardvk::ScopedRenderPass begin(VkCommandBuffer commands) const;
     void cast(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& modelToLight) const;

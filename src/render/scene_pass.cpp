@@ -3,6 +3,7 @@
 #include "render/swapchain_plan.h"
 #include "render/vk/descriptors.h"
 #include "render/vk/pipeline.h"
+#include "render/vk/render_pass.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
 #include "view/lava_flash.h"
@@ -21,12 +22,9 @@ using gpu::HeatData;
 // Alpha carries direct visibility and is never gamma corrected.
 VkFormat sceneColorFormat(VkPhysicalDevice physical)
 {
-    constexpr auto required =
-        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
-        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     constexpr VkFormat candidates[] = {VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R8G8B8A8_SRGB,
                                        VK_FORMAT_B8G8R8A8_SRGB};
-    return pickFormat(physical, candidates, required, "No blendable HDR or sRGB Vulkan scene format");
+    return blendableColorFormat(physical, candidates, "No blendable HDR or sRGB Vulkan scene format");
 }
 
 VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
@@ -39,38 +37,19 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 
 } // namespace
 
-ScenePass::ScenePass(VkPhysicalDevice physical, VkDevice device)
-    : colorFormat_(sceneColorFormat(physical)), depthFormat_(sampledDepthFormat(physical))
+ScenePass::ScenePass(const GraphicsDevice& gpu)
+    : colorFormat_(sceneColorFormat(gpu.physical())), depthFormat_(sampledDepthFormat(gpu.physical()))
 {
-    createPass(physical, device);
-    createDescriptors(device);
+    createPass(gpu.device());
+    createDescriptors(gpu.device());
 }
 
-void ScenePass::createPass(VkPhysicalDevice, VkDevice device)
+void ScenePass::createPass(VkDevice device)
 {
-    VkAttachmentDescription attachments[2]{};
-    for (auto& attachment : attachments)
-    {
-        attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    }
-    attachments[0].format = colorFormat_;
-    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    attachments[1].format = depthFormat_;
-    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-
-    const VkAttachmentReference colorRef{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-    const VkAttachmentReference depthRef{1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
-    VkSubpassDescription subpass{};
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &colorRef;
-    subpass.pDepthStencilAttachment = &depthRef;
+    const auto color = attachment(colorFormat_, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_UNDEFINED,
+                                  VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    const auto depth = attachment(depthFormat_, VK_ATTACHMENT_LOAD_OP_CLEAR, VK_IMAGE_LAYOUT_UNDEFINED,
+                                  VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
     // One graphics queue reuses both images. Finish previous sampling and depth writes
     // before clearing, then make both images readable by the bloom and distortion passes.
     constexpr VkPipelineStageFlags writes = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
@@ -85,15 +64,7 @@ void ScenePass::createPass(VkPhysicalDevice, VkDevice device)
          0},
         {0, VK_SUBPASS_EXTERNAL, writes, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, attachmentWrites,
          VK_ACCESS_SHADER_READ_BIT, 0}};
-    VkRenderPassCreateInfo pass{};
-    pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    pass.attachmentCount = std::size(attachments);
-    pass.pAttachments = attachments;
-    pass.subpassCount = 1;
-    pass.pSubpasses = &subpass;
-    pass.dependencyCount = std::size(dependencies);
-    pass.pDependencies = dependencies;
-    check(vkCreateRenderPass(device, &pass, nullptr, pass_.receive(device)));
+    pass_ = makeRenderPass(device, color, depth, dependencies);
 }
 
 void ScenePass::createDescriptors(VkDevice device)
@@ -110,19 +81,20 @@ void ScenePass::createDescriptors(VkDevice device)
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 }
 
-void ScenePass::setOutput(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
+void ScenePass::setOutput(const GraphicsDevice& gpu, VkExtent2D extent, VkRenderPass output,
                           VkFormat outputFormat, VkDescriptorImageInfo sight)
 {
+    const auto device = gpu.device();
     releaseOutput();
     Image color(
-        physical, device,
+        gpu,
         imageInfo(extent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
         VK_IMAGE_ASPECT_COLOR_BIT);
-    Image depth(physical, device,
+    Image depth(gpu,
                 imageInfo(extent, depthFormat_,
                           VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
                 VK_IMAGE_ASPECT_DEPTH_BIT);
-    Bloom bloom(physical, device, extent, color.view());
+    Bloom bloom(gpu, extent, color.view());
     const VkImageView views[] = {color.view(), depth.view()};
     Framebuffer framebuffer = makeFramebuffer(device, pass_, views, extent);
     bindImage(device, set_, gpu::presentSceneBinding,
@@ -152,14 +124,7 @@ ScopedRenderPass ScenePass::begin(VkCommandBuffer commands) const
 {
     VkClearValue clear[2]{};
     clear[1].depthStencil = {1.f, 0};
-    VkRenderPassBeginInfo begin{};
-    begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    begin.renderPass = pass_;
-    begin.framebuffer = targets_->framebuffer;
-    begin.renderArea.extent = targets_->extent;
-    begin.clearValueCount = std::size(clear);
-    begin.pClearValues = clear;
-    return ScopedRenderPass(commands, begin);
+    return {commands, pass_, targets_->framebuffer, targets_->extent, clear};
 }
 
 void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,
@@ -169,7 +134,6 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     const auto& view = frame.view;
     const auto& sources = frame.drawing.heatSources;
     const auto extent = targets_->extent;
-    coverTarget(commands, extent);
     vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, targets_->pipeline);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     HeatData push{};

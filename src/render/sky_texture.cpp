@@ -10,10 +10,11 @@ using namespace boardvk;
 constexpr VkExtent2D extent{1024, 1024};
 } // namespace
 
-SkyTexture::SkyTexture(VkPhysicalDevice physical, VkDevice device)
-    : target_(physical, device, extent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+SkyTexture::SkyTexture(const GraphicsDevice& gpu)
+    : target_(gpu, extent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
               VK_SAMPLER_ADDRESS_MODE_REPEAT)
 {
+    const auto device = gpu.device();
     const VkPushConstantRange scale{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float)};
     layout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&scale, 1});
     pipeline_ =

@@ -32,28 +32,31 @@ inline void check(VkResult result)
         throw VulkanError(result);
 }
 
-// The first candidate that supports all the features with optimal tiling.
-inline VkFormat pickFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
-                           VkFormatFeatureFlags required, const char* error)
+inline bool supports(VkPhysicalDevice physical, VkFormat format, VkFormatFeatureFlags features)
 {
-    for (auto format : candidates)
-    {
-        VkFormatProperties caps{};
-        vkGetPhysicalDeviceFormatProperties(physical, format, &caps);
-        if ((caps.optimalTilingFeatures & required) == required)
+    VkFormatProperties properties{};
+    vkGetPhysicalDeviceFormatProperties(physical, format, &properties);
+    return (properties.optimalTilingFeatures & features) == features;
+}
+
+// The first candidate for a texture that is drawn with blending and then sampled with a linear filter.
+inline VkFormat blendableColorFormat(VkPhysicalDevice physical, std::span<const VkFormat> candidates,
+                                     const char* error)
+{
+    constexpr auto features =
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    for (const auto format : candidates)
+        if (supports(physical, format, features))
             return format;
-    }
     throw std::runtime_error(error);
 }
 
-inline VkFormat sampledDepthFormat(VkPhysicalDevice physicalDevice)
+inline VkFormat sampledDepthFormat(VkPhysicalDevice physical)
 {
     constexpr auto features =
         VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
-    VkFormatProperties properties{};
-    vkGetPhysicalDeviceFormatProperties(physicalDevice, VK_FORMAT_D32_SFLOAT, &properties);
     // D16 supports both uses on every Vulkan implementation.
-    return (properties.optimalTilingFeatures & features) == features ? VK_FORMAT_D32_SFLOAT
-                                                                     : VK_FORMAT_D16_UNORM;
+    return supports(physical, VK_FORMAT_D32_SFLOAT, features) ? VK_FORMAT_D32_SFLOAT : VK_FORMAT_D16_UNORM;
 }
 } // namespace vt::boardvk

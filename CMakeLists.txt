@@ -198,10 +198,12 @@ set(APP_SOURCES
     src/render/contact_map.cpp
     src/render/frame_capture.cpp
     src/render/interface_renderer.cpp
+    src/render/level_buffer.cpp
     src/render/renderer.cpp
     src/render/scene_data.cpp
     src/render/scene_pass.cpp
     src/render/shadow_map.cpp
+    src/render/shape_buffer.cpp
     src/render/sky_texture.cpp
     src/render/swapchain.cpp
     src/render/turf_texture.cpp
@@ -210,6 +212,7 @@ set(APP_SOURCES
     src/render/vk/descriptors.cpp
     src/render/vk/graphics_device.cpp
     src/render/vk/pipeline.cpp
+    src/render/vk/render_pass.cpp
     src/render/vk/resources.cpp
     src/ui/diagnostics.cpp
     src/ui/display_location.cpp

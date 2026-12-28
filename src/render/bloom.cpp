@@ -2,10 +2,10 @@
 #include "board_shaders.h"
 #include "render/vk/descriptors.h"
 #include "render/vk/pipeline.h"
+#include "render/vk/render_pass.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
-#include <iterator>
 
 namespace vt
 {
@@ -17,69 +17,26 @@ using gpu::BloomData;
 // Bloom needs no alpha; B10G11R11 halves memory bandwidth on mobile GPUs when supported.
 VkFormat bloomColorFormat(VkPhysicalDevice physical)
 {
-    constexpr auto required =
-        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
-        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
     constexpr VkFormat candidates[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT};
-    return pickFormat(physical, candidates, required, "No filterable HDR Vulkan bloom format");
+    return blendableColorFormat(physical, candidates, "No filterable HDR Vulkan bloom format");
 }
 
 } // namespace
 
-Bloom::Bloom(VkPhysicalDevice physical, VkDevice device, VkExtent2D sceneExtent, VkImageView scene)
+Bloom::Bloom(const GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene)
     : sceneExtent_(sceneExtent),
-      sampler_(makeSampler(device, samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)))
+      sampler_(
+          makeSampler(gpu.device(), samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)))
 {
-    const auto format = bloomColorFormat(physical);
-    createPasses(device, format);
+    const auto device = gpu.device();
+    const auto format = bloomColorFormat(gpu.physical());
+    // Downsample overwrites each mip; upsample loads it and adds the blurred coarser mip.
+    downPass_ = makeColorPass(device, format, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
+    upPass_ = makeColorPass(device, format, VK_ATTACHMENT_LOAD_OP_LOAD);
     createDescriptorPool(device);
     sceneSet_ = makeReadSet(device, scene);
-    createLevels(physical, device, format);
+    createLevels(gpu, format);
     createPipelines(device);
-}
-
-void Bloom::createPasses(VkDevice device, VkFormat format)
-{
-    // Downsample overwrites each mip; upsample loads it and adds the blurred coarser mip.
-    const auto makePass = [&](VkAttachmentLoadOp load, VkImageLayout initial)
-    {
-        VkAttachmentDescription color{};
-        color.format = format;
-        color.samples = VK_SAMPLE_COUNT_1_BIT;
-        color.loadOp = load;
-        color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        color.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        color.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        color.initialLayout = initial;
-        color.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        const VkAttachmentReference ref{0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-        VkSubpassDescription subpass{};
-        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &ref;
-        const VkSubpassDependency dependencies[] = {
-            {VK_SUBPASS_EXTERNAL, 0,
-             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-             VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-             VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0},
-            {0, VK_SUBPASS_EXTERNAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-             VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-             VK_ACCESS_SHADER_READ_BIT, 0}};
-        VkRenderPassCreateInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        info.attachmentCount = 1;
-        info.pAttachments = &color;
-        info.subpassCount = 1;
-        info.pSubpasses = &subpass;
-        info.dependencyCount = std::size(dependencies);
-        info.pDependencies = dependencies;
-        RenderPass result;
-        check(vkCreateRenderPass(device, &info, nullptr, result.receive(device)));
-        return result;
-    };
-    downPass_ = makePass(VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED);
-    upPass_ = makePass(VK_ATTACHMENT_LOAD_OP_LOAD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
 void Bloom::createDescriptorPool(VkDevice device)
@@ -96,8 +53,9 @@ VkDescriptorSet Bloom::makeReadSet(VkDevice device, VkImageView view) const
     return set;
 }
 
-void Bloom::createLevels(VkPhysicalDevice physical, VkDevice device, VkFormat format)
+void Bloom::createLevels(const GraphicsDevice& gpu, VkFormat format)
 {
+    const auto device = gpu.device();
     // Start at quarter resolution (1/4, 1/8, 1/16): 4x fewer pixels and 2 fewer TBDR passes on mobile.
     VkExtent2D mipExtent = {std::max(1u, sceneExtent_.width / 2), std::max(1u, sceneExtent_.height / 2)};
     for (auto& level : levels_)
@@ -105,7 +63,7 @@ void Bloom::createLevels(VkPhysicalDevice physical, VkDevice device, VkFormat fo
         mipExtent = {std::max(1u, mipExtent.width / 2), std::max(1u, mipExtent.height / 2)};
         level.extent = mipExtent;
         level.image = Image(
-            physical, device,
+            gpu,
             imageInfo(mipExtent, format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
             VK_IMAGE_ASPECT_COLOR_BIT);
         const VkImageView views[] = {level.image.view()};
@@ -134,13 +92,7 @@ void Bloom::record(VkCommandBuffer commands) const
     const auto drawMip = [&](VkRenderPass pass, VkFramebuffer fb, VkExtent2D dst, VkExtent2D src,
                              VkPipeline pipeline, VkDescriptorSet srcSet, float a, float b)
     {
-        VkRenderPassBeginInfo info{};
-        info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        info.renderPass = pass;
-        info.framebuffer = fb;
-        info.renderArea.extent = dst;
-        const ScopedRenderPass renderPass(commands, info);
-        coverTarget(commands, dst);
+        const ScopedRenderPass renderPass(commands, pass, fb, dst);
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &srcSet, 0,
                                 nullptr);

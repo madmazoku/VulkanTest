@@ -7,6 +7,8 @@
 
 namespace vt::boardvk
 {
+class GraphicsDevice;
+
 // Host-visible memory mapped until the end of the scope.
 class MappedMemory
 {
@@ -32,7 +34,7 @@ class Buffer
 {
   public:
     Buffer() = default;
-    Buffer(VkPhysicalDevice physical, VkDevice device, VkDeviceSize bytes, VkBufferUsageFlags usage,
+    Buffer(const GraphicsDevice& gpu, VkDeviceSize bytes, VkBufferUsageFlags usage,
            VkMemoryPropertyFlags properties);
     Buffer(Buffer&& other) noexcept
         : memory_(std::move(other.memory_)), buffer_(std::move(other.buffer_)),
@@ -77,8 +79,8 @@ class Image
 {
   public:
     Image() = default;
-    Image(VkPhysicalDevice physical, VkDevice device, const VkImageCreateInfo& info,
-          VkImageAspectFlags aspect, VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D);
+    Image(const GraphicsDevice& gpu, const VkImageCreateInfo& info, VkImageAspectFlags aspect,
+          VkImageViewType viewType = VK_IMAGE_VIEW_TYPE_2D);
     Image(Image&&) noexcept = default;
     Image& operator=(Image&& other) noexcept
     {

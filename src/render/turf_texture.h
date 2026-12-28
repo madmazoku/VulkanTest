@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/vk/graphics_device.h"
 #include "render/vk/staged_upload.h"
 
 namespace vt::boardvk
@@ -8,7 +9,7 @@ namespace vt::boardvk
 class TurfTexture
 {
   public:
-    TurfTexture(VkPhysicalDevice physical, VkDevice device);
+    explicit TurfTexture(const GraphicsDevice& gpu);
     void prepare(VkCommandBuffer commands);
     // Call before the commands of the retired frames are destroyed.
     void releaseCompletedUpload() noexcept
