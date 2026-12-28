@@ -29,87 +29,89 @@ InputSystem::InputSystem(InputStrategyFactory factory, std::function<std::vector
     noSensors_.name = "No motion sensors for this input";
 }
 
-// Auto falls back only at selection time, never because a sensor sample arrives late.
-std::unique_ptr<IInputStrategy> InputSystem::activateAuto()
+// A type without a device ID can offer several physical devices.
+std::vector<InputSelection> InputSystem::candidatesFor(std::optional<InputSelection> requested) const
 {
+    if (requested && (requested->deviceId || !sources_))
+        return {*requested};
     std::vector<InputSelection> candidates;
-    if (sources_)
+    const auto options = sources_ ? sources_() : std::vector<InputOption>{};
+    const auto addKind = [&](InputSource source)
     {
-        const auto options = sources_();
-        for (const auto source : autoOrder)
-            for (const auto& option : options)
-                if (option.selection.source == source)
-                    candidates.push_back(option.selection);
-        // Keyboard is the last resort even when SDL reports no physical keyboard.
-        if (candidates.empty() || candidates.back().source != InputSource::Keyboard)
-            candidates.emplace_back(InputSource::Keyboard);
+        for (const auto& option : options)
+            if (option.selection.source == source)
+                candidates.push_back(option.selection);
+    };
+    if (requested)
+    {
+        addKind(requested->source);
+        if (candidates.empty())
+            candidates.push_back(*requested);
+        return candidates;
     }
-    else
-        for (const auto source : autoOrder)
+    for (const auto source : autoOrder)
+        if (sources_)
+            addKind(source);
+        else
             candidates.emplace_back(source);
+    // The last resort works even without a physical keyboard.
+    if (candidates.empty() || candidates.back().source != InputSource::Keyboard)
+        candidates.emplace_back(InputSource::Keyboard);
+    return candidates;
+}
 
+// Only the selected candidate may enable the shared SDL device state.
+std::unique_ptr<IInputStrategy> InputSystem::tryActivate(std::span<const InputSelection> candidates,
+                                                         bool& deactivated)
+{
     for (const auto& selection : candidates)
     {
         auto candidate = factory_(selection);
-        if (candidate && candidate->activate())
+        if (!candidate)
+            continue;
+        if (strategy_ && !deactivated)
+        {
+            strategy_->deactivate();
+            deactivated = true;
+        }
+        if (candidate->activate())
             return candidate;
     }
-    throw std::runtime_error("No input strategy could be activated");
+    return {};
 }
 
-bool InputSystem::selectSource(std::optional<InputSelection> requested)
+std::unique_ptr<IInputStrategy> InputSystem::activateAuto()
 {
-    if (requested)
-    {
-        std::vector<InputSelection> candidates;
-        if (requested->deviceId == 0 && sources_)
-        {
-            for (const auto& option : sources_())
-                if (option.selection.source == requested->source)
-                    candidates.push_back(option.selection);
-        }
-        if (candidates.empty())
-            candidates.push_back(*requested);
+    bool deactivated = false;
+    auto result = tryActivate(candidatesFor({}), deactivated);
+    if (!result)
+        throw std::runtime_error("No input strategy could be activated");
+    return result;
+}
 
-        std::unique_ptr<IInputStrategy> replacement;
-        bool deactivated = false;
-        for (const auto& selection : candidates)
-        {
-            auto candidate = factory_(selection);
-            if (!candidate)
-                continue;
-            if (!deactivated)
-            {
-                strategy_->deactivate();
-                deactivated = true;
-            }
-            if (candidate->activate())
-            {
-                replacement = std::move(candidate);
-                break;
-            }
-        }
-        if (!replacement)
-        {
-            if (deactivated && !strategy_->activate())
-            {
-                strategy_.reset();
-                strategy_ = activateAuto();
-                requested_.reset();
-            }
-            return false;
-        }
-        strategy_ = std::move(replacement);
-    }
-    else
+SourceSelectionResult InputSystem::selectSource(std::optional<InputSelection> requested)
+{
+    bool deactivated = false;
+    if (auto replacement = tryActivate(candidatesFor(requested), deactivated))
     {
-        strategy_->deactivate();
-        strategy_ = activateAuto();
+        strategy_ = std::move(replacement);
+        requested_ = requested;
+        discardPending();
+        return SourceSelectionResult::Selected;
     }
-    requested_ = requested;
-    uiPresses_ = {};
-    uiZoom_ = 0;
-    return true;
+    if (!deactivated)
+        return SourceSelectionResult::Retained;
+    if (strategy_->activate())
+    {
+        discardPending();
+        return SourceSelectionResult::Retained;
+    }
+    strategy_.reset();
+    strategy_ = activateAuto();
+    requested_.reset();
+    discardPending();
+    deviceLost_ = true;
+    return SourceSelectionResult::Fallback;
 }
 
 void InputSystem::onEvent(const SDL_Event& event)
@@ -137,6 +139,7 @@ InputFrame InputSystem::poll(float deltaSeconds, InputContext context)
         strategy_.reset();
         requested_.reset();
         strategy_ = activateAuto();
+        discardPending();
         deviceLost_ = true;
     }
 

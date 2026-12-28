@@ -548,7 +548,8 @@ void Application::applyInputCommands(const MenuCommands& commands)
     if (commands.chooseSource)
     {
         haptics_.stop();
-        menu_.reportSelection(input_.selectSource(commands.chooseSource->selection));
+        const auto result = input_.selectSource(commands.chooseSource->selection);
+        menu_.reportSelection(result == SourceSelectionResult::Selected);
         nextDisplayCheck_ = 0;
     }
     if (commands.maxAngleDegrees)

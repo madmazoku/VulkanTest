@@ -2,10 +2,18 @@
 
 #include "input/input_strategy.h"
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace vt
 {
+
+enum class SourceSelectionResult
+{
+    Selected,
+    Retained, // Requested source failed, the old strategy still works.
+    Fallback  // The old strategy could not be restored; Auto selected a replacement.
+};
 
 // Owns exactly one strategy. Selection changes on request or device disconnection.
 class InputSystem
@@ -16,7 +24,7 @@ class InputSystem
                          std::function<std::vector<InputOption>()> sources = {});
 
     // nullopt selects Auto. An unavailable explicit choice leaves the current strategy intact.
-    bool selectSource(std::optional<InputSelection> requested);
+    SourceSelectionResult selectSource(std::optional<InputSelection> requested);
     std::optional<InputSelection> requestedSource() const
     {
         return requested_;
@@ -43,6 +51,9 @@ class InputSystem
     void setMaxAngleDegrees(float angle);
 
   private:
+    std::vector<InputSelection> candidatesFor(std::optional<InputSelection> requested) const;
+    std::unique_ptr<IInputStrategy> tryActivate(std::span<const InputSelection> candidates,
+                                                bool& deactivated);
     std::unique_ptr<IInputStrategy> activateAuto();
     InputStrategyFactory factory_;
     std::function<std::vector<InputOption>()> sources_;

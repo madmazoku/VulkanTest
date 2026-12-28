@@ -190,33 +190,37 @@ void gamepadSensorChecks()
                 return std::make_unique<GamepadMotionInput>(openGamepad(motion.id));
             });
         check(motion.probe.enabled && SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL), "motion enables IMU");
-        check(input.selectSource(InputSource::Stick) && !motion.probe.enabled &&
-                  !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
+        check(input.selectSource(InputSource::Stick) == SourceSelectionResult::Selected &&
+                  !motion.probe.enabled && !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
                   !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
               "motion to stick disables both sensors while the handle stays open");
-        check(input.selectSource(InputSource::GamepadMotion) && motion.probe.enabled,
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Selected &&
+                  motion.probe.enabled,
               "stick to motion enables IMU");
-        check(input.selectSource(InputSource::GamepadMotion) && motion.probe.enabled &&
-                  SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Selected &&
+                  motion.probe.enabled && SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
                   SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
               "motion to motion leaves the replacement sensors enabled");
         const int changes = motion.probe.changes;
-        check(!input.selectSource(InputSource::DeviceMotion) && motion.probe.enabled &&
-                  motion.probe.changes == changes,
+        check(input.selectSource(InputSource::DeviceMotion) == SourceSelectionResult::Retained &&
+                  motion.probe.enabled && motion.probe.changes == changes,
               "failed replacement leaves the current sensors untouched");
-        check(input.selectSource(std::nullopt) && motion.probe.enabled,
+        check(input.selectSource(std::nullopt) == SourceSelectionResult::Selected && motion.probe.enabled,
               "motion to Auto keeps sensors enabled");
-        check(input.selectSource(InputSource::Stick), "stick is available before a failed IMU activation");
+        check(input.selectSource(InputSource::Stick) == SourceSelectionResult::Selected,
+              "stick is available before a failed IMU activation");
         motion.probe.rejectEnable = true;
-        check(!input.selectSource(InputSource::GamepadMotion) &&
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Retained &&
                   input.requestedSource() == InputSource::Stick && input.poll(.016f).available &&
                   input.poll(.016f).source == InputSource::Stick,
               "failed motion activation keeps the working stick strategy");
-        check(input.selectSource(std::nullopt) && !input.requestedSource() && input.poll(.016f).available &&
+        check(input.selectSource(std::nullopt) == SourceSelectionResult::Selected &&
+                  !input.requestedSource() && input.poll(.016f).available &&
                   input.poll(.016f).source == InputSource::Stick,
               "Auto falls back to stick when the advertised IMU cannot be enabled");
         motion.probe.rejectEnable = false;
-        check(input.selectSource(InputSource::GamepadMotion) && motion.probe.enabled,
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Selected &&
+                  motion.probe.enabled,
               "motion can be selected again after the device recovers");
     }
     check(!motion.probe.enabled,

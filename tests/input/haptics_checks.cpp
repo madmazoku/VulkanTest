@@ -126,6 +126,18 @@ void impactRumbleChecks()
         check(stick.probe.high == rough, "rolling resumes after the silent gap");
     }
     check(stick.probe.high == 0, "destroying feedback cuts the final pulse");
+
+    BallHaptics retry;
+    stick.probe.rejectRumble = true;
+    retry.update(active, world, level.layout.materials, 1.f, 1000);
+    const int rejected = stick.probe.pulses;
+    retry.update(active, world, level.layout.materials, 2.f, 1001);
+    retry.stop();
+    retry.update(active, world, level.layout.materials, 3.f, 2499);
+    check(stick.probe.pulses == rejected, "Impacts and pauses honour the failure retry delay");
+    stick.probe.rejectRumble = false;
+    retry.update(active, world, level.layout.materials, 4.f, 2500);
+    check(stick.probe.pulses > rejected, "A device can resume rumble after a transient failure");
 }
 
 void wallRumbleChecks()

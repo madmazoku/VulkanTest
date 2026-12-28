@@ -10,7 +10,7 @@ bool SDLCALL recordRumble(void* userdata, Uint16 low, Uint16 high)
     ++probe.pulses;
     probe.high = high;
     probe.low = low;
-    return true;
+    return !probe.rejectRumble;
 }
 bool SDLCALL enableSensors(void* userdata, bool enabled)
 {
