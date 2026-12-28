@@ -1,4 +1,6 @@
 #include "level/altar.h"
+#include "level/board_error.h"
+#include "level/validate_level.h"
 #include "level_checks.h"
 #include <memory>
 #include <string>
@@ -12,6 +14,16 @@ class Decoration : public BoardObject
 {
   public:
     Decoration() : BoardObject({}, 1) {}
+};
+
+class InvalidHold : public BoardObject
+{
+  public:
+    InvalidHold() : BoardObject(FloorSeat{.center = {2, 2}}, 1) {}
+    std::optional<HoldRule> holdRule() const override
+    {
+        return HoldRule{{seat().center, .3f}, 0};
+    }
 };
 
 // Writes down what an object asks for: r(espawn), c(apture) or f(inish).
@@ -51,6 +63,21 @@ std::string onHold(const BoardObject& object)
 
 void boardObjectChecks()
 {
+    for (const auto& invalid : BoardObjects{nullptr, std::make_shared<InvalidHold>()})
+    {
+        LevelDefinition bad;
+        bad.layout.objects = {invalid};
+        bool rejected = false;
+        try
+        {
+            validatePlacement(bad);
+        }
+        catch (const BoardError&)
+        {
+            rejected = true;
+        }
+        expect(rejected, "Missing objects and invalid hold rules are rejected");
+    }
     LevelDefinition level;
     expect(startPlace(level.layout).center == level.layout.spawn &&
                startPlace(level.layout).radius == ballRadius && level.layout.checkpointCount() == 0,

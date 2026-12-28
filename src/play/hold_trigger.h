@@ -2,6 +2,7 @@
 
 #include "level/board_object.h"
 #include "play/world_frame.h"
+#include <stdexcept>
 
 namespace vt
 {
@@ -12,13 +13,23 @@ bool ballInZone(const HoldZone& zone, const WorldFrame& world);
 class HoldTrigger
 {
   public:
-    explicit HoldTrigger(unsigned requiredTicks) : requiredTicks_(requiredTicks) {}
+    explicit HoldTrigger(unsigned requiredTicks) : requiredTicks_(requiredTicks)
+    {
+        if (requiredTicks == 0)
+            throw std::invalid_argument("A hold requires at least one tick");
+    }
 
     // Call on every simulation step. True on the step that completes the hold.
     bool advance(bool holding)
     {
-        ticks_ = holding ? ticks_ + 1 : 0;
-        return ticks_ == requiredTicks_;
+        if (!holding)
+        {
+            reset();
+            return false;
+        }
+        if (ticks_ == requiredTicks_)
+            return false;
+        return ++ticks_ == requiredTicks_;
     }
     void reset()
     {

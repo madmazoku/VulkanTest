@@ -144,8 +144,16 @@ void validateObjects(const LevelLayout& level)
         throw BoardError("Too many checkpoints to draw");
     for (std::size_t i = 0; i < level.objects.size(); ++i)
     {
+        require(bool(level.objects[i]), numbered("Object", i) + " is missing");
         const auto& object = *level.objects[i];
         const auto& seat = object.seat();
+        if (const auto rule = object.holdRule())
+        {
+            require(rule->ticks > 0, numbered("Object", i) + " needs a positive hold duration");
+            require(finite(rule->zone.center) && std::isfinite(rule->zone.radius) && rule->zone.radius >= 0 &&
+                        rule->zone.maxSpeed >= 0,
+                    numbered("Object", i) + " has an invalid hold zone");
+        }
         if (!finite(seat.center) || !std::isfinite(object.outerRadius()) || object.outerRadius() <= 0)
             throw BoardError("Invalid board object");
         if (static_cast<std::size_t>(seat.centerMaterial) >= level.materials.size())
