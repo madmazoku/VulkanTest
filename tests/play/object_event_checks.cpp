@@ -69,7 +69,7 @@ void customObjectChecks()
     class RemoteRespawn final : public BoardObject
     {
       public:
-        RemoteRespawn() : BoardObject(FloorSeat{.center = {100, 100}}) {}
+        RemoteRespawn() : BoardObject(FloorSeat{{100, 100}, 0, 1, {}}) {}
         void onRunStart(RunControl& run) const override
         {
             run.respawnHere();
