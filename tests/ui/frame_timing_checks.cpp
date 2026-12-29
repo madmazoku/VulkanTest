@@ -1,17 +1,8 @@
 #include "ui/frame_timings.h"
 #include "ui_checks.h"
-#include <cmath>
 
 namespace vt::checks
 {
-namespace
-{
-bool near(double a, double b)
-{
-    return std::abs(a - b) < 1.e-5;
-}
-} // namespace
-
 void frameTimingChecks()
 {
     FrameTimings timings;
