@@ -21,7 +21,7 @@ class Decoration : public BoardObject
 class InvalidHold : public BoardObject
 {
   public:
-    InvalidHold() : BoardObject(FloorSeat{.center = {2, 2}}, 1) {}
+    InvalidHold() : BoardObject(FloorSeat{{2, 2}, 0, 1, {}}, 1) {}
     std::optional<HoldRule> holdRule() const override
     {
         return HoldRule{HoldZone::disc(seat().center, .3f), 0};
@@ -106,7 +106,11 @@ void footprintChecks()
     class StripObject final : public BoardObject
     {
       public:
-        StripObject() : BoardObject({{0, 0}, 0}, .2f, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
+        StripObject()
+            : BoardObject(FloorSeat{{0, 0}, 0, 1, {}}, .2f,
+                          {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}})
+        {
+        }
     };
     const StripObject strip;
     expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
