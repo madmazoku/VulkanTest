@@ -63,7 +63,7 @@ class LocalRelief
         glm::vec2 center;
         float radius, elevation;
         glm::vec2 slope;
-        float rim;
+        float rim, slopeLimit;
     };
     std::vector<Pad> pads_;
     // The diagonal of one grid cell protects all triangles touching a
@@ -93,16 +93,18 @@ class LocalRelief
         // and each direction component has mean square 1/2.
         auto slope = moment * (2.f / (samples * cut));
 
-        // Reserve the stone rise on the downhill side. A 32% grade across
-        // the main span leaves headroom under 20 degrees on the actual faces.
-        // Scale the available tilt with relief so doubling relief doubles it.
+        // The apron height is the fitted plane's offset times smootherStep(t).
+        // The quintic derivative is at most 15/8; bound the complete gradient
+        // (including the slope of the plane) to leave room for ordinary tilt.
         constexpr float grade = .32f;
-        const float run = apronMainSpan * FloorSeat::apronWidth * seat.radius;
-        const float limit = (grade * run - seat.rise()) / cut * (relief / TerrainSettings::maxRelief);
+        constexpr float maxWeightSlope = 15.f / 8.f;
+        const float width = FloorSeat::apronWidth * seat.radius;
+        const float limit =
+            grade / (1 + maxWeightSlope * cut / width) * (relief / TerrainSettings::maxRelief);
         const float steepness = glm::length(slope);
         if (steepness > limit)
             slope *= limit / steepness;
-        return {seat.center, cut, sum / samples, slope, seat.rim * seat.radius};
+        return {seat.center, cut, sum / samples, slope, seat.rim * seat.radius, limit};
     }
 
     void joinNearbyPads()
@@ -133,15 +135,20 @@ class LocalRelief
             if (group.size() == 1)
                 continue;
             glm::vec2 center(0), slope(0);
-            float z = 0;
+            float z = 0, limit = pads_[i].slopeLimit;
             for (auto k : group)
             {
                 center += pads_[k].center;
                 slope += pads_[k].slope;
                 z += pads_[k].elevation;
+                limit = std::min(limit, pads_[k].slopeLimit);
             }
             center /= float(group.size());
             slope /= float(group.size());
+            // The same plane must satisfy the gradient bound of every apron in the group.
+            const float steepness = glm::length(slope);
+            if (steepness > limit)
+                slope *= limit / steepness;
             for (auto k : group)
             {
                 pads_[k].slope = slope;
@@ -194,10 +201,8 @@ float shapeFloor(const LevelLayout& level, const TerrainSettings& terrain, std::
                  std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
     const LocalRelief relief(level, terrain, seats);
-    std::vector<float> featureHeight(vertices.size());
-    for (std::size_t i = 0; i < vertices.size(); ++i)
+    for (auto& v : vertices)
     {
-        auto& v = vertices[i];
         // Only the floor and its rounded lip follow the terrain. The shaft base and lava
         // share absolute elevations across the level. Perimeter walls are built afterwards.
         if (v.z < -holeBevelDepth)
@@ -205,7 +210,6 @@ float shapeFloor(const LevelLayout& level, const TerrainSettings& terrain, std::
         float shape = 0;
         for (const auto& seat : seats)
             shape += seat.shapeHeight(v);
-        featureHeight[i] = v.z > 0 ? v.z : shape;
         v.z += relief.height(v) + shape;
     }
     float maxGradient = 0;
@@ -213,8 +217,7 @@ float shapeFloor(const LevelLayout& level, const TerrainSettings& terrain, std::
     {
         const auto [a, b, c] = tri.vertices;
         tri.normal = glm::normalize(glm::cross(vertices[b] - vertices[a], vertices[c] - vertices[a]));
-        if (tri.surface == BoardSurface::Floor && featureHeight[a] == 0 && featureHeight[b] == 0 &&
-            featureHeight[c] == 0)
+        if (tri.surface == BoardSurface::Floor && tri.owner.part == BoardPart::Terrain)
             maxGradient = std::max(maxGradient, glm::length(glm::vec2(tri.normal)) / tri.normal.z);
     }
     return glm::degrees(std::atan(maxGradient));

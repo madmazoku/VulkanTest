@@ -1,7 +1,6 @@
 #include "level/altar.h"
 #include "altar_outline.h"
 #include "level/board_error.h"
-#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -15,7 +14,7 @@ constexpr float goalSettleSpeed = 0.16f;
 constexpr unsigned goalSettleTicks = 4 * boardTicksPerSecond / 10; // 0.4 seconds.
 constexpr unsigned checkpointTicks = 3 * boardTicksPerSecond / 10; // 0.3 seconds.
 
-// Both altar shapes end inside the level stone rim, so their edges are flat.
+// Both altar shapes end before the outer edge of the level platform.
 class Hill : public SeatShape
 {
   public:
@@ -83,7 +82,7 @@ FloorSeat startSeat(glm::vec2 center, float radius, float hillHeight)
     FloorSeat seat;
     seat.center = center;
     seat.radius = checkedAltarRadius(radius);
-    seat.rim = gpu::startRimRadius;
+    seat.rim = gpu::startArrowReach;
     if (!std::isfinite(hillHeight) || hillHeight < 0)
         throw BoardError("The start hill height must be finite and nonnegative");
     if (hillHeight > 0)
@@ -96,7 +95,7 @@ FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
     FloorSeat seat;
     seat.center = center;
     seat.radius = checkedAltarRadius(radius);
-    seat.rim = gpu::goalRimRadius;
+    seat.rim = gpu::goalArrowReach;
     if (!std::isfinite(cupDepth) || cupDepth < 0)
         throw BoardError("The goal cup depth must be finite and nonnegative");
     if (cupDepth > 0)
@@ -109,40 +108,8 @@ FloorSeat checkpointSeat(glm::vec2 center, float radius)
     FloorSeat seat;
     seat.center = center;
     seat.radius = checkedAltarRadius(radius);
-    seat.rim = gpu::checkpointRimRadius;
+    seat.rim = gpu::checkpointArrowReach;
     return seat;
-}
-
-// The conservative footprint is independent of the exact baked artwork. The
-// material query below uses its signed distance field, including the arrow gaps.
-struct StoneOutline
-{
-    float rim;
-    float arrowTip;
-    float arrowHalfWidth;
-    float reach;
-};
-constexpr std::array stoneOutlines{
-    StoneOutline{gpu::startRimRadius, gpu::startArrowTip, gpu::startArrowHalfWidth, gpu::startArrowReach},
-    StoneOutline{gpu::goalRimRadius, gpu::goalArrowTip, gpu::goalArrowHalfWidth, gpu::goalArrowReach},
-    StoneOutline{gpu::checkpointRimRadius, gpu::checkpointArrowTip, gpu::checkpointArrowHalfWidth,
-                 gpu::checkpointArrowReach}};
-static_assert(gpu::startArtwork == 0 && gpu::goalArtwork == 1 && gpu::checkpointArtwork == 2);
-
-const StoneOutline& outlineFor(AltarKind kind)
-{
-    return stoneOutlines.at(static_cast<std::size_t>(kind));
-}
-
-std::vector<FloorArea> stoneFootprint(const FloorSeat& seat, AltarKind kind)
-{
-    const auto& outline = outlineFor(kind);
-    std::vector<FloorArea> parts{FloorArea::disc(seat.center, outline.rim * seat.radius)};
-    const float reach = (outline.arrowTip - outline.arrowHalfWidth) * seat.radius;
-    for (const auto direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
-        parts.push_back(
-            {{seat.center, seat.center + direction * reach}, outline.arrowHalfWidth * seat.radius});
-    return parts;
 }
 
 // Same base-level, linear-filtered normalized coordinates and zero level as altarEdge() in GLSL.
@@ -165,8 +132,7 @@ bool carvedStone(AltarKind kind, glm::vec2 offset)
 }
 } // namespace
 
-Altar::Altar(FloorSeat seat, AltarKind kind)
-    : BoardObject(seat, outlineFor(kind).reach * seat.radius, {}, stoneFootprint(seat, kind)), kind_(kind)
+Altar::Altar(FloorSeat seat, AltarKind kind) : BoardObject(seat), kind_(kind)
 {
     if (kind == AltarKind::Goal && seat.shape)
         cup_ = ObjectPart{FloorArea::disc(seat.center, gpu::goalChannelRadius * seat.radius),
@@ -176,7 +142,7 @@ Altar::Altar(FloorSeat seat, AltarKind kind)
 std::optional<BoardMaterial> Altar::materialAt(glm::vec2 point) const
 {
     const auto offset = point - seat().center;
-    if (glm::length(offset) >= outerRadius() || !carvedStone(kind_, offset / seat().radius))
+    if (glm::length(offset) >= seat().rim * seat().radius || !carvedStone(kind_, offset / seat().radius))
         return {};
     return cup_ && cup_->area.contains(point) ? BoardMaterial::Cup : BoardMaterial::Stone;
 }

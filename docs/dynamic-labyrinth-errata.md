@@ -485,26 +485,30 @@ the four stone arrows, read its state from light, and identify the individual
 site by its carved phrase. Use broad, gently bevelled shapes, restrained colour
 and a few large details. Reuse the stone finish established in 1C.
 
-1. **Structure and ground.** Cut a circular opening and insert a raised stone
-   platform. Before grading any site, sample the original terrain at equal
-   intervals along each cut circumference. Set the base to the mean of these
-   samples and keep the stone rim level. Fit the slope of the outer edge to
-   the same samples and limit it so the ball can climb the apron from the
-   downhill side. Ease back into the original terrain beyond the cut with
-   a quintic blend. Nearby sites whose grading zones reach each other's
-   cuts share a common reference plane.
+1. **Structure and ground.** Cut a circular opening and insert the entire
+   altar platform, including all four arrows. Before grading any site, sample
+   the original terrain at equal intervals along each cut circumference.
+   Set the base to the mean of these samples and keep the platform rim level.
+   Fit the slope of the outer edge to the same samples and bound the gradient
+   of the apron so the ball can climb it under ordinary tilt. Ease back into
+   the original terrain beyond the cut with a quintic blend. Nearby sites
+   whose grading zones reach each other's cuts share a common reference
+   plane.
 
-   The platform rises by 6% of the pad radius. The apron spans another 42%
-   of that radius beyond the rim. Match the circumference and middle of the
-   apron to the terrain sampling pitch. Keep a narrow strip at either end
-   to meet the rim and the cut at a shallow angle. Use a fan for the flat
-   checkpoint and add profile rings only for the hill and the cup. Split
-   only the triangles crossed by the cut. Pits retain the original terrain
-   planes up to the lip without any grading. Use the quintic Hermite weight
-   for the approach and terrain grading. Check the actual triangle angles
-   and roll onto the platform from rest at 25°.
-   The starting hill and goal bowl retain their heights relative to the
-   platform. The ball rides the same broad surface that casts shadows.
+   The common platform has no artificial vertical offset. The object supplies
+   its own height profile, including any rise or depression. The apron spans
+   another 42% of the base pad radius beyond the complete artwork. Match the
+   height, slope and curvature at both joins using quintic Hermite profiles.
+   Match the circumference and middle of the apron to the terrain sampling
+   pitch. Keep a narrow strip at either end to meet the rim and the cut at a
+   shallow angle. Use a fan for the flat checkpoint and add profile rings only
+   for the hill and the cup. Split only the triangles crossed by the cut.
+   Pits retain the original terrain planes up to the lip without grading.
+   Check the actual triangle angles and roll onto the platform from rest
+   at 25°. The starting hill and goal bowl retain their heights relative to
+   the platform. The gaps between the stone parts inherit the terrain material
+   at their world positions. The ball rides the same surface that casts
+   shadows.
 
    Leave a gap between the rim and each arrow. Use separate low stones with
    coloured inlays, rounded tips and a square or radially elongated shaft.

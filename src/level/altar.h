@@ -16,7 +16,7 @@ enum class AltarKind
 };
 
 // A carved slab with one shared silhouette for the physical material and the drawing.
-// The conservative footprint reserves space even for gaps in the artwork.
+// The inner platform contains the artwork; its apron and the platform gaps inherit the terrain material.
 class Altar : public BoardObject
 {
   public:

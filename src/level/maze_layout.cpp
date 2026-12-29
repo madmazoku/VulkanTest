@@ -334,15 +334,29 @@ std::vector<int> longestRoute(const Links& links)
     return route;
 }
 
+// Keep the whole socket inside the frame. A site near the boundary can still
+// host an altar if its centre moves slightly towards the interior of the room.
+template <typename AltarType> auto altarInsideFrame(glm::vec2 site, glm::vec2 halfSize)
+{
+    auto altar = std::make_shared<AltarType>(site);
+    constexpr float margin = .01f; // Clearance beyond the frame fillet, in metres.
+    const auto limit = halfSize - (altar->outerRadius() + MazeLayout::fillet + margin);
+    const auto center = glm::clamp(site, -limit, limit);
+    if (center != site)
+        altar = std::make_shared<AltarType>(center);
+    return altar;
+}
+
 // The start and the goal at the ends of the route, two checkpoints on the way.
 // False if an altar does not fit in its room.
 bool placeAltars(LevelLayout& level, const MazeLayout& maze, const Sites& sites,
                  const std::vector<int>& route)
 {
-    level.objects = {std::make_shared<StartAltar>(sites[route.front()]),
-                     std::make_shared<GoalAltar>(sites[route.back()]),
-                     std::make_shared<CheckpointAltar>(sites[route[route.size() / 3]]),
-                     std::make_shared<CheckpointAltar>(sites[route[2 * route.size() / 3]])};
+    const auto half = level.halfSize;
+    level.objects = {altarInsideFrame<StartAltar>(sites[route.front()], half),
+                     altarInsideFrame<GoalAltar>(sites[route.back()], half),
+                     altarInsideFrame<CheckpointAltar>(sites[route[route.size() / 3]], half),
+                     altarInsideFrame<CheckpointAltar>(sites[route[2 * route.size() / 3]], half)};
     for (const auto& object : level.objects)
     {
         const glm::vec2 center = object->seat().center;
@@ -351,6 +365,10 @@ bool placeAltars(LevelLayout& level, const MazeLayout& maze, const Sites& sites,
             return false;
         for (const auto& axis : maze.axes)
             if (distanceTo(center, axis) < reach + MazeLayout::halfWidth)
+                return false;
+        for (const auto& other : level.objects)
+            if (object != other &&
+                glm::distance(center, other->seat().center) < object->outerRadius() + other->outerRadius())
                 return false;
     }
     return true;

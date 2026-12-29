@@ -12,8 +12,8 @@ namespace
 LevelDefinition smallLevel()
 {
     LevelDefinition level;
-    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
-                            std::make_shared<GoalAltar>(glm::vec2(2.3f, 3.3f))};
+    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.4f, -3.4f)),
+                            std::make_shared<GoalAltar>(glm::vec2(1.9f, 2.9f))};
     return level;
 }
 

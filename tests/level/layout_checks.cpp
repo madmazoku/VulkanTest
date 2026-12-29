@@ -12,6 +12,7 @@ namespace vt::checks
 namespace
 {
 // Four rooms almost meet in a point there. The walls used to turn away from each other and left a slit.
+// The first seed selects the original retry of seed 13, whose earlier layout now fits the larger altars.
 void closeJointChecks()
 {
     struct Joint
@@ -19,8 +20,8 @@ void closeJointChecks()
         std::uint32_t seed;
         glm::vec2 place;
     };
-    for (const auto& [seed, place] :
-         {Joint{13, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}}, Joint{166, {-4.564f, 13.876f}}})
+    for (const auto& [seed, place] : {Joint{387276970u, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}},
+                                      Joint{166, {-4.564f, 13.876f}}})
     {
         const auto level = makeRandomLevel(seed);
         float nearest = 100;

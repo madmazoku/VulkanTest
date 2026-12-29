@@ -9,6 +9,7 @@ namespace vt::checks
 void goalSettlingChecks()
 {
     LevelDefinition level;
+    level.layout.halfSize = {4.5f, 5.5f};
     level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
     level.layout.spawn = {1.42f, 3};
     BoardSimulation board(level);
@@ -56,6 +57,7 @@ void goalCrossingChecks()
 void completedRunChecks()
 {
     LevelDefinition level;
+    level.layout.halfSize = {4.5f, 5.5f};
     level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
                             std::make_shared<GoalAltar>(glm::vec2(2, 3))};
     BoardSimulation board(level);

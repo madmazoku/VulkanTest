@@ -17,9 +17,9 @@ void levelTerrainChecks()
     const auto flat = board.mesh();
     const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
     const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
-    const auto top = [](const FloorSeat& seat) { return seat.rise() + seat.shapeHeight(seat.center); };
-    expect(top(start) > start.rise() && std::abs(flat->floorHeight(start.center) - top(start)) < .001f &&
-               top(goal) < goal.rise() && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
+    const auto top = [](const FloorSeat& seat) { return seat.shapeHeight(seat.center); };
+    expect(top(start) > 0 && std::abs(flat->floorHeight(start.center) - top(start)) < .001f &&
+               top(goal) < 0 && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
     expectNear({{flat->floorRange().high, top(start), .001f}, {flat->floorRange().low, top(goal), .001f}},
@@ -69,22 +69,10 @@ void reliefChecks()
                 glm::distance(glm::vec2(v), start.center) > start.radius &&
                 glm::distance(glm::vec2(v), goal.center) > goal.radius)
             {
-                // Only the terrain scales. The fixed plinth and its approach keep their thickness.
-                float rise = 0;
-                for (const auto& object : level.layout.objects)
-                {
-                    const auto& site = object->seat();
-                    float distance = glm::distance(glm::vec2(v), site.center);
-                    if (distance >= site.socketRadius())
-                        continue;
-                    float t =
-                        glm::clamp((distance / site.radius - site.rim) / FloorSeat::apronWidth, 0.f, 1.f);
-                    rise = site.rise() * (1.f - t * t * t * (10.f + t * (6.f * t - 15.f)));
-                }
-                low = std::min(low, v.z - rise);
-                high = std::max(high, v.z - rise);
-                scalingError =
-                    std::max(scalingError, std::abs((v.z - rise) - 2 * (medium->vertices()[index].z - rise)));
+                // Outside the authored hill and cup, all heights scale with the terrain.
+                low = std::min(low, v.z);
+                high = std::max(high, v.z);
+                scalingError = std::max(scalingError, std::abs(v.z - 2 * medium->vertices()[index].z));
             }
             if (triangle.surface == BoardSurface::WallTop)
                 uniformWalls &= v.z == level.layout.wallHeight;

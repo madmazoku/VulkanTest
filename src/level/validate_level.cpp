@@ -195,7 +195,7 @@ void validateSeat(const FloorSeat& seat, const TerrainSettings& terrain, const s
     require(std::isfinite(heights.low) && std::isfinite(heights.high) && heights.low <= heights.high,
             name + " has invalid shape heights");
     // A floor deep enough to cross the lava plane would kill the ball while still supported.
-    const float lowest = seat.rise() - terrain.amplitude() + heights.low;
+    const float lowest = heights.low - terrain.amplitude();
     require(lowest > lavaHeight + ballRadius, name + " reaches into the lava");
     float previousRing = 0;
     for (float ring : seat.shape->rings())

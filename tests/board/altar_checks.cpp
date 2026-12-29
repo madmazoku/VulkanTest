@@ -47,8 +47,52 @@ void checkLocalSeatMesh(const BoardMesh& mesh, const BoardObjects& objects, floa
         padFaces += onPad;
     }
     expect(local, "The socket does not extend rows across the surrounding terrain");
-    expect(padFaces > 0 && padFaces < 400,
+    expect(padFaces > 0 && padFaces < 600,
            "The level checkpoint and apron need only a few terrain-sized courses");
+}
+
+void checkAltarMaterials(const BoardMesh& mesh, const BoardObjects& objects)
+{
+    for (const auto& object : objects)
+    {
+        const auto& seat = object->seat();
+        const float platformHeight = mesh.floorHeight(seat.center + glm::vec2(1.05f * seat.radius, 0));
+        const auto pointAt = [&](glm::vec2 direction, float distance)
+        { return seat.center + direction * (distance * seat.radius); };
+
+        // Sample both sides of every arrow, including the tips, without depending on
+        // the direction of the terrain slope or on the shape of the central stonework.
+        for (const auto direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
+        {
+            bool foundArrow = false;
+            for (float r = 1.25f; r < seat.rim; r += .01f)
+            {
+                const auto point = pointAt(direction, r);
+                if (object->materialAt(point) != BoardMaterial::Stone)
+                    continue;
+                foundArrow = true;
+                expectNear({{mesh.floorHeight(point), platformHeight, .0001}},
+                           "All arrow stones lie on the level inner mesh");
+                expectEqual(mesh.materialAt(BoardSurface::Floor, {point, 0}), BoardMaterial::Stone,
+                            "Arrow stones override the terrain material");
+            }
+            expect(foundArrow, "Each of the four directions has its own arrow");
+        }
+
+        for (const float x : {-1.f, 1.f})
+        {
+            const glm::vec2 direction = glm::normalize(glm::vec2(x, 1));
+            const auto gap = pointAt(direction, 1.5f);
+            const auto apron = pointAt(direction, seat.rim + .5f * FloorSeat::apronWidth);
+            const auto ground = x < 0 ? BoardMaterial::Gravel : BoardMaterial::Lawn;
+            expectNear({{mesh.floorHeight(gap), platformHeight, .0001}},
+                       "The ground between arrows belongs to the inner mesh");
+            expect(!object->materialAt(gap) && !object->materialAt(apron) &&
+                       mesh.materialAt(BoardSurface::Floor, {gap, 0}) == ground &&
+                       mesh.materialAt(BoardSurface::Floor, {apron, 0}) == ground,
+                   "The platform gaps and apron preserve the original lawn or gravel");
+        }
+    }
 }
 
 void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardObjects& objects, float relief)
@@ -96,8 +140,8 @@ void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardOb
                 cutDot = std::min(cutDot, cosine);
             }
         }
-        expect(rimEdges >= 24 && rimEdges <= 48 && cutEdges >= rimEdges && high - low < .0001f,
-               "The circular stone rim stays level along the entire cut");
+        expect(rimEdges >= 24 && cutEdges >= rimEdges && high - low < .0001f,
+               "The edge of the circular inner mesh stays level along the entire cut");
         constexpr int samples = 512;
         float mean = 0;
         glm::vec2 moment(0);
@@ -109,18 +153,28 @@ void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardOb
             mean += h / samples;
             moment += direction * h / float(samples);
         }
-        expectNear({{low - site.rise(), mean, .0001}},
-                   "The plinth sits at the mean height of the original cut circumference");
+        expectNear({{low, mean, .0001}},
+                   "The platform sits at the mean height of the original cut circumference");
         if (glm::length(moment) > .02f)
-            expect(cutHigh - cutLow > .05f * cut, "The outer edge retains a measurable tilt on a hillside");
+            expect(cutHigh - cutLow > .05f * site.radius,
+                   "The outer edge retains a measurable tilt on a hillside");
         expect(std::min(rimDot, cutDot) > std::cos(glm::radians(1.f)),
                "The stone and terrain joins stay within one degree");
         expect(minUp > std::cos(glm::radians(20.f)),
                "The approach leaves room for rolling resistance under a 25 degree tilt");
         if (relief == 0)
-            expect(std::abs(low - site.rise()) < .0001f &&
-                       std::max(std::abs(cutLow), std::abs(cutHigh)) < .0001f,
-                   "A flat approach meets the floor without a step");
+        {
+            bool flat = std::abs(low) < .0001f && std::max(std::abs(cutLow), std::abs(cutHigh)) < .0001f;
+            for (const auto& v : mesh.vertices())
+            {
+                const float distance = glm::distance(site.center, glm::vec2(v));
+                // Outside the authored hill or cup, every vertex of the platform and apron
+                // lies on the ground plane, including vertices inserted by the terrain cut.
+                if (distance >= site.radius && distance <= cut + .0001f)
+                    flat &= std::abs(v.z) < .0001f;
+            }
+            expect(flat, "Flat ground and the whole altar approach share the same plane");
+        }
         else
             expect(cutHigh - cutLow > .001f, "A cut in rough ground retains a varying edge height");
     }
@@ -137,6 +191,14 @@ void altarChecks()
                             std::make_shared<GoalAltar>(glm::vec2(4, -4)),
                             std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
                             std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
+    level.layout.materialRegions.clear();
+    for (const auto& object : level.layout.objects)
+    {
+        const auto p = object->seat().center;
+        level.layout.materialRegions.push_back(
+            {BoardMaterial::Gravel,
+             {{p + glm::vec2(-3, -3), p + glm::vec2(0, -3), p + glm::vec2(0, 3), p + glm::vec2(-3, 3)}}});
+    }
     for (const float relief : {0.f, TerrainSettings::maxRelief})
     {
         level.physics.terrain = {relief, TerrainSettings::minScale};
@@ -147,6 +209,7 @@ void altarChecks()
         original.physics.terrain = level.physics.terrain;
         const BoardMesh uncut(original);
         checkLocalSeatMesh(mesh, level.layout.objects, relief);
+        checkAltarMaterials(mesh, level.layout.objects);
         checkSeatJoins(mesh, uncut, level.layout.objects, relief);
     }
 }

@@ -97,8 +97,8 @@ void footprintChecks()
         overlapRejected = true;
     }
     expect(overlapRejected, "A pit cannot intersect a checkpoint arrow");
-    arrow.layout.holes[0].center = {1.584f, 1.584f};
-    validatePlacement(arrow); // At the same distance diagonally, there is room for the pit.
+    arrow.layout.holes[0].center = {2.1f, 2.1f};
+    validatePlacement(arrow); // The complete circular socket, including its apron, clears the pit.
 
     expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
            "An object needs neither a trigger nor a material");

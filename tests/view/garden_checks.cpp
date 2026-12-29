@@ -43,11 +43,11 @@ void gardenChecks()
     const BoardMesh paved(pads);
     for (const auto& object : pads.layout.objects)
     {
-        const auto& arrow = object->footprint()[2];
-        const auto tip = arrow.axis.b + glm::vec2(arrow.radius, 0);
+        const auto& seat = object->seat();
+        const auto tip = seat.center + glm::vec2(seat.socketRadius(), 0);
         expect(!roomForPlants(paved, tip + glm::vec2(.09f, 0), .1f) &&
                    roomForPlants(paved, tip + glm::vec2(.12f, 0), .1f),
-               "A whole flower cluster must clear the arrow tip, even beside a flat slab");
+               "A whole flower cluster must clear the enlarged altar socket");
     }
 
     class Strip final : public BoardObject

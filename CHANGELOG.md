@@ -51,6 +51,8 @@
 - Share the reach of the light reflected by the floor between the camera and the shaders.
 - Clear both input and simulation queues whenever play is interrupted, so a queued hop cannot survive a pause.
 - Read the same baked altar outline in physics and shaders. Gaps between the slab and arrows retain the ground material; the goal mosaic and its physical braking area share one radius.
+- Enclose the full altar artwork in its inner floor mesh, with the apron outside every arrow. Ground material remains visible between the stones.
+- Remove the universal platform lift. The object alone supplies its shape, and the apron blends the fitted ground plane with a bounded gradient.
 - Reject unsafe respawn requests and insufficient wall clearance, measure the finished floor height range, and publish only valid initial runs.
 - Share source selection and separate gamepad and Android haptic outputs. Back off after a rejected rumble command and reopen the Android vibrator when needed.
 - Validate desktop package versions against metadata copied after a successful link.

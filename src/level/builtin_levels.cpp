@@ -14,10 +14,10 @@ LevelDefinition makePrototypeLevel()
     layout.halfSize = {8, 10};
     layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -4.5f)),
                       std::make_shared<GoalAltar>(glm::vec2(3.5f, 6.5f)),
-                      std::make_shared<CheckpointAltar>(glm::vec2(-1.45f, -2.55f)),
+                      std::make_shared<CheckpointAltar>(glm::vec2(-.9f, -1.8f)),
                       std::make_shared<CheckpointAltar>(glm::vec2(.55f, 3.55f))};
     layout.holes = {
-        {{-.35f, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{2.9f, 1.7f}, 1.28f}, {{-1.2f, 5.35f}, 1.06f}};
+        {{0, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{3.1f, 1.7f}, 1.28f}, {{-1.8f, 5.35f}, 1.06f}};
     layout.materialRegions = {circleRegion({-1.4f, -1.0f}, .9f, BoardMaterial::Gravel)};
     return level;
 }

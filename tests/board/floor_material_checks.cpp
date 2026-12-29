@@ -109,7 +109,7 @@ void floorMaterialMapChecks()
             {
                 const auto& altar = object->seat();
                 const float angle = .4f * float(i);
-                const float distance = altar.radius * (altar.rim - .06f) * (float(i) + .5f) / 65;
+                const float distance = altar.radius * (float(i) + .5f) / 65;
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
                 coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Gravel;
                 const auto material = generated.materialAt(BoardSurface::Floor, {p, 0});

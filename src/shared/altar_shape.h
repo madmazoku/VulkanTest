@@ -11,7 +11,7 @@ SHARED_CONST float startRimRadius = 1.115f;
 SHARED_CONST float goalRimRadius = 1.205f; // Wider than on the other altars.
 SHARED_CONST float checkpointRimRadius = 1.105f;
 
-// Space reserved for the complete silhouette, including the tips of the four arrows.
+// Inner mesh radius, with clearance around the complete silhouette and all four arrows.
 // The arrows are drawn in tools/bake_turf.py, and its test checks that they fit.
 SHARED_CONST float startArrowReach = 1.84f;
 SHARED_CONST float goalArrowReach = 1.73f; // These arrows face inward and have shorter tails.

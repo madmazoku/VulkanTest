@@ -12,11 +12,11 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::ve
 {
     const auto& boundary = cut.boundary;
     const auto sides = directions.size();
-    std::vector<glm::vec3> inner(sides, glm::vec3(seat.center, seat.rise())), outer(sides);
-    const auto course = [&](float r, float lift)
+    std::vector<glm::vec3> inner(sides, glm::vec3(seat.center, 0)), outer(sides);
+    const auto course = [&](float r)
     {
         for (std::size_t i = 0; i < sides; ++i)
-            outer[i] = {seat.center + directions[i] * (seat.radius * r), lift};
+            outer[i] = {seat.center + directions[i] * (seat.radius * r), 0};
         for (std::size_t i = 0; i < sides; ++i)
         {
             const auto next = (i + 1) % sides;
@@ -30,8 +30,8 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::ve
     // A flat slab needs no vertices inside its rim.
     if (seat.shape)
         for (float r : seat.shape->rings())
-            course(r, seat.rise());
-    course(seat.rim, seat.rise());
+            course(r);
+    course(seat.rim);
 
     // Two short end spans preserve the shallow entry/exit of the quintic.
     // The middle spans have roughly the same pitch as the terrain.
@@ -40,7 +40,7 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::ve
     for (int i = 0; i <= spans; ++i)
     {
         const float t = glm::mix(apronEndSpan, 1 - apronEndSpan, float(i) / spans);
-        course(seat.rim + FloorSeat::apronWidth * t, seat.rise() * (1.f - smootherStep(t)));
+        course(seat.rim + FloorSeat::apronWidth * t);
     }
     // Zip each final trapezoid to its actual grid intersections.
     for (std::size_t i = 0; i < sides; ++i)
