@@ -2,26 +2,44 @@
 
 #include "board/material_map.h"
 #include "board/triangle_grid.h"
+#include <glm/vec4.hpp>
 #include <span>
 #include <vector>
 
 namespace vt
 {
 
-BoardMaterial baseMaterial(BoardSurface surface);
+class Altar;
 
 class BoardMesh
 {
   public:
     // The ball has no influence on the shape.
     BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain);
-    explicit BoardMesh(const LevelDefinition& level) : BoardMesh(level, level.terrain) {}
-    std::span<const MazeSegment> wallOutline() const
+    explicit BoardMesh(const LevelDefinition& level) : BoardMesh(level.layout, level.physics.terrain) {}
+    std::span<const Segment2> wallOutline() const
     {
         return wallOutline_;
     }
+    // A missing floor is distinct from a floor at zero elevation.
+    std::optional<float> floorHeightAt(glm::vec2 position) const;
+    // Zero where there is no floor, for visual samples around the board.
     float floorHeight(glm::vec2 position) const;
+    HeightRange floorRange() const
+    {
+        return floorRange_;
+    }
+    float wallClearance() const
+    {
+        return layout_.wallHeight - highestWallFloor_;
+    }
+    // A supported sphere with room around it, or no safe respawn position.
+    std::optional<glm::vec3> respawnPosition(glm::vec2 position) const;
     glm::vec3 floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const;
+    std::size_t firstWallVertex() const
+    {
+        return firstWallVertex_;
+    }
     std::span<const glm::vec4> wallNormals() const
     {
         return wallNormals_;
@@ -52,6 +70,10 @@ class BoardMesh
     {
         return layout_.materials;
     }
+    const TerrainSettings& terrain() const
+    {
+        return terrain_;
+    }
 
     std::span<const BoardHole> holes() const
     {
@@ -71,14 +93,18 @@ class BoardMesh
     {
         return layout_.floorPatternSeed;
     }
-    // Conservative clearance for an entire group of plants, including altar arrows.
-    bool clearSmoothFloor(glm::vec2 center, float radius, float gravelMargin = 0) const;
 
-    // Walls and holes have one material all over. On the floor objects cover the regions.
+    // The layout default for solids; the actual face can specify another material.
+    // Floor material comes from the shared map and carved objects.
     BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
+    BoardMaterial materialAt(const BoardMeshTriangle& triangle, glm::vec3 position) const
+    {
+        return triangle.surface == BoardSurface::Floor ? materialAt(triangle.surface, position)
+                                                       : triangle.material;
+    }
     const SurfaceMaterial& properties(BoardMaterial material) const
     {
-        return layout_.materials[static_cast<std::size_t>(material)];
+        return materialIn(layout_.materials, material);
     }
     // Broad phase only. Returns triangle indices whose bounds touch the swept sphere's AABB.
     std::vector<std::uint32_t> candidates(glm::vec3 start, glm::vec3 end, float radius) const
@@ -90,11 +116,15 @@ class BoardMesh
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     MaterialMap materialMap_;
+    std::vector<const Altar*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
+    float highestWallFloor_ = 0;
+    HeightRange floorRange_;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
-    std::vector<glm::vec4> wallNormals_; // Tail of vertices_, including the crown.
-    std::vector<MazeSegment> wallOutline_;
+    std::size_t firstWallVertex_ = 0;
+    std::vector<glm::vec4> wallNormals_; // Starting at firstWallVertex_, including the crown.
+    std::vector<Segment2> wallOutline_;
     TriangleGrid grid_;
 };
 

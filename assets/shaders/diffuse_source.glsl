@@ -1,14 +1,5 @@
 // Evaluate only incoming light at a secondary point. Never read the receiver's
 // bounce here: this is a single diffuse reflection, with no temporal feedback.
-layout(set = 0, binding = shadowMapBinding) uniform sampler2DShadow shadowMap;
-layout(set = 0, binding = contactMapBinding) uniform sampler2D contactMap;
-
-// Shared by the main and sphere-radiance passes. Layout in src/shared/shader_interface.h.
-layout(std430, set = 0, binding = lavaLightsBinding) readonly buffer LavaLights {
-    uvec2 ranges[lavaLightSide * lavaLightSide];
-    LavaLightDisk disks[];
-} pits;
-
 uvec2 pitRange(vec2 point) {
     ivec2 tile = clamp(ivec2(float(lavaLightSide) * (point / scene.boardSize + 0.5)),
                        ivec2(0), ivec2(lavaLightSide - 1));
@@ -43,9 +34,9 @@ float groundHeight(vec4 field) {
 }
 
 float ballContact(vec3 p, vec3 n, vec4 field) {
-    float height = abs(p.z - groundHeight(field)) / scene.ballRadius;
+    float height = abs(p.z - groundHeight(field)) / ballRadius;
     float foot = 1.0 - smoothstep(0.2, 1.65, height);
-    float rim = smoothstep(0.0, scene.ballRadius, scene.wallHeight - p.z);
+    float rim = smoothstep(0.0, ballRadius, scene.wallHeight - p.z);
     float ground = field.a * max(-n.z, 0.0) * foot;
     float blocked = min(0.75, 0.85 * field.r * rim + 0.65 * ground);
     return combineOcclusion(blocked, shaftOcclusion(p));
@@ -64,7 +55,7 @@ vec3 diffuseSource(vec3 p, vec3 n, vec3 albedo, float blocked) {
         // A shadow map fits the visible receivers. Fade the direct term at its
         // edge instead of clamping a distant patch to an unrelated shadow.
         float edge = max(abs(clip.x), abs(clip.y));
-        float covered = 1.0 - smoothstep(0.94, 1.0, edge);
+        float covered = 1.0 - smoothstep(shadowFadeStart, 1.0, edge);
         direct = sunIrradiance * nl * covered *
                  textureLod(shadowMap, vec3(clip.xy * 0.5 + 0.5, clip.z), 0.0);
     }

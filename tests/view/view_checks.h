@@ -5,6 +5,9 @@ namespace vt::checks
 // altar_pulse_checks.cpp
 void altarPulseChecks();
 
+// board_drawing_checks.cpp
+void boardVisualChecks();
+
 // camera_checks.cpp
 void cameraChoiceChecks();
 void framingChecks();
@@ -41,6 +44,4 @@ void movingCornerChecks();
 void narrowOpeningChecks();
 void generatedMazeChecks();
 
-// visual_geometry_checks.cpp
-void boardVisualChecks();
 } // namespace vt::checks

@@ -29,8 +29,7 @@ class KeyboardInput final : public IInputStrategy
 
   private:
     bool lost_ = false;
-    float tiltX_ = 0;
-    float tiltY_ = 0;
+    glm::vec2 tilt_{0};
     ActionFlags pendingPresses_{};
 };
 

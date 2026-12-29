@@ -1,5 +1,3 @@
-layout(set = 0, binding = skyBinding) uniform sampler2D skyAtlas;
-
 // Coordinates are in viewport heights. Hidden fragments, the fog transition
 // and pixels beyond the rim all see the same sky at a given screen position.
 vec3 starSeed(vec2 cell) {

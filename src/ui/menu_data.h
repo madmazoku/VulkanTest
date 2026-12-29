@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <variant>
 
 namespace vt
 {
@@ -20,9 +21,7 @@ struct MenuSettings
     bool vibration = true;
     float forgetRate = 1.f / 3; // Half-lives of the fog memory per second of play.
     int skyPercent = 100;
-    bool showVisibility = false;
     bool showMeasurements = false;
-    bool heatHaze = true;
     bool wireframe = false;
 
     float skyBrightness() const
@@ -31,17 +30,33 @@ struct MenuSettings
     }
 };
 
+// An absent command keeps the current input, an empty selection chooses Auto.
+struct ChooseSource
+{
+    std::optional<InputSelection> selection;
+};
+
+struct Restart
+{
+};
+struct NewLayout
+{
+};
+struct ApplyPhysics
+{
+    PhysicsSettings settings;
+};
+using BoardCommand = std::variant<std::monostate, Restart, NewLayout, ApplyPhysics>;
+
 // What the application must do after the controls are drawn, and who owns the pointer.
 struct MenuCommands
 {
-    std::optional<std::optional<InputSelection>> chooseSource;
+    std::optional<ChooseSource> chooseSource;
     std::optional<float> maxAngleDegrees;
-    std::optional<PhysicsSettings> restartWithPhysics;
+    BoardCommand board;
     bool calibrate = false;
     bool hop = false;
     bool toggle = false;
-    bool restart = false;
-    bool newLayout = false;
     ControlsUse controls;
 };
 
@@ -70,6 +85,6 @@ struct StatusView
     CameraMode camera{};
     DisplayLocation display{};
     bool hasTouch = false;
-    bool markerPreview = false;
+    bool posed = false; // The world is set up for a look, so hints for the player make no sense.
 };
 } // namespace vt

@@ -12,7 +12,7 @@ ContactMaterial combineMaterials(const ContactMaterial& a, const ContactMaterial
 struct ImpactTarget
 {
     BoardSurface surface = BoardSurface::Floor;
-    BoardMaterial material = BoardMaterial::Smooth;
+    BoardMaterial material = BoardMaterial::Lawn;
     MeshOwner owner;
 };
 

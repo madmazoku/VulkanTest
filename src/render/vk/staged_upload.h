@@ -10,8 +10,8 @@ class StagedUpload
 {
   public:
     StagedUpload() = default; // Nothing to upload.
-    StagedUpload(VkPhysicalDevice physical, VkDevice device, VkDeviceSize bytes)
-        : data_(physical, device, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+    StagedUpload(const GraphicsDevice& gpu, VkDeviceSize bytes)
+        : data_(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)
     {
     }

@@ -81,9 +81,11 @@ void floorSeatChecks()
     const GoalAltar cup({3, 1}, .9f, .3f);
     const auto middle = [](const BoardObject& altar)
     { return altar.seat().shapeHeight(altar.seat().center); };
-    expect(near(middle(hill), .2f) && near(hill.seat().shape->heights().high, .2f) &&
-               near(middle(cup), -.3f) && near(cup.seat().shape->heights().low, -.3f),
-           "The start and the goal bring their own hill and cup");
+    expectNear({{middle(hill), .2f},
+                {hill.seat().shape->heights().high, .2f},
+                {middle(cup), -.3f},
+                {cup.seat().shape->heights().low, -.3f}},
+               "The start and the goal bring their own hill and cup");
     expect(!slab.seat().shape && middle(slab) == 0, "An altar without a hill is a flat slab");
 }
 } // namespace vt::checks

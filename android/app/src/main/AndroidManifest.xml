@@ -8,7 +8,7 @@
  <uses-feature android:name="android.hardware.gamepad" android:required="false" />
  <application android:label="VulkanTest" android:theme="@android:style/Theme.Material.NoActionBar"
   android:allowBackup="false" android:supportsRtl="true" android:hardwareAccelerated="true">
-  <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait"
+  <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleInstance" android:screenOrientation="portrait"
    android:enableOnBackInvokedCallback="false"
    android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
    <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>

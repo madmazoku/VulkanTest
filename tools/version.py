@@ -41,6 +41,10 @@ def metadata(value=None, base=None, version_code=None):
             "android_version_code": code}
 
 
+def metadata_from_environment(value=None):
+    return metadata(value, version_code=os.environ.get('VULKANTEST_VERSION_CODE'))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", "--tag", dest="version")
@@ -48,7 +52,7 @@ def main():
     parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
     try:
-        result = metadata(args.version, version_code=os.environ.get("VULKANTEST_VERSION_CODE"))
+        result = metadata_from_environment(args.version)
     except ValueError as error:
         parser.error(str(error))
     if args.github_output:

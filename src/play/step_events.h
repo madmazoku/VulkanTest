@@ -1,6 +1,6 @@
 #pragma once
 
-#include "play/event_type.h"
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <utility>
@@ -8,14 +8,12 @@
 
 namespace vt
 {
-// Something that happened in the world. Each kind of event is a class derived from this one: it names its
-// type, carries its own data and is declared next to the code that sends it.
+// Something that happened in the world. Each kind of event is a class derived from this one: it carries
+// its own data and is declared next to the code that sends it.
 class GameEvent
 {
   public:
     virtual ~GameEvent() = default;
-    // For code that handles events without knowing their classes.
-    virtual EventType type() const = 0;
 };
 
 // The events of one or several simulation steps, in the order they were added.
@@ -48,7 +46,8 @@ class StepEvents
     }
     template <typename Event> bool has() const
     {
-        return count<Event>() > 0;
+        return std::any_of(events_.begin(), events_.end(), [](const auto& event)
+                           { return dynamic_cast<const Event*>(event.get()) != nullptr; });
     }
 
   private:

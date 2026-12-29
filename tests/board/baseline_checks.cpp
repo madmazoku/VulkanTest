@@ -43,7 +43,7 @@ int roughFloorSamples(const BoardMesh& mesh, std::span<const glm::vec2> samples)
 {
     return static_cast<int>(std::ranges::count_if(
         samples,
-        [&](glm::vec2 p) { return mesh.materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Grip; }));
+        [&](glm::vec2 p) { return mesh.materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Gravel; }));
 }
 
 std::array<double, surfaceCount> surfaceAreas(const BoardMesh& mesh)
@@ -68,22 +68,19 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
     std::vector<glm::vec2> samples;
     for (int y = 0; y < 40; ++y)
         for (int x = 0; x < 32; ++x)
-            samples.push_back(glm::vec2(x + .37f, y + .63f) - level.halfSize);
+            samples.push_back(glm::vec2(x + .37f, y + .63f) - level.layout.halfSize);
 
-    const auto& walls = level.maze->axes;
-    const auto& holes = level.holes;
+    const auto& walls = level.layout.maze->axes;
+    const auto& holes = level.layout.holes;
     const auto areas = surfaceAreas(mesh);
     const auto area = [&](BoardSurface surface) { return areas[static_cast<std::size_t>(surface)]; };
     // The generator adds the start, the goal and two checkpoints in this order.
-    const auto altar = [&](std::size_t index) { return level.objects.at(index)->seat().center; };
+    const auto altar = [&](std::size_t index) { return level.layout.objects.at(index)->seat().center; };
     const auto fromStart = [&](glm::vec2 p) { return glm::distance(altar(0), p); };
-    // The floor ends at pits and under walls, where a sample could fall on either side.
-    const auto height = [&](glm::vec2 p)
-    { return mesh.clearSmoothFloor(p, .1f) ? std::abs(mesh.floorHeight(p)) : 0.f; };
     return {
         {"number of pits", double(holes.size()), 0},
         {"number of walls", double(walls.size()), 0},
-        {"number of passages", double(level.maze->passages.size()), 0},
+        {"number of passages", double(level.layout.maze->passages.size()), 0},
         {"rough floor samples", double(roughFloorSamples(mesh, samples)), 2},
         {"start x", altar(0).x},
         {"start y", altar(0).y},
@@ -99,7 +96,7 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
         {"sum of pit radii", total(holes, [](const auto& hole) { return hole.radius; })},
         {"sum of distances from start to pits",
          total(holes, [&](const auto& hole) { return fromStart(hole.center); })},
-        {"sum of floor heights", total(samples, height)},
+        {"sum of floor heights", total(samples, [&](glm::vec2 p) { return std::abs(mesh.floorHeight(p)); })},
         {"floor area", area(BoardSurface::Floor)},
         {"frame area", area(BoardSurface::Frame)},
         {"pit side area", area(BoardSurface::Hole)},
@@ -125,12 +122,12 @@ void printBoardBaselines()
 
 void baselineChecks()
 {
-    expect(boardBaselines.size() == std::size(baselineSeeds), "Every baseline seed needs saved values");
+    expectEqual(boardBaselines.size(), std::size(baselineSeeds), "Every baseline seed needs saved values");
     for (std::size_t i = 0; i < std::min(boardBaselines.size(), std::size(baselineSeeds)); ++i)
     {
         const auto actual = summarizeBoard(baselineSeeds[i]);
         const auto& saved = boardBaselines[i];
-        expect(actual.size() == saved.size(), "Every measurement of a board needs a saved value");
+        expectEqual(actual.size(), saved.size(), "Every measurement of a board needs a saved value");
         for (std::size_t k = 0; k < std::min(actual.size(), saved.size()); ++k)
         {
             const auto& [name, value, tolerance] = actual[k];

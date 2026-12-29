@@ -1,6 +1,5 @@
 #include "play_checks.h"
 #include <glm/geometric.hpp>
-#include <vector>
 
 namespace vt::checks
 {
@@ -9,9 +8,10 @@ namespace
 void captureEventChecks()
 {
     LevelDefinition level;
-    level.spawn = {0, 2.5f};
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f)),
-                     std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.halfSize = {4.5f, 5.5f};
+    level.layout.spawn = {0, 2.5f};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.4f, -3.4f)),
+                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 600; ++tick)
@@ -34,8 +34,9 @@ void captureEventChecks()
 void finishEventChecks()
 {
     LevelDefinition level;
-    level.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
-    level.spawn = {1.42f, 3};
+    level.layout.halfSize = {4.5f, 5.5f};
+    level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
+    level.layout.spawn = {1.42f, 3};
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 1200; ++tick)
@@ -45,7 +46,7 @@ void finishEventChecks()
         if (events.has<RunFinished>())
             expect(board.frame().finished, "The finish is reported on the final tick");
     }
-    expect(all.count<RunFinished>() == 1, "A completed run reports the finish once");
+    expectEqual(all.count<RunFinished>(), 1, "A completed run reports the finish once");
 }
 
 void landingEventChecks()
@@ -81,25 +82,29 @@ void landingEventChecks()
 
 void wallEventChecks()
 {
-    BoardSimulation board((LevelDefinition()));
-    StepEvents all;
-    for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
-        all.append(board.step({{1, 0}, 25}));
-    expect(all.count<BallImpact>() == 1, "A ball rolling across the board hits the frame");
-    all.each<BallImpact>(
-        [](const BallImpact& impact)
-        {
-            expect(impact.target.surface == BoardSurface::Frame &&
-                       impact.target.material == BoardMaterial::Border &&
-                       impact.target.owner.part == BoardPart::Wall,
-                   "An impact names the wall and its material");
-        });
+    for (const auto material : {BoardMaterial::Border, BoardMaterial::Stone})
+    {
+        LevelDefinition level;
+        level.layout.solidMaterials.frame = material;
+        BoardSimulation board(level);
+        StepEvents all;
+        for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
+            all.append(board.step({{1, 0}, 25}));
+        expectEqual(all.count<BallImpact>(), 1, "A ball rolling across the board hits the frame");
+        all.each<BallImpact>(
+            [material](const BallImpact& impact)
+            {
+                expect(impact.target.surface == BoardSurface::Frame && impact.target.material == material &&
+                           impact.target.owner.part == BoardPart::Wall,
+                       "An impact names the wall and its selected material");
+            });
+    }
 }
 
 void lossEventChecks()
 {
     auto level = makePrototypeLevel();
-    level.holes.front().center.y -= .25f; // The same approach to the first pit as in lavaFallChecks().
+    level.layout.holes.front().center.y -= .25f; // The same approach to the first pit as in lavaFallChecks().
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 400 && !all.has<BallRespawned>(); ++tick)
@@ -116,14 +121,9 @@ void lossEventChecks()
 }
 
 // An event the simulation knows nothing about.
-constexpr auto buttonPressedType = static_cast<EventType>(1000);
 struct ButtonPressed : GameEvent
 {
     explicit ButtonPressed(int number) : button(number) {}
-    EventType type() const override
-    {
-        return buttonPressedType;
-    }
 
     int button;
 };
@@ -142,15 +142,11 @@ void containerChecks()
 
     int order = 0;
     events.each<ButtonPressed>([&](const ButtonPressed& press) { order = 10 * order + press.button; });
-    expect(order == 73, "Repeated events keep their order and data");
+    expectEqual(order, 73, "Repeated events keep their order and data");
     expect(events.count<BallImpact>() == 3 && strongestImpact(events) == 2 && !events.has<BallLost>(),
            "Every reader finds only the events it asks for");
 
-    std::vector<EventType> types;
-    events.each<GameEvent>([&](const GameEvent& event) { types.push_back(event.type()); });
-    expect(types == std::vector{EventType::BallImpact, buttonPressedType, EventType::BallImpact,
-                                EventType::BallImpact, buttonPressedType},
-           "A reader that knows no classes sees every event and its type");
+    expectEqual(events.count<GameEvent>(), 5, "A reader that knows no classes sees every event");
 }
 } // namespace
 

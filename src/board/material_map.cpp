@@ -18,29 +18,47 @@ std::uint32_t pack(const MaterialMap::Place& place)
     return static_cast<std::uint32_t>(place.material) | static_cast<std::uint32_t>(place.neighbor) << 8 |
            depth << 16;
 }
+// A layer covers earlier materials. Positive distance is inside its outline.
+void paint(MaterialMap::Place& place, BoardMaterial material, float inside)
+{
+    if (place.material == material)
+        place.depth = std::max(place.depth, std::min(inside, materialReach));
+    else if (inside >= 0)
+        place = {material, material, std::min(inside, materialReach)};
+    else
+        place.depth = std::min(place.depth, -inside);
+}
 } // namespace
 
 MaterialMap::MaterialMap(const LevelLayout& level)
     : halfSize_(level.halfSize), size_(glm::max(glm::ivec2(glm::ceil(2.f * level.halfSize / spacing)), 1) + 1)
 {
     std::vector<Place> places(std::size_t(size_.x) * size_.y,
-                              {BoardMaterial::Smooth, BoardMaterial::Smooth, materialReach});
+                              {BoardMaterial::Lawn, BoardMaterial::Lawn, materialReach});
     // Later regions cover earlier ones.
     for (const auto& region : level.materialRegions)
     {
         const auto distances = distancesTo(region);
         for (std::size_t i = 0; i < places.size(); ++i)
-        {
-            auto& place = places[i];
-            const float inside = distances[i];
-            if (place.material == region.material)
-                place.depth = std::max(place.depth, inside); // Both areas grow into one.
-            else if (inside >= 0)
-                place = {region.material, region.material, inside};
-            else
-                place.depth = std::min(place.depth, -inside);
-        }
+            paint(places[i], region.material, distances[i]);
     }
+    // Ordinary floor parts use the same grid as authored material regions.
+    for (const auto& object : level.objects)
+        for (const auto& part : object->parts())
+        {
+            const auto& area = part.area;
+            const auto low = glm::ivec2(
+                glm::floor(toGrid(glm::min(area.axis.a, area.axis.b) - area.radius - materialReach)));
+            const auto high = glm::ivec2(
+                glm::ceil(toGrid(glm::max(area.axis.a, area.axis.b) + area.radius + materialReach)));
+            for (int y = low.y; y <= high.y; ++y)
+                for (int x = low.x; x <= high.x; ++x)
+                {
+                    auto& place = places[std::size_t(y) * size_.x + x];
+                    const float inside = area.radius - distanceTo(position({x, y}), area.axis);
+                    paint(place, part.material, inside);
+                }
+        }
     nodes_.reserve(places.size());
     for (int y = 0; y < size_.y; ++y)
         for (int x = 0; x < size_.x; ++x)
@@ -85,7 +103,7 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
     for (const auto& contour : region.contours)
         for (std::size_t i = 0; i < contour.size(); ++i)
         {
-            const MazeSegment side{contour[i], contour[(i + 1) % contour.size()]};
+            const Segment2 side{contour[i], contour[(i + 1) % contour.size()]};
             const auto low = glm::ivec2(glm::floor(toGrid(glm::min(side.a, side.b) - materialReach)));
             const auto high = glm::ivec2(glm::ceil(toGrid(glm::max(side.a, side.b) + materialReach)));
             for (int y = low.y; y <= high.y; ++y)

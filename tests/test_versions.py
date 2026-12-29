@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 import json
 import subprocess
 import sys
@@ -52,6 +53,15 @@ class ReleaseVersions(unittest.TestCase):
         with self.assertRaises(ValueError):
             version.metadata('0.1.0-experiment', base='0.1.0')
         self.assertEqual(version.metadata('0.1.0-experiment', base='0.1.0', version_code='12345')['android_version_code'], 12345)
+
+    def test_packaging_version_uses_the_environment(self):
+        base = (ROOT / 'VERSION').read_text().strip()
+        label = base + '-experiment'
+        with patch.dict(os.environ, {'VULKANTEST_VERSION_CODE': '12345'}):
+            self.assertEqual(version.metadata_from_environment(label)['android_version_code'], 12345)
+        with patch.dict(os.environ, {'VULKANTEST_VERSION_CODE': ''}):
+            with self.assertRaises(ValueError):
+                version.metadata_from_environment(label)
 
     def test_android_bounds(self):
         for code in ['0', '-1', '2100000001']:

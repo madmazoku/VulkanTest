@@ -5,14 +5,14 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools import bake_turf
+from tools import bake_altars, bake_common, bake_garden, bake_stone, bake_turf
 
 
 class TurfChecks(unittest.TestCase):
     def test_stroke_wraps_both_edges(self):
         def tile(start):
             data = [0.0] * 16 ** 2
-            bake_turf.blade(data, 16, start, start, math.pi / 4, 9, 2, 0.3)
+            bake_garden.blade(data, 16, start, start, math.pi / 4, 9, 2, 0.3)
             return data
 
         wrapped, centered = tile(13), tile(5)
@@ -31,8 +31,8 @@ class TurfChecks(unittest.TestCase):
 
     def test_repeatable_bake_and_neutral_distant_slopes(self):
         side = 64
-        first = bake_turf.bake(side)
-        self.assertEqual(first, bake_turf.bake(side))
+        first = bake_garden.bake(side)
+        self.assertEqual(first, bake_garden.bake(side))
         levels = list(bake_turf.mip_chain(first, side))
         self.assertEqual([len(m) for m in levels], [4 * (side >> i) ** 2 for i in range(7)])
         for channel in (2, 3):
@@ -40,9 +40,9 @@ class TurfChecks(unittest.TestCase):
             self.assertAlmostEqual(levels[-1][channel], 127.5, delta=1.5)
 
     def test_tip_normals_are_neutral_off_blades(self):
-        tips = bake_turf.tips()
-        self.assertEqual(tips, bake_turf.tips())
-        self.assertEqual(len(tips), 4 * bake_turf.SIDE ** 2)
+        tips = bake_garden.tips()
+        self.assertEqual(tips, bake_garden.tips())
+        self.assertEqual(len(tips), 4 * bake_common.SIDE ** 2)
         self.assertIn(255, tips[3::4])
         for x, y, tone, alpha in zip(*(tips[k::4] for k in range(4))):
             self.assertLessEqual(tone, alpha)
@@ -50,10 +50,10 @@ class TurfChecks(unittest.TestCase):
                 self.assertEqual((x, y), (128, 128))
 
     def test_plant_groups_are_repeatable_and_fit_rotated_cells(self):
-        pages = bake_turf.plants()
-        self.assertEqual(pages, bake_turf.plants())
+        pages = bake_garden.plants()
+        self.assertEqual(pages, bake_garden.plants())
         leaves, bends, first, second, curls = pages
-        side = bake_turf.SIDE
+        side = bake_common.SIDE
         for layer in pages:
             self.assertEqual(len(layer), 4 * side * side)
         for layer, normals, offset, count in [(leaves, bends, 0, 4), (first, curls, 0, 2),
@@ -77,12 +77,12 @@ class TurfChecks(unittest.TestCase):
             self.assertEqual(len(set(map(bytes, groups))), len(groups))
 
     def test_gravel_is_periodic_and_keeps_glass_rare(self):
-        side = bake_turf.SIDE
-        stones = bake_turf.pebble_layout(side)
-        self.assertEqual(stones, bake_turf.pebble_layout(side))
+        side = bake_common.SIDE
+        stones = bake_stone.pebble_layout(side)
+        self.assertEqual(stones, bake_stone.pebble_layout(side))
         share = sum(glass for _, _, _, glass in stones) / len(stones)
         self.assertTrue(.02 <= share <= .04)
-        color, relief, placement = bake_turf.gravel(side, stones)
+        color, relief, placement = bake_stone.gravel(side, stones)
         self.assertEqual(len(color), len(relief))
         self.assertEqual(len(color), len(placement))
         self.assertEqual(len(relief), 4 * side**2)
@@ -106,9 +106,9 @@ class TurfChecks(unittest.TestCase):
 
     def test_pebble_across_corner_probes_a_single_centre(self):
         side = 64
-        _, soil, base = bake_turf.gravel(side, [])
+        _, soil, base = bake_stone.gravel(side, [])
         for glass in (False, True):
-            color, relief, placement = bake_turf.gravel(side, [(.25, 0, 12, glass)])
+            color, relief, placement = bake_stone.gravel(side, [(.25, 0, 12, glass)])
             # A discarded stone must leave the original soil tone and slope.
             self.assertEqual(relief[3::4], soil[3::4])
             self.assertEqual(placement[2::4], base[2::4])
@@ -125,9 +125,9 @@ class TurfChecks(unittest.TestCase):
 
     def test_crushed_stone_wraps_across_a_corner(self):
         side = 64
-        soil = bake_turf.crushed_stone(side, [])
-        wrapped = bake_turf.crushed_stone(side, [(0, 0, 12, False)])
-        centered = bake_turf.crushed_stone(side, [(32, 32, 12, False)])
+        soil = bake_stone.crushed_stone(side, [])
+        wrapped = bake_stone.crushed_stone(side, [(0, 0, 12, False)])
+        centered = bake_stone.crushed_stone(side, [(32, 32, 12, False)])
         self.assertIn(255, wrapped[1::4])
         for y in range(side):
             for x in range(side):
@@ -142,9 +142,9 @@ class TurfChecks(unittest.TestCase):
 
     def test_crushed_stone_keeps_soil_exposed_and_has_neutral_distant_slopes(self):
         side = 128
-        stones = bake_turf.pebble_layout(side)
-        layer = bake_turf.crushed_stone(side, stones)
-        self.assertEqual(layer, bake_turf.crushed_stone(side, stones))
+        stones = bake_stone.pebble_layout(side)
+        layer = bake_stone.crushed_stone(side, stones)
+        self.assertEqual(layer, bake_stone.crushed_stone(side, stones))
         self.assertEqual(len(layer), 4 * side**2)
         fraction = sum(layer[1::4]) / (255 * side**2)
         self.assertTrue(.15 < fraction < .45)
@@ -154,9 +154,9 @@ class TurfChecks(unittest.TestCase):
 
     def test_fieldstone_cells_match_nearest_pair_across_tile_edges(self):
         side = 32
-        sites = bake_turf.stone_sites()
-        self.assertEqual(sites, bake_turf.stone_sites())
-        cells = bake_turf.stone_cells(side, sites)
+        sites = bake_stone.stone_sites()
+        self.assertEqual(sites, bake_stone.stone_sites())
+        cells = bake_stone.stone_cells(side, sites)
         # Reference without spatial bins. An incorrect neighbour can leave
         # the tint intact but put the bevel on the wrong side of a joint.
         for j in range(side):
@@ -177,8 +177,8 @@ class TurfChecks(unittest.TestCase):
         side = 128
         # Bake unique IDs in the tint channel so two stones of the same
         # shade still count as a joint. Compare equal lengths of wall.
-        sites = [(x, y, i) for i, (x, y, _) in enumerate(bake_turf.stone_sites())]
-        ids = bake_turf.stone_cells(side, sites)[3::4]
+        sites = [(x, y, i) for i, (x, y, _) in enumerate(bake_stone.stone_sites())]
+        ids = bake_stone.stone_cells(side, sites)[3::4]
         counts = []
         for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1), (2, 1), (-1, 2)):
             crossings = sum(ids[y * side + x] != ids[((y + dy) % side) * side + (x + dx) % side]
@@ -188,8 +188,8 @@ class TurfChecks(unittest.TestCase):
 
     def test_mineral_grain_is_repeatable_and_distant_normals_are_neutral(self):
         side = 128
-        grain = bake_turf.stone_grain(side)
-        self.assertEqual(grain, bake_turf.stone_grain(side))
+        grain = bake_stone.stone_grain(side)
+        self.assertEqual(grain, bake_stone.stone_grain(side))
         average = list(bake_turf.mip_chain(grain, side))[-1]
         for channel in range(4):
             self.assertGreater(max(grain[channel::4]) - min(grain[channel::4]), 100)
@@ -200,16 +200,16 @@ class TurfChecks(unittest.TestCase):
 
     def test_altar_masks_include_the_whole_arrow_and_keep_the_corners_open(self):
         side = 128
-        grain = bake_turf.stone_grain(side)
-        *slabs, masks, profiles = bake_turf.altars(side, grain)
+        grain = bake_stone.stone_grain(side)
+        *slabs, masks, profiles = bake_altars.altars(side, grain)
         self.assertEqual(len(slabs), 3)
         self.assertEqual(len(set(map(bytes, slabs))), 3)
-        for kind, reach in enumerate(bake_turf.per_altar("ArrowReach")):
+        for kind, reach in enumerate(bake_altars.per_altar("ArrowReach")):
             # The maze and GardenGrid reserve these bounds (src/shared/altar_shape.h).
             arms = set()
             for i, edge in enumerate(masks[kind::4]):
-                x = ((i % side + .5) / side - .5) * bake_turf.ALTAR_SPAN
-                y = ((i // side + .5) / side - .5) * bake_turf.ALTAR_SPAN
+                x = ((i % side + .5) / side - .5) * bake_altars.ALTAR_SPAN
+                y = ((i // side + .5) / side - .5) * bake_altars.ALTAR_SPAN
                 r = math.hypot(x, y)
                 if r < 1.0:
                     self.assertGreater(edge, 128)
@@ -232,7 +232,7 @@ class TurfChecks(unittest.TestCase):
             inside = False
             for i in range(1001):
                 x = i / 500
-                stone = bake_turf.altar_block(kind, x, 0, 0, 0)[0] > 0
+                stone = bake_altars.altar_block(kind, x, 0, 0, 0)[0] > 0
                 if stone != inside:
                     cuts.append(x)
                     inside = stone
@@ -241,35 +241,35 @@ class TurfChecks(unittest.TestCase):
             low, high = cuts[2 * shaft:2 * shaft + 2]
             mid = (low + high) / 2
             half_width = next(i / 500 for i in range(150)
-                              if bake_turf.arrow_stones(kind, mid, i / 500)[0] <= 0)
+                              if bake_altars.arrow_stones(kind, mid, i / 500)[0] <= 0)
             self.assertGreaterEqual(high - low, 2 * half_width)
 
     def test_checkpoint_heads_share_a_rounded_profile(self):
         for offset in (0., .04, .13, .19):
             for lateral in (0., .035, .07, .105):
-                inner = bake_turf.arrow_stones(2, 1.190 + offset, lateral)
-                outer = bake_turf.arrow_stones(2, 1.805 - offset, lateral)
+                inner = bake_altars.arrow_stones(2, 1.190 + offset, lateral)
+                outer = bake_altars.arrow_stones(2, 1.805 - offset, lateral)
                 for a, b in zip(inner, outer):
                     self.assertAlmostEqual(a, b)
 
     def test_altar_channels_and_rim_joints_match_the_three_layouts(self):
         # Start (55.5%) and Checkpoint (56%) use 8 alternating 60/30-degree rim stones;
         # Goal (80%) uses 12 equal 30-degree rim stones with joints on the arrow axes.
-        for kind, band in enumerate(bake_turf.ALTAR_CHANNEL):
-            _, joint, _, _, channel = bake_turf.altar_block(kind, 0., band, 0., 0.)
+        for kind, band in enumerate(bake_altars.ALTAR_CHANNEL):
+            _, joint, _, _, channel = bake_altars.altar_block(kind, 0., band, 0., 0.)
             self.assertEqual(channel, 1.)
             self.assertEqual(joint, 0.)
-            r_mid = bake_turf.RUNE_RING_MID[kind]
+            r_mid = bake_altars.RUNE_RING_MID[kind]
             # Every 30-degree rune slot centre sits clear of radial joints.
             for slot in range(12):
                 a = math.radians(15 + 30 * slot)
-                _, slot_joint, _, _, slot_ch = bake_turf.altar_block(
+                _, slot_joint, _, _, slot_ch = bake_altars.altar_block(
                     kind, math.sin(a) * r_mid, math.cos(a) * r_mid, 0., 0.)
                 self.assertEqual(slot_ch, 0.)
                 self.assertGreater(slot_joint, .07)
             # Check expected joint angles vs solid centres on the rim.
-            axis_joint = bake_turf.altar_block(kind, 0., r_mid, 0., 0.)[1]
-            thirty_joint = bake_turf.altar_block(
+            axis_joint = bake_altars.altar_block(kind, 0., r_mid, 0., 0.)[1]
+            thirty_joint = bake_altars.altar_block(
                 kind, math.sin(math.radians(30)) * r_mid, math.cos(math.radians(30)) * r_mid, 0., 0.)[1]
             if kind == 1:
                 self.assertAlmostEqual(axis_joint, 0., delta=1e-6)
@@ -279,10 +279,10 @@ class TurfChecks(unittest.TestCase):
                 self.assertLess(thirty_joint, .016)
 
     def test_elder_futhark_atlas_has_24_distinct_bordered_glyphs(self):
-        self.assertEqual(len(bake_turf.ELDER_FUTHARK), 24)
+        self.assertEqual(len(bake_altars.ELDER_FUTHARK), 24)
         side = 256
-        atlas = bake_turf.runes(side)
-        self.assertEqual(atlas, bake_turf.runes(side))
+        atlas = bake_altars.runes(side)
+        self.assertEqual(atlas, bake_altars.runes(side))
         self.assertEqual(len(atlas), 4 * side * side)
         cell_w, cell_h = side // 8, side // 4
         cells = []
@@ -306,15 +306,15 @@ class TurfChecks(unittest.TestCase):
             self.assertAlmostEqual(avg[ch], 128, delta=1)
 
     def test_every_elder_futhark_glyph_clears_all_altar_joints_and_channels(self):
-        grain = bake_turf.stone_grain(bake_turf.SIDE)
+        grain = bake_stone.stone_grain(bake_common.SIDE)
         for kind in range(3):
-            rmid = bake_turf.RUNE_RING_MID[kind]
-            hh = bake_turf.RUNE_HALF_HEIGHT[kind]
+            rmid = bake_altars.RUNE_RING_MID[kind]
+            hh = bake_altars.RUNE_HALF_HEIGHT[kind]
             for slot in range(12):
                 a = math.radians(15 + 30 * slot)
                 rad = (math.sin(a), math.cos(a))
                 tan = (math.cos(a), -math.sin(a))
-                for coords in bake_turf.ELDER_FUTHARK:
+                for coords in bake_altars.ELDER_FUTHARK:
                     for i in range(0, len(coords), 2):
                         for t in (0., .5, 1.):
                             gx = coords[i][0] * (1 - t) + coords[i + 1][0] * t
@@ -323,13 +323,13 @@ class TurfChecks(unittest.TestCase):
                                 u, v = (gx + dx) * hh, (gy + dy) * hh
                                 px = rad[0] * (rmid + v) + tan[0] * u
                                 py = rad[1] * (rmid + v) + tan[1] * u
-                                ix = max(0, min(bake_turf.SIDE - 1, int((px / bake_turf.ALTAR_SPAN + .5) * bake_turf.SIDE)))
-                                iy = max(0, min(bake_turf.SIDE - 1, int((py / bake_turf.ALTAR_SPAN + .5) * bake_turf.SIDE)))
-                                k = 4 * (iy * bake_turf.SIDE + ix)
+                                ix = max(0, min(bake_common.SIDE - 1, int((px / bake_altars.ALTAR_SPAN + .5) * bake_common.SIDE)))
+                                iy = max(0, min(bake_common.SIDE - 1, int((py / bake_altars.ALTAR_SPAN + .5) * bake_common.SIDE)))
+                                k = 4 * (iy * bake_common.SIDE + ix)
                                 g_x, g_y, grit, _ = (val - 128 for val in grain[k:k + 4])
                                 warp = (.032 * g_x + .014 * g_y) / 128
                                 chip = (.024 * g_y + .012 * grit) / 128
-                                _, joint, _, _, ch = bake_turf.altar_block(kind, px, py, warp, chip)
+                                _, joint, _, _, ch = bake_altars.altar_block(kind, px, py, warp, chip)
                                 self.assertEqual(ch, 0.)
                                 self.assertGreater(joint, .035)
 
@@ -343,4 +343,4 @@ class TurfChecks(unittest.TestCase):
             header = Path(folder) / "bad.h"
             header.write_text("SHARED_CONST float neg = -1.0f;\n", encoding="utf-8")
             with self.assertRaises(ValueError):
-                bake_turf.shared_constants(header)
+                bake_common.shared_constants(header)

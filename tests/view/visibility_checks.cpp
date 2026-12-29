@@ -42,7 +42,7 @@ double range(VisibilityFrame frame, glm::dvec2 ray)
     return nearest;
 }
 
-void compare(glm::vec2 h, std::span<const MazeSegment> walls, VisibilityFrame frame, int rays)
+void compare(glm::vec2 h, std::span<const Segment2> walls, VisibilityFrame frame, int rays)
 {
     const auto p = frame.origin;
     expect(frame.polygon.size() >= 3, "A valid position must have a polygon");
@@ -84,11 +84,11 @@ void compare(const BoardMesh& mesh, VisibilityFrame frame, int rays)
 void movingCorner(float sign)
 {
     LevelDefinition level;
-    level.halfSize = {8, 10};
+    level.layout.halfSize = {8, 10};
     auto maze = std::make_shared<MazeLayout>();
     const glm::vec2 corner{-1.5f * sign, 1.2f};
     maze->axes = {{{corner.x, -.1f}, corner}, {corner, {3.5f * sign, corner.y}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     float previous = 0;
@@ -97,7 +97,7 @@ void movingCorner(float sign)
         const auto frame = visibility.update({-2.65f * sign, -.65f - .01f * i});
         // Find the leftmost visible point (rightmost in the mirror) on the long face.
         const float face = corner.y - MazeLayout::halfWidth;
-        float x = level.halfSize.x;
+        float x = level.layout.halfSize.x;
         for (const auto point : frame.polygon)
             if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + MazeLayout::halfWidth)
                 x = std::min(x, point.x * sign);
@@ -119,15 +119,16 @@ void movingCorner(float sign)
 // review scene meaningful if the layout generator or passage widths change.
 void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
 {
-    const auto& beacon = objectsOf<CheckpointAltar>(level.objects).at(1)->seat();
+    const auto& beacon = objectsOf<CheckpointAltar>(level.layout.objects).at(1)->seat();
     const auto glass = visibility.update({-13, 6});
     const auto toward = beacon.center - glass.origin;
     expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
-    const auto pit = std::find_if(level.holes.begin(), level.holes.end(), [](const BoardHole& hole)
-                                  { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
-    if (pit == level.holes.end())
+    const auto pit =
+        std::find_if(level.layout.holes.begin(), level.layout.holes.end(), [](const BoardHole& hole)
+                     { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
+    if (pit == level.layout.holes.end())
     {
         expect(false, "Renderer check requires a shaft near the west wall");
         return;
@@ -135,8 +136,9 @@ void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
     const auto top = pit->center + glm::vec2(0, .5f * pit->radius);
     const auto bottom = pit->center - glm::vec2(0, .5f * pit->radius);
     const auto partial = visibility.update({-9, 1.55f});
-    expect(std::any_of(partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
-                       { return v.x == -level.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
+    expect(std::any_of(
+               partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
+               { return v.x == -level.layout.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
            "The visible west border must end at the same sight cut as the floor beside the shaft");
     expect(range(partial, top - partial.origin) > 1 && range(partial, bottom - partial.origin) < 1,
            "Only the upper half of the shaft should be in sight");
@@ -150,16 +152,16 @@ void fogTimingChecks()
     FogClock fog;
     const auto initial = fog;
     fog.advance(3600, 0);
-    expect(fog.stepsSince(initial) == 0, "Zero forgetting preserves the explored map");
+    expectEqual(fog.stepsSince(initial), 0, "Zero forgetting preserves the explored map");
     fog.advance(0, 1);
-    expect(fog.stepsSince(initial) == 0, "Paused time does not age the map");
+    expectEqual(fog.stepsSince(initial), 0, "Paused time does not age the map");
     // With the default three-second half-life, progress starts well before the third second.
     FogClock normal;
     for (unsigned tick = 1; tick <= 360; ++tick)
     {
         normal.advance(BoardSimulation::stepSeconds, 1.f / 3);
-        expect(normal.stepsSince(initial) == tick * FogClock::stepsPerHalfLife / 360,
-               "Forgetting advances throughout the half-life");
+        expectEqual(normal.stepsSince(initial), tick * FogClock::stepsPerHalfLife / 360,
+                    "Forgetting advances throughout the half-life");
     }
     for (int fps : {30, 60, 120, 240})
     {
@@ -178,11 +180,11 @@ void fogTimingChecks()
     fog.advance(.25, 2);
     fog.advance(200, 0);
     fog.advance(1, .5f);
-    expect(fog.stepsSince(initial) == FogClock::stepsPerHalfLife,
-           "Changing speed only affects future game time");
+    expectEqual(fog.stepsSince(initial), FogClock::stepsPerHalfLife,
+                "Changing speed only affects future game time");
     const auto recent = fog;
     fog.advance(1000, 1);
-    expect(fog.stepsSince(recent) == FogClock::expired, "Old data expires without wrapping");
+    expectEqual(fog.stepsSince(recent), FogClock::expired, "Old data expires without wrapping");
     fog.advance(0, std::numeric_limits<float>::infinity());
     expect(fog.instant() && fog.stepsSince(fog) == FogClock::expired, "Instant needs no elapsed time");
     fog.advance(0, 0);
@@ -215,7 +217,7 @@ void invalidFogTimingChecks()
     fog.advance(1, -inf);
     expect(!fog.instant() && fog.stepsSince(last) == 0, "Invalid timing leaves the clock unchanged");
     fog.advance(1, 1);
-    expect(fog.stepsSince(last) == FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
+    expectEqual(fog.stepsSince(last), FogClock::stepsPerHalfLife, "Valid time resumes after invalid input");
     fog.advance(0, inf);
     fog.advance(-1, 0);
     expect(fog.instant(), "Invalid input cannot disable instant forgetting");
@@ -230,7 +232,7 @@ void invalidFogTimingChecks()
 void westwardRayChecks()
 {
     const glm::vec2 halfSize{4, 5};
-    const MazeSegment walls[] = {
+    const Segment2 walls[] = {
         {{-1, +0.f}, {-1, 1}}, {{-1, 1}, {-2, 1}}, {{-2, 1}, {-2, -0.f}}, {{-2, -0.f}, {-1, +0.f}}};
     // Use independent instances so signed zeros cannot hit the stationary view cache.
     VisibilitySystem positive(halfSize, walls), negative(halfSize, walls);
@@ -249,8 +251,8 @@ void openBoardChecks()
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, 0});
     const auto half = mesh.halfSize();
-    expect(std::abs(range(frame, {1, 0}) - half.x) < .0001 && std::abs(range(frame, {0, 1}) - half.y) < .0001,
-           "Pits, start hill, checkpoints and goal do not block the view");
+    expectNear({{range(frame, {1, 0}), half.x, .0001}, {range(frame, {0, 1}), half.y, .0001}},
+               "Pits, start hill, checkpoints and goal do not block the view");
     const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
     expect(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
            "The rounded inner corner blocks only the end of a diagonal sightline");
@@ -268,12 +270,12 @@ void wallJunctionChecks()
     LevelDefinition level;
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{0, -7}, {0, 2}}, {{0, 0}, {2, 0}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({-2, 1});
-    expect(std::abs(range(frame, {1, 0}) - (2 - MazeLayout::halfWidth)) < .005,
-           "Stop at the near wall face, not at its centerline");
+    expectNear({{range(frame, {1, 0}), (2 - MazeLayout::halfWidth), .005}},
+               "Stop at the near wall face, not at its centerline");
     expect(range(frame, {1, 1.5}) > 2.5, "View opens beyond the rounded end");
     compare(mesh, frame, 2048);
     expect(visibility.update(mesh.wallOutline().front().a).polygon.empty(),
@@ -291,14 +293,14 @@ void movingCornerChecks()
 void narrowOpeningChecks()
 {
     LevelDefinition level;
-    level.halfSize = {16, 20};
+    level.layout.halfSize = {16, 20};
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{-18, 12}, {-.27f, 12}}, {{.27f, 12}, {18, 12}}};
-    level.maze = maze;
+    level.layout.maze = maze;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, -19});
-    expect(std::abs(range(frame, {0, 1}) - 39) < .001, "No range limit through a distant slit");
+    expectNear({{range(frame, {0, 1}), 39, .001}}, "No range limit through a distant slit");
     expect(range(frame, {.01, 1}) < 31, "The wall next to the slit still blocks sight");
     compare(mesh, frame, 2048);
 }
@@ -312,14 +314,14 @@ void generatedMazeChecks()
     for (const auto origin : {glm::vec2(11.15f, -14.32f), glm::vec2(14.1f, -14.35f), glm::vec2(13, -15),
                               glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f)})
         compare(mesh, visibility.update(origin), 512);
-    const glm::vec2 home = startPlace(level).center;
+    const glm::vec2 home = startPlace(level.layout).center;
     const auto start = visibility.update(home);
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());
-    for (const auto& object : level.objects)
+    for (const auto& object : level.layout.objects)
         compare(mesh, visibility.update(object->seat().center), 256);
-    for (std::size_t i = 0; i < level.maze->passages.size(); i += 23)
+    for (std::size_t i = 0; i < level.layout.maze->passages.size(); i += 23)
     {
-        const auto& path = level.maze->passages[i];
+        const auto& path = level.layout.maze->passages[i];
         compare(mesh, visibility.update((path.a + path.b) * .5f), 128);
     }
     const auto again = visibility.update(home);

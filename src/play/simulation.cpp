@@ -1,4 +1,5 @@
 #include "play/simulation.h"
+#include "level/board_error.h"
 #include "level/validate_level.h"
 #include "play/ball_contacts.h"
 #include <algorithm>
@@ -14,6 +15,7 @@ namespace vt
 namespace
 {
 constexpr float gravity = 9.81f;
+constexpr float steepestTiltDegrees = 60;
 constexpr float fallPlaybackRate = .55f;
 constexpr float fallSlowdownSeconds = .14f;
 
@@ -22,7 +24,7 @@ glm::vec2 finiteTilt(glm::vec2 command, float angle)
     if (!std::isfinite(command.x) || !std::isfinite(command.y) || !std::isfinite(angle))
         return glm::vec2(0);
     const float magnitude = glm::length(command);
-    return command / std::max(1.0f, magnitude) * glm::radians(std::clamp(angle, 0.0f, 60.0f));
+    return command / std::max(1.0f, magnitude) * glm::radians(std::clamp(angle, 0.0f, steepestTiltDegrees));
 }
 
 // Gravity in the coordinates of a tilted board.
@@ -52,14 +54,17 @@ bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
 class BoardSimulation::ObjectRun final : public RunControl
 {
   public:
-    ObjectRun(WorldFrame& frame, std::size_t object, StepEvents& events)
-        : frame_(frame), object_(object), events_(events)
+    ObjectRun(WorldFrame& frame, const BoardMesh& mesh, std::size_t object, StepEvents& events)
+        : frame_(frame), mesh_(mesh), object_(object), events_(events)
     {
     }
 
-    void respawnHere() override
+    bool respawnHere() override
     {
+        if (!mesh_.respawnPosition(mesh_.objects()[object_]->seat().center))
+            return false;
         frame_.respawnObject = object_;
+        return true;
     }
     void captureCheckpoint() override
     {
@@ -78,6 +83,7 @@ class BoardSimulation::ObjectRun final : public RunControl
 
   private:
     WorldFrame& frame_;
+    const BoardMesh& mesh_;
     std::size_t object_;
     StepEvents& events_;
 };
@@ -90,44 +96,58 @@ BoardSimulation::BoardSimulation(LevelDefinition level)
 void BoardSimulation::reset(LevelDefinition level)
 {
     validateLevel(level);
-    const glm::vec2 limits = level.halfSize - ballRadius;
-    level.spawn = glm::clamp(level.spawn, -limits, limits);
     validatePlacement(level);
-    if (!mesh_ || !mesh_->matches(level, level.terrain))
-        mesh_ = std::make_shared<const BoardMesh>(level);
-    level_ = level;
-    frame_ = {};
-    start_ = startPlace(level_);
-    frame_.objects.resize(level_.objects.size());
-    heldObjects_.clear();
+    auto mesh = mesh_;
+    if (!mesh || !mesh->matches(level.layout, level.physics.terrain))
+        mesh = std::make_shared<const BoardMesh>(level);
+    // Even at the top of the standard hop the ball centre remains below the wall top.
+    if (mesh->wallClearance() < 2.5f * ballRadius)
+        throw BoardError("The walls are too low above the terrain for a hop");
+
+    WorldFrame frame;
+    const auto& objects = mesh->objects();
+    frame.objects.resize(objects.size());
+    std::vector<HeldObject> heldObjects;
     StepEvents events; // Nothing is reported before the first step.
-    for (std::size_t i = 0; i < level_.objects.size(); ++i)
+    for (std::size_t i = 0; i < objects.size(); ++i)
     {
-        const auto& object = *level_.objects[i];
-        ObjectRun run(frame_, i, events);
+        const auto& object = *objects[i];
+        ObjectRun run(frame, *mesh, i, events);
         object.onRunStart(run);
         if (const auto rule = object.holdRule())
-            heldObjects_.push_back({i, rule->zone, HoldTrigger(rule->ticks)});
+            heldObjects.push_back({i, rule->zone, HoldTrigger(rule->ticks)});
     }
-    spawnBall();
+    const auto start = startPlace(level.layout);
+    const auto p = frame.respawnObject ? objects[*frame.respawnObject]->seat().center : level.layout.spawn;
+    const auto spawn = mesh->respawnPosition(p);
+    if (!spawn)
+        throw BoardError("The board has no safe respawn position");
+
+    // Publish only once the geometry and initial run are valid.
+    mesh_ = std::move(mesh);
+    level_ = std::move(level);
+    frame_ = std::move(frame);
+    heldObjects_ = std::move(heldObjects);
+    start_ = start;
+    spawnBall(*spawn);
 }
 
-void BoardSimulation::spawnBall()
+void BoardSimulation::spawnBall(glm::vec3 position)
 {
-    const glm::vec2 spawn =
-        frame_.respawnObject ? level_.objects[*frame_.respawnObject]->seat().center : level_.spawn;
     frame_.ball = {};
-    frame_.ball.position = glm::vec3(spawn, mesh_->floorHeight(spawn) + ballRadius);
+    frame_.ball.position = position;
     frame_.riseAboveSupport = 0;
-    lastSupportZ_ = frame_.ball.position.z;
-    frame_.floorContact = FloorContact{mesh_->materialAt(BoardSurface::Floor, glm::vec3(spawn, 0)), 0, spawn};
+    lastSupportZ_ = position.z;
+    const auto material = mesh_->materialAt(BoardSurface::Floor, position);
+    frame_.floorContact = FloorContact{material, 0, glm::vec2(position)};
     updateTrail(frame_.floorContact);
+    refreshOccupancy();
 }
 
 void BoardSimulation::restartWithPhysics(const PhysicsSettings& settings)
 {
     auto candidate = level_;
-    candidate.setPhysicsSettings(settings);
+    candidate.physics = settings;
     reset(candidate);
 }
 
@@ -154,7 +174,8 @@ StepEvents BoardSimulation::step(const StepInput& input)
     const glm::vec3 previous = frame_.ball.position;
     // The rate follows the time that has passed before this step.
     const float playback = frame_.fall ? fallPlayback(frame_.tick - 1 - frame_.fall->startTick) : 1.f;
-    const auto contacts = advanceBall(*mesh_, level_.ball, frame_.ball, acceleration, stepSeconds * playback);
+    const auto contacts =
+        advanceBall(*mesh_, level_.physics.ball, frame_.ball, acceleration, stepSeconds * playback);
     frame_.floorContact = contacts.floor;
     updateRunStart();
     updateSupport();
@@ -168,7 +189,8 @@ StepEvents BoardSimulation::step(const StepInput& input)
     if (!frame_.fall && contacts.landing)
         events.add(BallLanded());
     updateTrail(contacts.floor, contacts.landing);
-    updateObjects(events);
+    refreshOccupancy();
+    advanceObjectTriggers(events);
     return events;
 }
 
@@ -215,25 +237,34 @@ bool BoardSimulation::advanceFall(StepEvents& events)
 {
     if (frame_.tick - frame_.fall->startTick < lossPresentationTicks)
         return false;
+    const auto p =
+        frame_.respawnObject ? mesh_->objects()[*frame_.respawnObject]->seat().center : level_.layout.spawn;
+    const auto position = mesh_->respawnPosition(p);
+    if (!position)
+        throw BoardError("The active respawn position is no longer safe");
     frame_.fall.reset();
-    spawnBall();
+    spawnBall(*position);
     ++frame_.respawns;
     events.add(BallRespawned());
     return true;
 }
 
-void BoardSimulation::updateObjects(StepEvents& events)
+void BoardSimulation::refreshOccupancy()
 {
-    for (std::size_t i = 0; i < level_.objects.size(); ++i)
-    {
-        const auto& seat = level_.objects[i]->seat();
-        frame_.objects[i].occupied = ballInZone({seat.center, seat.radius}, frame_);
-    }
+    const auto& objects = mesh_->objects();
+    for (std::size_t i = 0; i < objects.size(); ++i)
+        frame_.objects[i].occupied =
+            frame_.floorContact && !frame_.fall && objects[i]->occupies(glm::vec2(frame_.ball.position));
+}
+
+void BoardSimulation::advanceObjectTriggers(StepEvents& events)
+{
+    const auto& objects = mesh_->objects();
     for (auto& held : heldObjects_)
         if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
         {
-            ObjectRun run(frame_, held.index, events);
-            level_.objects[held.index]->onHold(run);
+            ObjectRun run(frame_, *mesh_, held.index, events);
+            objects[held.index]->onHold(run);
         }
     for (const auto& held : heldObjects_)
         frame_.objects[held.index].hold = frame_.respawnObject == held.index ? 0.f : held.trigger.progress();

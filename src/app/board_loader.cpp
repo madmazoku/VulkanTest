@@ -2,6 +2,7 @@
 #include "level/board_error.h"
 #include <SDL3/SDL_log.h>
 #include <chrono>
+#include <stdexcept>
 #include <utility>
 
 namespace vt
@@ -40,14 +41,22 @@ LoadedBoard buildBoard(BoardSimulation simulation, const PhysicsSettings& settin
         simulation.restartWithPhysics(settings);
     LoadedBoard result{std::move(simulation), std::nullopt};
     if (result.simulation.mesh() != previousMesh)
-        result.drawing.emplace(result.simulation.mesh());
+        result.presentation.emplace(result.simulation.mesh());
     return result;
 }
 } // namespace
 
+BoardPresentation::BoardPresentation(std::shared_ptr<const BoardMesh> mesh, bool wallsBlockView)
+    : drawing_(mesh),
+      visibility_(wallsBlockView ? VisibilitySystem(*mesh) : VisibilitySystem(mesh->halfSize(), {}))
+{
+}
+
 void BoardLoader::start(BoardSimulation current, const PhysicsSettings& settings,
                         std::optional<std::uint32_t> seed)
 {
+    if (loading())
+        throw std::logic_error("Take the pending board before starting another build");
     pending_ = std::async(std::launch::async, [current = std::move(current), settings, seed]() mutable
                           { return buildBoard(std::move(current), settings, seed); });
 }

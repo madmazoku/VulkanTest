@@ -29,19 +29,34 @@ DeviceMotionInput::DeviceMotionInput()
 {
     followScreen();
     motion_.deviceInfo().name = "Device motion sensors";
-    scan();
 }
 
 DeviceMotionInput::~DeviceMotionInput()
 {
+    deactivate();
+}
+
+bool DeviceMotionInput::activate()
+{
+    if (!acceleration_)
+        scan();
+    return acceleration_ != nullptr;
+}
+
+void DeviceMotionInput::deactivate()
+{
     if (acceleration_)
     {
         SDL_CloseSensor(acceleration_);
+        acceleration_ = nullptr;
     }
     if (gyro_)
     {
         SDL_CloseSensor(gyro_);
+        gyro_ = nullptr;
     }
+    motion_.deviceInfo().hasAccel = false;
+    motion_.deviceInfo().hasGyro = false;
 }
 
 void DeviceMotionInput::scan()
@@ -112,6 +127,11 @@ InputFrame DeviceMotionInput::getFrame(const InputUpdate& update)
     motion_.update(update.deltaSeconds, SDL_GetTicksNS());
     motion_.applyMotion(frame, update.maxAngleDegrees);
     return frame;
+}
+
+void DeviceMotionInput::discardPending()
+{
+    motion_.discardPending();
 }
 
 void DeviceMotionInput::calibrate()

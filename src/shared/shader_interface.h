@@ -1,7 +1,9 @@
 #ifndef VULKANTEST_SHADER_INTERFACE_H
 #define VULKANTEST_SHADER_INTERFACE_H
 
-// Included by both C++ and GLSL. Holds every constant and block layout that the two must agree on.
+// Included by both C++ and GLSL. Holds GPU constants and buffer layouts.
+#include "altar_colors.h"
+#include "board_constants.h"
 // Keep vec3, vec4, mat4 and structure members on 16-byte offsets and vec2 members on 8-byte offsets:
 // C++ does not insert the GLSL padding.
 #ifdef __cplusplus
@@ -26,18 +28,6 @@ using uint = std::uint32_t;
 #define SHARED_CONST const
 #endif
 
-// The ball never changes its size. In metres, like every length on the board.
-SHARED_CONST float ballRadius = 0.40f;
-
-// Board surfaces in drawing order. The values index BoardSurface.
-SHARED_CONST int surfaceFloor = 0;
-SHARED_CONST int surfaceFrame = 1;
-SHARED_CONST int surfaceHole = 2;
-SHARED_CONST int surfaceLava = 3;
-SHARED_CONST int surfaceInnerWall = 4;
-SHARED_CONST int surfaceWallTop = 5;
-SHARED_CONST int surfaceCount = 6;
-
 // Shading modes in DrawData::mode.
 SHARED_CONST int drawBeacon = 0;
 SHARED_CONST int drawSurface = 1; // DrawData::surface selects the board surface.
@@ -45,28 +35,10 @@ SHARED_CONST int drawFootball = 2;
 SHARED_CONST int drawLavaGlow = 3;
 SHARED_CONST int drawSky = 4;
 
-// Covers of the materials. The values index FloorCover.
-SHARED_CONST int coverPlain = 0; // One color.
-SHARED_CONST int coverLawn = 1;
-SHARED_CONST int coverGravel = 2;
-
-// Places of the altars in SceneData::altars. Checkpoint i takes firstCheckpointSite + i.
-SHARED_CONST int startSite = 0;
-SHARED_CONST int goalSite = 1;
-SHARED_CONST int firstCheckpointSite = 2;
-SHARED_CONST int altarSiteCount = 4;
-
-SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
-SHARED_CONST int lavaLightSide = 16;     // Tiles of the pit light grid along each axis.
-SHARED_CONST int trailCapacity = 32;
-SHARED_CONST int trailBlock = 8; // Trail segments under one bounding box.
+SHARED_CONST int lavaLightSide = 16; // Tiles of the pit light grid along each axis.
+SHARED_CONST int trailBlock = 8;     // Trail segments under one bounding box.
 SHARED_CONST int ballLightSlices = 4;
 
-// The visibility mask keeps the age of a memory in 8 bits. The largest age means unexplored or forgotten.
-SHARED_CONST int fogStepsPerHalfLife = 32;
-SHARED_CONST int fogExpiredAge = 255;
-
-#include "altar_shape.h"
 #include "texture_layers.h"
 
 // Descriptor bindings of the board shaders.
@@ -92,6 +64,9 @@ SHARED_CONST int presentBloomBinding = 3;
 // The only image read by a blur or bloom pass.
 SHARED_CONST int sourceBinding = 0;
 
+SHARED_CONST int runeGlyphsPerWord = 6;
+SHARED_CONST int runeBitsPerGlyph = 5;
+
 // Placement and state of one altar. Its carved shape is baked, see altar_shape.h.
 struct AltarData
 {
@@ -111,7 +86,8 @@ struct MaterialLook
     vec3 color; // Linear. The color of a plain cover or the tint of gravel.
     int cover;  // One of the cover constants.
     float coarseness;
-    float reserved[3];
+    int solidFinish; // One of the solid material profiles.
+    vec2 reserved1;
 };
 
 // How to read the visibility mask. Distances are in metres.
@@ -209,8 +185,8 @@ struct SceneData
     vec2 framebufferSize;
 
     // Ball.
-    vec3 ballCenter;  // In board space.
-    float ballRadius; // The constant, or zero to disable the shadow and reflections of the ball.
+    vec3 ballCenter; // In board space.
+    int ballVisible; // Flag: the ball casts a shadow and reflects light.
     vec3 ballColor;
     int ballPanels; // Flag: football panels.
     float ballRoughness;
@@ -230,9 +206,10 @@ struct DrawData
 {
     mat4 model;
     vec4 color;
-    int mode;    // One of the draw constants.
-    int surface; // One of the surface constants, only for drawSurface.
-    vec2 reserved;
+    int mode;       // One of the draw constants.
+    int surface;    // One of the surface constants, only for drawSurface.
+    float progress; // Capture fraction [0..1] for drawBeacon.
+    int material;   // Material table index for drawSurface.
 };
 
 struct HeatData
@@ -278,16 +255,25 @@ VT_ALIGNED(SceneData, lightDirection);
 VT_ALIGNED(SceneData, eye);
 VT_ALIGNED(SceneData, roomUp);
 VT_ALIGNED(SceneData, boardSize);
+VT_ALIGNED(SceneData, cupRadius);
+VT_ALIGNED(SceneData, wallHeight);
+VT_ALIGNED(SceneData, materialMapSize);
 VT_ALIGNED(SceneData, altars);
 VT_ALIGNED(SceneData, sight);
 VT_ALIGNED(SceneData, lavaImpact);
 VT_ALIGNED(SceneData, skyOffset);
+VT_ALIGNED(SceneData, cloudDrift);
+VT_ALIGNED(SceneData, meteorDirection);
 VT_ALIGNED(SceneData, ballCenter);
 VT_ALIGNED(SceneData, ballColor);
 VT_ALIGNED(SceneData, ballRoughness);
 VT_ALIGNED(SceneData, boardToBall);
+VT_ALIGNED(SceneData, trailCount);
 VT_ALIGNED(SceneData, trailBounds);
 VT_ALIGNED(SceneData, trailPoints);
+static_assert(offsetof(SceneData, meteorHead) % 8 == 0 && offsetof(SceneData, ballLightSize) % 8 == 0 &&
+              offsetof(DrawData, progress) == 88 && offsetof(DrawData, material) == 92 &&
+              offsetof(MaterialLook, solidFinish) == 20);
 VT_ALIGNED(HeatData, sight);
 VT_ALIGNED(HeatData, mouth);
 VT_ALIGNED(HeatData, rise);

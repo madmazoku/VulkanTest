@@ -1,6 +1,6 @@
 #pragma once
 
-#include "shared/shader_interface.h"
+#include "shared/board_constants.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -9,7 +9,7 @@
 namespace vt
 {
 inline constexpr std::size_t elderFutharkCount = 24;
-inline constexpr std::size_t altarRuneSlots = 12;
+inline constexpr std::size_t altarRuneSlots = gpu::runeSlotCount;
 using AltarRunePhrase = std::array<std::uint8_t, altarRuneSlots>;
 using AltarRunePhrases = std::array<AltarRunePhrase, gpu::altarSiteCount>;
 

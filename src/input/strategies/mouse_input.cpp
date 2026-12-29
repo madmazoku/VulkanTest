@@ -1,6 +1,6 @@
 #include "input/strategies/mouse_input.h"
 #include <SDL3/SDL.h>
-#include <algorithm>
+#include <glm/common.hpp>
 
 namespace vt
 {
@@ -13,8 +13,8 @@ void MouseInput::onEvent(const SDL_Event& event)
     }
     if (event.type == SDL_EVENT_MOUSE_MOTION && (event.motion.state & SDL_BUTTON_RMASK))
     {
-        pendingX_ += event.motion.xrel / 250.0f;
-        pendingY_ -= event.motion.yrel / 250.0f;
+        constexpr float pixelsToFullTilt = 250.f;
+        pendingTilt_ += glm::vec2(event.motion.xrel, -event.motion.yrel) / pixelsToFullTilt;
     }
     if (event.type == SDL_EVENT_MOUSE_WHEEL)
     {
@@ -28,7 +28,8 @@ void MouseInput::onEvent(const SDL_Event& event)
 void MouseInput::discardPending()
 {
     pendingHop_ = false;
-    pendingX_ = pendingY_ = wheel_ = 0;
+    pendingTilt_ = {};
+    wheel_ = 0;
 }
 
 InputFrame MouseInput::getFrame(const InputUpdate& update)
@@ -38,8 +39,7 @@ InputFrame MouseInput::getFrame(const InputUpdate& update)
     frame.available = true;
     if (update.context.focused && (!update.context.captureMouse || update.context.allowMouseDrag))
     {
-        tiltX_ = std::clamp(tiltX_ + pendingX_, -1.0f, 1.0f);
-        tiltY_ = std::clamp(tiltY_ + pendingY_, -1.0f, 1.0f);
+        tilt_ = glm::clamp(tilt_ + pendingTilt_, -1.f, 1.f);
     }
     if (update.context.focused && !update.context.captureMouse)
     {
@@ -47,15 +47,15 @@ InputFrame MouseInput::getFrame(const InputUpdate& update)
         frame.presses[actionIndex(Action::Hop)] = pendingHop_;
     }
     pendingHop_ = false;
-    frame.tiltX = tiltX_;
-    frame.tiltY = tiltY_;
-    pendingX_ = pendingY_ = wheel_ = 0;
+    frame.tilt = tilt_;
+    pendingTilt_ = {};
+    wheel_ = 0;
     return frame;
 }
 
 void MouseInput::calibrate()
 {
-    tiltX_ = tiltY_ = pendingX_ = pendingY_ = 0;
+    tilt_ = pendingTilt_ = {};
 }
 
 } // namespace vt

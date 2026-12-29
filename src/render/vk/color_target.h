@@ -1,17 +1,18 @@
 #pragma once
 
+#include "render/vk/render_pass.h"
 #include "render/vk/resources.h"
 #include <utility>
 
 namespace vt::boardvk
 {
 // Filterable color attachment sampled by the board after a graphics pass.
-// begin() starts the pass and sets the viewport to the whole image.
 class ColorTarget
 {
   public:
-    ColorTarget(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkFormat format,
-                VkAttachmentLoadOp load, VkSamplerAddressMode address);
+    // LOAD_OP_CLEAR clears to zero.
+    ColorTarget(const GraphicsDevice& gpu, VkExtent2D extent, VkFormat format, VkAttachmentLoadOp load,
+                VkSamplerAddressMode address);
     ColorTarget(ColorTarget&&) noexcept = default;
     ColorTarget& operator=(ColorTarget&& other) noexcept
     {
@@ -26,7 +27,7 @@ class ColorTarget
         }
         return *this;
     }
-    void begin(VkCommandBuffer commands) const;
+    [[nodiscard]] ScopedRenderPass begin(VkCommandBuffer commands) const;
     VkDescriptorImageInfo descriptor() const
     {
         return {sampler_, image_.view(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};

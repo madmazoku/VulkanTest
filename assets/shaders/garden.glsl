@@ -1,11 +1,7 @@
-// See src/shared/texture_layers.h for the layers.
-layout(set = 0, binding = gardenBinding) uniform sampler2DArray garden;
+// See src/shared/texture_layers.h and src/shared/shader_interface.h for layouts.
 
-// Shared layouts live in src/shared/shader_interface.h.
-layout(std430, set = 0, binding = gardenGridBinding) readonly buffer GardenGrid {
-    GardenHeader header;
-    GardenGroup groups[];
-} gardenGrid;
+// The coarseness of a ground material, from 0 to 1, as a roughness for the highlights.
+float groundRoughness(float coarseness) { return mix(0.52, 0.91, coarseness); }
 
 const mat2 patchTurn = mat2(0.8, 0.6, -0.6, 0.8);
 
@@ -98,7 +94,7 @@ SurfacePaint gardenPaint(vec2 point, float edge, mat2 grad, bool detail,
         float luminance = dot(paint.color, vec3(0.21, 0.72, 0.07));
         paint.color = mix(paint.color, luminance * vec3(1.05, 0.79, 0.51), 0.78 * coarseness) *
             (1.0 - 0.44 * coarseness);
-        paint.roughness = mix(0.52, 0.91, coarseness);
+        paint.roughness = groundRoughness(coarseness);
         paint.lawn = 1.0;
     }
     if (edge > -1.0 || keepStone) {
@@ -118,7 +114,9 @@ SurfacePaint gardenPaint(vec2 point, float edge, mat2 grad, bool detail,
                 slope = relief.rg * 255.0 - 128.0;
             } else {
                 // Expose bare earth without the rejected stone's outline or highlight.
-                stones = vec4(vec3(50, 31, 18) * (relief.a / 128.0), 0.0);
+                // Alpha stores round(128 * tone) in UNORM, so recover tone explicitly.
+                float soilTone = relief.a * (255.0 / 128.0);
+                stones = vec4((vec3(50, 31, 18) / 255.0) * soilTone, 0.0);
                 slope = soilSlope;
             }
             slope = transpose(patchTurn) * slope / 104.0;
@@ -128,7 +126,7 @@ SurfacePaint gardenPaint(vec2 point, float edge, mat2 grad, bool detail,
         }
         float coarseness = gravel.coarseness;
         // The glass is a smoother dielectric under the same light and shadows.
-        float roughness = mix(mix(0.52, 0.91, coarseness), mix(0.26, 0.39, coarseness), stones.a);
+        float roughness = mix(groundRoughness(coarseness), mix(0.26, 0.39, coarseness), stones.a);
         paint.roughness = mix(paint.roughness, roughness, weight);
         paint.color = mix(paint.color, stones.rgb * (1.13 - 0.30 * coarseness), weight);
         paint.slope = mix(paint.slope, slope * mix(0.43, 1.28, coarseness), weight);

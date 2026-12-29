@@ -26,7 +26,8 @@ class BoardSimulation
   public:
     static constexpr unsigned ticksPerSecond = boardTicksPerSecond;
     static constexpr float stepSeconds = 1.0f / ticksPerSecond;
-    static constexpr unsigned lossPresentationTicks = 72; // From reaching the lava to the respawn.
+    // From reaching the lava to the respawn, 0.6 seconds.
+    static constexpr unsigned lossPresentationTicks = 6 * ticksPerSecond / 10;
 
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
@@ -62,7 +63,7 @@ class BoardSimulation
     };
 
     // Puts a new ball at the current respawn point.
-    void spawnBall();
+    void spawnBall(glm::vec3 position);
     void updateRunStart();
     void updateSupport();
     void updateTrail(const std::optional<FloorContact>& support,
@@ -70,7 +71,8 @@ class BoardSimulation
     void detectLavaContact(glm::vec3 previous, StepEvents& events);
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);
-    void updateObjects(StepEvents& events);
+    void refreshOccupancy();
+    void advanceObjectTriggers(StepEvents& events);
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;

@@ -1,5 +1,65 @@
 # Changelog
 
+## [0.20.0] - Unreleased (AI-20)
+
+- End Vulkan render passes automatically with `boardvk::ScopedRenderPass` and use hardware `VK_ATTACHMENT_LOAD_OP_CLEAR` for `ContactMap` through `boardvk::ColorTarget`.
+- Split `BoardRenderer`: `LevelBuffer` holds one level in video memory, `ShapeBuffer` the shared shapes. Render passes, barriers and format checks go through common helpers, and the renderer passes one `GraphicsDevice` instead of a pair of handles.
+- Describe every scene of `--renderer-checks` in one record of `src/app/check_scenes.cpp` without changing frame numbering or captures. Error messages name the scene.
+- Consolidate board descriptor bindings into `assets/shaders/board_bindings.glsl` (keeping `push_constant DrawData` out of `ball_light.frag`) and pass carving normal/view vectors explicitly into `carvingHit()`.
+- Narrow `startPlace()` and `validateWalls()` to take `const LevelLayout&`.
+- Compose `LevelDefinition` from `LevelLayout layout` and `PhysicsSettings physics` instead of multiple inheritance, enabling defaulted `operator==`, and narrow `makeBoardCamera()`, `makeShadowProjection()` and `boardGlassHeight()` to take `const LevelLayout&` and `const TerrainSettings&`.
+- Build both `windows-debug` and `windows-release` in parallel on pull requests in CI.
+- Remove **Show sight outline** and **Lava heat haze** from the menu together with `--show-visibility` and `--no-heat-haze`. The haze is always on.
+- Let every board object describe the floor it covers. Placement checks and floor materials read the same parts, and altars get a stone material of their own. Rolling over them feels the same, but the stone no longer records a grass trail.
+- Try the inputs of **Auto** in one order: a controller whose motion sensors fail falls back to a stick, then to the next source. Names, hints and bindings of the inputs come from one table.
+- Identify simulation events by their class only.
+- Play the renderer checks in a frame of their own, so neither the menu nor a controller can disturb a scene.
+- Build the renderer and the interface as libraries of their own. Split the drawing data of the board into plants, lava light and vertices.
+- Name the wall, object or pit in every error of a level that does not fit together.
+- Print the expected and the actual value when a comparison in a check fails.
+- Run CI on pull requests only. A merged branch contains the current `master`, so the second run after the merge repeated the first one.
+- Keep all altar colors in `src/shared/altar_colors.h` and the differences between the three designs in one shader function.
+- Remove `LevelDefinition` from `FrameScene` (reading mesh terrain, size and objects through `BoardMesh`), guard `world.objects` lookups with `objectStateIn()`, and pass beacon capture progress explicitly via `DrawData::progress`.
+- Fix `gravelReliefLayer` and `gravelPlacementLayer` documentation in `src/shared/texture_layers.h`, make the bare-soil tone recovery explicit in `assets/shaders/garden.glsl`, validate `seat.radius`/`seat.rim`/`part.area` finiteness and bounds, keep `BoardObject::outerRadius()` covering all parts, use `FloorArea` in `HoldZone`, and check `BoardObject::occupies()` for grounded occupancy.
+- Make `DeviceMotionInput` open/close sensors in `activate()`/`deactivate()`, present even if frame capture fails to save, reset `loadingFrames_` and retry transient swapchain rebuilds in `--renderer-checks`, add `-B` to repository Python commands, and cover `makeSceneData()` in `RenderChecks`.
+
+- Use common floor footprints for placement and plants, and include ordinary object parts in the material map.
+- Drop queued IMU data during loading and other interruptions, try all motion controllers in priority order, and clamp tilt settings.
+- Validate altar dimensions and shape ranges, refresh occupancy on spawn, and fall back to the prototype after a failed first load.
+- Share visual altar state between runes and beacons, type menu commands and frame outcomes, and use the same version metadata in all packagers.
+- Separate general 2D geometry, texture bakers and independent test scenarios.
+- Close the slits that some mazes had where four rooms almost meet in a point.
+- Press the game buttons with any finger, not only the first one on the screen. **Hop** answers at once.
+- Open the menu when the active gamepad is disconnected.
+- Keep one copy of the game on Android when it is started again from another place.
+- Scale the interface once on Wayland displays with a scale factor.
+- Avoid out-of-bounds lookup in `forgetSpeeds`, validate board size/start against the frame fillet without mutating `level.layout.spawn`, reject `SeatShape` depths that reach into the lava, and replace cross-frame `string_view` HUD button IDs with `HudButtonId`.
+- Filter synthetic `SDL_TOUCH_MOUSEID` down/up/motion events while the menu is closed, keep `Escape` closing the menu when a widget captures keyboard input, try all matching devices on `selectSource({kind, 0})`, track `BoardMesh::firstWallVertex()` explicitly, and print `.z`/`.w` components in `expectEqual`.
+- Guard `heatBounds()`/`scissorFor()` against `NaN`/negative extents, restrict `cupMosaic` to `goalSite`, push 2D axis to `ContactMap` blur, read objects from `mesh_->objects()` in `BoardSimulation`, move `ImGui::Render()` into `InterfaceRenderer::endFrame()`, dispatch `applyBoardCommands` with `std::visit`, split `board.frag` per surface, and decompose `CrownField`.
+- Reject pits and objects under the rounded foot of the frame.
+- Read the board materials from a uniform buffer. The board shader now stays within the four storage buffers that Vulkan guarantees.
+- Build the native Release code of Android on pull requests.
+- Report launch options that exclude each other instead of ignoring some of them.
+- Draw the start, the goal and the checkpoints by rules of their own instead of telling them apart by number.
+- Derive the durations of captures and losses from the simulation rate.
+- Check the game buttons, the open menu and the packed grass trail.
+- Describe the start, the goal and the checkpoints in shader files of their own, made of common parts.
+- Describe the granite of the frame and the fieldstone of the walls with one structure each.
+- Validate the hold rule, the seat, the parts and the place of an object in functions of their own.
+- Move the sky, the shadow projection and the zoom of the board into modules of their own.
+- Keep the saved measurements of the generated boards independent of where flowers grow.
+- Share the reach of the light reflected by the floor between the camera and the shaders.
+- Clear both input and simulation queues whenever play is interrupted, so a queued hop cannot survive a pause.
+- Read the same baked altar outline in physics and shaders. Gaps between the slab and arrows retain the ground material; the goal mosaic and its physical braking area share one radius.
+- Enclose the full altar artwork in its inner floor mesh, with the apron outside every arrow. Ground material remains visible between the stones.
+- Remove the universal platform lift. The object alone supplies its shape, and the apron blends the fitted ground plane with a bounded gradient.
+- Reject unsafe respawn requests and insufficient wall clearance, measure the finished floor height range, and publish only valid initial runs.
+- Share source selection and separate gamepad and Android haptic outputs. Back off after a rejected rumble command and reopen the Android vibrator when needed.
+- Validate desktop package versions against metadata copied after a successful link.
+- Reject non-manifold mesh edges and broken wall outlines, and build each board presentation and visibility cache from the same geometry before adoption.
+- Separate the owner, geometric surface, material and optical profile of solid faces. Group the main draw by surface and material while retaining larger geometry-only ranges.
+- Rank Vulkan devices only after negotiating the required image formats, shader limits and presentation support.
+
 ## [0.19.0] - Unreleased (AI-19)
 
 - Keep the vertices of the board in video memory. On a desktop graphics card the shadow pass of a large board no longer reads them over the bus.

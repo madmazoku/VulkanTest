@@ -9,6 +9,8 @@ namespace vt
 namespace
 {
 constexpr float standardGravity = 9.80665f;
+// Shoves below the first value are noise and count in full from the second (m/s^2).
+constexpr float shoveNoise = .18f, fullShove = .45f;
 
 bool finite(const Vec3& value)
 {
@@ -125,9 +127,9 @@ Vec3 MotionEstimator::linearAcceleration(Vec3 reading) const
     // SDL reports +1 g at rest. The residual is the acceleration of the device in its own axes.
     const Vec3 delta = reading - standardGravity * gravity_;
     const float strength = glm::length(delta);
-    if (!ready_ || !std::isfinite(strength) || strength <= .18f)
+    if (!ready_ || !std::isfinite(strength) || strength <= shoveNoise)
         return {};
-    const float gain = glm::smoothstep(.18f, .45f, strength);
+    const float gain = glm::smoothstep(shoveNoise, fullShove, strength);
     // Use the same calibrated board axes as tilt. A level pad often measures +g on Y,
     // while a face-up phone measures it on Z.
     const Vec3 board{glm::dot(delta, right_), glm::dot(delta, up_), glm::dot(delta, neutral_)};

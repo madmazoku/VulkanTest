@@ -19,6 +19,7 @@ TOKEN_RULES = [
 # Folders of src/ that each folder may include. See docs/structure.md.
 WORLD = {"level", "board", "play", "view"}
 MODULES = {
+    "shared": set(),
     "level": set(),
     "board": {"level"},
     "play": {"level", "board"},

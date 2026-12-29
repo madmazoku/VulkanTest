@@ -1,5 +1,7 @@
+#include "board/mesh.h"
 #include "camera_projection.h"
 #include "play/simulation.h"
+#include "view/sky_motion.h"
 #include "view_checks.h"
 #include <cmath>
 #include <glm/geometric.hpp>
@@ -53,13 +55,13 @@ void skyChecks()
             expect(std::abs(prev - sky.meteorLight) < .1f, "meteor fades in and out without popping");
             prev = sky.meteorLight;
         }
-        expect(count == 8, "one meteor per interval, regardless of aspect");
+        expectEqual(count, 8, "one meteor per interval, regardless of aspect");
     }
 }
 
 void convectionChecks()
 {
-    LevelDefinition level;
+    const BoardMesh mesh{LevelDefinition{}};
     WorldFrame world;
     world.ball.position = {0, 0, ballRadius};
     const glm::vec3 mouth{.42f, -.81f, .17f};
@@ -68,14 +70,14 @@ void convectionChecks()
     {
         world.tiltRadians = tilt;
         const auto column = makeHeatColumn(tilt);
-        const auto tilted = makeBoardCamera(1, level, world, {});
+        const auto tilted = makeBoardCamera(1, mesh, world, {});
         const auto roomRise = glm::mat3(tilted.board) * column.rise;
         expect(glm::distance(roomRise, glm::vec3(0, 0, 1.2f)) < .0001f,
                "air rises vertically in the room even on a tilted board");
         for (const auto mode : {CameraMode::TiltBoard, CameraMode::BehindGlass})
             for (float aspect : {.45f, 2.4f})
             {
-                const auto view = makeBoardCamera(aspect, level, world, {mode, 1.9f, {-.35f, .25f}});
+                const auto view = makeBoardCamera(aspect, mesh, world, {mode, 1.9f, {-.35f, .25f}});
                 const auto matrix = view.viewProjection * view.board;
                 const auto bounds = heatBounds(matrix, mouth, radius, column);
                 const glm::mat4 inverse = glm::inverse(glm::dmat4(matrix));
@@ -96,8 +98,8 @@ void convectionChecks()
             }
     }
     world.tiltRadians = {};
-    const auto view = makeBoardCamera(1, level, world, {});
+    const auto view = makeBoardCamera(1, mesh, world, {});
     const auto bounds = heatBounds(view.viewProjection, {30, 0, 0}, radius, makeHeatColumn({}));
-    expect(bounds.x == bounds.z, "an offscreen heat column needs no pixels");
+    expectEqual(bounds.x, bounds.z, "an offscreen heat column needs no pixels");
 }
 } // namespace vt::checks

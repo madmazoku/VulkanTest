@@ -1,6 +1,7 @@
 #include "input/motion_state.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
 #include <numbers>
 #include <utility>
 
@@ -8,8 +9,24 @@ namespace vt
 {
 namespace
 {
-constexpr std::uint64_t maxSampleAgeNs = 500'000'000;
+constexpr std::uint64_t operator""_ms(unsigned long long milliseconds)
+{
+    return milliseconds * 1'000'000;
 }
+
+constexpr std::uint64_t maxSampleAgeNs = 500_ms;
+constexpr float maxShoveAgeSeconds = .060f; // Shorter: the last tilt outlives the last shove.
+
+// The hop gesture: the hand pushes the device up and brakes. Accelerations in m/s^2, speeds in m/s.
+constexpr float pushAcceleration = 1.5f;
+constexpr float brakeAcceleration = -1.2f;
+constexpr float minPushSpeed = .085f;
+constexpr std::uint64_t minPushNs = 15_ms;
+constexpr std::uint64_t maxPushNs = 250_ms;
+constexpr std::uint64_t maxSampleGapNs = 60_ms;
+constexpr std::uint64_t liftLifetimeNs = 80_ms; // An older hop is forgotten.
+constexpr float ballSpeedPerPushSpeed = 12.f;   // From the scale of the hand to that of the ball.
+} // namespace
 
 bool MotionState::Samples::add(const Vec3& value, std::uint64_t timestampNs)
 {
@@ -17,8 +34,10 @@ bool MotionState::Samples::add(const Vec3& value, std::uint64_t timestampNs)
     if (!timestampNs || timestampNs < lastValid || !std::isfinite(value.x) || !std::isfinite(value.y) ||
         !std::isfinite(value.z))
         return false;
-    if (count && timestampNs - pendingTimestamp >= maxSampleAgeNs)
+    if (count && timestampNs - firstTimestamp >= maxSampleGapNs)
         discard();
+    if (count == 0)
+        firstTimestamp = timestampNs;
     sum += glm::dvec3(value);
     ++count;
     pendingTimestamp = timestampNs;
@@ -38,7 +57,7 @@ void MotionState::Samples::discard()
 {
     sum = glm::dvec3(0);
     count = 0;
-    pendingTimestamp = 0;
+    firstTimestamp = pendingTimestamp = 0;
 }
 
 void MotionState::acceleration(const Vec3& value, std::uint64_t timestampNs)
@@ -48,13 +67,13 @@ void MotionState::acceleration(const Vec3& value, std::uint64_t timestampNs)
         return;
 
     // Keep the order of the push and brake even if SDL delivers both during one render frame.
-    constexpr std::uint64_t maxGap = 60'000'000, maxStroke = 250'000'000;
-    if (stroke_.start && (timestampNs - stroke_.last > maxGap || timestampNs - stroke_.start > maxStroke))
+    if (stroke_.start &&
+        (timestampNs - stroke_.last > maxSampleGapNs || timestampNs - stroke_.start > maxPushNs))
         stroke_ = {};
     const float z = estimator_.linearAcceleration(value).z;
     if (!stroke_.start)
     {
-        if (z >= 1.5f)
+        if (z >= pushAcceleration)
             stroke_ = {timestampNs, timestampNs, z, 0};
         return;
     }
@@ -63,12 +82,11 @@ void MotionState::acceleration(const Vec3& value, std::uint64_t timestampNs)
     stroke_.speed += .5f * (stroke_.lastUpward + upward) * seconds;
     stroke_.lastUpward = upward;
     stroke_.last = timestampNs;
-    if (z <= -1.2f)
+    if (z <= brakeAcceleration)
     {
-        // Map the hand's upward change in speed to the scale of the virtual ball.
-        if (stroke_.speed >= .085f && timestampNs - stroke_.start >= 15'000'000)
+        if (stroke_.speed >= minPushSpeed && timestampNs - stroke_.start >= minPushNs)
         {
-            pendingLift_ = 12.f * stroke_.speed;
+            pendingLift_ = ballSpeedPerPushSpeed * stroke_.speed;
             liftTime_ = timestampNs;
         }
         stroke_ = {};
@@ -96,7 +114,7 @@ void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
     const bool freshAcceleration = fresh(acceleration_.heldTimestamp);
     const bool freshGyro = fresh(gyro_.heldTimestamp);
 
-    if (elapsed(liftTime_) > 80'000'000)
+    if (elapsed(liftTime_) > liftLifetimeNs)
         pendingLift_ = 0;
     if (!freshAcceleration)
     {
@@ -108,6 +126,17 @@ void MotionState::update(float deltaSeconds, std::uint64_t nowNs)
                       deltaSeconds);
     diagnostics_.ready = freshAcceleration && estimator_.ready();
     diagnostics_.tilt = estimator_.tilt();
+}
+
+void MotionState::discardPending()
+{
+    acceleration_.discard();
+    gyro_.discard();
+    acceleration_.heldTimestamp = gyro_.heldTimestamp = 0;
+    stroke_ = {};
+    pendingLift_ = 0;
+    estimator_.loseGravity();
+    diagnostics_.ready = false;
 }
 
 void MotionState::calibrate()
@@ -139,8 +168,7 @@ void MotionState::applyMotion(InputFrame& frame, float maxAngleDegrees)
     applyMotionTilt(frame, diagnostics_, maxAngleDegrees);
     const float lift = std::exchange(pendingLift_, 0.f);
     frame.liftSpeed = frame.available ? lift : 0.f;
-    // Keep the last tilt longer than the last shove if the sensor stream pauses.
-    frame.boardAcceleration = frame.available && diagnostics_.accelAgeSeconds <= .060f
+    frame.boardAcceleration = frame.available && diagnostics_.accelAgeSeconds <= maxShoveAgeSeconds
                                   ? estimator_.linearAcceleration(diagnostics_.acceleration)
                                   : Vec3(0);
 }
@@ -156,10 +184,10 @@ void applyMotionTilt(InputFrame& frame, const MotionDiagnostics& motion, float m
     }
     frame.physicalTilt = motion.tilt;
     if (!std::isfinite(maxAngleDegrees))
-        maxAngleDegrees = 25;
-    const float range = std::max(maxAngleDegrees, 1.0f) * std::numbers::pi_v<float> / 180.0f;
-    frame.tiltX = std::clamp(motion.tilt.right / range, -1.0f, 1.0f);
-    frame.tiltY = std::clamp(motion.tilt.forward / range, -1.0f, 1.0f);
+        maxAngleDegrees = defaultTiltDegrees;
+    const float range =
+        std::clamp(maxAngleDegrees, minTiltDegrees, maxTiltDegrees) * std::numbers::pi_v<float> / 180.0f;
+    frame.tilt = glm::clamp(glm::vec2(motion.tilt.right, motion.tilt.forward) / range, -1.f, 1.f);
 }
 
 } // namespace vt

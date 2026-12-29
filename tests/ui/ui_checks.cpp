@@ -5,6 +5,7 @@ namespace
 using namespace vt::checks;
 constexpr Topic topics[] = {
     {"frame-timings", frameTimingChecks},
+    {"game-menu", gameMenuChecks},
     {"mouse-capture", uiInputChecks},
 };
 } // namespace

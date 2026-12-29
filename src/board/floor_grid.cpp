@@ -30,6 +30,33 @@ double turn(glm::vec2 a, glm::vec2 b, glm::vec2 c)
     return glm::determinant(glm::dmat2(glm::dvec2(b) - glm::dvec2(a), glm::dvec2(c) - glm::dvec2(a)));
 }
 
+struct EdgeTests
+{
+    double ab, bc, ca;
+    bool inside() const
+    {
+        return ab >= 0 && bc >= 0 && ca >= 0;
+    }
+};
+
+bool insideCircumcircle(const std::array<glm::vec2, 3>& triangle, glm::vec2 p, const EdgeTests& edges)
+{
+    const auto distSq = [&](glm::vec2 v)
+    {
+        const auto q = glm::dvec2(v) - glm::dvec2(p);
+        return glm::dot(q, q);
+    };
+    const auto [a, b, c] = triangle;
+    return edges.ab * distSq(c) + edges.bc * distSq(a) + edges.ca * distSq(b) > 0;
+}
+
+enum class EarQuality
+{
+    Rejected,
+    Allowed,
+    EmptyCircle
+};
+
 // Clip only inside the crossed triangle. Prefer empty circumcircles to avoid
 // leaving long, extremely narrow triangles between a chord and a grid corner.
 void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
@@ -37,7 +64,7 @@ void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
     while (points.size() >= 3)
     {
         std::size_t ear = points.size();
-        int best = -1;
+        EarQuality best = EarQuality::Rejected;
         for (std::size_t i = 0; i < points.size(); ++i)
         {
             const auto a = points[(i + points.size() - 1) % points.size()], b = points[i],
@@ -45,31 +72,26 @@ void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
             const auto area = turn(a, b, c);
             if (area <= 0)
                 continue;
-            int score = 1;
+            EarQuality score = EarQuality::EmptyCircle;
             for (auto p : points)
             {
                 if (p == a || p == b || p == c)
                     continue;
-                const double ab = turn(a, b, p), bc = turn(b, c, p), ca = turn(c, a, p);
-                if (ab >= 0 && bc >= 0 && ca >= 0)
+                const EdgeTests edges{turn(a, b, p), turn(b, c, p), turn(c, a, p)};
+                if (edges.inside())
                 {
-                    score = -1;
+                    score = EarQuality::Rejected;
                     break;
                 }
-                const auto d = [&](glm::vec2 v)
-                {
-                    const auto q = glm::dvec2(v) - glm::dvec2(p);
-                    return glm::dot(q, q);
-                };
-                if (ab * d(c) + bc * d(a) + ca * d(b) > 0)
-                    score = 0;
+                if (insideCircumcircle({a, b, c}, p, edges))
+                    score = EarQuality::Allowed;
             }
             if (score > best)
             {
                 ear = i;
                 best = score;
             }
-            if (best > 0)
+            if (best == EarQuality::EmptyCircle)
                 break;
         }
         if (ear == points.size())
@@ -80,28 +102,22 @@ void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
     }
 }
 
-void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
+// Parameter along the triangle perimeter in [0, 3): horizontal [0, 1), vertical [1, 2), diagonal [2, 3).
+double perimeterCoordinate(glm::vec2 p, glm::vec2 lo, glm::vec2 hi)
 {
-    auto& edges = cell.edges;
-    // Upper triangles start at the opposite corner. In both orientations
-    // the three edges run horizontally, vertically, then along the diagonal.
-    const std::array corners{lo, glm::vec2(hi.x, lo.y), hi};
-    if (edges.empty())
-    {
-        if (!cell.covered)
-            mesh.triangle(BoardSurface::Floor, {lo, 0}, {corners[1], 0}, {hi, 0});
-        return;
-    }
-    const auto along = [&](glm::vec2 p) -> double
-    {
-        const auto t = (glm::dvec2(p) - glm::dvec2(lo)) / (glm::dvec2(hi) - glm::dvec2(lo));
-        if (p.y == lo.y)
-            return t.x;
-        if (p.x == hi.x)
-            return 1 + t.y;
-        return 3 - t.x;
-    };
-    // Join each open cut to the next one on the triangle boundary.
+    const auto t = (glm::dvec2(p) - glm::dvec2(lo)) / (glm::dvec2(hi) - glm::dvec2(lo));
+    if (p.y == lo.y)
+        return t.x;
+    if (p.x == hi.x)
+        return 1 + t.y;
+    return 3 - t.x;
+}
+
+// Join each open cut endpoint to the next cut start along the triangle boundary.
+void closeCellLoops(std::vector<Segment2>& edges, const std::array<glm::vec2, 3>& corners, glm::vec2 lo,
+                    glm::vec2 hi)
+{
+    const auto along = [&](glm::vec2 p) { return perimeterCoordinate(p, lo, hi); };
     std::vector<glm::vec2> starts, ends;
     for (auto [a, b] : edges)
     {
@@ -127,6 +143,21 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
         }
         edges.push_back({p, target});
     }
+}
+
+void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
+{
+    auto& edges = cell.edges;
+    // Upper triangles start at the opposite corner. In both orientations
+    // the three edges run horizontally, vertically, then along the diagonal.
+    const std::array corners{lo, glm::vec2(hi.x, lo.y), hi};
+    if (edges.empty())
+    {
+        if (!cell.covered)
+            mesh.triangle(BoardSurface::Floor, {lo, 0}, {corners[1], 0}, {hi, 0});
+        return;
+    }
+    closeCellLoops(edges, corners, lo, hi);
     std::vector<glm::vec2> loop;
     while (!edges.empty())
     {
@@ -135,7 +166,7 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
         do
         {
             loop.push_back(p);
-            auto it = std::ranges::find(edges, p, &MazeSegment::a);
+            auto it = std::ranges::find(edges, p, &Segment2::a);
             if (it == edges.end())
                 throw BoardError("Open floor contour");
             p = it->b;

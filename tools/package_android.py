@@ -2,12 +2,11 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
 import sys
 sys.dont_write_bytecode = True
-from version import ROOT, metadata
+from version import ROOT, metadata_from_environment
 
 
 def main():
@@ -18,7 +17,7 @@ def main():
     folder = ROOT / 'out/android/build/app/outputs/apk' / args.configuration
     built = json.loads((folder / 'output-metadata.json').read_text())
     element, = built['elements']
-    info = metadata(args.version or element['versionName'], version_code=os.environ.get('VULKANTEST_VERSION_CODE'))
+    info = metadata_from_environment(args.version or element['versionName'])
     if info['version'] != element['versionName']:
         raise SystemExit('APK version differs from the requested package version; rebuild it first')
     if info['android_version_code'] != element['versionCode']:

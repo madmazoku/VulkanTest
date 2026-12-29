@@ -1,6 +1,8 @@
 #pragma once
 
 #include "render/bloom.h"
+#include "render/vk/graphics_device.h"
+#include "render/vk/render_pass.h"
 #include "render/vk/resources.h"
 #include "shared/shader_interface.h"
 #include "view/frame_scene.h"
@@ -14,17 +16,17 @@ namespace vt
 class ScenePass
 {
   public:
-    ScenePass(VkPhysicalDevice physical, VkDevice device);
+    explicit ScenePass(const boardvk::GraphicsDevice& gpu);
     VkRenderPass renderPass() const
     {
         return pass_;
     }
     // Create or replace swapchain-sized targets and the composition pipeline. The device must be idle.
-    void setOutput(VkPhysicalDevice physical, VkDevice device, VkExtent2D extent, VkRenderPass output,
+    void setOutput(const boardvk::GraphicsDevice& gpu, VkExtent2D extent, VkRenderPass output,
                    VkFormat outputFormat, VkDescriptorImageInfo sight);
     void releaseOutput() noexcept;
 
-    void begin(VkCommandBuffer commands) const;
+    [[nodiscard]] boardvk::ScopedRenderPass begin(VkCommandBuffer commands) const;
     void bloom(VkCommandBuffer commands) const
     {
         targets_->bloom.record(commands);
@@ -42,7 +44,7 @@ class ScenePass
         boardvk::Pipeline pipeline;
     };
 
-    void createPass(VkPhysicalDevice physical, VkDevice device);
+    void createPass(VkDevice device);
     void createDescriptors(VkDevice device);
 
     VkFormat colorFormat_ = VK_FORMAT_UNDEFINED;

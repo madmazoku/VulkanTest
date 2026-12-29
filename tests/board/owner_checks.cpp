@@ -11,8 +11,8 @@ void triangleOwnerChecks()
 {
     const auto level = makeRandomLevel(41);
     const BoardMesh mesh(level);
-    const auto& objects = level.objects;
-    std::vector<int> objectFaces(objects.size()), pitFaces(level.holes.size());
+    const auto& objects = level.layout.objects;
+    std::vector<int> objectFaces(objects.size()), pitFaces(level.layout.holes.size());
     int wallFaces = 0, terrainFaces = 0;
     bool pits = true, seats = true, walls = true, terrain = true;
     for (const auto& triangle : mesh.triangles())
@@ -26,10 +26,11 @@ void triangleOwnerChecks()
         switch (owner.part)
         {
         case BoardPart::Pit:
-            pits &= shaft && owner.index < level.holes.size();
+            pits &= shaft && owner.index < level.layout.holes.size();
             if (!pits)
                 break;
-            pits &= glm::distance(middle, level.holes[owner.index].center) <= level.holes[owner.index].radius;
+            pits &= glm::distance(middle, level.layout.holes[owner.index].center) <=
+                    level.layout.holes[owner.index].radius;
             ++pitFaces[owner.index];
             break;
         case BoardPart::Object:

@@ -30,6 +30,8 @@ adb shell am force-stop org.vulkantest.app
 adb shell am start -n org.vulkantest.app/.MainActivity --ez preview_markers true
 ```
 
+Параметры `--preview-markers`, `--preview-sky` и `--renderer-checks` вместе не работают: игра назовёт лишний в журнале и завершится с кодом 1. `--capture-frames` нужен режим `--renderer-checks`.
+
 Для [отдельного просмотра неба](testing.md#звёздное-небо) на ПК используй `VulkanTest.exe --preview-sky`.
 На Android запусти установленную сборку через ADB.
 

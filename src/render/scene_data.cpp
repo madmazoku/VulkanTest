@@ -3,7 +3,11 @@
 #include "level/altar_runes.h"
 #include "play/hold_trigger.h"
 #include "view/altar_sites.h"
+#include "view/garden_grid.h"
 #include "view/lava_flash.h"
+#include "view/lava_light.h"
+#include "view/shadow_projection.h"
+#include "view/sky_motion.h"
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -18,14 +22,11 @@ namespace
 using gpu::SceneData;
 using gpu::trailBlock;
 
-constexpr glm::vec3 startTint{.18f, .58f, 1.00f};
-constexpr glm::vec3 respawnTint{.58f, .95f, 1.00f};
-constexpr glm::vec3 inactiveCheckpointTint{.69f, .51f, 1};
-
 void packTrail(SceneData& scene, const WorldFrame& world)
 {
     const auto path = world.grassTrail.samples();
-    const float width = .82f * ballRadius;
+    constexpr float width = .82f * ballRadius; // From the middle of the trail to its edge.
+    constexpr float standstill = 1.e-12f;      // Squared metres. Shorter segments are single prints.
     scene.trailCount = static_cast<int>(path.size());
     scene.trailScale = 1.f / width;
     for (std::size_t i = 0; i < path.size(); ++i)
@@ -35,7 +36,7 @@ void packTrail(SceneData& scene, const WorldFrame& world)
         const auto begin = sample.start ? end : path[i - 1].point;
         const float length2 = glm::dot(end - begin, end - begin);
         const float age = float(world.tick - sample.tick) / GrassTrail::lifetimeTicks;
-        scene.trailPoints[i] = {end, age, length2 > 1.e-12f ? 1.f / length2 : 0.f};
+        scene.trailPoints[i] = {end, age, length2 > standstill ? 1.f / length2 : 0.f};
         // Include the segment crossing each block boundary, even on a fast straight run.
         auto& bounds = scene.trailBounds[i / trailBlock];
         if (i % trailBlock == 0)
@@ -47,49 +48,33 @@ void packTrail(SceneData& scene, const WorldFrame& world)
 
 glm::uvec2 packRunes(const AltarRunePhrase& phrase)
 {
-    constexpr std::size_t glyphsPerWord = 6;
+    constexpr std::size_t glyphsPerWord = gpu::runeGlyphsPerWord;
+    static_assert(altarRuneSlots <= 2 * glyphsPerWord && glyphsPerWord * gpu::runeBitsPerGlyph <= 32 &&
+                  elderFutharkCount <= (1u << gpu::runeBitsPerGlyph));
     glm::uvec2 words{0};
     for (std::size_t slot = 0; slot < phrase.size(); ++slot)
-        words[static_cast<glm::length_t>(slot / glyphsPerWord)] |= std::uint32_t(phrase[slot])
-                                                                   << (5u * (slot % glyphsPerWord));
+        words[static_cast<glm::length_t>(slot / glyphsPerWord)] |=
+            std::uint32_t(phrase[slot]) << (gpu::runeBitsPerGlyph * (slot % glyphsPerWord));
     return words;
 }
 
-void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame& world,
+void packAltars(SceneData& scene, const AltarLayout& altars, const AltarVisuals& visuals,
                 const AltarPulses::Strengths& pulses)
 {
-    scene.altars[gpu::startSite].tint = glm::convertSRGBToLinear(startTint);
-    scene.altars[gpu::startSite].highlight = 1;
-    scene.altars[gpu::goalSite].tint = glm::convertSRGBToLinear(goalTint(world.finished));
     // A site without an altar keeps a zero radius.
-    for (const auto& [site, object] : altarSites(level.objects))
-    {
-        if (object >= world.objects.size())
-            continue;
-        const auto& source = *level.objects[object];
-        const auto& state = world.objects[object];
-        const bool respawnsHere = world.respawnObject == object;
-        auto& altar = scene.altars[site];
-        altar.center = source.seat().center;
-        altar.radius = source.seat().radius;
-        if (site == gpu::startSite)
-            altar.highlight = respawnsHere ? 1.f : 0.f;
-        else if (site == gpu::goalSite)
+    for (std::size_t site = 0; site < visuals.size(); ++site)
+        if (const auto& visual = visuals[site])
         {
-            altar.progress = state.hold;
-            altar.capture = world.finished ? 2.f : state.occupied ? 1.f : 0.f;
+            auto& altar = scene.altars[site];
+            altar.center = visual->center;
+            altar.radius = visual->radius;
+            altar.tint = glm::convertSRGBToLinear(visual->tint);
+            altar.progress = visual->progress;
+            altar.highlight = visual->highlight;
+            altar.capture = visual->capture;
         }
-        else
-        {
-            const bool inZone = state.hold > 0 || ballInZone(source.holdRule()->zone, world);
-            altar.progress = checkpointProgress(world, object);
-            altar.tint = glm::convertSRGBToLinear(checkpointTint(respawnsHere));
-            altar.highlight = state.visited ? 1.f : 0.f;
-            altar.capture = inZone ? 1.f : 0.f;
-        }
-    }
 
-    const auto phrases = altarRunePhrases(level.floorPatternSeed);
+    const auto& phrases = altars.runes();
     for (std::size_t site = 0; site < phrases.size(); ++site)
     {
         scene.altars[site].runes = packRunes(phrases[site]);
@@ -98,33 +83,18 @@ void packAltars(SceneData& scene, const LevelDefinition& level, const WorldFrame
 }
 } // namespace
 
-glm::vec3 goalTint(bool finished)
-{
-    return finished ? glm::vec3(.65f, 1, .45f) : glm::vec3(1, .77f, .29f);
-}
-
-glm::vec3 checkpointTint(bool active)
-{
-    return active ? respawnTint : inactiveCheckpointTint;
-}
-
-float checkpointProgress(const WorldFrame& world, std::size_t object)
-{
-    return world.respawnObject == object ? 1.f : world.objects[object].hold;
-}
-
 bool ballAboveLava(const WorldFrame& world)
 {
     return world.ball.position.z + ballRadius > lavaHeight;
 }
 
 SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardCamera& camera,
-                        const ScenePassInputs& passes)
+                        const ScenePassInputs& passes, const AltarVisuals& visuals)
 {
-    const auto& level = frame.level;
+    const auto& mesh = *frame.drawing.mesh;
     const auto& world = frame.world;
     const auto& view = frame.view;
-    const auto shadow = makeShadowProjection(camera, level, world);
+    const auto shadow = makeShadowProjection(camera, mesh, world);
     const auto& ball = view.ballAppearance;
     const auto sky = makeSkyMotion(view.ambientSeconds, float(extent.width) / extent.height);
     SceneData scene{};
@@ -138,21 +108,21 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.roomUp = camera.roomUp;
     scene.skyBrightness = view.skyBrightness;
 
-    scene.boardSize = 2.0f * level.halfSize;
+    scene.boardSize = 2.0f * mesh.halfSize();
     scene.lavaLevel = lavaHeight;
-    if (const auto* goal = firstOf<GoalAltar>(level.objects))
+    if (const auto& cup = frame.drawing.altars.cup())
     {
-        scene.cupMaterial = static_cast<int>(goal->seat().centerMaterial);
-        scene.cupRadius = goal->seat().radius * goal->seat().centerMaterialRadius;
+        scene.cupMaterial = static_cast<int>(cup->material);
+        scene.cupRadius = cup->area.radius;
     }
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;
     scene.cornerRadius = boardCornerRadius;
-    scene.wallHeight = frame.drawing.mesh->wallHeight();
+    scene.wallHeight = mesh.wallHeight();
     scene.throatScale = throatScale;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
-    packAltars(scene, level, world, passes.altarPulses);
+    packAltars(scene, frame.drawing.altars, visuals, passes.altarPulses);
     scene.sight = passes.sight;
 
     if (world.fall)
@@ -168,7 +138,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.framebufferSize = {float(extent.width), float(extent.height)};
 
     scene.ballCenter = world.ball.position;
-    scene.ballRadius = ballAboveLava(world) ? ballRadius : 0.f;
+    scene.ballVisible = ballAboveLava(world);
     scene.ballColor = glm::convertSRGBToLinear(ball.color);
     scene.ballPanels = ball.panels;
     scene.ballRoughness = ball.roughness;

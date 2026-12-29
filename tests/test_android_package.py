@@ -12,12 +12,13 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import package_android as package
+from version import metadata
 
 
 class AndroidPackage(unittest.TestCase):
     def run_package(self, *, wrong_code=False, override=None, wrong_name=False):
         base = (ROOT / 'VERSION').read_text().strip()
-        expected = package.metadata(base)['android_version_code']
+        expected = metadata(base)['android_version_code']
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             folder = root / 'out/android/build/app/outputs/apk/release'

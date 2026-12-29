@@ -21,7 +21,7 @@ void checkShove(SDL_JoystickID id, SDL_SensorType accel)
     check(pad != nullptr, "a controller with an accelerometer offers motion input");
     if (!pad)
         return;
-    pad->activate();
+    check(pad->activate(), "motion sensors enable");
     SDL_Joystick* joystick = SDL_GetJoystickFromID(id);
     auto sendSample = [&](float yAcceleration)
     {
@@ -71,14 +71,15 @@ void gamepadSourceChecks()
     const auto stickChoice = makeSdlInputStrategy(InputSource::Stick);
     check(stickChoice && stickChoice->source() == InputSource::Stick,
           "manual stick choice overrides motion priority");
-    const auto selected = makeSdlInputStrategy();
+    InputSystem automatic;
+    const auto selected = automatic.poll(.016f).source;
 #ifdef __ANDROID__
     if (offers(InputSource::DeviceMotion))
-        check(selected->source() == InputSource::DeviceMotion,
+        check(selected == InputSource::DeviceMotion,
               "Android prefers the built-in accelerometer to an attached motion pad");
     else
 #endif
-        check(selected->source() == InputSource::GamepadMotion,
+        check(selected == InputSource::GamepadMotion,
               "startup prefers a motion pad when ordinary and motion pads exist");
 }
 
@@ -99,7 +100,7 @@ void gamepadStickChecks()
     while (SDL_PollEvent(&event))
         stick.onEvent(event);
     auto frame = stick.getFrame(update);
-    check(frame.available && frame.tiltX > 0.99f && frame.tiltY == 1 && frame.boardAcceleration == Vec3(0),
+    check(frame.available && frame.tilt.x > 0.99f && frame.tilt.y == 1 && frame.boardAcceleration == Vec3(0),
           "ordinary pad provides tilt without sensors");
     check(frame.pressed(Action::Calibrate), "ordinary pad supplies command bindings");
     stick.getFrame({0.016f, 25, {false, false, false}});
@@ -157,35 +158,70 @@ void gamepadShoveChecks()
 
 void gamepadSensorChecks()
 {
+    {
+        VirtualPad rejected{motionSensors}, working{motionSensors};
+        rejected.probe.rejectEnable = true;
+        InputSystem automatic(makeSdlInputStrategy,
+                              [&]
+                              {
+                                  return std::vector<InputOption>{
+                                      {{InputSource::GamepadMotion, rejected.id}, "Rejected"},
+                                      {{InputSource::GamepadMotion, working.id}, "Working"},
+                                      {{InputSource::Stick, rejected.id}, "Stick"}};
+                              });
+        const auto selected = automatic.poll(.016f);
+        check(selected.source == InputSource::GamepadMotion && selected.deviceId == working.id,
+              "Auto tries the next motion controller before falling back to a stick");
+        automatic.setMaxAngleDegrees(120);
+        check(automatic.maxAngleDegrees() == maxTiltDegrees, "tilt setting clamps above the maximum");
+        automatic.setMaxAngleDegrees(0);
+        check(automatic.maxAngleDegrees() == minTiltDegrees, "tilt setting clamps below the minimum");
+    }
     VirtualPad motion{motionSensors};
     SDL_Gamepad* pad = SDL_OpenGamepad(motion.id);
     {
         InputSystem input(
-            [&](std::optional<InputSelection> source) -> std::unique_ptr<IInputStrategy>
+            [&](InputSelection source) -> std::unique_ptr<IInputStrategy>
             {
-                if (source == InputSource::DeviceMotion)
+                if (source.source == InputSource::DeviceMotion)
                     return nullptr;
-                if (source == InputSource::Stick)
+                if (source.source == InputSource::Stick)
                     return std::make_unique<GamepadStickInput>(openGamepad(motion.id));
                 return std::make_unique<GamepadMotionInput>(openGamepad(motion.id));
             });
         check(motion.probe.enabled && SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL), "motion enables IMU");
-        check(input.selectSource(InputSource::Stick) && !motion.probe.enabled &&
-                  !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
+        check(input.selectSource(InputSource::Stick) == SourceSelectionResult::Selected &&
+                  !motion.probe.enabled && !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
                   !SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
               "motion to stick disables both sensors while the handle stays open");
-        check(input.selectSource(InputSource::GamepadMotion) && motion.probe.enabled,
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Selected &&
+                  motion.probe.enabled,
               "stick to motion enables IMU");
-        check(input.selectSource(InputSource::GamepadMotion) && motion.probe.enabled &&
-                  SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Selected &&
+                  motion.probe.enabled && SDL_GamepadSensorEnabled(pad, SDL_SENSOR_ACCEL) &&
                   SDL_GamepadSensorEnabled(pad, SDL_SENSOR_GYRO),
               "motion to motion leaves the replacement sensors enabled");
         const int changes = motion.probe.changes;
-        check(!input.selectSource(InputSource::DeviceMotion) && motion.probe.enabled &&
-                  motion.probe.changes == changes,
+        check(input.selectSource(InputSource::DeviceMotion) == SourceSelectionResult::Retained &&
+                  motion.probe.enabled && motion.probe.changes == changes,
               "failed replacement leaves the current sensors untouched");
-        check(input.selectSource(std::nullopt) && motion.probe.enabled,
+        check(input.selectSource(std::nullopt) == SourceSelectionResult::Selected && motion.probe.enabled,
               "motion to Auto keeps sensors enabled");
+        check(input.selectSource(InputSource::Stick) == SourceSelectionResult::Selected,
+              "stick is available before a failed IMU activation");
+        motion.probe.rejectEnable = true;
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Retained &&
+                  input.requestedSource() == InputSource::Stick && input.poll(.016f).available &&
+                  input.poll(.016f).source == InputSource::Stick,
+              "failed motion activation keeps the working stick strategy");
+        check(input.selectSource(std::nullopt) == SourceSelectionResult::Selected &&
+                  !input.requestedSource() && input.poll(.016f).available &&
+                  input.poll(.016f).source == InputSource::Stick,
+              "Auto falls back to stick when the advertised IMU cannot be enabled");
+        motion.probe.rejectEnable = false;
+        check(input.selectSource(InputSource::GamepadMotion) == SourceSelectionResult::Selected &&
+                  motion.probe.enabled,
+              "motion can be selected again after the device recovers");
     }
     check(!motion.probe.enabled,
           "destroying the active strategy disables IMU even with another open reference");

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "play/world_frame.h"
+#include <glm/mat4x4.hpp>
 
 namespace vt
 {
+class BoardMesh;
 enum class CameraMode
 {
     TiltBoard,
@@ -37,6 +39,7 @@ struct BoardView
     float zoom = 1;
     glm::vec2 viewingTilt{0}; // Calibrated device angles in radians. Positive = right/far edge down.
     float ambientSeconds = 0; // Render time for emissive surfaces, independent of simulation pause.
+    // Off for the sky preview and for fixed exposures in the renderer checks.
     bool heatHaze = true;
     float skyBrightness = 1.f; // Overall gain for all sky layers, including the meteor.
     bool skyOnly = false;      // Standalone background preview.
@@ -56,29 +59,6 @@ struct BoardCamera
     glm::vec3 roomUp{0, 0, 1};  // Vertical axis of the ambient light.
 };
 
-inline constexpr unsigned shadowSize = 2048;
-
-// Positions are in viewport heights relative to screen center, Y down.
-struct SkyMotion
-{
-    glm::vec2 spin; // Cosine and sine of the galaxy rotation.
-    float drift;
-    float meteorLight;
-    glm::vec2 meteorHead;
-    glm::vec2 meteorDirection;
-};
-SkyMotion makeSkyMotion(float seconds, float aspect);
-
-struct ShadowProjection
-{
-    glm::mat4 viewProjection;
-    float texelSize;  // Metres per shadow texel.
-    float slopeScale; // Converts a projected normal XY into depth change per texel before division by N.L.
-};
-
-ShadowProjection makeShadowProjection(const BoardCamera& camera, const LevelDefinition& level,
-                                      const WorldFrame& world);
-
 // Hot air rises against gravity in board space, independently of the viewing angle.
 struct HeatColumn
 {
@@ -90,9 +70,9 @@ HeatColumn makeHeatColumn(glm::vec2 tiltRadians);
 glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column);
 
 // Board-space altitude of the virtual screen plane.
-float boardGlassHeight(const LevelDefinition& level);
+float boardGlassHeight(const BoardMesh& mesh);
+inline constexpr float minBoardZoom = .65f, maxBoardZoom = 1.9f;
 float defaultBoardZoom(float width, float height);
 CameraMode resolveCamera(CameraChoice choice, bool builtInMotion, DisplayLocation display);
-BoardCamera makeBoardCamera(float aspect, const LevelDefinition& level, const WorldFrame& world,
-                            BoardView view);
+BoardCamera makeBoardCamera(float aspect, const BoardMesh& mesh, const WorldFrame& world, BoardView view);
 } // namespace vt

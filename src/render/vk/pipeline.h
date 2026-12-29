@@ -30,7 +30,7 @@ struct DepthBias
 };
 
 // Triangle lists in the first subpass, one sample per pixel. The defaults suit a triangle that covers
-// the target. Viewport and scissor are always dynamic, see coverTarget().
+// the target. Viewport and scissor are always dynamic, see ScopedRenderPass.
 struct PipelineDesc
 {
     std::span<const std::uint32_t> vertexShader;
@@ -46,7 +46,4 @@ struct PipelineDesc
 };
 
 Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc);
-
-// Sets the viewport and scissor to the whole target.
-void coverTarget(VkCommandBuffer commands, VkExtent2D extent);
 } // namespace vt::boardvk

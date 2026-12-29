@@ -1,8 +1,5 @@
 // All visibility queries here are in board space. Fog and the viewing camera
 // never choose which surfaces exchange light.
-layout(set = 0, binding = geometryMapBinding) uniform sampler2D geometryMap;
-layout(set = 0, binding = ballLightBinding) uniform sampler2D ballLightMap;
-
 vec4 geometry(vec2 point) {
     return textureLod(geometryMap, boardUV(point), 0.0);
 }
@@ -47,8 +44,8 @@ vec3 ballRadiance(vec3 direction, float ratio) {
 // This same fraction replaces the room light that the sphere already obscures.
 float ballContribution(vec3 p, vec3 n, out vec3 radiance) {
     radiance = vec3(0.0);
-    float r = scene.ballRadius;
-    if (r <= 0.0) return 0.0;
+    if (scene.ballVisible == 0) return 0.0;
+    float r = ballRadius;
     vec3 delta = p - scene.ballCenter;
     float invD = inversesqrt(max(dot(delta, delta), r * r));
     vec3 dir = delta * invD;
@@ -68,10 +65,10 @@ float ballContribution(vec3 p, vec3 n, out vec3 radiance) {
 
 // A static patch is also hidden when the sphere lies between it and the receiver.
 float sphereVisibility(vec3 p, vec3 q, bool ball) {
-    if (ball || scene.ballRadius <= 0.0) return 1.0;
+    if (ball || scene.ballVisible == 0) return 1.0;
     vec3 pq = q - p;
     float t = clamp(dot(scene.ballCenter - p, pq) / max(dot(pq, pq), 1e-6), 0.0, 1.0);
-    return smoothstep(0.85, 1.15, distance(p + t * pq, scene.ballCenter) / scene.ballRadius);
+    return smoothstep(0.85, 1.15, distance(p + t * pq, scene.ballCenter) / ballRadius);
 }
 
 float patchVisibility(vec3 p, vec3 q, bool ball) {
@@ -89,12 +86,12 @@ float floorHeight(vec2 xy, float fallback) {
 // Alpha carries coverage so empty samples leave the room light unchanged.
 vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
     float r = ballRadius;
-    float reach = clamp(h, 0.55 * r, 2.0 * r);
+    float reach = clamp(h, 0.55 * r, floorLightReach * r);
     vec2 center = p.xy + n.xy * reach;
     vec4 sum = vec4(0.0);
     const vec2 taps[4] = vec2[](vec2(1,0), vec2(-1,0), vec2(0,1), vec2(0,-1));
     for (int i = 0; i < 4; ++i) {
-        vec2 xy = center + 0.55 * reach * taps[i];
+        vec2 xy = center + floorLightSpread * reach * taps[i];
         vec4 field = geometry(xy);
         if (field.a <= 0.0) continue;
         vec3 q = vec3(xy, groundHeight(field));
@@ -111,7 +108,7 @@ vec4 floorLight(vec3 p, vec3 n, float h, bool ball) {
         open *= smoothstep(0.0, 0.2, dot(normal, -direction));
         if (open <= 0.0) continue;
         vec3 markerEmission;
-        vec3 color = floorPaint(xy, true, mat2(dx, dy), false, markerEmission).color;
+        vec3 color = floorPaint(xy, true, mat2(dx, dy), false, normal, vec3(0.0, 0.0, 1.0), markerEmission).color;
         color = reliefColor(color, q.z);
         float blocked = textureLod(contactMap, boardUV(xy), 0.0).r;
         sum += open * vec4(diffuseSource(q, normal, color, blocked) + markerEmission, 1.0);
@@ -141,7 +138,7 @@ vec3 wallLight(vec3 p, vec3 n, bool ball) {
             float facing = clamp(dot(n, ray) * inversesqrt(max(dot(ray, ray), 1e-8)), 0.0, 1.0);
             vec2 halfSize = 0.5 * scene.boardSize;
             bool frame = any(greaterThan(abs(xy), halfSize - 0.12));
-            vec3 color = masonryAlbedo(frame);
+            vec3 color = frame ? graniteAlbedo : fieldstoneAlbedo;
             return facing * patchVisibility(p, q, ball) * diffuseSource(q, vec3(-toward, 0.0), color, 0.0);
         }
         previous = coverage;

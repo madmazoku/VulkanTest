@@ -1,4 +1,5 @@
 #include "board/mesh_builder.h"
+#include "level/board_error.h"
 #include <algorithm>
 #include <glm/geometric.hpp>
 #include <utility>
@@ -15,23 +16,40 @@ std::uint32_t MeshBuilder::index(glm::vec3 position)
 
 void MeshBuilder::triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c)
 {
+    triangle({surface, materials.forSurface(surface)}, a, b, c);
+}
+
+void MeshBuilder::triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c)
+{
     const auto cross = glm::cross(b - a, c - a);
     const float area = glm::length(cross);
     if (area > 0)
-        triangles.push_back({{index(a), index(b), index(c)}, cross / area, surface, owner});
+        triangles.push_back(
+            {{index(a), index(b), index(c)}, cross / area, style.surface, owner, style.material});
 }
 
 void MeshBuilder::quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
 {
-    triangle(surface, a, b, c);
-    triangle(surface, a, c, d);
+    quad({surface, materials.forSurface(surface)}, a, b, c, d);
+}
+
+void MeshBuilder::quad(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
+{
+    triangle(style, a, b, c);
+    triangle(style, a, c, d);
 }
 
 // A sphere can touch a face or wrap around an exposed edge. Interior seams and
 // concave corners already have covering faces and must not create cylindrical bumps.
 void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
 {
-    std::unordered_map<std::uint64_t, std::pair<std::size_t, int>> owners;
+    struct EdgeOwner
+    {
+        std::size_t triangle;
+        int edge;
+        bool paired = false;
+    };
+    std::unordered_map<std::uint64_t, EdgeOwner> owners;
     owners.reserve(triangles.size() * 2);
     for (std::size_t i = 0; i < triangles.size(); ++i)
     {
@@ -40,15 +58,19 @@ void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTr
         {
             const auto [low, high] = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
             const auto key = (std::uint64_t(low) << 32) | high;
-            auto [it, first] = owners.try_emplace(key, i, e);
+            auto [it, first] = owners.try_emplace(key, EdgeOwner{i, e});
             tri.exposedEdges[e] = first;
             if (first)
                 continue;
-            auto& adjacent = triangles[it->second.first];
+            auto& owner = it->second;
+            if (owner.paired)
+                throw BoardError("Non-manifold mesh edge has more than two incident faces");
+            owner.paired = true;
+            auto& adjacent = triangles[owner.triangle];
             const auto edge = vertices[tri.vertices[(e + 1) % 3]] - vertices[tri.vertices[e]];
             const bool convex =
                 glm::dot(glm::cross(adjacent.normal, tri.normal), edge) < -1e-5f * glm::length(edge);
-            adjacent.exposedEdges[it->second.second] = tri.exposedEdges[e] = convex;
+            adjacent.exposedEdges[owner.edge] = tri.exposedEdges[e] = convex;
         }
     }
 }

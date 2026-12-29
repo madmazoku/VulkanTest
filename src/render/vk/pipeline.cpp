@@ -118,12 +118,4 @@ Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layou
     check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, pipeline.receive(device)));
     return pipeline;
 }
-
-void coverTarget(VkCommandBuffer commands, VkExtent2D extent)
-{
-    const VkViewport viewport{0, 0, float(extent.width), float(extent.height), 0, 1};
-    const VkRect2D scissor{{0, 0}, extent};
-    vkCmdSetViewport(commands, 0, 1, &viewport);
-    vkCmdSetScissor(commands, 0, 1, &scissor);
-}
 } // namespace vt::boardvk

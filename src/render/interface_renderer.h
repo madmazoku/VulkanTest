@@ -32,6 +32,9 @@ class InterfaceRenderer
     static boardvk::DescriptorPool makeDescriptors(VkDevice device);
     // Starts an interface frame, including its window input.
     void newFrame();
+    // Finishes the interface frame and matches FramebufferScale to the swapchain extent.
+    // Returns nullptr if the display has no positive size yet.
+    ImDrawData* endFrame(VkExtent2D extent) const;
     // Changes the vertex colors when the output needs linear ones, so draw the data only once.
     void draw(VkCommandBuffer commands, ImDrawData& data) const;
 

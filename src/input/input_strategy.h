@@ -3,7 +3,6 @@
 #include "input/input_frame.h"
 #include <functional>
 #include <memory>
-#include <optional>
 #include <vector>
 
 union SDL_Event;
@@ -24,8 +23,16 @@ class IInputStrategy
     }
     // Forgets queued input while play is unavailable.
     virtual void discardPending() {}
-    // Called after destroying the previous owner; reapplies device state shared by SDL gamepad handles.
-    virtual void activate() {}
+    // Only one strategy may enable shared device state at a time.
+    virtual InputSelection selection() const
+    {
+        return source();
+    }
+    virtual bool activate()
+    {
+        return true;
+    }
+    virtual void deactivate() {}
     virtual void calibrate() {}
     virtual const MotionDiagnostics* diagnostics() const
     {
@@ -33,10 +40,11 @@ class IInputStrategy
     }
 };
 
-// Enumerates capabilities only when the Settings source menu is opened.
+// Enumerates capabilities at selection time or when the Settings source menu is opened.
 std::vector<InputOption> availableSdlInputSources();
 
-using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(std::optional<InputSelection>)>;
-std::unique_ptr<IInputStrategy> makeSdlInputStrategy(std::optional<InputSelection> requested = std::nullopt);
+// Returns nullptr when there is no such device.
+using InputStrategyFactory = std::function<std::unique_ptr<IInputStrategy>(InputSelection)>;
+std::unique_ptr<IInputStrategy> makeSdlInputStrategy(InputSelection requested);
 
 } // namespace vt

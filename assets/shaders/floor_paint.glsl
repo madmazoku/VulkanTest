@@ -9,6 +9,11 @@ struct FloorBlend {
     bool pebbles;        // They can.
 };
 
+// Share of a target cover across the blend between two neighboring materials.
+float coverWeight(int here, int beyond, int target, float own) {
+    return (here == target ? own : 0.0) + (beyond == target ? 1.0 - own : 0.0);
+}
+
 FloorBlend floorBlend(vec2 point) {
     FloorMaterial place = floorMaterial(point);
     MaterialLook here = materials.looks[place.id], beyond = materials.looks[place.neighbor];
@@ -19,23 +24,21 @@ FloorBlend floorBlend(vec2 point) {
     blend.edge = gravelHere ? (beyond.cover == coverLawn ? depth : 1.0)
         : gravelBeyond ? (here.cover == coverLawn ? -depth : 1.0) : -1.0;
     float own = 0.5 + 0.5 * depth;
-    blend.plain = (here.cover == coverPlain ? own : 0.0) + (beyond.cover == coverPlain ? 1.0 - own : 0.0);
+    blend.plain = coverWeight(here.cover, beyond.cover, coverPlain, own);
     float share = here.cover != coverPlain ? 0.0 : beyond.cover != coverPlain ? 1.0 : own;
     blend.plainColor = mix(beyond.color, here.color, share);
     blend.plainCoarseness = mix(beyond.coarseness, here.coarseness, share);
-    blend.lawn = beyond;
-    if (here.cover == coverLawn) blend.lawn = here;
-    blend.gravel = beyond;
-    if (gravelHere) blend.gravel = here;
+    blend.lawn = here.cover == coverLawn ? here : beyond;
+    blend.gravel = gravelHere ? here : beyond;
     blend.pebbles = gravelHere || gravelBeyond;
     return blend;
 }
 
 // Finish of the floor, also carried over the lip of a pit and up the bank at the foot of a wall.
 // Apply the same priorities as BoardMesh::materialAt. Altars are drawn on the open floor only.
-SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out vec3 emission) {
+SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, vec3 surfaceNormal,
+                        vec3 viewDir, out vec3 emission) {
     emission = vec3(0.0);
-    bool cup = distance(point, scene.altars[goalSite].center) < scene.cupRadius;
     FloorBlend blend = floorBlend(point);
     // Blend soil at the fragment. Choose each whole stone at its fixed centre.
     bool keepStone = false;
@@ -54,32 +57,32 @@ SurfacePaint floorPaint(vec2 point, bool openFloor, mat2 grad, bool detail, out 
     if (site >= 0) {
         float radius = scene.altars[site].radius;
         vec2 p = (point - scene.altars[site].center) / radius;
-        float d = altarEdge(site, p);
-        float relief = altarRelief(site, p);
+        AltarDesign design = altarDesign(site);
+        float d = altarEdge(design, p);
+        float relief = altarRelief(design, p);
         float footprint = max(length(grad[0]), length(grad[1])) / radius;
         float aa = clamp(footprint, 0.006, 0.08);
         float jointShade = 1.0;
         if (detail && d > -0.10) {
-            p = carvingHit(site, p, relief, footprint, jointShade);
-            d = altarEdge(site, p);
+            p = carvingHit(design, p, relief, footprint, surfaceNormal, viewDir, jointShade);
+            d = altarEdge(design, p);
         }
         coverage = smoothstep(-aa, aa, d);
         if (coverage > 0.0) {
-            // The mosaic of the goal ends at the inner edge of its channel.
-            bool mosaic = cup && !(site == goalSite && length(p) >= goalChannelRadius - goalChannelHalfWidth);
-            slab = altarStone(site, p, grad / radius, relief, footprint, mosaic, detail, emission);
+            bool mosaic = site == goalSite && scene.cupRadius > 0.0 && length(p) * radius < scene.cupRadius;
+            slab = altarStone(site, design, p, grad / radius, relief, footprint, mosaic, detail, emission);
             slab.color *= jointShade;
             if (coverage >= 1.0) return slab;
             emission *= coverage;
         }
-        if (d > -0.22) shade = altarShade(site, p, d, relief);
+        if (d > -0.22) shade = altarShade(design, p, d, relief);
     }
     if (detail && keepStone) {
         // The blurred footprint includes curved ends and the frame. A centre in
         // the wall's margin leaves bare soil across the whole pebble and its shadow.
         keepStone = textureLod(contactMap, boardUV(center), 0.0).r < 0.16 && clearOfAltar(center);
     }
-    SurfacePaint ground = SurfacePaint(blend.plainColor, vec2(0), mix(0.52, 0.91, blend.plainCoarseness), 0.0, 0.0);
+    SurfacePaint ground = SurfacePaint(blend.plainColor, vec2(0), groundRoughness(blend.plainCoarseness), 0.0, 0.0);
     if (blend.plain < 1.0) {
         SurfacePaint cover = gardenPaint(point, blend.edge, grad, detail, keepStone, blend.lawn, blend.gravel,
                                          soilSlope);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/vk/color_target.h"
+#include "render/vk/graphics_device.h"
 
 namespace vt
 {
@@ -8,7 +9,7 @@ namespace vt
 class SkyTexture
 {
   public:
-    SkyTexture(VkPhysicalDevice physical, VkDevice device);
+    explicit SkyTexture(const boardvk::GraphicsDevice& gpu);
 
     // Draws the texture on the first call.
     void record(VkCommandBuffer commands);

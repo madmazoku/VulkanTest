@@ -1,5 +1,6 @@
 #include "board/floor_grid.h"
 #include "board_checks.h"
+#include "level/board_error.h"
 #include "level/contour.h"
 #include <cmath>
 #include <glm/geometric.hpp>
@@ -60,7 +61,25 @@ void floorCutChecks()
         clear &= size < 1e-4f || (!contourContains(corner, middle) && !contourContains(star, middle));
     }
     expect(clear && upward, "No floor is left inside a cut");
-    expect(std::abs(area - (64 - contourArea(corner) - contourArea(star))) < .01f,
-           "The floor fills everything around cuts with inward corners");
+    expectNear({{area, (64 - contourArea(corner) - contourArea(star)), .01}},
+               "The floor fills everything around cuts with inward corners");
+
+    std::vector<glm::vec3> nonManifoldVertices;
+    std::vector<BoardMeshTriangle> nonManifoldTriangles;
+    MeshBuilder nonManifold{nonManifoldVertices, nonManifoldTriangles, {}};
+    const glm::vec3 a{0, 0, 0}, b{1, 0, 0};
+    nonManifold.triangle(BoardSurface::Floor, a, b, {0, 1, 0});
+    nonManifold.triangle(BoardSurface::Floor, b, a, {0, -1, 0});
+    nonManifold.triangle(BoardSurface::Floor, a, b, {0, 0, 1});
+    bool rejected = false;
+    try
+    {
+        markExposedEdges(nonManifoldVertices, nonManifoldTriangles);
+    }
+    catch (const BoardError&)
+    {
+        rejected = true;
+    }
+    expect(rejected, "An edge shared by three faces cannot silently choose just one adjacent face");
 }
 } // namespace vt::checks

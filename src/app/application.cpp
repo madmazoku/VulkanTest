@@ -11,11 +11,18 @@
 #include <exception>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace vt
 {
 namespace
 {
+template <typename... Ts> struct Overloaded : Ts...
+{
+    using Ts::operator()...;
+};
+template <typename... Ts> Overloaded(Ts...) -> Overloaded<Ts...>;
+
 #ifdef __ANDROID__
 // Two 60 Hz VSync intervals. Avoids alternating 16.7 / 33.3 ms judder under FIFO present mode
 // while frames run 19-28 ms.
@@ -25,10 +32,13 @@ constexpr unsigned frameRateLimit = 0;
 #endif
 constexpr unsigned smokeFrames = 240;
 constexpr unsigned skySmokeFrames = 480;
+constexpr float skySmokeFrameRate = 60;                      // The sky moves alike in every short run.
+constexpr float shortestFrame = .0001f, longestFrame = .05f; // Seconds passed on to the game.
+constexpr Uint32 idleMilliseconds = 100;
 
 std::optional<RendererChecks> prepareChecks(const LaunchOptions& options, Renderer& renderer)
 {
-    if (!options.rendererChecks)
+    if (options.mode != LaunchMode::RendererChecks)
         return {};
     // A shutdown before the first start must be harmless.
     renderer.shutdown();
@@ -44,12 +54,6 @@ std::optional<RendererChecks> prepareChecks(const LaunchOptions& options, Render
 float toSeconds(Uint64 ns)
 {
     return float(double(ns) / SDL_NS_PER_SECOND);
-}
-
-bool viewportReady()
-{
-    const ImVec2 size = ImGui::GetMainViewport()->Size;
-    return size.x > 0 && size.y > 0;
 }
 
 // Covers the part of the window free of notches and system bars.
@@ -74,12 +78,16 @@ glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
                                     : visible.tiltRadians;
 }
 
+// These modes show a posed world on the prototype board instead of a run.
+bool posesWorld(LaunchMode mode)
+{
+    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks;
+}
+
 MenuSettings startSettings(const LaunchOptions& options)
 {
     MenuSettings settings;
-    settings.showVisibility = options.showVisibility;
     settings.showMeasurements = options.showMeasurements;
-    settings.heatHaze = options.heatHaze;
     settings.wireframe = options.wireframe;
     return settings;
 }
@@ -89,16 +97,15 @@ Application::Application(SDL_Window* window, const LaunchOptions& options, Rende
     : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
       touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
       renderer_(renderer), rendererHost_(window, renderer),
-      session_(options.previewMarkers ? makePrototypeLevel() : LevelDefinition{}),
-      defaultPhysics_(session_.level().physicsSettings())
+      session_(posesWorld(options.mode) ? makePrototypeLevel() : LevelDefinition{}),
+      defaultPhysics_(session_.level().physics)
 {
-    if (!options_.previewMarkers && !options_.previewSky)
+    if (options_.mode == LaunchMode::Game)
         loader_.start(session_.simulation(), defaultPhysics_, SDL_rand_bits());
     loadingFirstBoard_ = loader_.loading();
-    view_.heatHaze = options_.heatHaze;
 }
 
-void Application::run()
+bool Application::run()
 {
     lastFrameNs_ = SDL_GetTicksNS();
     while (running_)
@@ -107,6 +114,13 @@ void Application::run()
         if (running_)
             runFrame();
     }
+    if (checks_ && !checks_->finished())
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks interrupted at frame %s",
+                     checks_->frameName().c_str());
+        return false;
+    }
+    return true;
 }
 
 void Application::handleEvents()
@@ -124,7 +138,7 @@ void Application::handleEvent(const SDL_Event& event)
     if (event.type >= SDL_EVENT_DISPLAY_FIRST && event.type <= SDL_EVENT_DISPLAY_LAST)
     {
         nextDisplayCheck_ = 0;
-        pinch_.reset();
+        zoom_.endPinch();
         return;
     }
     switch (event.type)
@@ -141,12 +155,12 @@ void Application::handleEvent(const SDL_Event& event)
 
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
         nextDisplayCheck_ = 0;
-        pinch_.reset();
+        zoom_.endPinch();
         break;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
-        pinch_.reset();
+        zoom_.endPinch();
         break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_WINDOW_MINIMIZED:
@@ -172,7 +186,7 @@ void Application::handleEvent(const SDL_Event& event)
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         nextDisplayCheck_ = 0;
-        pinch_.reset();
+        zoom_.endPinch();
         background_ = false;
         lastFrameNs_ = SDL_GetTicksNS();
         break;
@@ -188,42 +202,71 @@ void Application::handleEvent(const SDL_Event& event)
 
 void Application::forwardEvent(const SDL_Event& event)
 {
-    // SDL also synthesizes a mouse button for the first touch. A field gesture must
-    // never arm an ImGui button, even if multiple finger samples arrive in one frame.
+    // SDL also synthesizes mouse events for the first touch. While the menu is closed, handleTouch()
+    // serves all the fingers alike, so ImGui must not see down/up/motion a second time.
     const bool mouseDown = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    const bool mouseUp = event.type == SDL_EVENT_MOUSE_BUTTON_UP;
+    const bool mouseMotion = event.type == SDL_EVENT_MOUSE_MOTION;
     const bool fieldPress = mouseDown && menu_.touchOnField({event.button.x, event.button.y});
-    if (rendererHost_.active() && !(fieldPress && event.button.which == SDL_TOUCH_MOUSEID))
+    const bool finger = (mouseDown || mouseUp) ? event.button.which == SDL_TOUCH_MOUSEID
+                        : mouseMotion          ? event.motion.which == SDL_TOUCH_MOUSEID
+                                               : false;
+    const bool servedAsTouch = finger && !menu_.open() && (!mouseDown || fieldPress || takesTouch());
+    if (rendererHost_.active() && !servedAsTouch)
         ImGui_ImplSDL3_ProcessEvent(&event);
     // A click starting on the HUD stays there even if the pointer moves before poll().
     if (!mouseDown || fieldPress)
         input_.onEvent(event);
 }
 
+bool Application::takesTouch() const
+{
+    return rendererHost_.active() && !background_ && focused();
+}
+
 void Application::handleTouch(const SDL_TouchFingerEvent& touch)
 {
-    if (!rendererHost_.active() || background_ || !focused())
+    if (!takesTouch())
         return;
     if (touch.type == SDL_EVENT_FINGER_DOWN &&
         SDL_GetTouchDeviceType(touch.touchID) == SDL_TOUCH_DEVICE_DIRECT)
         touchPresent_ = true;
-    routeBoardTouch(pinch_, touch, window_, menu_);
+    routeBoardTouch(zoom_.pinch(), touch, window_, menu_);
 }
 
 void Application::handleKey(const SDL_KeyboardEvent& key)
 {
-    if (options_.previewSky && (key.key == SDLK_ESCAPE || key.key == SDLK_AC_BACK))
+    if (options_.mode == LaunchMode::SkyPreview && (key.key == SDLK_ESCAPE || key.key == SDLK_AC_BACK))
         running_ = false;
     if (key.key == SDLK_AC_BACK && !key.repeat && !loader_.loading())
     {
         menu_.toggle();
-        pinch_.reset();
+        interruptPlay();
     }
+}
+
+Application::PlayPhase Application::phase() const
+{
+    if (background_ || (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED))
+        return PlayPhase::Suspended;
+    if (loader_.loading())
+        return PlayPhase::Loading;
+    return menu_.open() ? PlayPhase::Paused : PlayPhase::Playing;
+}
+
+void Application::holdPlay()
+{
+    session_.hold();
+    haptics_.stop();
 }
 
 void Application::interruptPlay()
 {
-    haptics_.stop();
-    pinch_.reset();
+    holdPlay();
+    input_.discardPending();
+    menu_.forgetTouches();
+    rightDrag_ = RightDragOwner::None;
+    zoom_.endPinch();
     suppressLift_ = true;
     frameTimings_.reset();
 }
@@ -232,8 +275,6 @@ void Application::enterBackground()
 {
     interruptPlay();
     background_ = true;
-    session_.dropPendingInput();
-    rightDrag_ = RightDragOwner::None;
 #ifdef __ANDROID__
     if (rendererHost_.active())
     {
@@ -246,27 +287,25 @@ void Application::enterBackground()
 void Application::runFrame()
 {
     const Uint64 now = SDL_GetTicksNS();
-    float seconds = std::clamp(float(now - lastFrameNs_) * 1e-9f, 0.0001f, 0.05f);
+    float seconds = std::clamp(float(now - lastFrameNs_) * 1e-9f, shortestFrame, longestFrame);
     lastFrameNs_ = now;
 
-    if (background_ || (SDL_GetWindowFlags(window_) & SDL_WINDOW_MINIMIZED))
+    if (phase() == PlayPhase::Suspended)
     {
         idle();
         return;
     }
-    if (!rendererHost_.active() || rendererHost_.lost() || loader_.loading())
+    if (!rendererHost_.active() || rendererHost_.lost() || phase() == PlayPhase::Loading)
         interruptPlay();
     if (!prepareRenderer())
         return;
-    if (options_.previewSky)
+    if (options_.mode == LaunchMode::SkyPreview)
     {
         drawSkyFrame(now);
         return;
     }
-    if (loader_.loading())
+    if (phase() == PlayPhase::Loading)
     {
-        // Presses made on the loading screen must not act on the new board.
-        input_.discardPending();
         if (!loader_.ready())
         {
             drawLoadingFrame(now);
@@ -275,15 +314,25 @@ void Application::runFrame()
         if (adoptLoadedBoard())
             seconds = 0;
     }
-    playFrame(now, seconds);
+    switch (options_.mode)
+    {
+    case LaunchMode::RendererChecks:
+        checkFrame(seconds);
+        break;
+    case LaunchMode::Game:
+    case LaunchMode::MarkerPreview:
+        playFrame(now, seconds);
+        break;
+    case LaunchMode::SkyPreview:
+        break; // Already drawn above.
+    }
 }
 
 void Application::idle()
 {
     // Sensor and gamepad events keep arriving, so waiting for an event would not idle.
-    input_.discardPending();
     interruptPlay();
-    SDL_Delay(100);
+    SDL_Delay(idleMilliseconds);
 }
 
 bool Application::prepareRenderer()
@@ -301,15 +350,14 @@ void Application::drawSkyFrame(Uint64 now)
 {
     view_.skyOnly = true;
     view_.heatHaze = false;
-    view_.ambientSeconds = options_.smoke ? float(frames_) / 60.f : toSeconds(now);
-    renderer_.drawFrame({session_.level(), session_.drawing(), session_.simulation().frame(), view_, {}});
+    view_.ambientSeconds = options_.smoke ? float(frames_) / skySmokeFrameRate : toSeconds(now);
+    renderer_.drawFrame({session_.drawing(), session_.simulation().frame(), view_, {}, session_.attempt()});
     if (options_.smoke && ++frames_ >= skySmokeFrames)
         running_ = false;
 }
 
 void Application::drawLoadingFrame(Uint64 now)
 {
-    session_.dropPendingInput();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     if (loadingFirstBoard_)
         ImGui::GetForegroundDrawList()->AddRectFilled(
@@ -318,20 +366,19 @@ void Application::drawLoadingFrame(Uint64 now)
     drawLoadingIndicator(viewport->GetCenter(), rendererHost_.interfaceScale());
     view_.ambientSeconds = toSeconds(now);
     const auto& world = session_.simulation().frame();
-    renderer_.drawFrame(
-        {session_.level(), session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position))});
+    renderer_.drawFrame({session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position)),
+                         session_.attempt()});
     if (checks_)
         checks_->countLoadingFrame();
 }
 
 bool Application::adoptLoadedBoard()
 {
-    // If even the first load fails, play continues on the default board.
-    loadingFirstBoard_ = false;
+    const bool firstBoard = std::exchange(loadingFirstBoard_, false);
     try
     {
         session_.adopt(loader_.take());
-        zoomPending_ = true;
+        zoom_.refit();
         menu_.close();
         return true;
     }
@@ -340,15 +387,19 @@ bool Application::adoptLoadedBoard()
         if (checks_)
             throw; // The remaining scenes would silently show the previous board.
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Board loading failed: %s", error.what());
+        if (firstBoard)
+        {
+            session_.show(makePrototypeLevel());
+            zoom_.refit();
+        }
         menu_.reportLoadError(error.what());
-        return false;
+        return firstBoard;
     }
 }
 
 void Application::playFrame(Uint64 now, float seconds)
 {
-    if (zoomPending_)
-        resetZoom();
+    fitZoom();
 
     const MenuCommands commands = beginControls();
     applyInputCommands(commands);
@@ -356,67 +407,114 @@ void Application::playFrame(Uint64 now, float seconds)
     const InputFrame input = pollInput(commands, hasFocus, seconds);
     if (input.pressed(Action::Quit))
         running_ = false;
-    const bool toggledMenu = commands.toggle || input.pressed(Action::Settings);
+    // Without its device the ball would roll on by itself, so stop at the menu.
+    const bool pauseForLostDevice = input_.takeDeviceLoss() && !menu_.open();
+    const bool toggledMenu = pauseForLostDevice || commands.toggle || input.pressed(Action::Settings);
     if (toggledMenu)
     {
         menu_.toggle();
-        pinch_.reset();
+        interruptPlay();
     }
     applyBoardCommands(commands);
 
     const auto previousTick = session_.simulation().frame().tick;
-    const bool playing = !loader_.loading() && !menu_.open() && !toggledMenu && !commands.restart;
-    // The checks script every pose. A connected controller must not move the ball.
-    if (checks_)
-        checks_->simulate(session_);
-    else if (playing && hasFocus)
+    const bool playing = phase() == PlayPhase::Playing && !toggledMenu &&
+                         std::holds_alternative<std::monostate>(commands.board);
+    if (playing && hasFocus)
         advanceBall(input, !suppressLift_ && !commands.chooseSource, now, seconds);
     else
-    {
-        haptics_.stop();
-        session_.hold();
-    }
+        holdPlay();
 
+    const double played =
+        double(session_.simulation().frame().tick - previousTick) * BoardSimulation::stepSeconds;
+    showPlayFrame(input, now, played, playing && (hasFocus || options_.smoke));
+}
+
+void Application::showPlayFrame(const InputFrame& input, Uint64 now, double played, bool measurePlay)
+{
     updateDisplay(input, now);
     const CameraMode camera = resolveCamera(menu_.settings().camera, input.builtInMotion, display_);
     // Automated smoke windows may never acquire input focus.
-    const bool measuring = menu_.settings().showMeasurements && playing && (hasFocus || options_.smoke);
+    const bool measuring = menu_.settings().showMeasurements && measurePlay;
     if (!measuring)
         frameTimings_.reset();
 
     WorldFrame visible = session_.interpolated();
     const glm::vec2 tilt = viewingTilt(input, visible);
-    if (checks_)
-        checks_->poseMarkers(visible, session_);
-    else if (options_.previewMarkers)
+    if (options_.mode == LaunchMode::MarkerPreview)
         poseMarkerPreview(visible, session_);
     endControls(input, visible, camera);
 
     const auto& settings = menu_.settings();
-    view_ = {camera, zoom_, tilt, toSeconds(now), settings.heatHaze, settings.skyBrightness()};
-    view_.wireframe = settings.wireframe;
-    if (checks_)
-    {
-        checks_->poseScene(visible, view_, session_.level());
-        checks_->advanceFog(session_.fog());
-    }
-    else
-    {
-        // The simulation tick stops in menus, in the background and after a win.
-        const double played = double(visible.tick - previousTick) * BoardSimulation::stepSeconds;
-        session_.fog().advance(played, settings.forgetRate);
-    }
+    view_ = {.mode = camera,
+             .zoom = zoom_.value(),
+             .viewingTilt = tilt,
+             .ambientSeconds = toSeconds(now),
+             .skyBrightness = settings.skyBrightness(),
+             .wireframe = settings.wireframe};
+    // The simulation tick stops in menus, in the background and after a win.
+    session_.fog().advance(played, settings.forgetRate);
 
-    const bool presented = drawBoard(visible);
+    const bool presented =
+        drawBoard(visible, session_.look(glm::vec2(visible.ball.position))) == FrameResult::Presented;
     if (!presented)
-        frameTimings_.reset();
+        interruptPlay();
     else if (measuring)
         frameTimings_.presented(SDL_GetTicksNS());
     if (presented && !options_.smoke)
         limiter_.wait();
     else
         limiter_.reset();
-    finishFrame();
+    if (++frames_ >= smokeFrames && options_.smoke)
+        running_ = false;
+}
+
+// The script moves the ball and the camera. The menu is drawn, but neither it nor a controller acts.
+void Application::checkFrame(float seconds)
+{
+    const InputFrame input = pollInput(beginControls(), focused(), seconds);
+    if (!checks_->retrying())
+        checks_->simulate(session_);
+    WorldFrame visible = session_.interpolated();
+    const auto& settings = menu_.settings();
+    view_ = {.viewingTilt = visible.tiltRadians,
+             .skyBrightness = settings.skyBrightness(),
+             .wireframe = settings.wireframe};
+    checks_->pose(visible, view_, session_);
+    if (!checks_->retrying())
+        checks_->advanceFog(session_.fog());
+    endControls(input, visible, view_.mode);
+
+    auto sight = session_.look(glm::vec2(visible.ball.position));
+    if (checks_->dropsSight())
+        sight.polygon = {};
+    if (const auto path = checks_->capturePath(); !path.empty())
+        renderer_.captureNextFrame(path);
+    const auto result = drawBoard(visible, sight);
+    if (result != FrameResult::Presented)
+    {
+        if (result == FrameResult::RetryAfterRebuild && checks_->retryAfterRebuild())
+            return;
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
+                     checks_->frameName().c_str());
+        running_ = false;
+        return;
+    }
+    switch (checks_->finishFrame(session_, loader_, window_))
+    {
+    case RendererChange::None:
+        break;
+    case RendererChange::Suspend:
+        rendererHost_.suspend();
+        break;
+    case RendererChange::Shutdown:
+        // A second shutdown must be harmless.
+        rendererHost_.shutdown();
+        rendererHost_.shutdown();
+        break;
+    }
+    if (checks_->finished())
+        running_ = false;
 }
 
 MenuCommands Application::beginControls()
@@ -436,12 +534,12 @@ MenuCommands Application::beginControls()
     const auto& level = session_.level();
     return menu_.controls({.scale = rendererHost_.interfaceScale(),
                            .requestedSource = input_.requestedSource(),
-                           .maxAngleDegrees = input_.maxAngleDegrees,
+                           .maxAngleDegrees = input_.maxAngleDegrees(),
                            .finished = simulation.frame().finished,
-                           .physics = level.physicsSettings(),
+                           .physics = level.physics,
                            .defaultPhysics = defaultPhysics_,
                            .appliedMaxSlope = simulation.mesh()->maxTerrainSlope(),
-                           .seed = level.floorPatternSeed,
+                           .seed = level.layout.floorPatternSeed,
                            .hasTouch = touchPresent_});
 }
 
@@ -450,11 +548,12 @@ void Application::applyInputCommands(const MenuCommands& commands)
     if (commands.chooseSource)
     {
         haptics_.stop();
-        menu_.reportSelection(input_.selectSource(*commands.chooseSource));
+        const auto result = input_.selectSource(commands.chooseSource->selection);
+        menu_.reportSelection(result == SourceSelectionResult::Selected);
         nextDisplayCheck_ = 0;
     }
     if (commands.maxAngleDegrees)
-        input_.maxAngleDegrees = *commands.maxAngleDegrees;
+        input_.setMaxAngleDegrees(*commands.maxAngleDegrees);
     if (commands.calibrate)
         input_.trigger(Action::Calibrate);
     if (commands.hop)
@@ -463,7 +562,7 @@ void Application::applyInputCommands(const MenuCommands& commands)
 
 InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, float seconds)
 {
-    input_.addZoom(zoom_ * (pinch_.takeFactor() - 1));
+    input_.addZoom(zoom_.takePinch());
     // The open menu is modal for the mouse, so drags cannot tilt the board behind it.
     ControlsUse controls = commands.controls;
     controls.hovered |= menu_.open();
@@ -472,26 +571,30 @@ InputFrame Application::pollInput(const MenuCommands& commands, bool hasFocus, f
 
 void Application::applyBoardCommands(const MenuCommands& commands)
 {
-    if (commands.newLayout)
-        loader_.start(session_.simulation(), session_.level().physicsSettings(), SDL_rand_bits());
-    else if (commands.restartWithPhysics)
-        loader_.start(session_.simulation(), *commands.restartWithPhysics);
-    else if (commands.restart)
-        session_.restart();
-    if (commands.restart)
-    {
-        resetZoom();
-        pinch_.reset();
-        menu_.close();
-    }
+    std::visit(
+        Overloaded{
+            [](std::monostate) {},
+            [&](NewLayout)
+            { loader_.start(session_.simulation(), session_.level().physics, SDL_rand_bits()); },
+            [&](const ApplyPhysics& apply) { loader_.start(session_.simulation(), apply.settings); },
+            [&](Restart)
+            {
+                session_.restart();
+                zoom_.refit();
+                fitZoom();
+                menu_.close();
+            },
+        },
+        commands.board);
 }
 
 void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds)
 {
-    zoom_ = std::clamp(zoom_ + input.zoomDelta, 0.65f, 1.9f);
-    const StepEvents events = session_.advance(input, input_.maxAngleDegrees, seconds, acceptLift);
-    if (menu_.settings().vibration && running_ && !options_.smoke && !options_.previewMarkers)
-        haptics_.update(input, session_.simulation().frame(), session_.level().materials,
+    zoom_.change(input.zoomDelta);
+    const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
+    const bool playing = running_ && options_.mode == LaunchMode::Game && !options_.smoke;
+    if (playing && menu_.settings().vibration)
+        haptics_.update(input, session_.simulation().frame(), session_.simulation().mesh()->materials(),
                         strongestImpact(events), SDL_NS_TO_MS(now));
     else
         haptics_.stop();
@@ -509,63 +612,27 @@ void Application::updateDisplay(const InputFrame& input, Uint64 now)
 
 void Application::endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera)
 {
-    const auto& world = options_.previewMarkers ? visible : session_.simulation().frame();
-    const auto goals = indicesOf<GoalAltar>(session_.level().objects);
+    const bool posed = posesWorld(options_.mode);
+    const auto& world = posed ? visible : session_.simulation().frame();
+    const auto& altars = session_.drawing().altars;
+    const auto goal = altars.goal();
     menu_.status({.input = input,
                   .diagnostics = input_.diagnostics(),
                   .world = world,
                   .stats = frameTimings_.stats(),
-                  .checkpointCount = session_.level().checkpointCount(),
-                  .ballInGoal = !goals.empty() && world.objects[goals.front()].occupied,
+                  .checkpointCount = altars.checkpoints().size(),
+                  .ballInGoal = goal && objectStateIn(world, *goal).occupied,
                   .camera = camera,
                   .display = display_,
                   .hasTouch = touchPresent_,
-                  .markerPreview = options_.previewMarkers});
+                  .posed = posed});
     menu_.scrollByTouch();
     ImGui::End();
 }
 
-bool Application::drawBoard(const WorldFrame& visible)
+FrameResult Application::drawBoard(const WorldFrame& visible, const VisibilityFrame& sight)
 {
-    const auto& level = session_.level();
-    auto sight = session_.look(glm::vec2(visible.ball.position));
-    if (checks_ && checks_->dropsSight())
-        sight.polygon = {};
-    if (menu_.settings().showVisibility && viewportReady())
-    {
-        const ImVec2 size = ImGui::GetMainViewport()->Size;
-        drawVisibilityOutline(sight, makeBoardCamera(size.x / size.y, level, visible, view_),
-                              rendererHost_.interfaceScale());
-    }
-    if (const auto path = checks_ ? checks_->capturePath() : std::string(); !path.empty())
-        renderer_.captureNextFrame(path);
-    return renderer_.drawFrame({level, session_.drawing(), visible, view_, sight});
-}
-
-void Application::finishFrame()
-{
-    ++frames_;
-    if (!checks_)
-    {
-        if (options_.smoke && frames_ >= smokeFrames)
-            running_ = false;
-        return;
-    }
-    switch (checks_->finishFrame(session_, loader_, window_))
-    {
-    case RendererChecks::Lifecycle::Keep:
-        break;
-    case RendererChecks::Lifecycle::Suspend:
-        rendererHost_.suspend();
-        break;
-    case RendererChecks::Lifecycle::Shutdown:
-        // A second shutdown must be harmless.
-        rendererHost_.shutdown();
-        rendererHost_.shutdown();
-        break;
-    }
-    if (checks_->finished())
-        running_ = false;
+    return renderer_.drawFrame({session_.drawing(), visible, view_, sight, session_.attempt()});
 }
 
 bool Application::focused() const
@@ -573,12 +640,9 @@ bool Application::focused() const
     return (SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
-void Application::resetZoom()
+void Application::fitZoom()
 {
-    zoomPending_ = !viewportReady();
-    if (zoomPending_)
-        return;
     const ImVec2 size = ImGui::GetMainViewport()->Size;
-    zoom_ = defaultBoardZoom(size.x, size.y);
+    zoom_.fit(size.x, size.y);
 }
 } // namespace vt

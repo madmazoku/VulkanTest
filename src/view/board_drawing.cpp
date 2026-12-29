@@ -1,0 +1,100 @@
+#include "view/board_drawing.h"
+#include "shared/shader_interface.h"
+#include <cmath>
+#include <glm/geometric.hpp>
+#include <utility>
+
+namespace vt
+{
+BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
+    : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
+{
+    // Surface ranges serve geometry-only passes; their subranges serve the material pass.
+    std::array<std::array<std::uint32_t, gpu::materialCapacity>,
+               static_cast<std::size_t>(BoardSurface::Count)>
+        cursor{};
+    for (const auto& tri : mesh->triangles())
+        cursor[static_cast<std::size_t>(tri.surface)][static_cast<std::size_t>(tri.material)] += 3;
+    std::uint32_t total = 0;
+    for (std::size_t surface = 0; surface < cursor.size(); ++surface)
+    {
+        const auto first = total;
+        for (std::size_t material = 0; material < cursor[surface].size(); ++material)
+        {
+            auto& count = cursor[surface][material];
+            if (!count)
+                continue;
+            batches.push_back(
+                {static_cast<BoardSurface>(surface), static_cast<BoardMaterial>(material), {total, count}});
+            const auto end = total + count;
+            count = total;
+            total = end;
+        }
+        ranges[surface] = {first, total - first};
+    }
+    vertices.resize(total);
+    const auto normals = floorShadingNormals(*mesh);
+    const auto profiles = mesh->wallNormals();
+    const auto firstWall = mesh->firstWallVertex();
+    const auto wallEnd = firstWall + profiles.size();
+    for (const auto& tri : mesh->triangles())
+    {
+        const auto surface = tri.surface;
+        auto& next = cursor[static_cast<std::size_t>(surface)][static_cast<std::size_t>(tri.material)];
+        for (auto index : tri.vertices)
+        {
+            const auto point = mesh->vertices()[index];
+            const auto normal = surface == BoardSurface::Lava ? tri.normal : normals[index];
+            // Opaque walls reuse the overlay opacity channel for the floor tangent weight.
+            const float weight = index >= firstWall && index < wallEnd ? profiles[index - firstWall].w : 1.f;
+            vertices[next++] = {point, normal, weight, glm::vec2(point)};
+        }
+    }
+    glow.first = total;
+    appendLavaGlow(vertices, mesh->holes());
+    glow.count = static_cast<std::uint32_t>(vertices.size()) - total;
+
+    // There is no floor at the center. Average the rim once when the terrain changes.
+    for (const auto& hole : mesh->holes())
+    {
+        float height = 0;
+        for (glm::vec2 direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
+            height += mesh->floorHeight(hole.center + direction * (hole.radius + .001f));
+        heatSources.push_back({glm::vec3(hole.center, height * .25f), hole.radius});
+    }
+}
+
+std::vector<glm::vec3> floorShadingNormals(const BoardMesh& mesh)
+{
+    std::vector<glm::vec3> normals(mesh.vertices().size(), glm::vec3(0));
+    for (const auto& triangle : mesh.triangles())
+    {
+        if (triangle.surface != BoardSurface::Floor && triangle.surface != BoardSurface::Hole)
+            continue;
+        const auto& corners = triangle.vertices;
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto p = mesh.vertices()[corners[i]];
+            const auto a = mesh.vertices()[corners[(i + 1) % 3]] - p;
+            const auto b = mesh.vertices()[corners[(i + 2) % 3]] - p;
+            const float angle = std::atan2(glm::length(glm::cross(a, b)), glm::dot(a, b));
+            normals[corners[i]] += angle * triangle.normal;
+        }
+    }
+    for (auto& normal : normals)
+        if (glm::dot(normal, normal) > 0)
+            normal = glm::normalize(normal);
+    const auto walls = mesh.wallNormals();
+    const auto first = mesh.firstWallVertex();
+    for (std::size_t i = 0; i < walls.size(); ++i)
+    {
+        const auto n = walls[i];
+        glm::vec3 normal(n);
+        if (n.w > 0)
+            normal +=
+                n.w * (mesh.floorNormal(glm::vec2(mesh.vertices()[first + i]), normals) - glm::vec3(0, 0, 1));
+        normals[first + i] = glm::normalize(normal);
+    }
+    return normals;
+}
+} // namespace vt

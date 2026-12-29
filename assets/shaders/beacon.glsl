@@ -24,6 +24,6 @@ vec4 beaconBeam(vec3 color, float lit) {
 }
 
 vec4 beacon() {
-    float lit = smoothstep(0.36, 0.60, draw.color.a);
+    float lit = clamp(draw.progress, 0.0, 1.0);
     return materialPoint.y > 0.5 ? beaconBase(draw.color.rgb, lit) : beaconBeam(draw.color.rgb, lit);
 }

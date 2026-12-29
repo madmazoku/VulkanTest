@@ -6,49 +6,22 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
 #include <map>
 #include <numeric>
 #include <random>
 
 namespace vt
 {
-std::optional<MazeSegment> clipSegment(MazeSegment edge, glm::vec2 halfSize)
-{
-    float enter = 0, leave = 1;
-    const auto delta = edge.b - edge.a;
-    for (int axis = 0; axis < 2; ++axis)
-    {
-        if (delta[axis] == 0)
-        {
-            if (std::abs(edge.a[axis]) > halfSize[axis])
-                return std::nullopt;
-            continue;
-        }
-        const float t0 = (-halfSize[axis] - edge.a[axis]) / delta[axis],
-                    t1 = (halfSize[axis] - edge.a[axis]) / delta[axis];
-        enter = std::max(enter, std::min(t0, t1));
-        leave = std::min(leave, std::max(t0, t1));
-    }
-    if (enter >= leave)
-        return std::nullopt;
-    return MazeSegment{glm::clamp(glm::mix(edge.a, edge.b, enter), -halfSize, halfSize),
-                       glm::clamp(glm::mix(edge.a, edge.b, leave), -halfSize, halfSize)};
-}
-
-float distanceTo(glm::vec2 p, const MazeSegment& e)
-{
-    const auto d = e.b - e.a;
-    const float length2 = glm::dot(d, d);
-    const float t = length2 > 0 ? std::clamp(glm::dot(p - e.a, d) / length2, 0.f, 1.f) : 0;
-    return glm::distance(p, e.a + t * d);
-}
-
 namespace
 {
 constexpr int columns = 5, rows = 6, rooms = columns * rows;
 constexpr float doorway = 3.6f;    // Shorter edges between two rooms stay closed.
 constexpr float laneRadius = .95f; // Kept clear on both sides of every passage.
 constexpr float minPitRadius = .85f;
+constexpr float shortestEdge = .015f; // Rooms with less of a common edge have no wall between them.
+constexpr float jointReach = .02f;    // Walls that end this close to each other meet in one joint.
+static_assert(jointReach > shortestEdge, "The ends around a dropped edge must still meet");
 static_assert(laneRadius > ballRadius && minPitRadius * throatScale > ballRadius);
 
 using Sites = std::array<glm::vec2, rooms>;        // The centres of the rooms.
@@ -58,7 +31,7 @@ using Links = std::array<std::vector<int>, rooms>; // The rooms reachable from e
 struct Portal
 {
     int first, second;
-    MazeSegment edge;
+    Segment2 edge;
     bool open = false;
 };
 
@@ -108,73 +81,127 @@ std::vector<Portal> partition(const Sites& site, glm::vec2 half)
             for (int k = 0; k < rooms && hi > lo; ++k)
                 if (k != i && k != j)
                     clip(site[k] - site[i], (site[k] + site[i]) * .5f);
-            if (hi - lo > .015f)
+            if (hi - lo > shortestEdge)
                 result.push_back({i, j, {mid + tangent * lo, mid + tangent * hi}});
         }
     return result;
 }
 
-void curveWalls(MazeLayout& maze, const std::vector<MazeSegment>& ribs)
+// Where the straight walls meet.
+class WallJoints
 {
-    using Key = std::pair<int, int>;
-    auto key = [](glm::vec2 p) -> Key
-    { return {int(std::lround(p.x * 1000)), int(std::lround(p.y * 1000))}; };
-    std::map<Key, std::vector<glm::vec2>> nodes;
-    for (auto [a, b] : ribs)
+  public:
+    using Id = std::pair<int, int>; // The place in millimetres.
+
+    WallJoints(const std::vector<Segment2>& ribs, glm::vec2 halfSize) : halfSize_(halfSize)
     {
-        nodes[key(a)].push_back(b);
-        nodes[key(b)].push_back(a);
+        for (const auto& [a, b] : ribs)
+        {
+            const auto first = jointAt(a);
+            links_[first].push_back(b);
+            const auto second = jointAt(b);
+            links_[second].push_back(a);
+            ends_.push_back({first, second});
+        }
     }
-    auto trim = [&](glm::vec2 p, glm::vec2 q)
+    static glm::vec2 place(Id id)
     {
-        const auto& links = nodes.at(key(p));
-        if (links.size() != 2)
+        return {float(id.first) / 1000, float(id.second) / 1000};
+    }
+    // The joints at both ends of a wall.
+    const std::pair<Id, Id>& endsOf(std::size_t rib) const
+    {
+        return ends_[rib];
+    }
+    // The far ends of the walls in each joint.
+    const std::map<Id, std::vector<glm::vec2>>& links() const
+    {
+        return links_;
+    }
+    // Two walls make a bend and get a rounded corner. Against the frame they stay straight,
+    // because rounding would pull them away from it.
+    bool bends(Id id) const
+    {
+        return links_.at(id).size() == 2 &&
+               glm::all(glm::lessThan(glm::abs(place(id)), halfSize_ - jointReach));
+    }
+    // Where the straight part of a wall from p towards q begins.
+    glm::vec2 trim(Id id, glm::vec2 p, glm::vec2 q) const
+    {
+        constexpr float longestCut = 1.4f, cutShare = .36f; // Less than half of a wall, so both ends fit.
+        if (!bends(id))
             return p;
-        const float reach =
-            std::min({1.4f, .36f * glm::distance(p, links[0]), .36f * glm::distance(p, links[1])});
+        const auto& links = links_.at(id);
+        const float reach = std::min(
+            {longestCut, cutShare * glm::distance(p, links[0]), cutShare * glm::distance(p, links[1])});
         return p + glm::normalize(q - p) * reach;
-    };
-    for (auto [a, b] : ribs)
-    {
-        a = trim(a, b);
-        // Recover the original direction for the trim at the other end.
-        auto end = trim(b, a);
-        const auto axis = end - a;
-        const glm::vec2 normal{-axis.y, axis.x};
-        const int steps = std::max(1, int(std::ceil(glm::length(axis) / .65f)));
-        auto last = a;
-        for (int i = 1; i <= steps; ++i)
-        {
-            const float t = float(i) / steps;
-            const float bow = 16 * t * t * (1 - t) * (1 - t) * .045f * std::sin(b.x * .7f + b.y);
-            auto p = glm::mix(a, end, t) + normal * bow;
-            maze.axes.push_back({last, p});
-            last = p;
-        }
     }
-    for (const auto& [id, links] : nodes)
-        if (links.size() == 2)
-        {
-            const glm::vec2 p{float(id.first) / 1000, float(id.second) / 1000};
-            const auto a = trim(p, links[0]), b = trim(p, links[1]);
-            auto last = a;
-            for (int i = 1; i <= 8; ++i)
-            {
-                const float t = float(i) / 8;
-                auto next = glm::mix(glm::mix(a, p, t), glm::mix(p, b, t), t);
-                maze.axes.push_back({last, next});
-                last = next;
-            }
-        }
+
+  private:
+    Id jointAt(glm::vec2 p) const
+    {
+        for (const auto& [id, links] : links_)
+            if (glm::distance(place(id), p) <= jointReach)
+                return id;
+        return {int(std::lround(p.x * 1000)), int(std::lround(p.y * 1000))};
+    }
+
+    glm::vec2 halfSize_;
+    std::map<Id, std::vector<glm::vec2>> links_;
+    std::vector<std::pair<Id, Id>> ends_;
+};
+
+// A wall between two points with a slight bow to one side.
+void addBowedWall(MazeLayout& maze, glm::vec2 from, glm::vec2 to, float bend)
+{
+    constexpr float pieceLength = .65f, deepestBow = .045f; // The bow is a share of the length.
+    const auto axis = to - from;
+    const glm::vec2 normal{-axis.y, axis.x};
+    const int steps = std::max(1, int(std::ceil(glm::length(axis) / pieceLength)));
+    auto last = from;
+    for (int i = 1; i <= steps; ++i)
+    {
+        const float t = float(i) / steps;
+        // 16 t^2 (1 - t)^2 rises from 0 to 1 in the middle and leaves both ends without a kink.
+        const float bow = 16 * t * t * (1 - t) * (1 - t) * deepestBow * bend;
+        const auto p = glm::mix(from, to, t) + normal * bow;
+        maze.axes.push_back({last, p});
+        last = p;
+    }
 }
 
-float separation(const MazeSegment& a, const MazeSegment& b)
+// A quadratic curve that leaves both walls along their directions.
+void addRoundedCorner(MazeLayout& maze, glm::vec2 from, glm::vec2 corner, glm::vec2 to)
 {
-    auto side = [](glm::vec2 d, glm::vec2 v) { return d.x * v.y - d.y * v.x; };
-    if (side(a.b - a.a, b.a - a.a) * side(a.b - a.a, b.b - a.a) < 0 &&
-        side(b.b - b.a, a.a - b.a) * side(b.b - b.a, a.b - b.a) < 0)
-        return 0;
-    return std::min({distanceTo(a.a, b), distanceTo(a.b, b), distanceTo(b.a, a), distanceTo(b.b, a)});
+    constexpr int steps = 8;
+    auto last = from;
+    for (int i = 1; i <= steps; ++i)
+    {
+        const float t = float(i) / steps;
+        const auto next = glm::mix(glm::mix(from, corner, t), glm::mix(corner, to, t), t);
+        maze.axes.push_back({last, next});
+        last = next;
+    }
+}
+
+void curveWalls(MazeLayout& maze, const std::vector<Segment2>& ribs, glm::vec2 halfSize)
+{
+    const WallJoints joints(ribs, halfSize);
+    for (std::size_t i = 0; i < ribs.size(); ++i)
+    {
+        const auto& [a, b] = ribs[i];
+        const auto& [first, second] = joints.endsOf(i);
+        const auto from = joints.trim(first, a, b);
+        const auto to = joints.trim(second, b, from);
+        addBowedWall(maze, from, to, std::sin(b.x * .7f + b.y)); // Any smooth function of the place.
+    }
+    for (const auto& [id, links] : joints.links())
+        if (joints.bends(id))
+        {
+            const auto corner = WallJoints::place(id);
+            addRoundedCorner(maze, joints.trim(id, corner, links[0]), corner,
+                             joints.trim(id, corner, links[1]));
+        }
 }
 
 void shuffle(std::vector<Portal>& portals, std::mt19937& rng)
@@ -228,9 +255,9 @@ Links linkRooms(const std::vector<Portal>& portals)
 }
 
 // From the centre of each room to the middle of each of its doorways.
-std::vector<MazeSegment> passagesThrough(const std::vector<Portal>& portals, const Sites& sites)
+std::vector<Segment2> passagesThrough(const std::vector<Portal>& portals, const Sites& sites)
 {
-    std::vector<MazeSegment> passages;
+    std::vector<Segment2> passages;
     for (const auto& p : portals)
         if (p.open)
         {
@@ -242,9 +269,9 @@ std::vector<MazeSegment> passagesThrough(const std::vector<Portal>& portals, con
 }
 
 // Straight walls between the rooms, with gaps at the doorways.
-std::vector<MazeSegment> wallRibs(const std::vector<Portal>& portals)
+std::vector<Segment2> wallRibs(const std::vector<Portal>& portals)
 {
-    std::vector<MazeSegment> ribs;
+    std::vector<Segment2> ribs;
     for (const auto& p : portals)
     {
         if (!p.open)
@@ -270,7 +297,7 @@ bool passagesClear(const MazeLayout& maze)
 {
     for (const auto& axis : maze.axes)
         for (const auto& passage : maze.passages)
-            if (separation(axis, passage) < laneRadius + MazeLayout::halfWidth + MazeLayout::fillet + .025f)
+            if (distanceTo(axis, passage) < laneRadius + MazeLayout::halfWidth + MazeLayout::fillet + .025f)
                 return false;
     return true;
 }
@@ -307,15 +334,29 @@ std::vector<int> longestRoute(const Links& links)
     return route;
 }
 
+// Keep the whole socket inside the frame. A site near the boundary can still
+// host an altar if its centre moves slightly towards the interior of the room.
+template <typename AltarType> auto altarInsideFrame(glm::vec2 site, glm::vec2 halfSize)
+{
+    auto altar = std::make_shared<AltarType>(site);
+    constexpr float margin = .01f; // Clearance beyond the frame fillet, in metres.
+    const auto limit = halfSize - (altar->outerRadius() + MazeLayout::fillet + margin);
+    const auto center = glm::clamp(site, -limit, limit);
+    if (center != site)
+        altar = std::make_shared<AltarType>(center);
+    return altar;
+}
+
 // The start and the goal at the ends of the route, two checkpoints on the way.
 // False if an altar does not fit in its room.
 bool placeAltars(LevelLayout& level, const MazeLayout& maze, const Sites& sites,
                  const std::vector<int>& route)
 {
-    level.objects = {std::make_shared<StartAltar>(sites[route.front()]),
-                     std::make_shared<GoalAltar>(sites[route.back()]),
-                     std::make_shared<CheckpointAltar>(sites[route[route.size() / 3]]),
-                     std::make_shared<CheckpointAltar>(sites[route[2 * route.size() / 3]])};
+    const auto half = level.halfSize;
+    level.objects = {altarInsideFrame<StartAltar>(sites[route.front()], half),
+                     altarInsideFrame<GoalAltar>(sites[route.back()], half),
+                     altarInsideFrame<CheckpointAltar>(sites[route[route.size() / 3]], half),
+                     altarInsideFrame<CheckpointAltar>(sites[route[2 * route.size() / 3]], half)};
     for (const auto& object : level.objects)
     {
         const glm::vec2 center = object->seat().center;
@@ -324,6 +365,10 @@ bool placeAltars(LevelLayout& level, const MazeLayout& maze, const Sites& sites,
             return false;
         for (const auto& axis : maze.axes)
             if (distanceTo(center, axis) < reach + MazeLayout::halfWidth)
+                return false;
+        for (const auto& other : level.objects)
+            if (object != other &&
+                glm::distance(center, other->seat().center) < object->outerRadius() + other->outerRadius())
                 return false;
     }
     return true;
@@ -376,7 +421,7 @@ bool build(LevelLayout& level, std::mt19937& rng)
 
     auto maze = std::make_shared<MazeLayout>();
     maze->passages = passagesThrough(portals, sites);
-    curveWalls(*maze, wallRibs(portals));
+    curveWalls(*maze, wallRibs(portals), level.halfSize);
     if (!passagesClear(*maze))
         return false;
 

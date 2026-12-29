@@ -1,14 +1,11 @@
 #pragma once
 
-#include <cstdint>
 #include <glm/vec2.hpp>
 #include <memory>
 #include <span>
 
 namespace vt
 {
-enum class BoardMaterial : std::uint8_t;
-
 // Quintic Hermite weight. Its slope and curvature vanish at both joins.
 float smootherStep(float t);
 
@@ -20,14 +17,14 @@ struct SeatEdge
     float curvature = 0;
 };
 
-// The lowest and the highest point of a shape, measured from the slab.
+// The lowest and the highest point of a shape, measured from its reference plane.
 struct HeightRange
 {
     float low = 0, high = 0;
 };
 
 // The surface an object brings into the floor. Any smooth shape will do: a hill, a cup or a saddle.
-// Heights are measured from the slab and offsets from the centre of the seat, in metres.
+// Heights are measured from the reference plane and offsets from the centre of the seat, in metres.
 class SeatShape
 {
   public:
@@ -50,25 +47,17 @@ struct FloorSeat
     glm::vec2 center{0};
     float radius = 0; // A zero radius disables the seat.
     // The numbers below are in seat radii.
-    float rim = 1;                          // Outer edge of the object, where the apron starts.
-    std::shared_ptr<const SeatShape> shape; // Empty for a flat slab.
-    // A disc of its own material in the middle. It may lie deeper than the slab.
-    float centerMaterialRadius = 0;
-    BoardMaterial centerMaterial{};
+    float rim = 1;                          // Outer edge of the inner mesh, where the apron starts.
+    std::shared_ptr<const SeatShape> shape; // Empty for a level platform.
 
-    // The apron starts exactly at the stone rim.
+    // The apron starts at the edge of the inner mesh.
     static constexpr float apronWidth = .42f;
     // Radius of the cut in the floor, in metres.
     float socketRadius() const
     {
         return (rim + apronWidth) * radius;
     }
-    // Height of the slab above the levelled ground, in metres.
-    float rise() const
-    {
-        return .060f * radius;
-    }
-    // Height of the shape above the slab. The apron brings it to zero together with its slope and curvature.
+    // Offset defined by the object alone. The apron brings it to zero with its slope and curvature.
     float shapeHeight(glm::vec2 position) const;
 };
 } // namespace vt

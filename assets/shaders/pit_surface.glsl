@@ -19,7 +19,7 @@ float fissure(vec2 p) {
 // Bare rock below the lip, with glowing veins near the lava.
 void addShaftRock(inout BoardFinish finish, float coating, float cracks) {
     if (coating > 0.0)
-        finish.material.baseColor = mix(draw.color.rgb, finish.material.baseColor, coating);
+        finish.material.baseColor = mix(materials.looks[draw.material].color, finish.material.baseColor, coating);
     float heat = lavaHeat(localPosition.xy);
     float flash = impactGlow(localPosition.xy);
     float depth = localPosition.z - scene.lavaLevel;

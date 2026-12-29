@@ -1,6 +1,8 @@
 #include "ui/run_hud.h"
 #include "imgui.h"
+#include "input/source_info.h"
 #include "play/simulation.h"
+#include "shared/altar_colors.h"
 #include "ui/frame_timings.h"
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
@@ -9,6 +11,7 @@ namespace vt
 {
 namespace
 {
+constexpr unsigned tiltHintTicks = 3 * boardTicksPerSecond / 2; // Shown even if the ball moves.
 constexpr ImVec4 goldText{1, .8f, .42f, 1};
 constexpr ImVec4 lossText{1, .61f, .46f, 1};
 constexpr ImVec4 winText{.70f, 1, .54f, 1};
@@ -49,34 +52,11 @@ void drawCheckpointRings()
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 center{origin.x + size * .5f, origin.y + size * .5f};
-    const ImU32 checkpoint = ImGui::GetColorU32({.69f, .51f, 1.f, 1.f});
+    constexpr auto color = gpu::checkpointColor;
+    const ImU32 checkpoint = ImGui::GetColorU32({color.r, color.g, color.b, 1.f});
     draw->AddCircle(center, .42f * size, checkpoint, 0, size * .08f);
     draw->AddCircle(center, .25f * size, checkpoint, 0, size * .07f);
     ImGui::Dummy({size, size});
-}
-
-void drawTiltHint(InputSource source)
-{
-    switch (source)
-    {
-    case InputSource::Mouse:
-        ImGui::TextUnformatted("Right-drag to tilt");
-        break;
-    case InputSource::Keyboard:
-        ImGui::TextUnformatted("Hold WASD or the arrow keys");
-        break;
-    case InputSource::DeviceMotion:
-        ImGui::TextUnformatted("Tilt your device");
-        break;
-    case InputSource::GamepadMotion:
-        ImGui::TextUnformatted("Tilt your controller");
-        break;
-    case InputSource::Stick:
-        ImGui::TextUnformatted("Tilt with the stick");
-        break;
-    default:
-        break;
-    }
 }
 } // namespace
 
@@ -138,8 +118,8 @@ void drawGoalHint(const StatusView& view)
     else
     {
         ImGui::TextColored(goldText, "Roll to the gold ring");
-        if (world.tick < 180 || glm::length(world.ball.velocity) < 0.03f)
-            drawTiltHint(view.input.source);
+        if (world.tick < tiltHintTicks || glm::length(world.ball.velocity) < 0.03f)
+            ImGui::TextUnformatted(sourceInfo(view.input.source).tiltHint);
     }
 }
 } // namespace vt

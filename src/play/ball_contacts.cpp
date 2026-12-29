@@ -3,6 +3,7 @@
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <limits>
+#include <optional>
 
 namespace vt
 {
@@ -23,6 +24,7 @@ struct Hit
     float penetration = 0;
     BoardSurface surface = BoardSurface::Floor;
     MeshOwner owner;
+    BoardMaterial material = BoardMaterial::Lawn;
 };
 
 // First root at which the moving point enters the sphere (or infinite cylinder
@@ -39,12 +41,94 @@ double entryTime(glm::dvec3 offset, glm::dvec3 travel, double radius)
     return discriminant >= 0 ? c / (closing + std::sqrt(discriminant)) : 2;
 }
 
-Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius, bool floorOnly = false,
-          const glm::vec3* supportingVelocity = nullptr)
+// A candidate in double precision, before the contact policy selects a hit.
+struct ContactCandidate
+{
+    double time;
+    glm::dvec3 normal;
+    glm::dvec3 point;
+    double depth;
+};
+
+struct SweepPath
+{
+    glm::dvec3 start, travel;
+    double radius;
+};
+
+// Intersection with the interior of the triangle.
+std::optional<ContactCandidate> faceContact(const SweepPath& path, const glm::dvec3 (&p)[3], glm::dvec3 n,
+                                            double latest)
+{
+    const double height = glm::dot(path.start - p[0], n);
+    const double speed = glm::dot(path.travel, n);
+    const double t = height <= path.radius ? 0 : (speed < 0 ? (path.radius - height) / speed : 2);
+    if (!(height >= -skin && t <= 1 && t <= latest))
+        return {};
+    const auto center = path.start + t * path.travel;
+    const auto point = center - n * glm::dot(center - p[0], n);
+    for (int e = 0; e < 3; ++e)
+    {
+        const auto edge = p[(e + 1) % 3] - p[e];
+        if (glm::dot(glm::cross(edge, point - p[e]), n) < -edgeTolerance * glm::length(edge))
+            return {};
+    }
+    return ContactCandidate{t, n, point, std::max(0.0, path.radius - height)};
+}
+
+// Intersection with a finite cylinder around an exposed edge.
+std::optional<ContactCandidate> edgeContact(const SweepPath& path, glm::dvec3 a, glm::dvec3 b, glm::dvec3 n,
+                                            double latest)
+{
+    const auto edge = b - a;
+    const double length = glm::length(edge);
+    const auto axis = edge / length;
+    const auto offset = path.start - a;
+    const auto radial = offset - axis * glm::dot(offset, axis);
+    const auto radialTravel = path.travel - axis * glm::dot(path.travel, axis);
+    const double t = entryTime(radial, radialTravel, path.radius);
+    if (!(t <= 1 && t <= latest))
+        return {};
+    const double along = glm::dot(offset + t * path.travel, axis);
+    const auto separation = radial + t * radialTravel;
+    const double distance = glm::length(separation);
+    if (!(along >= 0 && along <= length && distance > edgeTolerance &&
+          glm::dot(separation, glm::cross(n, axis)) <= edgeTolerance))
+        return {};
+    return ContactCandidate{t, separation / distance, a + along * axis,
+                            std::max(0.0, path.radius - distance)};
+}
+
+// Intersection with the sphere around a vertex, outside its adjacent edges.
+std::optional<ContactCandidate> vertexContact(const SweepPath& path, glm::dvec3 vertex, glm::dvec3 next,
+                                              glm::dvec3 previous, double latest)
+{
+    const auto offset = path.start - vertex;
+    const double t = entryTime(offset, path.travel, path.radius);
+    if (t > 1 || t > latest)
+        return {};
+    const auto separation = offset + t * path.travel;
+    const double distance = glm::length(separation);
+    if (!(distance > edgeTolerance && glm::dot(separation, next - vertex) <= edgeTolerance &&
+          glm::dot(separation, previous - vertex) <= edgeTolerance))
+        return {};
+    return ContactCandidate{t, separation / distance, vertex, std::max(0.0, path.radius - distance)};
+}
+
+enum class ContactQuery
+{
+    Motion,
+    FloorSupport,
+    ExistingSupport
+};
+
+Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, ContactQuery query,
+          glm::vec3 velocity = {})
 {
     Hit hit;
-    const glm::dvec3 start(origin), travel(delta);
-    for (auto index : mesh.candidates(origin, origin + delta, radius + float(skin)))
+    const SweepPath path{glm::dvec3(origin), glm::dvec3(delta), ballRadius};
+    const bool floorOnly = query != ContactQuery::Motion;
+    for (auto index : mesh.candidates(origin, origin + delta, ballRadius + float(skin)))
     {
         const auto& tri = mesh.triangles()[index];
         if (tri.surface == BoardSurface::Lava)
@@ -54,77 +138,55 @@ Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, float radius
         const glm::dvec3 n(tri.normal);
         const auto vertices = mesh.vertices();
         const glm::dvec3 p[]{vertices[tri.vertices[0]], vertices[tri.vertices[1]], vertices[tri.vertices[2]]};
-        const auto consider = [&](double t, glm::dvec3 normal, glm::dvec3 point, double depth)
+        const auto consider = [&](const std::optional<ContactCandidate>& candidate)
         {
+            if (!candidate)
+                return;
+            const auto& [t, normal, point, depth] = *candidate;
             if (floorOnly && normal.z < .5)
                 return;
-            if (supportingVelocity)
+            if (query == ContactQuery::ExistingSupport)
             {
-                const double speed = glm::dot(glm::dvec3(*supportingVelocity), normal);
+                const double speed = glm::dot(glm::dvec3(velocity), normal);
                 if (speed < -bounceThreshold || speed > supportDeparture)
                     return;
             }
-            if (glm::dot(normal, n) < -edgeTolerance || (depth <= skin && glm::dot(travel, normal) >= -1e-10))
+            if (glm::dot(normal, n) < -edgeTolerance ||
+                (depth <= skin && glm::dot(path.travel, normal) >= -1e-10))
                 return;
             // At simultaneous intersections prefer the deeper overlap, otherwise keep mesh order.
             if (t > hit.time || (t == hit.time && depth <= hit.penetration))
                 return;
-            hit = {t, glm::vec3(normal), glm::vec3(point), float(depth), tri.surface, tri.owner};
+            hit = {t,           glm::vec3(normal), glm::vec3(point), float(depth),
+                   tri.surface, tri.owner,         tri.material};
         };
-        const double height = glm::dot(start - p[0], n);
-        const double speed = glm::dot(travel, n);
-        const double faceTime = height <= radius ? 0 : (speed < 0 ? (radius - height) / speed : 2);
-        if (height >= -skin && faceTime <= 1 && faceTime <= hit.time)
-        {
-            const auto center = start + faceTime * travel;
-            const auto point = center - n * glm::dot(center - p[0], n);
-            bool inside = true;
-            for (int e = 0; e < 3; ++e)
-            {
-                const auto edge = p[(e + 1) % 3] - p[e];
-                if (glm::dot(glm::cross(edge, point - p[e]), n) < -edgeTolerance * glm::length(edge))
-                    inside = false;
-            }
-            if (inside)
-                consider(faceTime, n, point, std::max(0.0, radius - height));
-        }
+        consider(faceContact(path, p, n, hit.time));
         for (int e = 0; e < 3; ++e)
         {
             const int next = (e + 1) % 3;
+            const int previous = (e + 2) % 3;
             if (tri.exposedEdges[e])
-            {
-                const auto edge = p[next] - p[e];
-                const double length = glm::length(edge);
-                const auto axis = edge / length;
-                const auto offset = start - p[e];
-                const auto radial = offset - axis * glm::dot(offset, axis);
-                const auto radialTravel = travel - axis * glm::dot(travel, axis);
-                const double t = entryTime(radial, radialTravel, radius);
-                if (t <= 1 && t <= hit.time)
-                {
-                    const double along = glm::dot(offset + t * travel, axis);
-                    const auto separation = radial + t * radialTravel;
-                    const double distance = glm::length(separation);
-                    if (along >= 0 && along <= length && distance > edgeTolerance &&
-                        glm::dot(separation, glm::cross(n, axis)) <= edgeTolerance)
-                        consider(t, separation / distance, p[e] + along * axis,
-                                 std::max(0.0, radius - distance));
-                }
-            }
-            if (!tri.exposedEdges[e] && !tri.exposedEdges[(e + 2) % 3])
-                continue;
-            const auto offset = start - p[e];
-            const double t = entryTime(offset, travel, radius);
-            if (t > 1 || t > hit.time)
-                continue;
-            const auto separation = offset + t * travel;
-            const double distance = glm::length(separation);
-            if (distance > edgeTolerance && glm::dot(separation, p[next] - p[e]) <= edgeTolerance &&
-                glm::dot(separation, p[(e + 2) % 3] - p[e]) <= edgeTolerance)
-                consider(t, separation / distance, p[e], std::max(0.0, radius - distance));
+                consider(edgeContact(path, p[e], p[next], n, hit.time));
+            if (tri.exposedEdges[e] || tri.exposedEdges[previous])
+                consider(vertexContact(path, p[e], p[next], p[previous], hit.time));
         }
     }
     return hit;
+}
+
+Hit sweepMotion(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta)
+{
+    return sweep(mesh, origin, delta, ContactQuery::Motion);
+}
+
+Hit findFloorSupport(const BoardMesh& mesh, glm::vec3 position)
+{
+    return sweep(mesh, position, {0, 0, -supportDistance}, ContactQuery::FloorSupport);
+}
+
+Hit findExistingSupport(const BoardMesh& mesh, const BallState& ball)
+{
+    return sweep(mesh, ball.position, {0, 0, -supportDistance}, ContactQuery::ExistingSupport, ball.velocity);
 }
 
 void advancePose(BallState& ball, float seconds)
@@ -201,7 +263,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
     float remaining = seconds;
     for (int iteration = 0; iteration < 12 && remaining > 0; ++iteration)
     {
-        const auto hit = sweep(mesh, ball.position, remaining * ball.velocity, ballRadius);
+        const auto hit = sweepMotion(mesh, ball.position, remaining * ball.velocity);
         if (hit.time > 1)
         {
             advancePose(ball, remaining);
@@ -217,11 +279,11 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
         {
             // A concave transition can close quickly against the next face while the
             // sphere is still supported by its previous face. A landing has no such support.
-            const auto support =
-                sweep(mesh, ball.position, {0, 0, -supportDistance}, ballRadius, true, &ball.velocity);
+            const auto support = findExistingSupport(mesh, ball);
             impact = support.time > 1;
         }
-        const auto material = mesh.materialAt(hit.surface, hit.point);
+        const auto material =
+            hit.surface == BoardSurface::Floor ? mesh.materialAt(hit.surface, hit.point) : hit.material;
         const float impulse =
             resolve(ball, spec, hit.normal,
                     combineMaterials(spec.material, mesh.properties(material).contact), impact);
@@ -236,7 +298,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
                 glm::vec2(hit.point)};
         // If a contact manifold consumes the budget, leave the body at its last safe pose.
     }
-    const auto support = sweep(mesh, ball.position, {0, 0, -supportDistance}, ballRadius, true);
+    const auto support = findFloorSupport(mesh, ball.position);
     if (support.time <= 1)
     {
         const float normalSpeed = glm::dot(ball.velocity, support.normal);

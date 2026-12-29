@@ -1,5 +1,5 @@
 #include "render/frame_capture.h"
-#include "render/vk/vulkan_helpers.h"
+#include "render/vk/barriers.h"
 #include <SDL3/SDL.h>
 #include <stdexcept>
 #include <string>
@@ -25,21 +25,9 @@ SDL_PixelFormat pixelFormat(VkFormat format)
         throw std::runtime_error("Frame capture needs an 8-bit surface format");
     }
 }
-
-VkImageMemoryBarrier imageBarrier(VkImage image, VkImageLayout from, VkImageLayout to)
-{
-    VkImageMemoryBarrier barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-    barrier.oldLayout = from;
-    barrier.newLayout = to;
-    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = image;
-    barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    return barrier;
-}
 } // namespace
 
-void FrameCapture::record(VkPhysicalDevice physical, VkDevice device, VkCommandBuffer commands, VkImage image,
+void FrameCapture::record(const GraphicsDevice& gpu, VkCommandBuffer commands, VkImage image,
                           VkExtent2D extent, VkFormat format)
 {
     const VkDeviceSize bytes = bytesPerPixel * extent.width * extent.height;
@@ -47,37 +35,30 @@ void FrameCapture::record(VkPhysicalDevice physical, VkDevice device, VkCommandB
     {
         // The renderer waits for every capture, so the old buffer is no longer in use.
         pixels_ = {};
-        pixels_ = Buffer(physical, device, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+        pixels_ = Buffer(gpu, bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                          VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     }
     extent_ = extent;
     format_ = format;
 
-    auto toSource =
-        imageBarrier(image, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
-    toSource.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    toSource.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     // All commands also covers the layout transition at the end of the output pass.
-    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
-                         nullptr, 0, nullptr, 1, &toSource);
+    imageBarrier(
+        commands, image,
+        {VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+         VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT},
+        {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT});
 
     VkBufferImageCopy copy{};
     copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.imageExtent = {extent.width, extent.height, 1};
     vkCmdCopyImageToBuffer(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pixels_, 1, &copy);
 
-    auto toPresent =
-        imageBarrier(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
-    toPresent.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0,
-                         nullptr, 0, nullptr, 1, &toPresent);
-
-    VkMemoryBarrier toHost{};
-    toHost.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-    toHost.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    toHost.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-    vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &toHost,
-                         0, nullptr, 0, nullptr);
+    imageBarrier(
+        commands, image,
+        {VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT},
+        {VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0});
+    memoryBarrier(commands, {VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT},
+                  {VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT});
 }
 
 void FrameCapture::save(const char* path) const

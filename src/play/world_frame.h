@@ -62,4 +62,10 @@ struct WorldFrame
     }
 };
 
+// Safe lookup for frames whose object list may be shorter than the mesh's objects.
+inline ObjectState objectStateIn(const WorldFrame& world, std::size_t index)
+{
+    return index < world.objects.size() ? world.objects[index] : ObjectState{};
+}
+
 } // namespace vt

@@ -84,8 +84,8 @@ bool Renderer::createDevice(SDL_Window* window)
         return false;
     gpu_.emplace(instance_->get(), surface_->get());
     interfaceDescriptors_ = InterfaceRenderer::makeDescriptors(gpu_->device());
-    board_.emplace(gpu_->physical(), gpu_->device());
-    scene_.emplace(gpu_->physical(), gpu_->device());
+    board_.emplace(*gpu_);
+    scene_.emplace(*gpu_);
     board_->createPipelines(gpu_->device(), scene_->renderPass());
     return true;
 }
@@ -152,8 +152,8 @@ void Renderer::createSwapchain(const SwapchainPlan& plan)
 {
     swapchain_.emplace(*gpu_, surface_->get(), plan, captureEnabled_);
     const auto started = SDL_GetTicksNS();
-    scene_->setOutput(gpu_->physical(), gpu_->device(), swapchain_->extent(), swapchain_->outputPass(),
-                      swapchain_->format(), board_->visibilityMask().descriptor());
+    scene_->setOutput(*gpu_, swapchain_->extent(), swapchain_->outputPass(), swapchain_->format(),
+                      board_->visibilityMask().descriptor());
     const auto milliseconds = [](Uint64 begin, Uint64 end) { return double(end - begin) / 1.e6; };
     SDL_Log("Frame passes ready: scene %.1f ms", milliseconds(started, SDL_GetTicksNS()));
     plan_ = plan;
@@ -172,68 +172,77 @@ void Renderer::releaseSwapchain() noexcept
     swapchain_.reset();
 }
 
-// Notes what the next beginFrame() has to repair. False means that the frame is lost.
-bool Renderer::surfaceUsable(VkResult result)
+// Notes what the next beginFrame() has to repair and reports the operation outcome.
+FrameResult Renderer::surfaceResult(VkResult result)
 {
     if (result == VK_NOT_READY || result == VK_TIMEOUT)
-        return false;
+        return FrameResult::Unavailable;
     if (result == VK_ERROR_SURFACE_LOST_KHR || result == VK_ERROR_OUT_OF_DATE_KHR)
     {
         surfaceLost_ |= result == VK_ERROR_SURFACE_LOST_KHR;
         rebuild_ = true;
-        return false;
+        return FrameResult::RetryAfterRebuild;
     }
     if (result == VK_SUBOPTIMAL_KHR)
         suboptimal_ = true;
     else
         check(result);
-    return true;
+    return FrameResult::Presented;
 }
 
-bool Renderer::drawFrame(const FrameScene& frame)
+FrameResult Renderer::drawFrame(const FrameScene& frame)
 {
     const bool capture = !capturePath_.empty();
-    ImGui::Render();
-    auto& interfaceData = *ImGui::GetDrawData();
-    if (interfaceData.DisplaySize.x <= 0 || interfaceData.DisplaySize.y <= 0)
-        return false;
-    // The Vulkan extent may be clamped/rotated relative to the SDL framebuffer.
-    const auto extent = swapchain_->extent();
-    interfaceData.FramebufferScale = {float(extent.width) / interfaceData.DisplaySize.x,
-                                      float(extent.height) / interfaceData.DisplaySize.y};
-    board_->setMesh(gpu_->physical(), gpu_->device(), frame.drawing);
-    if (!surfaceUsable(swapchain_->acquire()))
-        return false;
+    ImDrawData* interfaceData = interfaceRenderer_->endFrame(swapchain_->extent());
+    if (!interfaceData)
+        return FrameResult::Unavailable;
+    board_->setMesh(*gpu_, frame.drawing);
+    const auto acquired = surfaceResult(swapchain_->acquire());
+    if (acquired != FrameResult::Presented)
+        return acquired;
     const std::string capturePath = std::exchange(capturePath_, {});
-    record(swapchain_->beginCommands(), frame, capture);
+    record(swapchain_->beginCommands(), frame, capture ? nullptr : interfaceData);
     swapchain_->submit();
     if (capture)
     {
         swapchain_->waitForFrame();
-        capture_.save(capturePath.c_str());
+        std::exception_ptr saveError;
+        try
+        {
+            capture_.save(capturePath.c_str());
+        }
+        catch (...)
+        {
+            saveError = std::current_exception();
+        }
+        const auto result = surfaceResult(swapchain_->present());
+        if (saveError)
+            std::rethrow_exception(saveError);
+        return result;
     }
-    return surfaceUsable(swapchain_->present());
+    return surfaceResult(swapchain_->present());
 }
 
-void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, bool capture)
+void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, ImDrawData* interfaceData)
 {
     const auto extent = swapchain_->extent();
     const auto camera =
-        makeBoardCamera(float(extent.width) / extent.height, frame.level, frame.world, frame.view);
+        makeBoardCamera(float(extent.width) / extent.height, *frame.drawing.mesh, frame.world, frame.view);
     board_->prepare(commands, extent, frame, camera);
-    scene_->begin(commands);
-    board_->draw(commands, extent, frame);
-    vkCmdEndRenderPass(commands);
+    {
+        const auto pass = scene_->begin(commands);
+        board_->draw(commands, frame);
+    }
     scene_->bloom(commands);
 
-    swapchain_->beginOutput(commands);
-    scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
-    if (!capture)
-        interfaceRenderer_->draw(commands, *ImGui::GetDrawData());
-    vkCmdEndRenderPass(commands);
-    if (capture)
-        capture_.record(gpu_->physical(), gpu_->device(), commands, swapchain_->image(), extent,
-                        swapchain_->format());
+    {
+        const auto pass = swapchain_->beginOutput(commands);
+        scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
+        if (interfaceData)
+            interfaceRenderer_->draw(commands, *interfaceData);
+    }
+    if (!interfaceData)
+        capture_.record(*gpu_, commands, swapchain_->image(), extent, swapchain_->format());
 }
 
 void Renderer::enableFrameCapture()

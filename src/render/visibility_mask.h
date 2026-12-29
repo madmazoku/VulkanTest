@@ -1,8 +1,10 @@
 #pragma once
 
 #include "render/vk/color_target.h"
+#include "render/vk/graphics_device.h"
 #include "shared/shader_interface.h"
 #include "view/visibility.h"
+#include <span>
 #include <vulkan/vulkan.h>
 
 namespace vt
@@ -11,9 +13,9 @@ namespace vt
 class VisibilityMask
 {
   public:
-    VisibilityMask(VkPhysicalDevice physical, VkDevice device);
+    explicit VisibilityMask(const boardvk::GraphicsDevice& gpu);
     // Only called when the previous level is no longer in flight.
-    void setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh);
+    void setMesh(const boardvk::GraphicsDevice& gpu, const BoardMesh& mesh);
     void record(VkCommandBuffer commands, const VisibilityFrame& sight);
     VkDescriptorImageInfo descriptor() const
     {
@@ -26,6 +28,11 @@ class VisibilityMask
 
   private:
     void createPipelines(VkDevice device);
+    void uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon);
+    // Inside the pass of the target:
+    void forgetAll(VkCommandBuffer commands) const;
+    void age(VkCommandBuffer commands, unsigned steps) const;
+    void reveal(VkCommandBuffer commands, const VisibilityFrame& sight) const;
 
     boardvk::ColorTarget target_;
     boardvk::PipelineLayout layout_;

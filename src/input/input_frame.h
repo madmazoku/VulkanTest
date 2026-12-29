@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <glm/vec2.hpp>
 #include <string>
 
 namespace vt
@@ -52,8 +53,7 @@ using ActionFlags = std::array<bool, actionCount>;
 // The complete consumer contract. No SDL types, physical buttons or platform checks.
 struct InputFrame
 {
-    float tiltX = 0;     // [-1, +1], right
-    float tiltY = 0;     // [-1, +1], forward
+    glm::vec2 tilt{0};   // Right and forward, each from -1 to +1.
     float zoomDelta = 0; // change this frame; positive = zoom in
     bool available = false;
     bool builtInMotion = false; // Active IMU belongs to the host chassis.
@@ -79,10 +79,12 @@ struct InputContext
     bool allowMouseDrag = false; // An input-owned right drag can cross UI while wheel remains captured.
 };
 
+inline constexpr float minTiltDegrees = 5.f, maxTiltDegrees = 60.f, defaultTiltDegrees = 25.f;
+
 struct InputUpdate
 {
     float deltaSeconds = 0;
-    float maxAngleDegrees = 25;
+    float maxAngleDegrees = defaultTiltDegrees;
     InputContext context{};
 };
 
@@ -102,7 +104,6 @@ struct MotionDiagnostics
     float gyroAgeSeconds = -1;
 };
 
-const char* sourceName(InputSource source);
 // The board follows the attitude of a held device.
 constexpr bool usesMotion(InputSource source)
 {

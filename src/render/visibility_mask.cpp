@@ -1,6 +1,7 @@
 #include "render/visibility_mask.h"
 #include "board/mesh.h"
 #include "board_shaders.h"
+#include "render/vk/barriers.h"
 #include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include <algorithm>
@@ -11,27 +12,15 @@ namespace
 {
 using namespace boardvk;
 constexpr uint32_t side = 1024;
-constexpr VkImageSubresourceRange colorRange{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 using gpu::MaskData;
 static_assert(sizeof(glm::vec2) == 8);
-
-VkFormat maskFormat(VkPhysicalDevice physical)
-{
-    constexpr auto required =
-        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
-        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-    // Only distance and age are stored. Both formats keep eight bits per channel.
-    constexpr VkFormat candidates[] = {VK_FORMAT_R8G8_UNORM, VK_FORMAT_R8G8B8A8_UNORM};
-    return pickFormat(physical, candidates, required,
-                      "No filterable color attachment for the visibility mask");
-}
 } // namespace
 
-VisibilityMask::VisibilityMask(VkPhysicalDevice physical, VkDevice device)
-    : target_(physical, device, {side, side}, maskFormat(physical), VK_ATTACHMENT_LOAD_OP_LOAD,
+VisibilityMask::VisibilityMask(const GraphicsDevice& gpu)
+    : target_(gpu, {side, side}, gpu.formats().visibility, VK_ATTACHMENT_LOAD_OP_LOAD,
               VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
 {
-    createPipelines(device);
+    createPipelines(gpu.device());
 }
 
 void VisibilityMask::createPipelines(VkDevice device)
@@ -60,7 +49,7 @@ void VisibilityMask::createPipelines(VkDevice device)
                                  .blend = combineColor(VK_BLEND_OP_ADD, channels)});
 }
 
-void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const BoardMesh& mesh)
+void VisibilityMask::setMesh(const GraphicsDevice& gpu, const BoardMesh& mesh)
 {
     ready_ = false;
     constexpr float limit = 2 * MazeLayout::halfWidth + MazeLayout::fillet;
@@ -72,9 +61,8 @@ void VisibilityMask::setMesh(VkPhysicalDevice physical, VkDevice device, const B
     if (bytes <= vertices_.size())
         return;
     vertices_ = {}; // Release the old buffer before allocating a larger one.
-    vertices_ =
-        Buffer(physical, device, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-               VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    vertices_ = Buffer(gpu, bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                       VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 }
 
 void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sight)
@@ -91,72 +79,70 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     if (polygon.size_bytes() + sizeof(glm::vec2) > vertices_.size())
         throw std::logic_error("Visibility polygon does not belong to the active board");
     if (moved && !polygon.empty())
-    {
-        VkBufferMemoryBarrier barrier{};
-        barrier.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.buffer = vertices_;
-        barrier.size = VK_WHOLE_SIZE;
-        barrier.srcAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
-        barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0,
-                             0, nullptr, 1, &barrier, 0, nullptr);
-        // vkCmdUpdateBuffer copies at most 64 KiB per command. Repeat the first point to close the loop.
-        constexpr std::size_t chunk = 65536 / sizeof(glm::vec2);
-        for (std::size_t i = 0; i < polygon.size(); i += chunk)
-            vkCmdUpdateBuffer(commands, vertices_, i * sizeof(glm::vec2),
-                              std::min(chunk, polygon.size() - i) * sizeof(glm::vec2), polygon.data() + i);
-        vkCmdUpdateBuffer(commands, vertices_, polygon.size_bytes(), sizeof(glm::vec2), polygon.data());
-        std::swap(barrier.srcAccessMask, barrier.dstAccessMask);
-        vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, 0,
-                             0, nullptr, 1, &barrier, 0, nullptr);
-    }
+        uploadPolygon(commands, polygon);
     if (!initialized_)
     {
         // LOAD requires a known layout even when the first draw clears every texel.
-        VkImageMemoryBarrier initial{};
-        initial.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        initial.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        initial.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        initial.srcQueueFamilyIndex = initial.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        initial.image = target_.image();
-        initial.subresourceRange = colorRange;
-        initial.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 1,
-                             &initial);
+        imageBarrier(commands, target_.image(),
+                     {VK_IMAGE_LAYOUT_UNDEFINED, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0},
+                     {VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                      VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT});
         initialized_ = true;
     }
-    target_.begin(commands);
-    if (!ready_ || elapsed == FogClock::expired)
     {
-        VkClearAttachment clear{};
-        clear.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        clear.clearValue.color.float32[0] = clear.clearValue.color.float32[1] = 1.f;
-        const VkClearRect rect{{{0, 0}, {side, side}}, 0, 1};
-        vkCmdClearAttachments(commands, 1, &clear, 1, &rect);
+        const auto pass = target_.begin(commands);
+        if (!ready_ || elapsed == FogClock::expired)
+            forgetAll(commands);
+        else
+            age(commands, elapsed);
+        if (!polygon.empty())
+            reveal(commands, sight);
     }
-    else
-    {
-        const float increment = float(elapsed) / FogClock::expired;
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, agePipeline_);
-        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset,
-                           sizeof(increment), &increment);
-        vkCmdDraw(commands, 3, 1, 0, 0);
-    }
-    if (!polygon.empty())
-    {
-        const MaskData push{mapping_, sight.origin, glm::vec2(0)};
-        const VkBuffer buffers[] = {vertices_, vertices_};
-        const VkDeviceSize offsets[] = {0, sizeof(glm::vec2)};
-        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
-        vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
-        vkCmdBindVertexBuffers(commands, 0, 2, buffers, offsets);
-        vkCmdDraw(commands, 9, static_cast<uint32_t>(polygon.size()), 0, 0);
-    }
-    vkCmdEndRenderPass(commands);
     lastOrigin_ = sight.origin;
     lastClock_ = sight.clock;
     ready_ = !polygon.empty();
+}
+
+void VisibilityMask::uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon)
+{
+    constexpr Access read{VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT};
+    constexpr Access write{VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
+    memoryBarrier(commands, read, write);
+    // vkCmdUpdateBuffer copies at most 64 KiB per command. Repeat the first point to close the loop.
+    constexpr std::size_t chunk = 65536 / sizeof(glm::vec2);
+    for (std::size_t i = 0; i < polygon.size(); i += chunk)
+        vkCmdUpdateBuffer(commands, vertices_, i * sizeof(glm::vec2),
+                          std::min(chunk, polygon.size() - i) * sizeof(glm::vec2), polygon.data() + i);
+    vkCmdUpdateBuffer(commands, vertices_, polygon.size_bytes(), sizeof(glm::vec2), polygon.data());
+    memoryBarrier(commands, write, read);
+}
+
+void VisibilityMask::forgetAll(VkCommandBuffer commands) const
+{
+    VkClearAttachment clear{};
+    clear.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    clear.clearValue.color.float32[0] = clear.clearValue.color.float32[1] = 1.f;
+    const VkClearRect rect{{{0, 0}, {side, side}}, 0, 1};
+    vkCmdClearAttachments(commands, 1, &clear, 1, &rect);
+}
+
+void VisibilityMask::age(VkCommandBuffer commands, unsigned steps) const
+{
+    const float increment = float(steps) / FogClock::expired;
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, agePipeline_);
+    vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset, sizeof(increment),
+                       &increment);
+    vkCmdDraw(commands, 3, 1, 0, 0);
+}
+
+void VisibilityMask::reveal(VkCommandBuffer commands, const VisibilityFrame& sight) const
+{
+    const MaskData push{mapping_, sight.origin, glm::vec2(0)};
+    const VkBuffer buffers[] = {vertices_, vertices_};
+    const VkDeviceSize offsets[] = {0, sizeof(glm::vec2)};
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+    vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
+    vkCmdBindVertexBuffers(commands, 0, 2, buffers, offsets);
+    vkCmdDraw(commands, 9, static_cast<uint32_t>(sight.polygon.size()), 0, 0);
 }
 } // namespace vt

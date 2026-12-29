@@ -1,15 +1,16 @@
 #pragma once
 
 #include "render/contact_map.h"
+#include "render/level_buffer.h"
 #include "render/shadow_map.h"
+#include "render/shape_buffer.h"
 #include "render/sky_texture.h"
 #include "render/turf_texture.h"
 #include "render/visibility_mask.h"
 #include "render/vk/color_target.h"
-#include "render/vk/staged_upload.h"
+#include "render/vk/graphics_device.h"
 #include "view/altar_pulses.h"
 #include "view/frame_scene.h"
-#include <array>
 #include <memory>
 #include <vulkan/vulkan.h>
 
@@ -21,11 +22,11 @@ class BoardRenderer
 {
   public:
     // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask and scene uniforms.
-    BoardRenderer(VkPhysicalDevice physicalDevice, VkDevice device);
+    explicit BoardRenderer(const boardvk::GraphicsDevice& gpu);
     BoardRenderer(const BoardRenderer&) = delete;
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
-    void setMesh(VkPhysicalDevice physicalDevice, VkDevice device, const BoardDrawing& drawing);
+    void setMesh(const boardvk::GraphicsDevice& gpu, const BoardDrawing& drawing);
     // Device-lifetime resources: pipelines compatible with the main render pass.
     void createPipelines(VkDevice device, VkRenderPass renderPass);
     // Call after the device goes idle when retiring a swapchain.
@@ -38,15 +39,32 @@ class BoardRenderer
     void prepare(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame,
                  const BoardCamera& camera);
     // Records the lit scene; call inside the main render pass after prepare().
-    void draw(VkCommandBuffer commands, VkExtent2D extent, const FrameScene& frame) const;
+    void draw(VkCommandBuffer commands, const FrameScene& frame) const;
 
   private:
-    using Mesh = BoardDrawRange;
-
-    void createGeometry(VkPhysicalDevice physicalDevice, VkDevice device);
     void createDescriptors(VkDevice device);
     void createBallLightPipeline(VkDevice device);
-    void uploadLevel(VkCommandBuffer commands);
+
+    // Steps of prepare().
+    void writeScene(VkCommandBuffer commands, const gpu::SceneData& scene);
+    void castShadows(VkCommandBuffer commands, const WorldFrame& world, const glm::mat4& worldToLight) const;
+    void lightFromBall(VkCommandBuffer commands) const;
+
+    // Steps of draw().
+    void drawSurfaces(VkCommandBuffer commands) const;
+    void drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const;
+    // How the main shader draws a range of vertices.
+    struct Paint
+    {
+        int mode;           // One of the draw constants of shader_interface.h.
+        glm::vec4 color{1}; // sRGB.
+        int surface = -1;   // Only for drawSurface.
+        float progress = 0; // Only for drawBeacon.
+        int material = 0;   // Only for drawSurface.
+    };
+    // The vertices must be bound.
+    void drawRange(VkCommandBuffer commands, BoardDrawRange range, const glm::mat4& model,
+                   const Paint& paint) const;
 
     boardvk::TurfTexture turf_;
     SkyTexture sky_;
@@ -66,13 +84,10 @@ class BoardRenderer
     boardvk::DescriptorPool descriptorPool_;
     VkDescriptorSet descriptors_ = VK_NULL_HANDLE;
     boardvk::Buffer scene_;
-    boardvk::Buffer vertices_;
-    boardvk::Buffer surfaceVertices_;
-    boardvk::StagedUpload levelUpload_; // Fills surfaceVertices_.
-    VkDeviceSize surfaceVertexOffset_ = 0;
-    std::shared_ptr<const BoardMesh> mesh_;
-    std::array<Mesh, static_cast<std::size_t>(BoardSurface::Count)> surfaceRanges_;
-    Mesh ball_, beacon_, glow_;
+    ShapeBuffer shapes_;
+    LevelBuffer level_;
+    std::shared_ptr<const BoardMesh> mesh_; // The one in level_.
     AltarPulses altarPulses_;
+    AltarVisuals altarVisuals_;
 };
 } // namespace vt

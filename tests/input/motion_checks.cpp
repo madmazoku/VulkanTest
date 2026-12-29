@@ -36,10 +36,7 @@ float replayLift(Vec3 neutral, Vec3 direction, float amplitude, int samplesPerFr
         releases += input.liftSpeed > 0;
         for (int s = 0; s < samplesPerFrame; ++s)
         {
-            board.step({{input.tiltX, input.tiltY},
-                        25,
-                        input.boardAcceleration,
-                        std::exchange(input.liftSpeed, 0.f)});
+            board.step({input.tilt, 25, input.boardAcceleration, std::exchange(input.liftSpeed, 0.f)});
             airTicks = board.frame().floorContact ? 0 : airTicks + 1;
             longestFlight = std::max(longestFlight, airTicks);
             peak = std::max(peak, board.frame().riseAboveSupport / ballRadius);
@@ -110,7 +107,7 @@ void cameraTiltChecks()
     InputFrame narrow, wide;
     applyMotionTilt(narrow, measured, 5);
     applyMotionTilt(wide, measured, 50);
-    check(narrow.tiltX != wide.tiltX && narrow.physicalTilt.right == wide.physicalTilt.right &&
+    check(narrow.tilt.x != wide.tilt.x && narrow.physicalTilt.right == wide.physicalTilt.right &&
               narrow.physicalTilt.forward == wide.physicalTilt.forward,
           "camera receives the calibrated angle independently of gameplay sensitivity");
 }
@@ -149,6 +146,24 @@ void sensorTimingChecks()
     sensor.update(0.016f, 1'620'000'000);
     check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right - turn) < .001f,
           "a sensor pause keeps the calibrated neutral pose");
+    sensor.discardPending();
+    sensor.update(0.f, 1'630'000'000);
+    check(!sensor.diagnostics().ready, "suspended input waits for fresh motion data");
+    sensor.acceleration({0, 0, 9.80665f}, 1'640'000'000);
+    sensor.update(.016f, 1'640'000'000);
+    check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right) < .001f,
+          "fresh gravity after a pause retains the original neutral pose");
+    sensor.reset();
+    for (unsigned i = 1; i <= 75; ++i)
+    {
+        sensor.acceleration(i <= 64 ? Vec3{4.903325f, 0, 8.4928f} : Vec3{0, 0, 9.80665f},
+                            2'000'000'000ull + i * 10'000'000ull);
+        sensor.discardPending();
+    }
+    sensor.acceleration({0, 0, 9.80665f}, 2'760'000'000ull);
+    sensor.update(0.f, 2'760'000'000ull);
+    check(sensor.diagnostics().ready && std::abs(sensor.diagnostics().tilt.right) < .001f,
+          "loading movements cannot calibrate the first playable frame");
     sensor.reset();
     sensor.update(0.016f, 1'000'000'000);
     check(!sensor.diagnostics().ready && sensor.diagnostics().accelAgeSeconds == -1,

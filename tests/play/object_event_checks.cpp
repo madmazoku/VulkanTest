@@ -21,7 +21,7 @@ class WinningPlate : public BoardObject
     explicit WinningPlate(glm::vec2 center) : BoardObject(plateSeat(center), .6f) {}
     std::optional<HoldRule> holdRule() const override
     {
-        return HoldRule{{seat().center, seat().radius}, 5};
+        return HoldRule{HoldZone::disc(seat().center, seat().radius), 5};
     }
     void onHold(RunControl& run) const override
     {
@@ -42,33 +42,48 @@ class WinningPlate : public BoardObject
 void respawnPointChecks()
 {
     LevelDefinition level;
-    level.halfSize = {8, 5};
-    level.holes.push_back({{3, 0}, 1.2f});
-    level.spawn = {-3, 0};
+    level.layout.halfSize = {8, 5};
+    level.layout.holes.push_back({{3, 0}, 1.2f});
+    level.layout.spawn = {-3, 0};
     BoardSimulation board(level);
-    expect(!board.frame().respawnObject && glm::vec2(board.frame().ball.position) == level.spawn,
+    expect(!board.frame().respawnObject && glm::vec2(board.frame().ball.position) == level.layout.spawn,
            "Without a start altar the ball starts at the spawn point");
-    expect(loseBall(board) && glm::vec2(board.frame().ball.position) == level.spawn,
+    expect(loseBall(board) && glm::vec2(board.frame().ball.position) == level.layout.spawn,
            "Without a start altar the ball returns to the spawn point");
 
     // The start is not the first object, and the spawn point no longer matters.
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(-6, 3)),
-                     std::make_shared<StartAltar>(glm::vec2(-1, 0))};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(-6, 3)),
+                            std::make_shared<StartAltar>(glm::vec2(-1, 0))};
     board.reset(level);
-    const glm::vec2 start = level.objects[1]->seat().center;
+    const glm::vec2 start = level.layout.objects[1]->seat().center;
     expect(board.frame().respawnObject == 1 && glm::vec2(board.frame().ball.position) == start,
            "The start altar places the ball at the start of a run");
     expect(loseBall(board) && board.frame().respawnObject == 1 &&
                glm::vec2(board.frame().ball.position) == start,
            "Before the first checkpoint the ball returns to the start altar");
-    expect(board.frame().visitedCheckpointCount() == 0, "The start does not count as a checkpoint");
+    expectEqual(board.frame().visitedCheckpointCount(), 0, "The start does not count as a checkpoint");
 }
 
 void customObjectChecks()
 {
+    class RemoteRespawn final : public BoardObject
+    {
+      public:
+        RemoteRespawn() : BoardObject(FloorSeat{{100, 100}, 0, 1, {}}) {}
+        void onRunStart(RunControl& run) const override
+        {
+            run.respawnHere();
+        }
+    };
+    LevelDefinition safe;
+    safe.layout.objects = {std::make_shared<RemoteRespawn>()};
+    const BoardSimulation respawn(safe);
+    expect(!respawn.frame().respawnObject && glm::vec2(respawn.frame().ball.position) == safe.layout.spawn,
+           "An object outside the arena cannot replace the safe spawn point");
+
     LevelDefinition level;
-    level.spawn = {0, 0};
-    level.objects = {std::make_shared<WinningPlate>(glm::vec2(0, 0))};
+    level.layout.spawn = {0, 0};
+    level.layout.objects = {std::make_shared<WinningPlate>(glm::vec2(0, 0))};
     BoardSimulation board(level);
     StepEvents all;
     int waited = 0;
@@ -82,8 +97,8 @@ void customObjectChecks()
 void runCopyChecks()
 {
     LevelDefinition level;
-    level.spawn = {0, 0};
-    level.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.spawn = {0, 0};
+    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
     BoardSimulation board(level);
     BoardSimulation copy = board;
     steps(copy, 2 * captureDurationTicks);

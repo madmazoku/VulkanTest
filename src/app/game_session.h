@@ -28,7 +28,11 @@ class GameSession
     }
     const BoardDrawing& drawing() const
     {
-        return drawing_;
+        return presentation_.drawing();
+    }
+    std::uint64_t attempt() const
+    {
+        return attempt_;
     }
     FogClock& fog()
     {
@@ -54,15 +58,29 @@ class GameSession
     WorldFrame interpolated() const;
     VisibilityFrame look(glm::vec2 from)
     {
-        return visibility_.update(from, fog_);
+        return presentation_.look(from, fog_);
     }
 
   private:
     BoardSimulation simulation_;
-    VisibilitySystem visibility_;
-    BoardDrawing drawing_;
+    BoardPresentation presentation_;
     FogClock fog_;
-    WorldFrame previous_;
+    struct PreviousPose
+    {
+        explicit PreviousPose(const WorldFrame& world)
+            : position(world.ball.position), orientation(world.ball.orientation),
+              riseAboveSupport(world.riseAboveSupport), tiltRadians(world.tiltRadians),
+              respawns(world.respawns)
+        {
+        }
+        glm::vec3 position;
+        glm::quat orientation;
+        float riseAboveSupport;
+        glm::vec2 tiltRadians;
+        std::uint32_t respawns;
+    };
+    PreviousPose previous_;
+    std::uint64_t attempt_ = 0;
     double accumulator_ = 0; // Seconds not simulated yet.
     float pendingLift_ = 0;
 };

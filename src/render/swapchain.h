@@ -3,6 +3,7 @@
 #include "render/swapchain_plan.h"
 #include "render/vk/graphics_device.h"
 #include "render/vk/handles.h"
+#include "render/vk/render_pass.h"
 #include <cstddef>
 #include <vector>
 
@@ -43,7 +44,7 @@ class Swapchain
     [[nodiscard]] VkResult acquire();
     // Waits until the previous use of the acquired image has completed.
     VkCommandBuffer beginCommands();
-    void beginOutput(VkCommandBuffer commands) const;
+    [[nodiscard]] boardvk::ScopedRenderPass beginOutput(VkCommandBuffer commands) const;
     void submit();
     void waitForFrame() const;
     [[nodiscard]] VkResult present();

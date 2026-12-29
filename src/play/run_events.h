@@ -13,10 +13,6 @@ struct BallImpact : GameEvent
     explicit BallImpact(float strongest, const ImpactTarget& struck = {}) : impulse(strongest), target(struck)
     {
     }
-    EventType type() const override
-    {
-        return EventType::BallImpact;
-    }
 
     float impulse; // Strongest collision of the step (N·s).
     ImpactTarget target;
@@ -25,45 +21,25 @@ struct BallImpact : GameEvent
 // An airborne ball hit the floor, even if it bounced off at once.
 struct BallLanded : GameEvent
 {
-    EventType type() const override
-    {
-        return EventType::BallLanded;
-    }
 };
 
 struct CheckpointCaptured : GameEvent
 {
     explicit CheckpointCaptured(std::size_t checkpoint) : object(checkpoint) {}
-    EventType type() const override
-    {
-        return EventType::CheckpointCaptured;
-    }
 
     std::size_t object; // Its place in LevelLayout::objects.
 };
 
 struct BallLost : GameEvent
 {
-    EventType type() const override
-    {
-        return EventType::BallLost;
-    }
 };
 
 struct BallRespawned : GameEvent
 {
-    EventType type() const override
-    {
-        return EventType::BallRespawned;
-    }
 };
 
 struct RunFinished : GameEvent
 {
-    EventType type() const override
-    {
-        return EventType::RunFinished;
-    }
 };
 
 // Zero without impacts.

@@ -7,6 +7,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/trigonometric.hpp>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -28,7 +29,7 @@ InputFrame levelInput()
 InputFrame tiltedInput()
 {
     auto input = levelInput();
-    input.tiltX = 1;
+    input.tilt.x = 1;
     return input;
 }
 
@@ -65,19 +66,19 @@ void stepTimingChecks()
 {
     GameSession session(LevelDefinition{});
     session.advance(levelInput(), maxAngle, 2.5f * step, true);
-    expect(tick(session) == 2, "A long frame runs every whole step that fits");
+    expectEqual(tick(session), 2, "A long frame runs every whole step that fits");
     session.advance(levelInput(), maxAngle, .75f * step, true);
-    expect(tick(session) == 3, "The rest of a frame counts toward the next step");
+    expectEqual(tick(session), 3, "The rest of a frame counts toward the next step");
     session.advance(levelInput(), maxAngle, .5f * step, true);
-    expect(tick(session) == 3, "A short frame waits for a whole step");
+    expectEqual(tick(session), 3, "A short frame waits for a whole step");
 
     const auto tilt = [&] { return glm::length(session.simulation().frame().tiltRadians); };
     session.advance(tiltedInput(), maxAngle, step, true);
-    expect(near(tilt(), glm::radians(maxAngle)), "The input tilts the board");
+    expectNear({{tilt(), glm::radians(maxAngle)}}, "The input tilts the board");
     auto lostDevice = tiltedInput();
     lostDevice.available = false;
     session.advance(lostDevice, maxAngle, step, true);
-    expect(tilt() == 0, "An unavailable device levels the board");
+    expectEqual(tilt(), 0, "An unavailable device levels the board");
 }
 
 void jumpChecks()
@@ -120,8 +121,12 @@ void jumpChecks()
     auto interrupted = queued(pressing(Action::Hop));
     interrupted.dropPendingInput();
     interrupted.advance(levelInput(), maxAngle, .75f * step, true);
-    expect(tick(interrupted) == 0, "Dropping the input also forgets the unused time");
+    expectEqual(tick(interrupted), 0, "Dropping the input also forgets the unused time");
     expect(riseSpeed(interrupted) < .1f, "Dropping the input forgets the queued jump");
+
+    auto paused = queued(pressing(Action::Hop));
+    paused.hold();
+    expect(riseSpeed(paused) < .1f, "Holding play between physics steps cannot carry a jump into resume");
 }
 
 void interpolationChecks()
@@ -143,13 +148,13 @@ void interpolationChecks()
     session.hold();
     expect(shownPosition(session) == ball(session).position, "A held session shows the current state");
     session.advance(levelInput(), maxAngle, .9f * step, true);
-    expect(tick(session) == after.tick, "A held session forgets the unused time");
+    expectEqual(tick(session), after.tick, "A held session forgets the unused time");
 }
 
 void respawnChecks()
 {
     LevelDefinition level;
-    level.holes = {{{-.5f, -3.5f}, 1.f}};
+    level.layout.holes = {{{-.5f, -3.5f}, 1.f}};
     GameSession session(level);
     const glm::vec3 home = ball(session).position;
     session.advance(tiltedInput(), maxAngle, .5f * step, true);
@@ -171,12 +176,14 @@ void restartChecks()
     const auto mesh = session.simulation().mesh();
     const glm::vec3 home = ball(session).position;
     FogClock fog = session.fog();
+    const auto attempt = session.attempt();
     session.advance(tiltedInput(), maxAngle, 60.5f * step, true);
     session.restart(FogReset::Keep);
     expect(tick(session) == 0 && shownPosition(session) == home, "A restart shows the ball at the start");
     expect(session.simulation().mesh() == mesh && session.drawing().mesh == mesh,
            "A restart keeps the board");
     expect(session.fog().sameAttempt(fog), "A restart can keep the explored area when requested");
+    expect(session.attempt() != attempt, "A restart begins a new visual attempt even when fog is kept");
     fog = session.fog();
     session.advance(tiltedInput(), maxAngle, 10.5f * step, true);
     session.restart();
@@ -186,7 +193,7 @@ void restartChecks()
 
 std::vector<glm::vec2> visibleArea(GameSession& session)
 {
-    const auto polygon = session.look(startPlace(session.level()).center).polygon;
+    const auto polygon = session.look(startPlace(session.level().layout).center).polygon;
     return {polygon.begin(), polygon.end()};
 }
 
@@ -195,7 +202,7 @@ bool seesOwnWalls(GameSession& session)
 {
     VisibilitySystem expected(*session.simulation().mesh());
     return std::ranges::equal(visibleArea(session),
-                              expected.update(startPlace(session.level()).center).polygon);
+                              expected.update(startPlace(session.level().layout).center).polygon);
 }
 
 bool seesAllCorners(GameSession& session)
@@ -203,7 +210,7 @@ bool seesAllCorners(GameSession& session)
     const auto area = visibleArea(session);
     const auto sees = [&](glm::vec2 side)
     {
-        const glm::vec2 corner = side * session.level().halfSize;
+        const glm::vec2 corner = side * session.level().layout.halfSize;
         return std::ranges::any_of(area, [&](glm::vec2 p) { return glm::distance(p, corner) < .01f; });
     };
     return sees({-1, -1}) && sees({1, -1}) && sees({-1, 1}) && sees({1, 1});
@@ -247,31 +254,56 @@ void boardLoadingChecks()
     session.advance(tiltedInput(), maxAngle, 60.5f * step, true);
     FogClock fog = session.fog();
 
-    auto settings = session.level().physicsSettings();
+    auto settings = session.level().physics;
     settings.ball.mass *= 2;
     loader.start(session.simulation(), settings);
     expect(loader.loading(), "Loading lasts until the board is taken");
+    bool busy = false;
+    try
+    {
+        loader.start(session.simulation(), settings);
+    }
+    catch (const std::logic_error&)
+    {
+        busy = true;
+    }
+    expect(busy, "An in-flight board cannot be replaced by a blocking future assignment");
     while (!loader.ready())
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     expect(loader.loading(), "A finished board waits to be taken");
     auto heavier = loader.take();
-    expect(!loader.loading() && !heavier.drawing, "New physics on the same layout needs no new vertices");
+    expect(!loader.loading() && !heavier.presentation,
+           "New physics on the same layout needs no new vertices");
     session.adopt(std::move(heavier));
-    expect(session.level().ball.mass == settings.ball.mass && session.simulation().mesh() == firstMesh &&
-               session.drawing().mesh == firstMesh,
+    expect(session.level().physics.ball.mass == settings.ball.mass &&
+               session.simulation().mesh() == firstMesh && session.drawing().mesh == firstMesh,
            "New physics keeps the board");
     expect(tick(session) == 0 && shownPosition(session) == ball(session).position &&
                !session.fog().sameAttempt(fog),
            "An adopted board starts at rest and unexplored");
     session.advance(levelInput(), maxAngle, .75f * step, true);
-    expect(tick(session) == 0, "An adopted board forgets the unused time");
+    expectEqual(tick(session), 0, "An adopted board forgets the unused time");
 
     fog = session.fog();
     loader.start(session.simulation(), settings, 913);
     auto maze = loader.take();
-    expect(maze.drawing && maze.drawing->mesh == maze.simulation.mesh(), "A new layout brings its vertices");
+    expect(maze.presentation && maze.presentation->drawing().mesh == maze.simulation.mesh(),
+           "A new layout brings its vertices");
+    const auto oldAttempt = session.attempt();
+    bool mismatched = false;
+    try
+    {
+        session.adopt({maze.simulation, std::nullopt});
+    }
+    catch (const std::logic_error&)
+    {
+        mismatched = true;
+    }
+    expect(mismatched && session.attempt() == oldAttempt && session.simulation().mesh() == firstMesh,
+           "A presentation from a different board cannot partially replace a run");
     session.adopt(std::move(maze));
-    expect(session.level().floorPatternSeed == 913u && session.level().ball.mass == settings.ball.mass,
+    expect(session.level().layout.floorPatternSeed == 913u &&
+               session.level().physics.ball.mass == settings.ball.mass,
            "A random layout uses the requested seed and physics");
     expect(session.simulation().mesh() != firstMesh &&
                session.drawing().mesh == session.simulation().mesh() && seesOwnWalls(session) &&

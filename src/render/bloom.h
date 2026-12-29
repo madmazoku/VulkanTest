@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/vk/graphics_device.h"
 #include "render/vk/resources.h"
 #include <array>
 #include <cstddef>
@@ -10,7 +11,7 @@ namespace vt
 class Bloom
 {
   public:
-    Bloom(VkPhysicalDevice physical, VkDevice device, VkExtent2D sceneExtent, VkImageView scene);
+    Bloom(const boardvk::GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene);
 
     // Call outside any render pass, once the scene is ready for sampling.
     void record(VkCommandBuffer commands) const;
@@ -30,10 +31,9 @@ class Bloom
         boardvk::Framebuffer upFramebuffer;
         VkDescriptorSet readSet = VK_NULL_HANDLE;
     };
-    void createPasses(VkDevice device, VkFormat format);
     void createDescriptorPool(VkDevice device);
     VkDescriptorSet makeReadSet(VkDevice device, VkImageView view) const;
-    void createLevels(VkPhysicalDevice physical, VkDevice device, VkFormat format);
+    void createLevels(const boardvk::GraphicsDevice& gpu, VkFormat format);
     void createPipelines(VkDevice device);
 
     VkExtent2D sceneExtent_;

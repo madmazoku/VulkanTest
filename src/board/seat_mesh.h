@@ -4,7 +4,7 @@
 
 namespace vt
 {
-// Shares of the apron width. The terrain fit relies on the main span carrying most of the grade.
+// Shares of the apron width used to sample the shallow ends and steeper middle.
 inline constexpr float apronEndSpan = .08f;
 inline constexpr float apronMainSpan = 1.f - 2.f * apronEndSpan;
 

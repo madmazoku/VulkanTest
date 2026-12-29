@@ -1,6 +1,7 @@
 #include "level/altar.h"
 #include "level/builtin_levels.h"
 #include "level_checks.h"
+#include <algorithm>
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -8,40 +9,66 @@
 
 namespace vt::checks
 {
+namespace
+{
+// Four rooms almost meet in a point there. The walls used to turn away from each other and left a slit.
+// The first seed selects the original retry of seed 13, whose earlier layout now fits the larger altars.
+void closeJointChecks()
+{
+    struct Joint
+    {
+        std::uint32_t seed;
+        glm::vec2 place;
+    };
+    for (const auto& [seed, place] : {Joint{387276970u, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}},
+                                      Joint{166, {-4.564f, 13.876f}}})
+    {
+        const auto level = makeRandomLevel(seed);
+        float nearest = 100;
+        for (const auto& axis : level.layout.maze->axes)
+            nearest = std::min(nearest, distanceTo(place, axis));
+        expectNear({{nearest, 0, .02}}, "Walls around almost common corners of four rooms meet");
+    }
+}
+} // namespace
+
 void layoutChecks()
 {
+    closeJointChecks();
     for (std::uint32_t seed = 0; seed < 1000; ++seed)
     {
         const auto layout = makeRandomLevel(seed);
-        expect(layout.maze && layout.halfSize == glm::vec2(16, 20) && layout.holes.size() >= 12 &&
-                   layout.holes.size() <= 16,
+        expect(layout.layout.maze && layout.layout.halfSize == glm::vec2(16, 20) &&
+                   layout.layout.holes.size() >= 12 && layout.layout.holes.size() <= 16,
                "Each seed includes a full maze and its hazards");
-        expect(layout.objects.size() == 4 && objectsOf<StartAltar>(layout.objects).size() == 1 &&
-                   objectsOf<GoalAltar>(layout.objects).size() == 1 && layout.checkpointCount() == 2,
+        expect(layout.layout.objects.size() == 4 &&
+                   objectsOf<StartAltar>(layout.layout.objects).size() == 1 &&
+                   objectsOf<GoalAltar>(layout.layout.objects).size() == 1 &&
+                   objectsOf<CheckpointAltar>(layout.layout.objects).size() == 2,
                "Each seed has one start, one goal and two checkpoints");
-        for (const auto& passage : layout.maze->passages)
-            for (const auto& hole : layout.holes)
+        for (const auto& passage : layout.layout.maze->passages)
+            for (const auto& hole : layout.layout.holes)
                 expect(distanceTo(hole.center, passage) > hole.radius + 1.5f * ballRadius,
                        "The ball can cross each selected portal without jumping a pit");
-        for (const auto& object : layout.objects)
+        for (const auto& object : layout.layout.objects)
         {
             const auto& site = object->seat();
             const float clearance = object->outerRadius() + MazeLayout::fillet;
-            expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.halfSize)),
+            expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.layout.halfSize)),
                    "All four altar arrows must fit inside the frame");
-            for (const auto& axis : layout.maze->axes)
+            for (const auto& axis : layout.layout.maze->axes)
                 expect(distanceTo(site.center, axis) >= clearance + MazeLayout::halfWidth,
                        "An altar arrow must clear wall bases");
-            for (const auto& hole : layout.holes)
+            for (const auto& hole : layout.layout.holes)
                 expect(glm::distance(site.center, hole.center) >= object->outerRadius() + hole.radius,
                        "Altar arrows must stay clear of pit rims");
-            for (const auto& other : layout.objects)
+            for (const auto& other : layout.layout.objects)
                 expect(object == other || glm::distance(site.center, other->seat().center) >=
                                               site.socketRadius() + other->seat().socketRadius(),
                        "The sockets of two altars must not overlap");
         }
-        if (const auto* goal = firstOf<GoalAltar>(layout.objects))
-            expect(glm::distance(startPlace(layout).center, goal->seat().center) >= 3.5f,
+        if (const auto* goal = firstOf<GoalAltar>(layout.layout.objects))
+            expect(glm::distance(startPlace(layout.layout).center, goal->seat().center) >= 3.5f,
                    "The start and the goal must be separated");
     }
 }
