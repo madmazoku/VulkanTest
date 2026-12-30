@@ -144,6 +144,8 @@ set(_shader_header "${_shader_dir}/board_shaders.h")
 set(_shader_sources
     boardVertex=board.vert
     boardFragment=board.frag
+    beaconFragment=beacon.frag
+    lavaGlowFragment=lava_glow.frag
     ballLightFragment=ball_light.frag
     shadowVertex=shadow.vert
     visibilityVertex=visibility.vert

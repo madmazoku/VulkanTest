@@ -4,6 +4,7 @@
 
 - Show **Preparing graphics** with a progress bar while a worker thread compiles the shaders, instead of a black window. The first maze is generated at the same time.
 - Log the compile time of every pipeline.
+- Give the beacons and the glow of the lava small shaders of their own instead of two more copies of the board shader.
 - Keep the bloom and output pipelines when the window changes its size or returns from the background.
 
 ## [0.20.0] - Unreleased (AI-20)

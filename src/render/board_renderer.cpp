@@ -132,6 +132,7 @@ void BoardRenderer::createScenePipelines(PipelineBuilder& pipelines, VkRenderPas
 
     // Blended geometry tests against the opaque depth without writing.
     desc.name = "beacons";
+    desc.fragmentShader = shaders::beaconFragment;
     desc.cull = VK_CULL_MODE_NONE;
     desc.depth = DepthTest{.write = false};
     desc.blend.blendEnable = VK_TRUE;
@@ -146,6 +147,7 @@ void BoardRenderer::createScenePipelines(PipelineBuilder& pipelines, VkRenderPas
 
     // Resolve the thin halo even at 16-bit depth.
     desc.name = "lava glow";
+    desc.fragmentShader = shaders::lavaGlowFragment;
     desc.depth->compare = VK_COMPARE_OP_LESS_OR_EQUAL;
     // Add light from the cracks without changing the underlying heat mask.
     desc.blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;

@@ -1,3 +1,8 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "board_scene.glsl"
+#include "board_inputs.glsl"
+
 // Translucent light column over an altar. The vertices of its base disk carry materialPoint.y = 1.
 vec4 beaconBase(vec3 color, float lit) {
     // Radial glowing base core fills the centre so the beacon never reads as a hollow ring.
@@ -23,7 +28,7 @@ vec4 beaconBeam(vec3 color, float lit) {
     return vec4(beamColor, opacity);
 }
 
-vec4 beacon() {
+void main() {
     float lit = clamp(draw.progress, 0.0, 1.0);
-    return materialPoint.y > 0.5 ? beaconBase(draw.color.rgb, lit) : beaconBeam(draw.color.rgb, lit);
+    pixel = materialPoint.y > 0.5 ? beaconBase(draw.color.rgb, lit) : beaconBeam(draw.color.rgb, lit);
 }

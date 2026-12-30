@@ -422,7 +422,7 @@
 - `floorCoating` задаёт долю покрытия пола: 1 на полу, меньше на кромке ямы и у подножия стены. Покрытие рисует [floorPaint](../assets/shaders/floor_paint.glsl) по [карте материалов](../assets/shaders/material_map.glsl), поверх `groundFinish` добавляет траву, `addMasonry` кладёт камни. `floorPaint` используется и для отражённого света.
 - Стенку шахты и корку лавы описывает [pit_surface.glsl](../assets/shaders/pit_surface.glsl), жар и вспышку — [lava_glow.glsl](../assets/shaders/lava_glow.glsl).
 - Все слои освещает [lightFinish](../assets/shaders/surface_light.glsl), тень от источника считает [lightVisibility](../assets/shaders/shadow_filter.glsl). Она учитывает наклон поверхности при каждом из девяти сравнений глубины и выбирает веса с учётом поддержки линейной фильтрации.
-- Туман, рёбра треугольников и маяки лежат в [fog.glsl](../assets/shaders/fog.glsl), [wireframe.glsl](../assets/shaders/wireframe.glsl) и [beacon.glsl](../assets/shaders/beacon.glsl). `wireCoverage` считает расстояние до рёбер в пикселях по барицентрическим координатам, поэтому каркасу нужен неиндексированный список треугольников.
+- Туман, рёбра треугольников и маяки лежат в [fog.glsl](../assets/shaders/fog.glsl), [wireframe.glsl](../assets/shaders/wireframe.glsl) и [beacon.frag](../assets/shaders/beacon.frag). `wireCoverage` считает расстояние до рёбер в пикселях по барицентрическим координатам, поэтому каркасу нужен неиндексированный список треугольников.
 - Экранные производные берутся до выхода в тумане.
 
 ## Поток данных
