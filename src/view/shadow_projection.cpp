@@ -1,6 +1,7 @@
 #include "view/shadow_projection.h"
 #include "board/mesh.h"
-#include "shared/board_constants.h"
+#include "shared/shader_interface.h"
+#include "view/board_drawing.h"
 #include <algorithm>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
@@ -56,7 +57,6 @@ ShadowProjection makeShadowProjection(const BoardCamera& camera, const BoardMesh
     // Leave room for the filter footprint, normal bias and rounding to the texel grid.
     constexpr float margin = 4;
     // Keep the same direct light for nearby secondary sources when they leave the viewport.
-    constexpr float bounceReach = (1 + gpu::floorLightSpread) * gpu::floorLightReach * ballRadius;
     const float halfSpan = (.5f * float(std::max(high.x - low.x, high.y - low.y)) + bounceReach) /
                            gpu::shadowFadeStart * shadowSize / (shadowSize - 2 * margin);
     if (halfSpan >= radius)

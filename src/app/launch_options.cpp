@@ -24,6 +24,8 @@ LaunchOptions parseLaunchOptions(int argc, char** argv)
             options.smoke = true;
         else if (is("--renderer-checks"))
             choose(LaunchMode::RendererChecks);
+        else if (is("--profile-budget"))
+            choose(LaunchMode::BudgetProfile);
         else if (is("--preview-sky"))
             choose(LaunchMode::SkyPreview);
         else if (is("--preview-markers"))
@@ -38,9 +40,9 @@ LaunchOptions parseLaunchOptions(int argc, char** argv)
         else
             reject(argv[i]);
     }
-    if (options.mode == LaunchMode::RendererChecks)
+    if (options.mode == LaunchMode::RendererChecks || options.mode == LaunchMode::BudgetProfile)
         options.smoke = true;
-    else if (!options.captureDirectory.empty())
+    if (options.mode != LaunchMode::RendererChecks && !options.captureDirectory.empty())
         reject("--capture-frames");
     return options;
 }

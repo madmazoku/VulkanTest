@@ -144,6 +144,8 @@ set(_shader_header "${_shader_dir}/board_shaders.h")
 set(_shader_sources
     boardVertex=board.vert
     boardFragment=board.frag
+    beaconFragment=beacon.frag
+    lavaGlowFragment=lava_glow.frag
     ballLightFragment=ball_light.frag
     shadowVertex=shadow.vert
     visibilityVertex=visibility.vert
@@ -211,8 +213,10 @@ add_module(vulkantest_render SOURCES
     src/render/visibility_mask.cpp
     src/render/vk/color_target.cpp
     src/render/vk/descriptors.cpp
+    src/render/vk/gpu_timer.cpp
     src/render/vk/graphics_device.cpp
     src/render/vk/pipeline.cpp
+    src/render/vk/pipeline_cache.cpp
     src/render/vk/render_pass.cpp
     src/render/vk/resources.cpp
     "${_shader_header}"
@@ -238,6 +242,7 @@ set(APP_SOURCES
     src/app/application.cpp
     src/app/ball_haptics.cpp
     src/app/board_loader.cpp
+    src/app/budget_profile.cpp
     src/app/check_scenes.cpp
     src/app/game_session.cpp
     src/app/launch_options.cpp
@@ -285,7 +290,7 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
     add_checks(Ui LIBRARIES vulkantest_ui)
     add_checks(Render LIBRARIES vulkantest_render)
     add_checks(App
-        SOURCES src/app/board_loader.cpp src/app/game_session.cpp src/app/launch_options.cpp
+        SOURCES src/app/board_loader.cpp src/app/budget_profile.cpp src/app/game_session.cpp src/app/launch_options.cpp
         LIBRARIES vulkantest_view SDL3::SDL3)
 endif()
 foreach(_target

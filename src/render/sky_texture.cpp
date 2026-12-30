@@ -1,6 +1,5 @@
 #include "render/sky_texture.h"
 #include "board_shaders.h"
-#include "render/vk/pipeline.h"
 
 namespace vt
 {
@@ -10,16 +9,16 @@ using namespace boardvk;
 constexpr VkExtent2D extent{1024, 1024};
 } // namespace
 
-SkyTexture::SkyTexture(const GraphicsDevice& gpu)
+SkyTexture::SkyTexture(const GraphicsDevice& gpu, PipelineBuilder& pipelines)
     : target_(gpu, extent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
               VK_SAMPLER_ADDRESS_MODE_REPEAT)
 {
     const auto device = gpu.device();
     const VkPushConstantRange scale{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(float)};
     layout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&scale, 1});
-    pipeline_ =
-        makePipeline(device, target_.pass(), layout_,
-                     {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::skyFragment});
+    pipeline_ = pipelines.make(
+        target_.pass(), layout_,
+        {.name = "sky", .vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::skyFragment});
 }
 
 void SkyTexture::record(VkCommandBuffer commands)

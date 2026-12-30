@@ -1,3 +1,4 @@
+#include "level/altar.h"
 #include "level/board_error.h"
 #include "play/simulation.h"
 #include "view/board_drawing.h"
@@ -44,6 +45,21 @@ void boardVisualChecks()
         if (batch.surface == BoardSurface::WallTop)
             expectEqual(batch.material, BoardMaterial::Gravel, "The crown has an independent draw material");
     }
+    bool apart = true, split[2]{};
+    for (const auto& batch : painted.batches)
+    {
+        split[batch.nearAltar] |= batch.surface == BoardSurface::Floor;
+        if (batch.nearAltar)
+            continue;
+        for (std::uint32_t i = 0; i < batch.range.count; ++i)
+            for (const auto index : indicesOf<Altar>(level.layout.objects))
+            {
+                const auto& seat = level.layout.objects[index]->seat();
+                const glm::vec2 point(painted.vertices[batch.range.first + i].position);
+                apart &= glm::distance(point, seat.center) > .5f * gpu::altarSpan * seat.radius;
+            }
+    }
+    expect(apart && split[0] && split[1], "Triangles drawn without the altars stay outside their pictures");
     for (const auto& triangle : painted.mesh->triangles())
         if (triangle.surface == BoardSurface::Frame)
             expectEqual(painted.mesh->materialAt(triangle, {}), BoardMaterial::Stone,

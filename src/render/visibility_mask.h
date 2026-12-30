@@ -2,6 +2,7 @@
 
 #include "render/vk/color_target.h"
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 #include "shared/shader_interface.h"
 #include "view/visibility.h"
 #include <span>
@@ -13,7 +14,7 @@ namespace vt
 class VisibilityMask
 {
   public:
-    explicit VisibilityMask(const boardvk::GraphicsDevice& gpu);
+    VisibilityMask(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines);
     // Only called when the previous level is no longer in flight.
     void setMesh(const boardvk::GraphicsDevice& gpu, const BoardMesh& mesh);
     void record(VkCommandBuffer commands, const VisibilityFrame& sight);
@@ -27,7 +28,7 @@ class VisibilityMask
     }
 
   private:
-    void createPipelines(VkDevice device);
+    void createPipelines(VkDevice device, boardvk::PipelineBuilder& pipelines);
     void uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon);
     // Inside the pass of the target:
     void forgetAll(VkCommandBuffer commands) const;

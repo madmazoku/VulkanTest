@@ -2,6 +2,7 @@
 
 #include "render/level_buffer.h"
 #include "render/vk/color_target.h"
+#include "render/vk/pipeline.h"
 
 namespace vt
 {
@@ -9,7 +10,7 @@ namespace vt
 class ContactMap
 {
   public:
-    explicit ContactMap(const boardvk::GraphicsDevice& gpu);
+    ContactMap(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines);
     void setMesh(const BoardMesh& mesh);
     void record(VkCommandBuffer commands, const LevelBuffer& level);
 

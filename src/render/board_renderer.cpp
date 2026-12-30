@@ -4,15 +4,17 @@
 #include "render/scene_data.h"
 #include "render/vk/barriers.h"
 #include "render/vk/descriptors.h"
-#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include "view/altar_sites.h"
 #include <array>
 #include <cstddef>
+#include <functional>
+#include <future>
 #include <glm/common.hpp>
 #include <glm/ext/matrix_transform.hpp>
 #include <glm/gtc/color_space.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <iterator>
 #include <utility>
 
 namespace vt
@@ -26,9 +28,10 @@ using gpu::SceneData;
 constexpr VkShaderStageFlags drawStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 constexpr BoardDrawRange screenTriangle{0, 3}; // The shader ignores the vertices.
 
-// Surface IDs index mesh ranges and shader data. The rendering order can be tuned separately.
-constexpr std::array opaqueSurfaceOrder{BoardSurface::Floor, BoardSurface::Frame,     BoardSurface::Hole,
-                                        BoardSurface::Lava,  BoardSurface::InnerWall, BoardSurface::WallTop};
+// Walls before the floor, so that the depth test drops the pixels they hide before shading. Where surfaces
+// meet at the same depth, the later one stays: the floor wins its seams with the walls and pits.
+constexpr std::array opaqueSurfaceOrder{BoardSurface::WallTop, BoardSurface::InnerWall, BoardSurface::Lava,
+                                        BoardSurface::Hole,    BoardSurface::Frame,     BoardSurface::Floor};
 static_assert(
     []
     {
@@ -43,6 +46,35 @@ static_assert(
         return opaqueSurfaceOrder.size() == seen.size();
     }());
 
+// How board.frag draws a surface.
+constexpr int partOf(BoardSurface surface, bool nearAltar)
+{
+    switch (surface)
+    {
+    case BoardSurface::Floor:
+        return nearAltar ? gpu::partAltarFloor : gpu::partFloor;
+    case BoardSurface::Hole:
+        return gpu::partPit;
+    case BoardSurface::Lava:
+        return gpu::partLava;
+    default:
+        return nearAltar ? gpu::partAltarWall : gpu::partWall;
+    }
+}
+
+Pipeline makePart(PipelineBuilder& pipelines, VkRenderPass pass, VkPipelineLayout layout, PipelineDesc desc,
+                  int part)
+{
+    constexpr const char* names[] = {"floor", "walls", "altar floor", "altar walls",
+                                     "pits",  "lava",  "ball",        "night sky"};
+    static_assert(std::size(names) == gpu::partCount);
+    const VkSpecializationMapEntry entry{0, 0, sizeof(part)};
+    const VkSpecializationInfo constants{1, &entry, sizeof(part), &part};
+    desc.name = names[part];
+    desc.fragmentConstants = &constants;
+    return pipelines.make(pass, layout, desc);
+}
+
 glm::mat4 modelMatrix(const glm::mat4& board, glm::vec3 position, glm::vec3 scale,
                       glm::quat orientation = glm::quat(1, 0, 0, 0))
 {
@@ -50,17 +82,18 @@ glm::mat4 modelMatrix(const glm::mat4& board, glm::vec3 position, glm::vec3 scal
 }
 } // namespace
 
-BoardRenderer::BoardRenderer(const GraphicsDevice& gpu)
-    : turf_(gpu), sky_(gpu), contacts_(gpu), shadows_(gpu),
+BoardRenderer::BoardRenderer(const GraphicsDevice& gpu, PipelineBuilder& pipelines, VkRenderPass scenePass)
+    : turf_(gpu), sky_(gpu, pipelines), contacts_(gpu, pipelines), shadows_(gpu, pipelines),
       ballLight_(gpu, ballLightExtent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
                  VK_SAMPLER_ADDRESS_MODE_REPEAT),
-      visibilityMask_(gpu),
+      visibilityMask_(gpu, pipelines),
       scene_(gpu, sizeof(SceneData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
       shapes_(gpu)
 {
     createDescriptors(gpu.device());
-    createBallLightPipeline(gpu.device());
+    createBallLightPipeline(pipelines);
+    createScenePipelines(pipelines, scenePass);
 }
 
 void BoardRenderer::createDescriptors(VkDevice device)
@@ -95,12 +128,13 @@ void BoardRenderer::createDescriptors(VkDevice device)
     layout_ = makePipelineLayout(device, descriptorLayout_, {&drawData, 1});
 }
 
-void BoardRenderer::createBallLightPipeline(VkDevice device)
+void BoardRenderer::createBallLightPipeline(PipelineBuilder& pipelines)
 {
-    ballLightPipeline_ = makePipeline(device, ballLight_.pass(), layout_,
-                                      {.vertexShader = shaders::fullscreenVertex,
-                                       .fragmentShader = shaders::ballLightFragment,
-                                       .blend = replaceColor()});
+    ballLightPipeline_ = pipelines.make(ballLight_.pass(), layout_,
+                                        {.name = "ball light",
+                                         .vertexShader = shaders::fullscreenVertex,
+                                         .fragmentShader = shaders::ballLightFragment,
+                                         .blend = replaceColor()});
 }
 
 void BoardRenderer::setMesh(const GraphicsDevice& gpu, const BoardDrawing& drawing)
@@ -118,20 +152,23 @@ void BoardRenderer::setMesh(const GraphicsDevice& gpu, const BoardDrawing& drawi
     mesh_ = drawing.mesh;
 }
 
-void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
+void BoardRenderer::createScenePipelines(PipelineBuilder& pipelines, VkRenderPass scenePass)
 {
-    opaquePipeline_ = {};
-    overlayPipeline_ = {};
-    glowPipeline_ = {};
     PipelineDesc desc{.vertexShader = shaders::boardVertex,
                       .fragmentShader = shaders::boardFragment,
                       .vertexBuffers = boardVertexBuffers,
                       .vertexAttributes = boardVertexAttributes,
                       .cull = VK_CULL_MODE_BACK_BIT,
-                      .depth = DepthTest{}};
-    opaquePipeline_ = makePipeline(device, renderPass, layout_, desc);
+                      .depth = DepthTest{.compare = VK_COMPARE_OP_LESS_OR_EQUAL}};
+    // By far the largest shaders. Compile the parts at the same time, each on a thread of its own.
+    std::array<std::future<Pipeline>, gpu::partCount> parts;
+    for (int part = 0; part < gpu::partCount; ++part)
+        parts[part] = std::async(std::launch::async, makePart, std::ref(pipelines), scenePass,
+                                 VkPipelineLayout(layout_), desc, part);
 
     // Blended geometry tests against the opaque depth without writing.
+    desc.name = "beacons";
+    desc.fragmentShader = shaders::beaconFragment;
     desc.cull = VK_CULL_MODE_NONE;
     desc.depth = DepthTest{.write = false};
     desc.blend.blendEnable = VK_TRUE;
@@ -142,14 +179,18 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
     desc.blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
     desc.blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     desc.blend.alphaBlendOp = VK_BLEND_OP_ADD;
-    overlayPipeline_ = makePipeline(device, renderPass, layout_, desc);
+    overlayPipeline_ = pipelines.make(scenePass, layout_, desc);
 
     // Resolve the thin halo even at 16-bit depth.
+    desc.name = "lava glow";
+    desc.fragmentShader = shaders::lavaGlowFragment;
     desc.depth->compare = VK_COMPARE_OP_LESS_OR_EQUAL;
     // Add light from the cracks without changing the underlying heat mask.
     desc.blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
     desc.blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    glowPipeline_ = makePipeline(device, renderPass, layout_, desc);
+    glowPipeline_ = pipelines.make(scenePass, layout_, desc);
+    for (int part = 0; part < gpu::partCount; ++part)
+        opaquePipelines_[part] = parts[part].get();
 }
 
 void BoardRenderer::releaseCompletedUploads() noexcept
@@ -230,15 +271,21 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
     const auto& world = frame.world;
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
                             nullptr);
-    // Floor, walls and ball write depth.
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, opaquePipeline_);
-    if (!frame.view.skyOnly)
-        drawSurfaces(commands);
+    // The ball, walls and floor write depth. The ball hides the floor below it, and the sky fills the rest.
     shapes_.bindVertices(commands);
     if (!frame.view.skyOnly && ballAboveLava(world))
+    {
+        bindPart(commands, gpu::partBall);
         drawRange(commands, shapes_.ball(),
                   modelMatrix(board_, world.ball.position, glm::vec3(ballRadius), world.ball.orientation),
                   {.mode = gpu::drawFootball});
+    }
+    if (!frame.view.skyOnly)
+    {
+        drawSurfaces(commands);
+        shapes_.bindVertices(commands);
+    }
+    bindPart(commands, gpu::partSky);
     drawRange(commands, screenTriangle, board_, {.mode = gpu::drawSky});
     if (frame.view.skyOnly)
         return;
@@ -251,16 +298,22 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
     drawBeacons(commands, frame);
 }
 
+void BoardRenderer::bindPart(VkCommandBuffer commands, int part) const
+{
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, opaquePipelines_[part]);
+}
+
 void BoardRenderer::drawSurfaces(VkCommandBuffer commands) const
 {
     level_.bindVertices(commands);
     for (const auto surface : opaqueSurfaceOrder)
         for (const auto& batch : level_.batches())
             if (batch.surface == surface)
+            {
+                bindPart(commands, partOf(surface, batch.nearAltar));
                 drawRange(commands, batch.range, board_,
-                          {.mode = gpu::drawSurface,
-                           .surface = static_cast<int>(surface),
-                           .material = static_cast<int>(batch.material)});
+                          {.mode = gpu::drawSurface, .material = static_cast<int>(batch.material)});
+            }
 }
 
 void BoardRenderer::drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const
@@ -295,7 +348,6 @@ void BoardRenderer::drawRange(VkCommandBuffer commands, BoardDrawRange range, co
     const gpu::DrawData push{.model = model,
                              .color = glm::convertSRGBToLinear(paint.color),
                              .mode = paint.mode,
-                             .surface = paint.surface,
                              .progress = paint.progress,
                              .material = paint.material};
     vkCmdPushConstants(commands, layout_, drawStages, 0, sizeof(push), &push);

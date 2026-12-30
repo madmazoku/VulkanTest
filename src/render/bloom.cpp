@@ -1,7 +1,6 @@
 #include "render/bloom.h"
 #include "board_shaders.h"
 #include "render/vk/descriptors.h"
-#include "render/vk/pipeline.h"
 #include "render/vk/render_pass.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
@@ -16,9 +15,8 @@ using namespace boardvk;
 using gpu::BloomData;
 } // namespace
 
-Bloom::Bloom(const GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene)
-    : sceneExtent_(sceneExtent),
-      sampler_(
+Bloom::Bloom(const GraphicsDevice& gpu, PipelineBuilder& pipelines)
+    : sampler_(
           makeSampler(gpu.device(), samplerInfo(VK_FILTER_LINEAR, VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)))
 {
     const auto device = gpu.device();
@@ -26,58 +24,72 @@ Bloom::Bloom(const GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scen
     // Downsample overwrites each mip; upsample loads it and adds the blurred coarser mip.
     downPass_ = makeColorPass(device, format, VK_ATTACHMENT_LOAD_OP_DONT_CARE);
     upPass_ = makeColorPass(device, format, VK_ATTACHMENT_LOAD_OP_LOAD);
-    createDescriptorPool(device);
-    sceneSet_ = makeReadSet(device, scene);
-    createLevels(gpu, format);
-    createPipelines(device);
+    createDescriptors(device);
+    createPipelines(device, pipelines);
 }
 
-void Bloom::createDescriptorPool(VkDevice device)
+void Bloom::createDescriptors(VkDevice device)
 {
     constexpr DescriptorSlot slots[] = {{gpu::sourceBinding}};
     setLayout_ = makeDescriptorLayout(device, slots);
     pool_ = makeDescriptorPool(device, slots, 1 + static_cast<uint32_t>(levelCount)); // The scene and levels.
-}
-
-VkDescriptorSet Bloom::makeReadSet(VkDevice device, VkImageView view) const
-{
-    const auto set = allocateDescriptors(device, pool_, setLayout_);
-    bindImage(device, set, gpu::sourceBinding, {sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
-    return set;
-}
-
-void Bloom::createLevels(const GraphicsDevice& gpu, VkFormat format)
-{
-    const auto device = gpu.device();
-    // Start at quarter resolution (1/4, 1/8, 1/16): 4x fewer pixels and 2 fewer TBDR passes on mobile.
-    VkExtent2D mipExtent = {std::max(1u, sceneExtent_.width / 2), std::max(1u, sceneExtent_.height / 2)};
+    sceneSet_ = allocateDescriptors(device, pool_, setLayout_);
     for (auto& level : levels_)
-    {
-        mipExtent = {std::max(1u, mipExtent.width / 2), std::max(1u, mipExtent.height / 2)};
-        level.extent = mipExtent;
-        level.image = Image(
-            gpu,
-            imageInfo(mipExtent, format, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
-            VK_IMAGE_ASPECT_COLOR_BIT);
-        const VkImageView views[] = {level.image.view()};
-        level.downFramebuffer = makeFramebuffer(device, downPass_, views, mipExtent);
-        level.upFramebuffer = makeFramebuffer(device, upPass_, views, mipExtent);
-        level.readSet = makeReadSet(device, level.image.view());
-    }
+        level.readSet = allocateDescriptors(device, pool_, setLayout_);
 }
 
-void Bloom::createPipelines(VkDevice device)
+void Bloom::createPipelines(VkDevice device, PipelineBuilder& pipelines)
 {
     const VkPushConstantRange range{VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(BloomData)};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
-    downPipeline_ = makePipeline(
-        device, downPass_, layout_,
-        {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::bloomDownFragment});
-    upPipeline_ = makePipeline(device, upPass_, layout_,
-                               {.vertexShader = shaders::fullscreenVertex,
-                                .fragmentShader = shaders::bloomUpFragment,
-                                .blend = combineColor(VK_BLEND_OP_ADD)});
+    downPipeline_ = pipelines.make(downPass_, layout_,
+                                   {.name = "bloom down",
+                                    .vertexShader = shaders::fullscreenVertex,
+                                    .fragmentShader = shaders::bloomDownFragment});
+    upPipeline_ = pipelines.make(upPass_, layout_,
+                                 {.name = "bloom up",
+                                  .vertexShader = shaders::fullscreenVertex,
+                                  .fragmentShader = shaders::bloomUpFragment,
+                                  .blend = combineColor(VK_BLEND_OP_ADD)});
+}
+
+void Bloom::bindSource(VkDevice device, VkDescriptorSet set, VkImageView view) const
+{
+    bindImage(device, set, gpu::sourceBinding, {sampler_, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+}
+
+void Bloom::setScene(const GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene)
+{
+    const auto device = gpu.device();
+    releaseScene();
+    sceneExtent_ = sceneExtent;
+    bindSource(device, sceneSet_, scene);
+    // Start at quarter resolution (1/4, 1/8, 1/16): 4x fewer pixels and 2 fewer TBDR passes on mobile.
+    VkExtent2D mipExtent = {std::max(1u, sceneExtent.width / 2), std::max(1u, sceneExtent.height / 2)};
+    for (auto& level : levels_)
+    {
+        mipExtent = {std::max(1u, mipExtent.width / 2), std::max(1u, mipExtent.height / 2)};
+        level.extent = mipExtent;
+        level.image = Image(gpu,
+                            imageInfo(mipExtent, gpu.formats().bloom,
+                                      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
+                            VK_IMAGE_ASPECT_COLOR_BIT);
+        const VkImageView views[] = {level.image.view()};
+        level.downFramebuffer = makeFramebuffer(device, downPass_, views, mipExtent);
+        level.upFramebuffer = makeFramebuffer(device, upPass_, views, mipExtent);
+        bindSource(device, level.readSet, level.image.view());
+    }
+}
+
+void Bloom::releaseScene() noexcept
+{
+    for (auto& level : levels_)
+    {
+        level.downFramebuffer = {};
+        level.upFramebuffer = {};
+        level.image = {};
+    }
 }
 
 void Bloom::record(VkCommandBuffer commands) const

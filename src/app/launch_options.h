@@ -9,6 +9,7 @@ enum class LaunchMode
     Game,
     MarkerPreview, // The prototype board with the altars in the middle of a capture.
     SkyPreview,    // The sky alone.
+    BudgetProfile, // The GPU time on a fixed route through a maze. Implies smoke.
     RendererChecks // The scripted scenes, which begin on the prototype board. Implies smoke.
 };
 

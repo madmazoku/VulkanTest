@@ -1,6 +1,7 @@
 // Where the altars stand on the floor and how their stone is carved.
 // The start, the goal and the checkpoints describe themselves in files of their own.
 int altarAt(vec2 point) {
+    if (!altarsNear) return -1; // BoardDrawing keeps such triangles out of reach.
     int best = -1;
     float nearest = 0.25 * altarSpan * altarSpan;
     for (int i = 0; i < scene.altars.length(); ++i) {

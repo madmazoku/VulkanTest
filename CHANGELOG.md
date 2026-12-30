@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.21.0] - Unreleased (AI-21)
+
+- Show **Preparing graphics** with a progress bar while a worker thread compiles the shaders, instead of a black window. The first maze is generated at the same time.
+- Log the compile time of every pipeline.
+- Keep compiled shaders in a file between launches. A new driver, GPU or shader starts it anew.
+- Measure the GPU time of every pass on a fixed route through the maze with `--profile-budget`.
+- Compile the board shader in eight parts at the same time, one for each kind of surface.
+- Shade the floor and walls out of reach of the altars without the altar code.
+- Draw the ball and the walls before the floor, so that the GPU skips the floor they hide.
+- Give the beacons and the glow of the lava small shaders of their own instead of two more copies of the board shader.
+- Keep the bloom and output pipelines when the window changes its size or returns from the background.
+
 ## [0.20.0] - Unreleased (AI-20)
 
 - End Vulkan render passes automatically with `boardvk::ScopedRenderPass` and use hardware `VK_ATTACHMENT_LOAD_OP_CLEAR` for `ContactMap` through `boardvk::ColorTarget`.

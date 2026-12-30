@@ -3,6 +3,7 @@
 #include "app/ball_haptics.h"
 #include "app/board_loader.h"
 #include "app/board_zoom.h"
+#include "app/budget_profile.h"
 #include "app/frame_limiter.h"
 #include "app/game_session.h"
 #include "app/launch_options.h"
@@ -53,11 +54,13 @@ class Application
     void idle();
     bool prepareRenderer();
     void drawSkyFrame(Uint64 now);
+    void drawStartupFrame();
     void drawLoadingFrame(Uint64 now);
     bool adoptLoadedBoard();
     void playFrame(Uint64 now, float seconds);
     void showPlayFrame(const InputFrame& input, Uint64 now, double played, bool measurePlay);
-    void checkFrame(float seconds); // Instead of a play frame in --renderer-checks.
+    void checkFrame(float seconds);   // Instead of a play frame in --renderer-checks.
+    void profileFrame(float seconds); // Instead of a play frame in --profile-budget.
 
     // Parts of a play frame, in call order.
     MenuCommands beginControls();
@@ -67,6 +70,7 @@ class Application
     void advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds);
     void updateDisplay(const InputFrame& input, Uint64 now);
     void endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera);
+    void changeRenderer(RendererChange change); // As a renderer check asks.
     FrameResult drawBoard(const WorldFrame& visible, const VisibilityFrame& sight);
 
     bool focused() const;
@@ -75,6 +79,7 @@ class Application
     SDL_Window* window_;
     const LaunchOptions options_;
     std::optional<RendererChecks> checks_; // Empty outside --renderer-checks.
+    BudgetProfile budget_;                 // Used only in --profile-budget.
 
     InputSystem input_;
     BallHaptics haptics_;

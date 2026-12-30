@@ -78,10 +78,36 @@ glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
                                     : visible.tiltRadians;
 }
 
-// These modes show a posed world on the prototype board instead of a run.
+// Hides everything drawn before it.
+void coverWindow()
+{
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::GetForegroundDrawList()->AddRectFilled(
+        viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y},
+        IM_COL32(10, 16, 26, 255));
+}
+
+// These modes show a posed world instead of a run.
 bool posesWorld(LaunchMode mode)
 {
-    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks;
+    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks ||
+           mode == LaunchMode::BudgetProfile;
+}
+
+LevelDefinition firstLevel(LaunchMode mode)
+{
+    switch (mode)
+    {
+    case LaunchMode::MarkerPreview:
+    case LaunchMode::RendererChecks:
+        return makePrototypeLevel();
+    case LaunchMode::BudgetProfile:
+        return makeRandomLevel(BudgetProfile::seed);
+    case LaunchMode::Game: // The loader builds the first maze.
+    case LaunchMode::SkyPreview:
+        break;
+    }
+    return {};
 }
 
 MenuSettings startSettings(const LaunchOptions& options)
@@ -96,8 +122,7 @@ MenuSettings startSettings(const LaunchOptions& options)
 Application::Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer)
     : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
       touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
-      renderer_(renderer), rendererHost_(window, renderer),
-      session_(posesWorld(options.mode) ? makePrototypeLevel() : LevelDefinition{}),
+      renderer_(renderer), rendererHost_(window, renderer), session_(firstLevel(options.mode)),
       defaultPhysics_(session_.level().physics)
 {
     if (options_.mode == LaunchMode::Game)
@@ -299,6 +324,11 @@ void Application::runFrame()
         interruptPlay();
     if (!prepareRenderer())
         return;
+    if (!renderer_.boardReady())
+    {
+        drawStartupFrame();
+        return;
+    }
     if (options_.mode == LaunchMode::SkyPreview)
     {
         drawSkyFrame(now);
@@ -318,6 +348,9 @@ void Application::runFrame()
     {
     case LaunchMode::RendererChecks:
         checkFrame(seconds);
+        break;
+    case LaunchMode::BudgetProfile:
+        profileFrame(seconds);
         break;
     case LaunchMode::Game:
     case LaunchMode::MarkerPreview:
@@ -356,14 +389,26 @@ void Application::drawSkyFrame(Uint64 now)
         running_ = false;
 }
 
+// The shaders of the board are still being compiled, so only the interface can be drawn.
+void Application::drawStartupFrame()
+{
+    interruptPlay();
+    coverWindow();
+    const auto [built, total] = renderer_.shaderProgress();
+    const std::string label = "Preparing graphics " + std::to_string(built) + " / " + std::to_string(total);
+    drawLoadingIndicator(ImGui::GetMainViewport()->GetCenter(), rendererHost_.interfaceScale(), label.c_str(),
+                         float(built) / float(total));
+    renderer_.drawInterface();
+    if (checks_)
+        changeRenderer(checks_->interruptStart());
+}
+
 void Application::drawLoadingFrame(Uint64 now)
 {
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
     if (loadingFirstBoard_)
-        ImGui::GetForegroundDrawList()->AddRectFilled(
-            viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y},
-            IM_COL32(10, 16, 26, 255));
-    drawLoadingIndicator(viewport->GetCenter(), rendererHost_.interfaceScale());
+        coverWindow();
+    drawLoadingIndicator(ImGui::GetMainViewport()->GetCenter(), rendererHost_.interfaceScale(),
+                         "Generating maze...");
     view_.ambientSeconds = toSeconds(now);
     const auto& world = session_.simulation().frame();
     renderer_.drawFrame({session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position)),
@@ -500,7 +545,36 @@ void Application::checkFrame(float seconds)
         running_ = false;
         return;
     }
-    switch (checks_->finishFrame(session_, loader_, window_))
+    changeRenderer(checks_->finishFrame(session_, loader_, window_));
+    if (checks_->finished())
+        running_ = false;
+}
+
+void Application::profileFrame(float seconds)
+{
+    const InputFrame input = pollInput(beginControls(), focused(), seconds);
+    budget_.simulate(session_);
+    WorldFrame visible = session_.interpolated();
+    view_ = {.skyBrightness = menu_.settings().skyBrightness()};
+    budget_.pose(visible, view_, session_);
+    session_.fog().advance(1 / 60., menu_.settings().forgetRate);
+    endControls(input, visible, view_.mode);
+
+    renderer_.timeNextFrame(budget_.frame());
+    if (drawBoard(visible, session_.look(glm::vec2(visible.ball.position))) != FrameResult::Presented)
+        return; // The same frame is drawn again.
+    budget_.presented(SDL_GetTicksNS());
+    budget_.add(renderer_.takeGpuTimes());
+    if (!budget_.finished())
+        return;
+    for (const auto& line : budget_.report())
+        SDL_Log("%s", line.c_str());
+    running_ = false;
+}
+
+void Application::changeRenderer(RendererChange change)
+{
+    switch (change)
     {
     case RendererChange::None:
         break;
@@ -513,8 +587,6 @@ void Application::checkFrame(float seconds)
         rendererHost_.shutdown();
         break;
     }
-    if (checks_->finished())
-        running_ = false;
 }
 
 MenuCommands Application::beginControls()

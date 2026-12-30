@@ -9,8 +9,10 @@
 #include "render/visibility_mask.h"
 #include "render/vk/color_target.h"
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 #include "view/altar_pulses.h"
 #include "view/frame_scene.h"
+#include <array>
 #include <memory>
 #include <vulkan/vulkan.h>
 
@@ -21,14 +23,14 @@ namespace vt
 class BoardRenderer
 {
   public:
-    // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask and scene uniforms.
-    explicit BoardRenderer(const boardvk::GraphicsDevice& gpu);
+    // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask, scene uniforms and
+    // pipelines compatible with the main render pass. Submits nothing, so a worker thread may do it.
+    BoardRenderer(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines,
+                  VkRenderPass scenePass);
     BoardRenderer(const BoardRenderer&) = delete;
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
     void setMesh(const boardvk::GraphicsDevice& gpu, const BoardDrawing& drawing);
-    // Device-lifetime resources: pipelines compatible with the main render pass.
-    void createPipelines(VkDevice device, VkRenderPass renderPass);
     // Call after the device goes idle when retiring a swapchain.
     void releaseCompletedUploads() noexcept;
     const VisibilityMask& visibilityMask() const
@@ -43,7 +45,8 @@ class BoardRenderer
 
   private:
     void createDescriptors(VkDevice device);
-    void createBallLightPipeline(VkDevice device);
+    void createBallLightPipeline(boardvk::PipelineBuilder& pipelines);
+    void createScenePipelines(boardvk::PipelineBuilder& pipelines, VkRenderPass scenePass);
 
     // Steps of prepare().
     void writeScene(VkCommandBuffer commands, const gpu::SceneData& scene);
@@ -51,6 +54,7 @@ class BoardRenderer
     void lightFromBall(VkCommandBuffer commands) const;
 
     // Steps of draw().
+    void bindPart(VkCommandBuffer commands, int part) const;
     void drawSurfaces(VkCommandBuffer commands) const;
     void drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const;
     // How the main shader draws a range of vertices.
@@ -58,7 +62,6 @@ class BoardRenderer
     {
         int mode;           // One of the draw constants of shader_interface.h.
         glm::vec4 color{1}; // sRGB.
-        int surface = -1;   // Only for drawSurface.
         float progress = 0; // Only for drawBeacon.
         int material = 0;   // Only for drawSurface.
     };
@@ -77,7 +80,7 @@ class BoardRenderer
     glm::mat4 board_{1};
 
     boardvk::PipelineLayout layout_;
-    boardvk::Pipeline opaquePipeline_;
+    std::array<boardvk::Pipeline, gpu::partCount> opaquePipelines_; // By the part constants.
     boardvk::Pipeline overlayPipeline_;
     boardvk::Pipeline glowPipeline_;
     boardvk::DescriptorSetLayout descriptorLayout_;

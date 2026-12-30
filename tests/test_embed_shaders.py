@@ -32,6 +32,19 @@ class EmbedShaders(unittest.TestCase):
             self.assertIn('inline constexpr std::uint32_t boardFrag[]', header)
             self.assertIn('0x07230203', header)
 
+    def test_fingerprint_follows_the_shaders(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            shader, out = folder / 'frag.spv', folder / 'shaders.h'
+            lines = []
+            for word in (1, 1, 2):
+                shader.write_bytes(struct.pack('<II', 0x07230203, word))
+                subprocess.check_call([sys.executable, '-B', str(SCRIPT), str(out), f'frag={shader}'])
+                header = out.read_text(encoding='utf-8').splitlines()
+                lines.append(next(line for line in header if 'fingerprint' in line))
+            self.assertEqual(lines[0], lines[1])
+            self.assertNotEqual(lines[1], lines[2])
+
     def test_rejects_empty_unaligned_and_wrong_magic_binaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)

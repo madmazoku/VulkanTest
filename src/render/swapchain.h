@@ -18,6 +18,11 @@ class Swapchain
     Swapchain(const boardvk::GraphicsDevice& gpu, VkSurfaceKHR surface, const SwapchainPlan& plan,
               bool copyable);
 
+    // The format of every swapchain for this surface.
+    static VkFormat formatFor(const boardvk::GraphicsDevice& gpu, VkSurfaceKHR surface);
+    // Compatible with outputPass() of a swapchain in this format.
+    static boardvk::RenderPass makeOutputPass(VkDevice device, VkFormat format);
+
     VkExtent2D extent() const
     {
         return extent_;
@@ -33,6 +38,11 @@ class Swapchain
     std::uint32_t imageCount() const
     {
         return static_cast<std::uint32_t>(frames_.size());
+    }
+    // The number of the image acquired last.
+    std::uint32_t imageIndex() const
+    {
+        return frame_;
     }
     // The image acquired last.
     VkImage image() const
@@ -62,7 +72,6 @@ class Swapchain
     };
 
     void createSwapchain(VkSurfaceKHR surface, const SwapchainPlan& plan, bool copyable);
-    void createOutputPass();
     Frame createFrame(VkImage image, std::uint32_t queueFamily) const;
 
     VkDevice device_;

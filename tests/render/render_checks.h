@@ -8,4 +8,6 @@ void swapchainChecks();
 void sceneDataChecks();
 // trail_checks.cpp
 void trailChecks();
+// pipeline_cache_checks.cpp
+void pipelineCacheChecks();
 } // namespace vt::checks

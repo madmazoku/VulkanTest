@@ -4,6 +4,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <exception>
+#include <memory>
+#include <string>
 using namespace vt;
 
 namespace
@@ -27,9 +29,18 @@ void setSdlHints()
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 }
 
+std::string pipelineCachePath()
+{
+    const std::unique_ptr<char, decltype(&SDL_free)> folder(SDL_GetPrefPath(nullptr, "VulkanTest"), SDL_free);
+    return folder ? std::string(folder.get()) + "pipelines.bin" : std::string{};
+}
+
 ExitCode play(SDL_Window* window, const LaunchOptions& options)
 {
     Renderer renderer;
+    // The checks compile everything anew, whatever the last launch has left.
+    if (options.mode != LaunchMode::RendererChecks)
+        renderer.setPipelineCachePath(pipelineCachePath());
     bool completed;
     {
         Application application(window, options, renderer);
@@ -69,8 +80,11 @@ int main(int argc, char** argv)
     }
     const char* title =
         options.mode == LaunchMode::SkyPreview ? "VulkanTest - Sky" : "VulkanTest - First Board";
-    SDL_Window* window = SDL_CreateWindow(
-        title, 1100, 820, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    // The size of the earlier measurements in docs/frame-budget.md.
+    const bool profile = options.mode == LaunchMode::BudgetProfile;
+    SDL_Window* window =
+        SDL_CreateWindow(title, profile ? 1600 : 1100, profile ? 1000 : 820,
+                         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window)
     {
         SDL_Log("Window: %s", SDL_GetError());

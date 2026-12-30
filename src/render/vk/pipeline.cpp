@@ -1,6 +1,9 @@
 #include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
+#include <SDL3/SDL_log.h>
+#include <SDL3/SDL_timer.h>
 #include <iterator>
+#include <stdexcept>
 
 namespace vt::boardvk
 {
@@ -36,11 +39,14 @@ VkPipelineColorBlendAttachmentState combineColor(VkBlendOp operation, VkColorCom
     return blend;
 }
 
-Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc)
+Pipeline PipelineBuilder::make(VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc)
 {
+    if (cancelled_.load(std::memory_order_relaxed))
+        throw std::runtime_error("Pipeline creation was cancelled");
+    const auto started = SDL_GetTicksNS();
     const bool drawsColor = !desc.fragmentShader.empty();
-    const auto vertexModule = shaderModule(device, desc.vertexShader);
-    const auto fragmentModule = drawsColor ? shaderModule(device, desc.fragmentShader) : ShaderModule{};
+    const auto vertexModule = shaderModule(device_, desc.vertexShader);
+    const auto fragmentModule = drawsColor ? shaderModule(device_, desc.fragmentShader) : ShaderModule{};
     VkPipelineShaderStageCreateInfo stages[2]{};
     stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
@@ -115,7 +121,9 @@ Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layou
     config.layout = layout;
     config.renderPass = pass;
     Pipeline pipeline;
-    check(vkCreateGraphicsPipelines(device, VK_NULL_HANDLE, 1, &config, nullptr, pipeline.receive(device)));
+    check(vkCreateGraphicsPipelines(device_, cache_, 1, &config, nullptr, pipeline.receive(device_)));
+    SDL_Log("Pipeline %s: %.1f ms", desc.name, double(SDL_GetTicksNS() - started) / 1.e6);
+    built_.fetch_add(1, std::memory_order_relaxed);
     return pipeline;
 }
 } // namespace vt::boardvk

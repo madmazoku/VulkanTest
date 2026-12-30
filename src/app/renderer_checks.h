@@ -25,6 +25,8 @@ class RendererChecks
     }
     bool retryAfterRebuild();
     void countLoadingFrame();
+    // Interrupts the first starts of the renderer while a worker still compiles the shaders.
+    RendererChange interruptStart();
     // Moves to the next frame and prepares its board. The caller changes the renderer as asked.
     RendererChange finishFrame(GameSession& session, BoardLoader& loader, SDL_Window* window);
     bool finished() const;
@@ -35,6 +37,7 @@ class RendererChecks
     std::string captureDirectory_;
     unsigned frame_ = 0;
     unsigned retries_ = 0;
+    unsigned interruptedStarts_ = 0;
     std::uint64_t loadStartNs_ = 0; // Zero unless the board load is being measured.
     unsigned loadingFrames_ = 0;
 };

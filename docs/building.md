@@ -30,7 +30,14 @@ adb shell am force-stop org.vulkantest.app
 adb shell am start -n org.vulkantest.app/.MainActivity --ez preview_markers true
 ```
 
-Параметры `--preview-markers`, `--preview-sky` и `--renderer-checks` вместе не работают: игра назовёт лишний в журнале и завершится с кодом 1. `--capture-frames` нужен режим `--renderer-checks`.
+Параметры `--preview-markers`, `--preview-sky`, `--profile-budget` и `--renderer-checks` вместе не работают: игра назовёт лишний в журнале и завершится с кодом 1. `--capture-frames` нужен режим `--renderer-checks`.
+
+Для [замера бюджета кадра](frame-budget.md#инструменты-и-воспроизводимость) запусти оптимизированную сборку с `--profile-budget`.
+На Android параметр называется `profile_budget`:
+
+```powershell
+adb shell am start -n org.vulkantest.app/.MainActivity --ez profile_budget true
+```
 
 Для [отдельного просмотра неба](testing.md#звёздное-небо) на ПК используй `VulkanTest.exe --preview-sky`.
 На Android запусти установленную сборку через ADB.
