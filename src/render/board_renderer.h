@@ -9,6 +9,7 @@
 #include "render/visibility_mask.h"
 #include "render/vk/color_target.h"
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 #include "view/altar_pulses.h"
 #include "view/frame_scene.h"
 #include <memory>
@@ -21,14 +22,14 @@ namespace vt
 class BoardRenderer
 {
   public:
-    // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask and scene uniforms.
-    explicit BoardRenderer(const boardvk::GraphicsDevice& gpu);
+    // Device-lifetime resources: geometry, turf, sky, shadow map, visibility mask, scene uniforms and
+    // pipelines compatible with the main render pass. Submits nothing, so a worker thread may do it.
+    BoardRenderer(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines,
+                  VkRenderPass scenePass);
     BoardRenderer(const BoardRenderer&) = delete;
     BoardRenderer& operator=(const BoardRenderer&) = delete;
 
     void setMesh(const boardvk::GraphicsDevice& gpu, const BoardDrawing& drawing);
-    // Device-lifetime resources: pipelines compatible with the main render pass.
-    void createPipelines(VkDevice device, VkRenderPass renderPass);
     // Call after the device goes idle when retiring a swapchain.
     void releaseCompletedUploads() noexcept;
     const VisibilityMask& visibilityMask() const
@@ -43,7 +44,8 @@ class BoardRenderer
 
   private:
     void createDescriptors(VkDevice device);
-    void createBallLightPipeline(VkDevice device);
+    void createBallLightPipeline(boardvk::PipelineBuilder& pipelines);
+    void createScenePipelines(boardvk::PipelineBuilder& pipelines, VkRenderPass scenePass);
 
     // Steps of prepare().
     void writeScene(VkCommandBuffer commands, const gpu::SceneData& scene);

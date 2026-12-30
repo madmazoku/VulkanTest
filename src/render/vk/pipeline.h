@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/vk/handles.h"
+#include <atomic>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -33,6 +34,7 @@ struct DepthBias
 // the target. Viewport and scissor are always dynamic, see ScopedRenderPass.
 struct PipelineDesc
 {
+    const char* name = ""; // For the log.
     std::span<const std::uint32_t> vertexShader;
     std::span<const std::uint32_t> fragmentShader{}; // Empty when the pass writes only depth.
     const VkSpecializationInfo* fragmentConstants = nullptr;
@@ -45,5 +47,28 @@ struct PipelineDesc
     VkPipelineColorBlendAttachmentState blend = replaceColor();
 };
 
-Pipeline makePipeline(VkDevice device, VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc);
+// Compiles the shaders of one device and measures it. Drivers may spend seconds on one pipeline, so the
+// work can run on a worker thread while another thread follows the count or cancels the rest.
+class PipelineBuilder
+{
+  public:
+    explicit PipelineBuilder(VkDevice device) : device_(device) {}
+
+    // Throws std::runtime_error after cancel().
+    Pipeline make(VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc);
+    unsigned built() const
+    {
+        return built_.load(std::memory_order_relaxed);
+    }
+    // The pipeline being compiled is still finished: Vulkan cannot interrupt it.
+    void cancel()
+    {
+        cancelled_.store(true, std::memory_order_relaxed);
+    }
+
+  private:
+    VkDevice device_;
+    std::atomic<unsigned> built_{0};
+    std::atomic<bool> cancelled_{false};
+};
 } // namespace vt::boardvk

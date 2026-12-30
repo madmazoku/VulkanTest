@@ -6,8 +6,11 @@
 #include "render/scene_pass.h"
 #include "render/swapchain.h"
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 #include <atomic>
 #include <cstdint>
+#include <future>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -22,7 +25,14 @@ enum class FrameResult
     Unavailable
 };
 
-// Draws the board and the interface into a window. Owns the GPU device, which survives the loss
+// How many of the board pipelines are compiled.
+struct ShaderProgress
+{
+    unsigned built = 0, total = 1;
+};
+
+// Draws the board and the interface into a window. The interface is available at once, the board only after
+// a worker thread has compiled its shaders. Owns the GPU device, which survives the loss
 // of the window surface together with the explored area.
 class Renderer
 {
@@ -37,7 +47,16 @@ class Renderer
     [[nodiscard]] bool start(SDL_Window* window);
     // Opens an interface frame. False means that nothing can be drawn now.
     [[nodiscard]] bool beginFrame(SDL_Window* window, std::uint32_t minimumImages = 2);
-    // Reports whether the frame was presented, requires a surface rebuild, or is unavailable.
+    // Whether the open frame can show the board. Once true, it stays true until shutdown().
+    bool boardReady() const
+    {
+        return passes_ != nullptr;
+    }
+    ShaderProgress shaderProgress() const;
+    // Finishes the frame without the board. The interface must cover the whole window.
+    FrameResult drawInterface();
+    // Finishes the frame. Needs boardReady(). Reports whether the frame was presented, requires a surface
+    // rebuild, or is unavailable.
     FrameResult drawFrame(const FrameScene& frame);
 
     // Allow captureNextFrame(). Call before start(): the swapchain must support copying.
@@ -68,6 +87,9 @@ class Renderer
   private:
     bool attachSurface(SDL_Window* window);
     bool createDevice(SDL_Window* window);
+    void startPasses();
+    void adoptPasses();
+    void connectOutput();
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
     FrameResult surfaceResult(VkResult result);
@@ -80,8 +102,18 @@ class Renderer
     std::optional<boardvk::GraphicsDevice> gpu_;
     boardvk::DescriptorPool interfaceDescriptors_;
     boardvk::FrameCapture capture_;
-    std::optional<ScenePass> scene_;
-    std::optional<BoardRenderer> board_;
+    std::optional<boardvk::PipelineBuilder> pipelines_;
+    struct Passes
+    {
+        Passes(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines, VkFormat outputFormat)
+            : scene(gpu, pipelines, outputFormat), board(gpu, pipelines, scene.renderPass())
+        {
+        }
+        ScenePass scene;
+        BoardRenderer board;
+    };
+    std::unique_ptr<Passes> passes_; // Empty while the worker builds them.
+    std::future<std::unique_ptr<Passes>> pendingPasses_;
 
     // Until the window surface is lost.
     std::optional<boardvk::Surface> surface_;

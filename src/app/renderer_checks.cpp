@@ -138,6 +138,21 @@ void RendererChecks::countLoadingFrame()
         ++loadingFrames_;
 }
 
+RendererChange RendererChecks::interruptStart()
+{
+    switch (interruptedStarts_)
+    {
+    case 0: // The worker goes on without a window.
+        ++interruptedStarts_;
+        return RendererChange::Suspend;
+    case 1: // The worker is cancelled.
+        ++interruptedStarts_;
+        return RendererChange::Shutdown;
+    default:
+        return RendererChange::None;
+    }
+}
+
 RendererChange RendererChecks::finishFrame(GameSession& session, BoardLoader& loader, SDL_Window* window)
 {
     if (loadStartNs_)

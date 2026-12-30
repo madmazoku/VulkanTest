@@ -2,6 +2,7 @@
 
 #include "render/bloom.h"
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/render_pass.h"
 #include "render/vk/resources.h"
 #include "shared/shader_interface.h"
@@ -11,25 +12,28 @@
 
 namespace vt
 {
-// HDR scene render pass (device lifetime) plus swapchain-sized targets, bloom and heat haze composition.
+// HDR scene render pass and pipelines (device lifetime) plus swapchain-sized targets, bloom and heat haze
+// composition.
 // Call bloom() between ending the scene render pass and beginning the output pass.
 class ScenePass
 {
   public:
-    explicit ScenePass(const boardvk::GraphicsDevice& gpu);
+    // Submits nothing, so a worker thread may do it.
+    ScenePass(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines, VkFormat outputFormat);
     VkRenderPass renderPass() const
     {
         return pass_;
     }
-    // Create or replace swapchain-sized targets and the composition pipeline. The device must be idle.
-    void setOutput(const boardvk::GraphicsDevice& gpu, VkExtent2D extent, VkRenderPass output,
+    // Create or replace swapchain-sized targets. The device must be idle. Only a different output format
+    // needs a new pipeline.
+    void setOutput(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines, VkExtent2D extent,
                    VkFormat outputFormat, VkDescriptorImageInfo sight);
     void releaseOutput() noexcept;
 
     [[nodiscard]] boardvk::ScopedRenderPass begin(VkCommandBuffer commands) const;
     void bloom(VkCommandBuffer commands) const
     {
-        targets_->bloom.record(commands);
+        bloom_.record(commands);
     }
     void composite(VkCommandBuffer commands, const FrameScene& frame, const BoardCamera& camera,
                    const gpu::SightMapping& sight) const;
@@ -39,13 +43,12 @@ class ScenePass
     {
         VkExtent2D extent{};
         boardvk::Image color, depth;
-        Bloom bloom;
         boardvk::Framebuffer framebuffer;
-        boardvk::Pipeline pipeline;
     };
 
     void createPass(VkDevice device);
     void createDescriptors(VkDevice device);
+    void createPipeline(VkDevice device, boardvk::PipelineBuilder& pipelines, VkFormat outputFormat);
 
     VkFormat colorFormat_ = VK_FORMAT_UNDEFINED;
     VkFormat depthFormat_ = VK_FORMAT_UNDEFINED;
@@ -55,6 +58,9 @@ class ScenePass
     boardvk::DescriptorPool pool_;
     VkDescriptorSet set_ = VK_NULL_HANDLE;
     boardvk::PipelineLayout layout_;
+    VkFormat outputFormat_ = VK_FORMAT_UNDEFINED;
+    boardvk::Pipeline pipeline_;
+    Bloom bloom_;
     std::optional<Targets> targets_;
 };
 } // namespace vt

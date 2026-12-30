@@ -2,7 +2,6 @@
 #include "board_shaders.h"
 #include "render/board_vertices.h"
 #include "render/vk/descriptors.h"
-#include "render/vk/pipeline.h"
 #include "shared/shader_interface.h"
 #include <algorithm>
 #include <iterator>
@@ -21,7 +20,7 @@ ColorTarget makeImage(const GraphicsDevice& gpu, VkAttachmentLoadOp load)
 }
 } // namespace
 
-ContactMap::ContactMap(const GraphicsDevice& gpu)
+ContactMap::ContactMap(const GraphicsDevice& gpu, PipelineBuilder& pipelines)
     : images_{makeImage(gpu, VK_ATTACHMENT_LOAD_OP_CLEAR), makeImage(gpu, VK_ATTACHMENT_LOAD_OP_DONT_CARE),
               makeImage(gpu, VK_ATTACHMENT_LOAD_OP_DONT_CARE)}
 {
@@ -39,14 +38,16 @@ ContactMap::ContactMap(const GraphicsDevice& gpu)
         pushStages, 0, static_cast<uint32_t>(std::max(sizeof(gpu::ContactData), sizeof(glm::vec2)))};
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 
-    project_ = makePipeline(device, images_[0].pass(), layout_,
-                            {.vertexShader = shaders::contactVertex,
-                             .fragmentShader = shaders::contactFragment,
-                             .vertexBuffers = boardVertexBuffers,
-                             .vertexAttributes = boardVertexPosition});
-    blur_ = makePipeline(
-        device, images_[0].pass(), layout_,
-        {.vertexShader = shaders::fullscreenVertex, .fragmentShader = shaders::contactBlurFragment});
+    project_ = pipelines.make(images_[0].pass(), layout_,
+                              {.name = "contact projection",
+                               .vertexShader = shaders::contactVertex,
+                               .fragmentShader = shaders::contactFragment,
+                               .vertexBuffers = boardVertexBuffers,
+                               .vertexAttributes = boardVertexPosition});
+    blur_ = pipelines.make(images_[0].pass(), layout_,
+                           {.name = "contact blur",
+                            .vertexShader = shaders::fullscreenVertex,
+                            .fragmentShader = shaders::contactBlurFragment});
 }
 
 void ContactMap::setMesh(const BoardMesh& mesh)

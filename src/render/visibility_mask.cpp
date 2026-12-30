@@ -2,7 +2,6 @@
 #include "board/mesh.h"
 #include "board_shaders.h"
 #include "render/vk/barriers.h"
-#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include <algorithm>
 
@@ -16,14 +15,14 @@ using gpu::MaskData;
 static_assert(sizeof(glm::vec2) == 8);
 } // namespace
 
-VisibilityMask::VisibilityMask(const GraphicsDevice& gpu)
+VisibilityMask::VisibilityMask(const GraphicsDevice& gpu, PipelineBuilder& pipelines)
     : target_(gpu, {side, side}, gpu.formats().visibility, VK_ATTACHMENT_LOAD_OP_LOAD,
               VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE)
 {
-    createPipelines(gpu.device());
+    createPipelines(gpu.device(), pipelines);
 }
 
-void VisibilityMask::createPipelines(VkDevice device)
+void VisibilityMask::createPipelines(VkDevice device, PipelineBuilder& pipelines)
 {
     const VkPushConstantRange ranges[] = {{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(MaskData)},
                                           {VK_SHADER_STAGE_FRAGMENT_BIT, gpu::fogAgeOffset, sizeof(float)}};
@@ -37,16 +36,18 @@ void VisibilityMask::createPipelines(VkDevice device)
                                                             {1, 1, VK_FORMAT_R32G32_SFLOAT, 0}};
     // First ADD age to the loaded mask, then MIN the new distance and age into it.
     constexpr VkColorComponentFlags channels = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT;
-    pipeline_ = makePipeline(device, target_.pass(), layout_,
-                             {.vertexShader = shaders::visibilityVertex,
-                              .fragmentShader = shaders::visibilityFragment,
-                              .vertexBuffers = bindings,
-                              .vertexAttributes = attributes,
-                              .blend = combineColor(VK_BLEND_OP_MIN, channels)});
-    agePipeline_ = makePipeline(device, target_.pass(), layout_,
-                                {.vertexShader = shaders::fullscreenVertex,
-                                 .fragmentShader = shaders::fogAgeFragment,
-                                 .blend = combineColor(VK_BLEND_OP_ADD, channels)});
+    pipeline_ = pipelines.make(target_.pass(), layout_,
+                               {.name = "visible area",
+                                .vertexShader = shaders::visibilityVertex,
+                                .fragmentShader = shaders::visibilityFragment,
+                                .vertexBuffers = bindings,
+                                .vertexAttributes = attributes,
+                                .blend = combineColor(VK_BLEND_OP_MIN, channels)});
+    agePipeline_ = pipelines.make(target_.pass(), layout_,
+                                  {.name = "fog age",
+                                   .vertexShader = shaders::fullscreenVertex,
+                                   .fragmentShader = shaders::fogAgeFragment,
+                                   .blend = combineColor(VK_BLEND_OP_ADD, channels)});
 }
 
 void VisibilityMask::setMesh(const GraphicsDevice& gpu, const BoardMesh& mesh)

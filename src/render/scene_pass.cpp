@@ -1,8 +1,7 @@
 #include "render/scene_pass.h"
 #include "board_shaders.h"
-#include "render/swapchain_plan.h"
+#include "render/swapchain.h"
 #include "render/vk/descriptors.h"
-#include "render/vk/pipeline.h"
 #include "render/vk/render_pass.h"
 #include "render/vk/vulkan_helpers.h"
 #include "shared/shader_interface.h"
@@ -28,11 +27,12 @@ VkRect2D scissorFor(glm::vec4 bounds, VkExtent2D extent)
 
 } // namespace
 
-ScenePass::ScenePass(const GraphicsDevice& gpu)
-    : colorFormat_(gpu.formats().scene), depthFormat_(gpu.formats().depth)
+ScenePass::ScenePass(const GraphicsDevice& gpu, PipelineBuilder& pipelines, VkFormat outputFormat)
+    : colorFormat_(gpu.formats().scene), depthFormat_(gpu.formats().depth), bloom_(gpu, pipelines)
 {
     createPass(gpu.device());
     createDescriptors(gpu.device());
+    createPipeline(gpu.device(), pipelines, outputFormat);
 }
 
 void ScenePass::createPass(VkDevice device)
@@ -72,11 +72,27 @@ void ScenePass::createDescriptors(VkDevice device)
     layout_ = makePipelineLayout(device, setLayout_, {&range, 1});
 }
 
-void ScenePass::setOutput(const GraphicsDevice& gpu, VkExtent2D extent, VkRenderPass output,
+void ScenePass::createPipeline(VkDevice device, PipelineBuilder& pipelines, VkFormat outputFormat)
+{
+    const RenderPass output = Swapchain::makeOutputPass(device, outputFormat);
+    const VkBool32 hardwareSrgb = encodesSrgb(outputFormat);
+    const VkSpecializationMapEntry entry{0, 0, sizeof(hardwareSrgb)};
+    const VkSpecializationInfo constants{1, &entry, sizeof(hardwareSrgb), &hardwareSrgb};
+    pipeline_ = pipelines.make(output, layout_,
+                               {.name = "output",
+                                .vertexShader = shaders::fullscreenVertex,
+                                .fragmentShader = shaders::heatHazeFragment,
+                                .fragmentConstants = &constants});
+    outputFormat_ = outputFormat;
+}
+
+void ScenePass::setOutput(const GraphicsDevice& gpu, PipelineBuilder& pipelines, VkExtent2D extent,
                           VkFormat outputFormat, VkDescriptorImageInfo sight)
 {
     const auto device = gpu.device();
     releaseOutput();
+    if (outputFormat != outputFormat_)
+        createPipeline(device, pipelines, outputFormat);
     Image color(
         gpu,
         imageInfo(extent, colorFormat_, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
@@ -85,7 +101,7 @@ void ScenePass::setOutput(const GraphicsDevice& gpu, VkExtent2D extent, VkRender
                 imageInfo(extent, depthFormat_,
                           VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT),
                 VK_IMAGE_ASPECT_DEPTH_BIT);
-    Bloom bloom(gpu, extent, color.view());
+    bloom_.setScene(gpu, extent, color.view());
     const VkImageView views[] = {color.view(), depth.view()};
     Framebuffer framebuffer = makeFramebuffer(device, pass_, views, extent);
     bindImage(device, set_, gpu::presentSceneBinding,
@@ -93,21 +109,14 @@ void ScenePass::setOutput(const GraphicsDevice& gpu, VkExtent2D extent, VkRender
     bindImage(device, set_, gpu::presentDepthBinding,
               {sampler_, depth.view(), VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL});
     bindImage(device, set_, gpu::presentSightBinding, sight);
-    bindImage(device, set_, gpu::presentBloomBinding, bloom.descriptor());
+    bindImage(device, set_, gpu::presentBloomBinding, bloom_.descriptor());
 
-    const VkBool32 hardwareSrgb = encodesSrgb(outputFormat);
-    const VkSpecializationMapEntry entry{0, 0, sizeof(hardwareSrgb)};
-    const VkSpecializationInfo constants{1, &entry, sizeof(hardwareSrgb), &hardwareSrgb};
-    Pipeline pipeline = makePipeline(device, output, layout_,
-                                     {.vertexShader = shaders::fullscreenVertex,
-                                      .fragmentShader = shaders::heatHazeFragment,
-                                      .fragmentConstants = &constants});
-    targets_.emplace(Targets{extent, std::move(color), std::move(depth), std::move(bloom),
-                             std::move(framebuffer), std::move(pipeline)});
+    targets_.emplace(Targets{extent, std::move(color), std::move(depth), std::move(framebuffer)});
 }
 
 void ScenePass::releaseOutput() noexcept
 {
+    bloom_.releaseScene();
     targets_.reset();
 }
 
@@ -125,7 +134,7 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     const auto& view = frame.view;
     const auto& sources = frame.drawing.heatSources;
     const auto extent = targets_->extent;
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, targets_->pipeline);
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     HeatData push{};
     const auto draw = [&](VkRect2D rect)

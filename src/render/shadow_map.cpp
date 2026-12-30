@@ -1,7 +1,6 @@
 #include "render/shadow_map.h"
 #include "board_shaders.h"
 #include "render/board_vertices.h"
-#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include "view/shadow_projection.h"
 
@@ -13,7 +12,7 @@ using namespace boardvk;
 constexpr VkExtent2D extent{shadowSize, shadowSize};
 } // namespace
 
-ShadowMap::ShadowMap(const GraphicsDevice& gpu)
+ShadowMap::ShadowMap(const GraphicsDevice& gpu, PipelineBuilder& pipelines)
 {
     const auto device = gpu.device();
     const VkFormat format = gpu.formats().depth;
@@ -32,7 +31,7 @@ ShadowMap::ShadowMap(const GraphicsDevice& gpu)
     createPass(device, format);
     const VkImageView views[] = {image_.view()};
     framebuffer_ = makeFramebuffer(device, pass_, views, extent);
-    createPipeline(device);
+    createPipeline(device, pipelines);
 }
 
 void ShadowMap::createPass(VkDevice device, VkFormat format)
@@ -51,17 +50,18 @@ void ShadowMap::createPass(VkDevice device, VkFormat format)
     pass_ = makeRenderPass(device, {}, depth, dependencies);
 }
 
-void ShadowMap::createPipeline(VkDevice device)
+void ShadowMap::createPipeline(VkDevice device, PipelineBuilder& pipelines)
 {
     const VkPushConstantRange range{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(glm::mat4)};
     layout_ = makePipelineLayout(device, VK_NULL_HANDLE, {&range, 1});
     // The slope bias bounds the bilinear taps around each corrected sample.
-    pipeline_ = makePipeline(device, pass_, layout_,
-                             {.vertexShader = shaders::shadowVertex,
-                              .vertexBuffers = boardVertexBuffers,
-                              .vertexAttributes = boardVertexPosition,
-                              .depth = DepthTest{},
-                              .depthBias = DepthBias{.constant = 0.6f, .slope = 1.45f}});
+    pipeline_ = pipelines.make(pass_, layout_,
+                               {.name = "shadow map",
+                                .vertexShader = shaders::shadowVertex,
+                                .vertexBuffers = boardVertexBuffers,
+                                .vertexAttributes = boardVertexPosition,
+                                .depth = DepthTest{},
+                                .depthBias = DepthBias{.constant = 0.6f, .slope = 1.45f}});
 }
 
 ScopedRenderPass ShadowMap::begin(VkCommandBuffer commands) const

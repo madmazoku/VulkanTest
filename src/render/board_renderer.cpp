@@ -4,7 +4,6 @@
 #include "render/scene_data.h"
 #include "render/vk/barriers.h"
 #include "render/vk/descriptors.h"
-#include "render/vk/pipeline.h"
 #include "render/vk/vulkan_helpers.h"
 #include "view/altar_sites.h"
 #include <array>
@@ -50,17 +49,18 @@ glm::mat4 modelMatrix(const glm::mat4& board, glm::vec3 position, glm::vec3 scal
 }
 } // namespace
 
-BoardRenderer::BoardRenderer(const GraphicsDevice& gpu)
-    : turf_(gpu), sky_(gpu), contacts_(gpu), shadows_(gpu),
+BoardRenderer::BoardRenderer(const GraphicsDevice& gpu, PipelineBuilder& pipelines, VkRenderPass scenePass)
+    : turf_(gpu), sky_(gpu, pipelines), contacts_(gpu, pipelines), shadows_(gpu, pipelines),
       ballLight_(gpu, ballLightExtent, VK_FORMAT_R8G8B8A8_UNORM, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
                  VK_SAMPLER_ADDRESS_MODE_REPEAT),
-      visibilityMask_(gpu),
+      visibilityMask_(gpu, pipelines),
       scene_(gpu, sizeof(SceneData), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
              VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT),
       shapes_(gpu)
 {
     createDescriptors(gpu.device());
-    createBallLightPipeline(gpu.device());
+    createBallLightPipeline(pipelines);
+    createScenePipelines(pipelines, scenePass);
 }
 
 void BoardRenderer::createDescriptors(VkDevice device)
@@ -95,12 +95,13 @@ void BoardRenderer::createDescriptors(VkDevice device)
     layout_ = makePipelineLayout(device, descriptorLayout_, {&drawData, 1});
 }
 
-void BoardRenderer::createBallLightPipeline(VkDevice device)
+void BoardRenderer::createBallLightPipeline(PipelineBuilder& pipelines)
 {
-    ballLightPipeline_ = makePipeline(device, ballLight_.pass(), layout_,
-                                      {.vertexShader = shaders::fullscreenVertex,
-                                       .fragmentShader = shaders::ballLightFragment,
-                                       .blend = replaceColor()});
+    ballLightPipeline_ = pipelines.make(ballLight_.pass(), layout_,
+                                        {.name = "ball light",
+                                         .vertexShader = shaders::fullscreenVertex,
+                                         .fragmentShader = shaders::ballLightFragment,
+                                         .blend = replaceColor()});
 }
 
 void BoardRenderer::setMesh(const GraphicsDevice& gpu, const BoardDrawing& drawing)
@@ -118,20 +119,19 @@ void BoardRenderer::setMesh(const GraphicsDevice& gpu, const BoardDrawing& drawi
     mesh_ = drawing.mesh;
 }
 
-void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
+void BoardRenderer::createScenePipelines(PipelineBuilder& pipelines, VkRenderPass scenePass)
 {
-    opaquePipeline_ = {};
-    overlayPipeline_ = {};
-    glowPipeline_ = {};
-    PipelineDesc desc{.vertexShader = shaders::boardVertex,
+    PipelineDesc desc{.name = "board",
+                      .vertexShader = shaders::boardVertex,
                       .fragmentShader = shaders::boardFragment,
                       .vertexBuffers = boardVertexBuffers,
                       .vertexAttributes = boardVertexAttributes,
                       .cull = VK_CULL_MODE_BACK_BIT,
                       .depth = DepthTest{}};
-    opaquePipeline_ = makePipeline(device, renderPass, layout_, desc);
+    opaquePipeline_ = pipelines.make(scenePass, layout_, desc);
 
     // Blended geometry tests against the opaque depth without writing.
+    desc.name = "beacons";
     desc.cull = VK_CULL_MODE_NONE;
     desc.depth = DepthTest{.write = false};
     desc.blend.blendEnable = VK_TRUE;
@@ -142,14 +142,15 @@ void BoardRenderer::createPipelines(VkDevice device, VkRenderPass renderPass)
     desc.blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
     desc.blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     desc.blend.alphaBlendOp = VK_BLEND_OP_ADD;
-    overlayPipeline_ = makePipeline(device, renderPass, layout_, desc);
+    overlayPipeline_ = pipelines.make(scenePass, layout_, desc);
 
     // Resolve the thin halo even at 16-bit depth.
+    desc.name = "lava glow";
     desc.depth->compare = VK_COMPARE_OP_LESS_OR_EQUAL;
     // Add light from the cracks without changing the underlying heat mask.
     desc.blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
     desc.blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    glowPipeline_ = makePipeline(device, renderPass, layout_, desc);
+    glowPipeline_ = pipelines.make(scenePass, layout_, desc);
 }
 
 void BoardRenderer::releaseCompletedUploads() noexcept

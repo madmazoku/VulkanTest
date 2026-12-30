@@ -2,6 +2,7 @@
 
 #include "render/vk/color_target.h"
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 
 namespace vt
 {
@@ -9,7 +10,7 @@ namespace vt
 class SkyTexture
 {
   public:
-    explicit SkyTexture(const boardvk::GraphicsDevice& gpu);
+    SkyTexture(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines);
 
     // Draws the texture on the first call.
     void record(VkCommandBuffer commands);

@@ -53,6 +53,7 @@ class Application
     void idle();
     bool prepareRenderer();
     void drawSkyFrame(Uint64 now);
+    void drawStartupFrame();
     void drawLoadingFrame(Uint64 now);
     bool adoptLoadedBoard();
     void playFrame(Uint64 now, float seconds);
@@ -67,6 +68,7 @@ class Application
     void advanceBall(const InputFrame& input, bool acceptLift, Uint64 now, float seconds);
     void updateDisplay(const InputFrame& input, Uint64 now);
     void endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera);
+    void changeRenderer(RendererChange change); // As a renderer check asks.
     FrameResult drawBoard(const WorldFrame& visible, const VisibilityFrame& sight);
 
     bool focused() const;

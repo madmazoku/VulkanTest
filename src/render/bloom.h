@@ -1,17 +1,23 @@
 #pragma once
 
 #include "render/vk/graphics_device.h"
+#include "render/vk/pipeline.h"
 #include "render/vk/resources.h"
 #include <array>
 #include <cstddef>
 
 namespace vt
 {
-// Blurred light around bright pixels of the scene, built in a pyramid of shrinking images.
+// Blurred light around bright pixels of the scene, built in a pyramid of shrinking images. The pipelines
+// live as long as the device, the images as long as the window size.
 class Bloom
 {
   public:
-    Bloom(const boardvk::GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene);
+    Bloom(const boardvk::GraphicsDevice& gpu, boardvk::PipelineBuilder& pipelines);
+
+    // Create or replace the images for a scene of this size. The device must be idle.
+    void setScene(const boardvk::GraphicsDevice& gpu, VkExtent2D sceneExtent, VkImageView scene);
+    void releaseScene() noexcept;
 
     // Call outside any render pass, once the scene is ready for sampling.
     void record(VkCommandBuffer commands) const;
@@ -31,12 +37,11 @@ class Bloom
         boardvk::Framebuffer upFramebuffer;
         VkDescriptorSet readSet = VK_NULL_HANDLE;
     };
-    void createDescriptorPool(VkDevice device);
-    VkDescriptorSet makeReadSet(VkDevice device, VkImageView view) const;
-    void createLevels(const boardvk::GraphicsDevice& gpu, VkFormat format);
-    void createPipelines(VkDevice device);
+    void createDescriptors(VkDevice device);
+    void createPipelines(VkDevice device, boardvk::PipelineBuilder& pipelines);
+    void bindSource(VkDevice device, VkDescriptorSet set, VkImageView view) const;
 
-    VkExtent2D sceneExtent_;
+    VkExtent2D sceneExtent_{};
     boardvk::Sampler sampler_;
     boardvk::RenderPass downPass_;
     boardvk::RenderPass upPass_;

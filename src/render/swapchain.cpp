@@ -47,7 +47,7 @@ Swapchain::Swapchain(const GraphicsDevice& gpu, VkSurfaceKHR surface, const Swap
       format_(surfaceFormat(gpu.physical(), surface))
 {
     createSwapchain(surface, plan, copyable);
-    createOutputPass();
+    outputPass_ = makeOutputPass(device_, format_.format);
 
     std::uint32_t count = 0;
     check(vkGetSwapchainImagesKHR(device_, swapchain_, &count, nullptr));
@@ -61,6 +61,11 @@ Swapchain::Swapchain(const GraphicsDevice& gpu, VkSurfaceKHR surface, const Swap
     SDL_Log("Swapchain ready: request=%dx%d extent=%ux%u images=%u transform=%#x (screen %#x)",
             plan.requestedWidth, plan.requestedHeight, extent_.width, extent_.height, count,
             static_cast<unsigned>(plan.transform), static_cast<unsigned>(plan.capabilities.currentTransform));
+}
+
+VkFormat Swapchain::formatFor(const GraphicsDevice& gpu, VkSurfaceKHR surface)
+{
+    return surfaceFormat(gpu.physical(), surface).format;
 }
 
 void Swapchain::createSwapchain(VkSurfaceKHR surface, const SwapchainPlan& plan, bool copyable)
@@ -89,16 +94,16 @@ void Swapchain::createSwapchain(VkSurfaceKHR surface, const SwapchainPlan& plan,
 }
 
 // The output pass composites a full-screen triangle and then draws ImGui.
-void Swapchain::createOutputPass()
+RenderPass Swapchain::makeOutputPass(VkDevice device, VkFormat format)
 {
-    const auto image = attachment(format_.format, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED,
+    const auto image = attachment(format, VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_IMAGE_LAYOUT_UNDEFINED,
                                   VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     VkSubpassDependency dependency{};
     dependency.srcSubpass = VK_SUBPASS_EXTERNAL;
     dependency.dstSubpass = 0;
     dependency.srcStageMask = dependency.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     dependency.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    outputPass_ = makeRenderPass(device_, image, {}, {&dependency, 1});
+    return makeRenderPass(device, image, {}, {&dependency, 1});
 }
 
 Swapchain::Frame Swapchain::createFrame(VkImage image, std::uint32_t queueFamily) const

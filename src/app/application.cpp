@@ -78,6 +78,15 @@ glm::vec2 viewingTilt(const InputFrame& input, const WorldFrame& visible)
                                     : visible.tiltRadians;
 }
 
+// Hides everything drawn before it.
+void coverWindow()
+{
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::GetForegroundDrawList()->AddRectFilled(
+        viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y},
+        IM_COL32(10, 16, 26, 255));
+}
+
 // These modes show a posed world on the prototype board instead of a run.
 bool posesWorld(LaunchMode mode)
 {
@@ -299,6 +308,11 @@ void Application::runFrame()
         interruptPlay();
     if (!prepareRenderer())
         return;
+    if (!renderer_.boardReady())
+    {
+        drawStartupFrame();
+        return;
+    }
     if (options_.mode == LaunchMode::SkyPreview)
     {
         drawSkyFrame(now);
@@ -356,14 +370,26 @@ void Application::drawSkyFrame(Uint64 now)
         running_ = false;
 }
 
+// The shaders of the board are still being compiled, so only the interface can be drawn.
+void Application::drawStartupFrame()
+{
+    interruptPlay();
+    coverWindow();
+    const auto [built, total] = renderer_.shaderProgress();
+    const std::string label = "Preparing graphics " + std::to_string(built) + " / " + std::to_string(total);
+    drawLoadingIndicator(ImGui::GetMainViewport()->GetCenter(), rendererHost_.interfaceScale(), label.c_str(),
+                         float(built) / float(total));
+    renderer_.drawInterface();
+    if (checks_)
+        changeRenderer(checks_->interruptStart());
+}
+
 void Application::drawLoadingFrame(Uint64 now)
 {
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
     if (loadingFirstBoard_)
-        ImGui::GetForegroundDrawList()->AddRectFilled(
-            viewport->Pos, {viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y},
-            IM_COL32(10, 16, 26, 255));
-    drawLoadingIndicator(viewport->GetCenter(), rendererHost_.interfaceScale());
+        coverWindow();
+    drawLoadingIndicator(ImGui::GetMainViewport()->GetCenter(), rendererHost_.interfaceScale(),
+                         "Generating maze...");
     view_.ambientSeconds = toSeconds(now);
     const auto& world = session_.simulation().frame();
     renderer_.drawFrame({session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position)),
@@ -500,7 +526,14 @@ void Application::checkFrame(float seconds)
         running_ = false;
         return;
     }
-    switch (checks_->finishFrame(session_, loader_, window_))
+    changeRenderer(checks_->finishFrame(session_, loader_, window_));
+    if (checks_->finished())
+        running_ = false;
+}
+
+void Application::changeRenderer(RendererChange change)
+{
+    switch (change)
     {
     case RendererChange::None:
         break;
@@ -513,8 +546,6 @@ void Application::checkFrame(float seconds)
         rendererHost_.shutdown();
         break;
     }
-    if (checks_->finished())
-        running_ = false;
 }
 
 MenuCommands Application::beginControls()

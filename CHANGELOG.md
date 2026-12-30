@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.21.0] - Unreleased (AI-21)
+
+- Show **Preparing graphics** with a progress bar while a worker thread compiles the shaders, instead of a black window. The first maze is generated at the same time.
+- Log the compile time of every pipeline.
+- Keep the bloom and output pipelines when the window changes its size or returns from the background.
+
 ## [0.20.0] - Unreleased (AI-20)
 
 - End Vulkan render passes automatically with `boardvk::ScopedRenderPass` and use hardware `VK_ATTACHMENT_LOAD_OP_CLEAR` for `ContactMap` through `boardvk::ColorTarget`.

@@ -3,6 +3,8 @@
 #include "render/vk/vulkan_helpers.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+#include <chrono>
+#include <exception>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -11,6 +13,17 @@ namespace vt
 {
 using boardvk::check;
 using boardvk::VulkanError;
+
+namespace
+{
+// Shown as the goal of the startup progress. startPasses() checks it.
+constexpr unsigned boardPipelines = 13;
+
+double millisecondsSince(Uint64 started)
+{
+    return double(SDL_GetTicksNS() - started) / 1.e6;
+}
+} // namespace
 
 Renderer::~Renderer()
 {
@@ -40,6 +53,8 @@ bool Renderer::start(SDL_Window* window)
             SDL_SetError("%s", reason.c_str());
             return false;
         }
+        if (!passes_ && !pendingPasses_.valid())
+            startPasses();
         interface_.emplace(window);
         SDL_Log("Vulkan ready: %s", gpu_->name().c_str());
         return true;
@@ -84,10 +99,42 @@ bool Renderer::createDevice(SDL_Window* window)
         return false;
     gpu_.emplace(instance_->get(), surface_->get());
     interfaceDescriptors_ = InterfaceRenderer::makeDescriptors(gpu_->device());
-    board_.emplace(*gpu_);
-    scene_.emplace(*gpu_);
-    board_->createPipelines(gpu_->device(), scene_->renderPass());
     return true;
+}
+
+// Compiling takes seconds on a phone without a driver cache. The worker only creates device objects and never
+// touches the queue, so frames of the interface go on meanwhile.
+void Renderer::startPasses()
+{
+    pipelines_.emplace(gpu_->device());
+    const auto outputFormat = Swapchain::formatFor(*gpu_, surface_->get());
+    pendingPasses_ = std::async(std::launch::async,
+                                [&gpu = *gpu_, &pipelines = *pipelines_, outputFormat]
+                                {
+                                    const auto started = SDL_GetTicksNS();
+                                    auto passes = std::make_unique<Passes>(gpu, pipelines, outputFormat);
+                                    if (pipelines.built() != boardPipelines)
+                                        throw std::logic_error("Update the number of board pipelines");
+                                    SDL_Log("Board passes ready: %u pipelines, %.1f ms", boardPipelines,
+                                            millisecondsSince(started));
+                                    return passes;
+                                });
+}
+
+// Rethrows the error of a failed build.
+void Renderer::adoptPasses()
+{
+    if (!pendingPasses_.valid() ||
+        pendingPasses_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        return;
+    passes_ = pendingPasses_.get();
+    if (swapchain_)
+        connectOutput();
+}
+
+ShaderProgress Renderer::shaderProgress() const
+{
+    return {pipelines_ ? pipelines_->built() : 0, boardPipelines};
 }
 
 bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
@@ -96,6 +143,7 @@ bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
     SDL_GetWindowSizeInPixels(window, &width, &height);
     if (width <= 0 || height <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
         return false;
+    adoptPasses();
     bool rebuild = rebuild_ || !swapchain_ || !plan_.matchesRequest(width, height, minimumImages);
     SwapchainPlan plan;
     if (rebuild || suboptimal_)
@@ -151,24 +199,31 @@ bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
 void Renderer::createSwapchain(const SwapchainPlan& plan)
 {
     swapchain_.emplace(*gpu_, surface_->get(), plan, captureEnabled_);
-    const auto started = SDL_GetTicksNS();
-    scene_->setOutput(*gpu_, swapchain_->extent(), swapchain_->outputPass(), swapchain_->format(),
-                      board_->visibilityMask().descriptor());
-    const auto milliseconds = [](Uint64 begin, Uint64 end) { return double(end - begin) / 1.e6; };
-    SDL_Log("Frame passes ready: scene %.1f ms", milliseconds(started, SDL_GetTicksNS()));
+    if (passes_)
+        connectOutput();
     plan_ = plan;
     interfaceRenderer_.emplace(instance_->get(), *gpu_, interfaceDescriptors_, *swapchain_,
                                plan.minimumImages);
+}
+
+// Gives the scene images of the window size.
+void Renderer::connectOutput()
+{
+    const auto started = SDL_GetTicksNS();
+    passes_->scene.setOutput(*gpu_, *pipelines_, swapchain_->extent(), swapchain_->format(),
+                             passes_->board.visibilityMask().descriptor());
+    SDL_Log("Frame images ready: %.1f ms", millisecondsSince(started));
 }
 
 // The device must be idle.
 void Renderer::releaseSwapchain() noexcept
 {
     interfaceRenderer_.reset();
-    if (board_)
-        board_->releaseCompletedUploads();
-    if (scene_)
-        scene_->releaseOutput();
+    if (passes_)
+    {
+        passes_->board.releaseCompletedUploads();
+        passes_->scene.releaseOutput();
+    }
     swapchain_.reset();
 }
 
@@ -190,13 +245,30 @@ FrameResult Renderer::surfaceResult(VkResult result)
     return FrameResult::Presented;
 }
 
+FrameResult Renderer::drawInterface()
+{
+    ImDrawData* interfaceData = interfaceRenderer_->endFrame(swapchain_->extent());
+    if (!interfaceData)
+        return FrameResult::Unavailable;
+    const auto acquired = surfaceResult(swapchain_->acquire());
+    if (acquired != FrameResult::Presented)
+        return acquired;
+    const auto commands = swapchain_->beginCommands();
+    {
+        const auto pass = swapchain_->beginOutput(commands);
+        interfaceRenderer_->draw(commands, *interfaceData);
+    }
+    swapchain_->submit();
+    return surfaceResult(swapchain_->present());
+}
+
 FrameResult Renderer::drawFrame(const FrameScene& frame)
 {
     const bool capture = !capturePath_.empty();
     ImDrawData* interfaceData = interfaceRenderer_->endFrame(swapchain_->extent());
     if (!interfaceData)
         return FrameResult::Unavailable;
-    board_->setMesh(*gpu_, frame.drawing);
+    passes_->board.setMesh(*gpu_, frame.drawing);
     const auto acquired = surfaceResult(swapchain_->acquire());
     if (acquired != FrameResult::Presented)
         return acquired;
@@ -228,16 +300,16 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, ImDrawD
     const auto extent = swapchain_->extent();
     const auto camera =
         makeBoardCamera(float(extent.width) / extent.height, *frame.drawing.mesh, frame.world, frame.view);
-    board_->prepare(commands, extent, frame, camera);
+    passes_->board.prepare(commands, extent, frame, camera);
     {
-        const auto pass = scene_->begin(commands);
-        board_->draw(commands, frame);
+        const auto pass = passes_->scene.begin(commands);
+        passes_->board.draw(commands, frame);
     }
-    scene_->bloom(commands);
+    passes_->scene.bloom(commands);
 
     {
         const auto pass = swapchain_->beginOutput(commands);
-        scene_->composite(commands, frame, camera, board_->visibilityMask().mapping());
+        passes_->scene.composite(commands, frame, camera, passes_->board.visibilityMask().mapping());
         if (interfaceData)
             interfaceRenderer_->draw(commands, *interfaceData);
     }
@@ -271,8 +343,14 @@ void Renderer::suspend() noexcept
 void Renderer::shutdown() noexcept
 {
     suspend();
-    board_.reset();
-    scene_.reset();
+    if (pendingPasses_.valid())
+    {
+        pipelines_->cancel();
+        pendingPasses_.wait();
+        pendingPasses_ = {};
+    }
+    passes_.reset();
+    pipelines_.reset();
     capture_ = {};
     interfaceDescriptors_ = {};
     gpu_.reset();
