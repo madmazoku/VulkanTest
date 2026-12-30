@@ -5,6 +5,9 @@
 #include "board_inputs.glsl"
 
 // Surfaces, ball and sky. The glow of the lava and the beacons have small shaders of their own.
+// Every part is compiled into a pipeline of its own, so the driver drops the code of the others.
+layout(constant_id = 0) const int boardPart = 0; // One of the part constants.
+
 // Each file uses the inputs above and the functions of the files before it.
 #include "optical_material.glsl"
 #include "diffuse_source.glsl"
@@ -52,23 +55,16 @@ vec3 shadePitShaft(Fragment f, float cracks) {
     return color;
 }
 
-vec3 shadeWall(Fragment f, int surface) {
-    float coating = floorCoating(surface);
-    BoardFinish finish = groundFinish(f, surface, coating);
+vec3 shadeWall(Fragment f) {
+    float coating = floorCoating(surfaceInnerWall); // The walls of the frame share it.
+    BoardFinish finish = groundFinish(f, surfaceInnerWall, coating);
     addWallFinish(finish, f, coating);
     return lightFinish(finish, f, normalize(localDirection), receiverWall, 0.0);
 }
 
-vec3 shadeBoardSurface(Fragment f, int surface, float cracks) {
-    if (surface == surfaceFloor)
-        return shadeFloor(f);
-    if (surface == surfaceHole)
-        return shadePitShaft(f, cracks);
-    return shadeWall(f, surface);
-}
-
-// Surfaces of the board and the ball. Alpha exposes direct visibility to the refraction pass.
-vec4 opaqueColor(bool ball, int surface) {
+// Alpha exposes direct visibility to the refraction pass.
+vec4 opaqueColor() {
+    const bool ball = boardPart == partBall;
     // The ball uses only ordinary depth occlusion.
     vec2 sight = vec2(1.0, 0.0);
     if (!ball) sight = sightAt(localPosition.xy);
@@ -78,18 +74,21 @@ vec4 opaqueColor(bool ball, int surface) {
     mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
     float footprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
     float cracks = 0.0;
-    if (surface == surfaceHole)
+    if (boardPart == partPit)
         cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
     // Keep depth even in the dark so a light column cannot shine through a wall.
     if (sight.x + sight.y <= 0.0) return vec4(nightSky(), 0.0);
 
     vec3 color;
-    if (!ball && surface == surfaceLava) {
+    if (boardPart == partLava) {
         color = lavaCrust();
     } else {
         Fragment f = Fragment(groundGrad, footprint, normalize(worldNormal),
                               normalize(scene.eye - worldPosition), normalize(scene.lightDirection));
-        color = ball ? shadeFootball(f) : shadeBoardSurface(f, surface, cracks);
+        if (ball) color = shadeFootball(f);
+        else if (boardPart == partFloor) color = shadeFloor(f);
+        else if (boardPart == partPit) color = shadePitShaft(f, cracks);
+        else color = shadeWall(f);
     }
     if (wire) color = drawWires(color, lines);
     if (sight.x < 1.0)
@@ -98,7 +97,6 @@ vec4 opaqueColor(bool ball, int surface) {
 }
 
 void main() {
-    int mode = draw.mode;
-    if (mode == drawSky) pixel = vec4(nightSky(), 0.0);
-    else pixel = opaqueColor(mode == drawFootball, draw.surface);
+    if (boardPart == partSky) pixel = vec4(nightSky(), 0.0);
+    else pixel = opaqueColor();
 }

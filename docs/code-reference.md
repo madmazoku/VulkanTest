@@ -328,7 +328,7 @@
 
 ### Отрисовка поля
 
-- **Время жизни.** Общая геометрия, uniform-буфер, проходы `ShadowMap`, `SkyTexture`, `ContactMap`, `VisibilityMask` и три пайплайна (`opaquePipeline_` с отсечением задних граней, `overlayPipeline_` для маяков, `glowPipeline_` для света лавы) живут вместе с `VkDevice`. `releaseCompletedUploads` освобождает отложенные staging-загрузки при пересоздании swapchain.
+- **Время жизни.** Общая геометрия, uniform-буфер, проходы `ShadowMap`, `SkyTexture`, `ContactMap`, `VisibilityMask` и пайплайны (`opaquePipelines_` с отсечением задних граней — по одному на часть поля: пол, стены, ямы, лава, мяч, небо; `overlayPipeline_` для маяков, `glowPipeline_` для света лавы) живут вместе с `VkDevice`. `releaseCompletedUploads` освобождает отложенные staging-загрузки при пересоздании swapchain.
 - **`setMesh`** загружает те же треугольники, что использует физика, со сглаженными нормалями пола. `BoardDrawing` заранее группирует их по типам поверхностей. Вершины и таблицы уровня хранит `LevelBuffer`.
 - **`prepare`** обновляет маску видимости, заполняет uniform-буфер, рисует карту теней со всей геометрией, затем карту света от мяча. Камеру получает общую с постпроцессингом.
 - **`draw`** рисует непрозрачную сцену, затем аддитивный свет лавы с проверкой глубины и маяки.
@@ -382,7 +382,7 @@
 | [Камень алтарей](../assets/shaders/altar.glsl) | altarAt, altarDesign, altarLight, carvingHit, altarStone | Находит алтарь под точкой, вырезает рельеф и складывает плиту из частей. Форму площадок задают [алтари уровня](../src/level/altar.h). |
 | [Насыпь у стен](../assets/shaders/garden.glsl) | bankPaint, SurfacePaint | На галтели `bankPaint` смешивает исходное покрытие с матовой землёй и угловатой щебёнкой. Вес профиля привязывает переход к местному уровню пола. |
 | [Каменная кладка](../assets/shaders/masonry.glsl) | Masonry, graniteBlocks, fieldstones, stoneAt, reliefIntersection, reliefLight, masonry | Полевой камень перегородок и гранит рамы с глубокими швами. Всё, чем они отличаются, собрано в `Masonry`. |
-| [Материалы поля](../assets/shaders/board_surface.glsl) | Fragment, BoardFinish, groundFinish, addMasonry, footballFinish | Собирает материал каждой поверхности для основного шейдера [board.frag](../assets/shaders/board.frag), который выбирает вид поверхности и порядок слоёв. |
+| [Материалы поля](../assets/shaders/board_surface.glsl) | Fragment, BoardFinish, groundFinish, addMasonry, footballFinish | Собирает материал каждой поверхности для основного шейдера [board.frag](../assets/shaders/board.frag), который выбирает порядок слоёв. Константа специализации `boardPart` собирает из него отдельный вариант на каждую часть поля. |
 
 ### Оптические материалы
 

@@ -12,6 +12,7 @@
 #include "render/vk/pipeline.h"
 #include "view/altar_pulses.h"
 #include "view/frame_scene.h"
+#include <array>
 #include <memory>
 #include <vulkan/vulkan.h>
 
@@ -53,6 +54,7 @@ class BoardRenderer
     void lightFromBall(VkCommandBuffer commands) const;
 
     // Steps of draw().
+    void bindPart(VkCommandBuffer commands, int part) const;
     void drawSurfaces(VkCommandBuffer commands) const;
     void drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const;
     // How the main shader draws a range of vertices.
@@ -60,7 +62,6 @@ class BoardRenderer
     {
         int mode;           // One of the draw constants of shader_interface.h.
         glm::vec4 color{1}; // sRGB.
-        int surface = -1;   // Only for drawSurface.
         float progress = 0; // Only for drawBeacon.
         int material = 0;   // Only for drawSurface.
     };
@@ -79,7 +80,7 @@ class BoardRenderer
     glm::mat4 board_{1};
 
     boardvk::PipelineLayout layout_;
-    boardvk::Pipeline opaquePipeline_;
+    std::array<boardvk::Pipeline, gpu::partCount> opaquePipelines_; // By the part constants.
     boardvk::Pipeline overlayPipeline_;
     boardvk::Pipeline glowPipeline_;
     boardvk::DescriptorSetLayout descriptorLayout_;

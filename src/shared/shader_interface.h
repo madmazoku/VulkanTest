@@ -30,10 +30,19 @@ using uint = std::uint32_t;
 
 // Shading modes in DrawData::mode.
 SHARED_CONST int drawBeacon = 0;
-SHARED_CONST int drawSurface = 1; // DrawData::surface selects the board surface.
+SHARED_CONST int drawSurface = 1;
 SHARED_CONST int drawFootball = 2;
 SHARED_CONST int drawLavaGlow = 3;
 SHARED_CONST int drawSky = 4;
+
+// Variants of board.frag, its specialization constant.
+SHARED_CONST int partFloor = 0;
+SHARED_CONST int partWall = 1; // Inner walls, their tops and the frame.
+SHARED_CONST int partPit = 2;
+SHARED_CONST int partLava = 3;
+SHARED_CONST int partBall = 4;
+SHARED_CONST int partSky = 5;
+SHARED_CONST int partCount = 6;
 
 SHARED_CONST int lavaLightSide = 16; // Tiles of the pit light grid along each axis.
 SHARED_CONST int trailBlock = 8;     // Trail segments under one bounding box.
@@ -207,7 +216,6 @@ struct DrawData
     mat4 model;
     vec4 color;
     int mode;       // One of the draw constants.
-    int surface;    // One of the surface constants, only for drawSurface.
     float progress; // Capture fraction [0..1] for drawBeacon.
     int material;   // Material table index for drawSurface.
 };
@@ -272,7 +280,7 @@ VT_ALIGNED(SceneData, trailCount);
 VT_ALIGNED(SceneData, trailBounds);
 VT_ALIGNED(SceneData, trailPoints);
 static_assert(offsetof(SceneData, meteorHead) % 8 == 0 && offsetof(SceneData, ballLightSize) % 8 == 0 &&
-              offsetof(DrawData, progress) == 88 && offsetof(DrawData, material) == 92 &&
+              offsetof(DrawData, progress) == 84 && offsetof(DrawData, material) == 88 &&
               offsetof(MaterialLook, solidFinish) == 20);
 VT_ALIGNED(HeatData, sight);
 VT_ALIGNED(HeatData, mouth);
@@ -287,7 +295,7 @@ static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialLook) == 32 && sizeo
 static_assert(sizeof(GardenHeader) == 32 && sizeof(GardenGroup) == 16 && sizeof(LavaLightDisk) == 16 &&
               offsetof(GardenGroup, width) == 8 && offsetof(GardenGroup, bits) == 12 &&
               offsetof(LavaLightDisk, throatZ) == 8 && offsetof(LavaLightDisk, radius) == 12);
-static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 96 && sizeof(BloomData) == 24 &&
+static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 92 && sizeof(BloomData) == 24 &&
               sizeof(ContactData) == 12 && sizeof(MaskData) == fogAgeOffset);
 } // namespace vt::gpu
 #endif
