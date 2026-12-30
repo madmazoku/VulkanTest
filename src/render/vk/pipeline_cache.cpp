@@ -7,6 +7,8 @@
 #include <SDL3/SDL_log.h>
 #include <SDL3/SDL_stdinc.h>
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <memory>
 #include <type_traits>
 #include <utility>
@@ -15,12 +17,21 @@ namespace vt::boardvk
 {
 namespace
 {
-template <typename Value> void append(std::vector<std::byte>& bytes, const Value& value)
+constexpr std::size_t headerSize = sizeof(std::uint32_t) * 4 + VK_UUID_SIZE + sizeof(std::uint64_t) * 3;
+
+// Writes into a fixed header buffer so GCC 14 does not warn on vector growth in -O3 builds.
+struct HeaderWriter
 {
-    static_assert(std::has_unique_object_representations_v<Value>);
-    const auto view = std::as_bytes(std::span(&value, 1));
-    bytes.insert(bytes.end(), view.begin(), view.end());
-}
+    std::array<std::byte, headerSize> bytes{};
+    std::size_t offset = 0;
+
+    template <typename Value> void write(const Value& value)
+    {
+        static_assert(std::has_unique_object_representations_v<Value>);
+        std::memcpy(bytes.data() + offset, &value, sizeof(value));
+        offset += sizeof(value);
+    }
+};
 
 // FNV-1a
 std::uint64_t checksum(std::span<const std::byte> data)
@@ -31,19 +42,19 @@ std::uint64_t checksum(std::span<const std::byte> data)
     return hash;
 }
 
-std::vector<std::byte> seal(const PipelineCacheKey& key, std::span<const std::byte> data)
+std::array<std::byte, headerSize> seal(const PipelineCacheKey& key, std::span<const std::byte> data)
 {
     constexpr std::uint32_t format = 0x31435056; // "VPC1"
-    std::vector<std::byte> result;
-    append(result, format);
-    append(result, key.vendor);
-    append(result, key.device);
-    append(result, key.driver);
-    append(result, key.uuid);
-    append(result, key.shaders);
-    append(result, std::uint64_t(data.size()));
-    append(result, checksum(data));
-    return result;
+    HeaderWriter writer;
+    writer.write(format);
+    writer.write(key.vendor);
+    writer.write(key.device);
+    writer.write(key.driver);
+    writer.write(key.uuid);
+    writer.write(key.shaders);
+    writer.write(std::uint64_t(data.size()));
+    writer.write(checksum(data));
+    return writer.bytes;
 }
 
 std::vector<std::byte> readFile(const std::string& path)
@@ -81,18 +92,20 @@ PipelineCacheKey pipelineCacheKey(VkPhysicalDevice physical)
 
 std::vector<std::byte> sealPipelineCache(const PipelineCacheKey& key, std::span<const std::byte> data)
 {
-    auto file = seal(key, data);
-    file.insert(file.end(), data.begin(), data.end());
+    const auto header = seal(key, data);
+    std::vector<std::byte> file(header.size() + data.size());
+    std::memcpy(file.data(), header.data(), header.size());
+    if (!data.empty())
+        std::memcpy(file.data() + header.size(), data.data(), data.size());
     return file;
 }
 
 std::span<const std::byte> openPipelineCache(const PipelineCacheKey& key, std::span<const std::byte> file)
 {
-    const auto size = seal(key, {}).size();
-    if (file.size() < size)
+    if (file.size() < headerSize)
         return {};
-    const auto data = file.subspan(size);
-    return std::ranges::equal(seal(key, data), file.first(size)) ? data : std::span<const std::byte>{};
+    const auto data = file.subspan(headerSize);
+    return std::ranges::equal(seal(key, data), file.first(headerSize)) ? data : std::span<const std::byte>{};
 }
 
 PipelineCacheFile::PipelineCacheFile(VkPhysicalDevice physical, VkDevice device, std::string path)
