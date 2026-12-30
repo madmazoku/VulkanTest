@@ -87,10 +87,27 @@ void coverWindow()
         IM_COL32(10, 16, 26, 255));
 }
 
-// These modes show a posed world on the prototype board instead of a run.
+// These modes show a posed world instead of a run.
 bool posesWorld(LaunchMode mode)
 {
-    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks;
+    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks ||
+           mode == LaunchMode::BudgetProfile;
+}
+
+LevelDefinition firstLevel(LaunchMode mode)
+{
+    switch (mode)
+    {
+    case LaunchMode::MarkerPreview:
+    case LaunchMode::RendererChecks:
+        return makePrototypeLevel();
+    case LaunchMode::BudgetProfile:
+        return makeRandomLevel(BudgetProfile::seed);
+    case LaunchMode::Game: // The loader builds the first maze.
+    case LaunchMode::SkyPreview:
+        break;
+    }
+    return {};
 }
 
 MenuSettings startSettings(const LaunchOptions& options)
@@ -105,8 +122,7 @@ MenuSettings startSettings(const LaunchOptions& options)
 Application::Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer)
     : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
       touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
-      renderer_(renderer), rendererHost_(window, renderer),
-      session_(posesWorld(options.mode) ? makePrototypeLevel() : LevelDefinition{}),
+      renderer_(renderer), rendererHost_(window, renderer), session_(firstLevel(options.mode)),
       defaultPhysics_(session_.level().physics)
 {
     if (options_.mode == LaunchMode::Game)
@@ -333,6 +349,9 @@ void Application::runFrame()
     case LaunchMode::RendererChecks:
         checkFrame(seconds);
         break;
+    case LaunchMode::BudgetProfile:
+        profileFrame(seconds);
+        break;
     case LaunchMode::Game:
     case LaunchMode::MarkerPreview:
         playFrame(now, seconds);
@@ -529,6 +548,28 @@ void Application::checkFrame(float seconds)
     changeRenderer(checks_->finishFrame(session_, loader_, window_));
     if (checks_->finished())
         running_ = false;
+}
+
+void Application::profileFrame(float seconds)
+{
+    const InputFrame input = pollInput(beginControls(), focused(), seconds);
+    budget_.simulate(session_);
+    WorldFrame visible = session_.interpolated();
+    view_ = {.skyBrightness = menu_.settings().skyBrightness()};
+    budget_.pose(visible, view_, session_);
+    session_.fog().advance(1 / 60., menu_.settings().forgetRate);
+    endControls(input, visible, view_.mode);
+
+    renderer_.timeNextFrame(budget_.frame());
+    if (drawBoard(visible, session_.look(glm::vec2(visible.ball.position))) != FrameResult::Presented)
+        return; // The same frame is drawn again.
+    budget_.presented(SDL_GetTicksNS());
+    budget_.add(renderer_.takeGpuTimes());
+    if (!budget_.finished())
+        return;
+    for (const auto& line : budget_.report())
+        SDL_Log("%s", line.c_str());
+    running_ = false;
 }
 
 void Application::changeRenderer(RendererChange change)

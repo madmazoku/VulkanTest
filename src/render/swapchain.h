@@ -39,6 +39,11 @@ class Swapchain
     {
         return static_cast<std::uint32_t>(frames_.size());
     }
+    // The number of the image acquired last.
+    std::uint32_t imageIndex() const
+    {
+        return frame_;
+    }
     // The image acquired last.
     VkImage image() const
     {

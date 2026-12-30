@@ -31,6 +31,13 @@ void launchOptionChecks()
     expect(sky.invalidArgument.empty() && sky.mode == LaunchMode::SkyPreview && sky.smoke,
            "a preview can be short, and repeating it changes nothing");
 
+    const auto profile = parse({"--profile-budget"});
+    expect(profile.invalidArgument.empty() && profile.mode == LaunchMode::BudgetProfile && profile.smoke,
+           "measuring is a short run");
+    expect(parse({"--profile-budget", "--capture-frames", "out/frames"}).invalidArgument ==
+               "--capture-frames",
+           "a measured run saves no frames");
+
     expect(parse({"--preview-sky", "--renderer-checks"}).invalidArgument == "--renderer-checks" &&
                parse({"--preview-markers", "--preview-sky"}).invalidArgument == "--preview-sky",
            "a second mode is reported instead of being ignored");

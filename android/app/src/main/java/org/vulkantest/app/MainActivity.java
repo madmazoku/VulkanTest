@@ -40,6 +40,8 @@ public class MainActivity extends SDLActivity
     {
         if (getIntent().getBooleanExtra("preview_sky", false))
             return new String[] {"--preview-sky"};
+        if (getIntent().getBooleanExtra("profile_budget", false))
+            return new String[] {"--profile-budget"};
         if (getIntent().getBooleanExtra("preview_markers", false))
             return new String[] {"--preview-markers"};
         return getIntent().getBooleanExtra("smoke", false) ? new String[] {"--smoke"} : new String[0];

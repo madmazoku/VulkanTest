@@ -2,9 +2,11 @@
 
 #include "render/board_renderer.h"
 #include "render/frame_capture.h"
+#include "render/gpu_times.h"
 #include "render/interface_renderer.h"
 #include "render/scene_pass.h"
 #include "render/swapchain.h"
+#include "render/vk/gpu_timer.h"
 #include "render/vk/graphics_device.h"
 #include "render/vk/pipeline.h"
 #include "render/vk/pipeline_cache.h"
@@ -14,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 struct SDL_Window;
 
@@ -67,6 +70,11 @@ class Renderer
     // Save the next drawn frame as a BMP without the interface.
     void captureNextFrame(std::string path);
 
+    // Measure the GPU time of the next drawn frame. The number comes back with the result.
+    void timeNextFrame(std::uint32_t number);
+    // The measurements completed since the last call. They lag a few frames behind.
+    std::vector<GpuTimes> takeGpuTimes();
+
     // Release the window surface on pause while keeping the device.
     void suspend() noexcept;
     // Release everything. Harmless when nothing was started.
@@ -96,6 +104,7 @@ class Renderer
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
     FrameResult surfaceResult(VkResult result);
+    void beginTiming(VkCommandBuffer commands, std::uint32_t frame);
     void record(VkCommandBuffer commands, const FrameScene& frame, ImDrawData* interfaceData);
 
     std::atomic<unsigned> validationErrors_{0};
@@ -127,12 +136,15 @@ class Renderer
     SwapchainPlan plan_;
     std::optional<Swapchain> swapchain_;
     std::optional<InterfaceRenderer> interfaceRenderer_;
+    std::optional<boardvk::GpuTimer> timer_; // Created by the first timed frame.
 
     bool rebuild_ = false;
     bool suboptimal_ = false;
     bool surfaceLost_ = false;
     std::string pipelineCachePath_; // Empty keeps compiled shaders in memory only.
     bool captureEnabled_ = false;
+    std::optional<std::uint32_t> timedFrame_; // The next frame is measured unless empty.
+    std::vector<GpuTimes> gpuTimes_;
     std::string capturePath_; // The next frame is saved here unless empty.
 };
 } // namespace vt

@@ -76,6 +76,7 @@ using RenderPass = DeviceHandle<VkRenderPass, vkDestroyRenderPass>;
 using Framebuffer = DeviceHandle<VkFramebuffer, vkDestroyFramebuffer>;
 using DescriptorSetLayout = DeviceHandle<VkDescriptorSetLayout, vkDestroyDescriptorSetLayout>;
 using DescriptorPool = DeviceHandle<VkDescriptorPool, vkDestroyDescriptorPool>;
+using QueryPool = DeviceHandle<VkQueryPool, vkDestroyQueryPool>;
 using ShaderModule = DeviceHandle<VkShaderModule, vkDestroyShaderModule>;
 using PipelineLayout = DeviceHandle<VkPipelineLayout, vkDestroyPipelineLayout>;
 using PipelineCache = DeviceHandle<VkPipelineCache, vkDestroyPipelineCache>;

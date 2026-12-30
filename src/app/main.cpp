@@ -80,8 +80,11 @@ int main(int argc, char** argv)
     }
     const char* title =
         options.mode == LaunchMode::SkyPreview ? "VulkanTest - Sky" : "VulkanTest - First Board";
-    SDL_Window* window = SDL_CreateWindow(
-        title, 1100, 820, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    // The size of the earlier measurements in docs/frame-budget.md.
+    const bool profile = options.mode == LaunchMode::BudgetProfile;
+    SDL_Window* window =
+        SDL_CreateWindow(title, profile ? 1600 : 1100, profile ? 1000 : 820,
+                         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window)
     {
         SDL_Log("Window: %s", SDL_GetError());

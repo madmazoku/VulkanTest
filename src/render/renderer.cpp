@@ -221,6 +221,7 @@ void Renderer::connectOutput()
 void Renderer::releaseSwapchain() noexcept
 {
     interfaceRenderer_.reset();
+    timer_.reset();
     if (passes_)
     {
         passes_->board.releaseCompletedUploads();
@@ -302,12 +303,23 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, ImDrawD
     const auto extent = swapchain_->extent();
     const auto camera =
         makeBoardCamera(float(extent.width) / extent.height, *frame.drawing.mesh, frame.world, frame.view);
+    const auto timed = std::exchange(timedFrame_, {});
+    const auto endStep = [&]
+    {
+        if (timed)
+            timer_->endStep(commands);
+    };
+    if (timed)
+        beginTiming(commands, *timed);
     passes_->board.prepare(commands, extent, frame, camera);
+    endStep();
     {
         const auto pass = passes_->scene.begin(commands);
         passes_->board.draw(commands, frame);
     }
+    endStep();
     passes_->scene.bloom(commands);
+    endStep();
 
     {
         const auto pass = swapchain_->beginOutput(commands);
@@ -315,8 +327,30 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, ImDrawD
         if (interfaceData)
             interfaceRenderer_->draw(commands, *interfaceData);
     }
+    endStep();
     if (!interfaceData)
         capture_.record(*gpu_, commands, swapchain_->image(), extent, swapchain_->format());
+}
+
+void Renderer::beginTiming(VkCommandBuffer commands, std::uint32_t frame)
+{
+    if (!timer_)
+        timer_.emplace(*gpu_, swapchain_->imageCount());
+    if (const auto done = timer_->begin(commands, swapchain_->imageIndex(), frame))
+    {
+        const auto& [prepare, scene, bloom, output] = done->milliseconds;
+        gpuTimes_.push_back({done->frame, prepare, scene, bloom, output});
+    }
+}
+
+void Renderer::timeNextFrame(std::uint32_t number)
+{
+    timedFrame_ = number;
+}
+
+std::vector<GpuTimes> Renderer::takeGpuTimes()
+{
+    return std::exchange(gpuTimes_, {});
 }
 
 void Renderer::setPipelineCachePath(std::string path)
