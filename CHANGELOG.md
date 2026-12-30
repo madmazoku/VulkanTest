@@ -7,6 +7,7 @@
 - Keep compiled shaders in a file between launches. A new driver, GPU or shader starts it anew.
 - Measure the GPU time of every pass on a fixed route through the maze with `--profile-budget`.
 - Compile the board shader in six parts at the same time, one for each kind of surface.
+- Draw the ball and the walls before the floor, so that the GPU skips the floor they hide.
 - Give the beacons and the glow of the lava small shaders of their own instead of two more copies of the board shader.
 - Keep the bloom and output pipelines when the window changes its size or returns from the background.
 

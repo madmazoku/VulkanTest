@@ -28,9 +28,10 @@ using gpu::SceneData;
 constexpr VkShaderStageFlags drawStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 constexpr BoardDrawRange screenTriangle{0, 3}; // The shader ignores the vertices.
 
-// Surface IDs index mesh ranges and shader data. The rendering order can be tuned separately.
-constexpr std::array opaqueSurfaceOrder{BoardSurface::Floor, BoardSurface::Frame,     BoardSurface::Hole,
-                                        BoardSurface::Lava,  BoardSurface::InnerWall, BoardSurface::WallTop};
+// Walls before the floor, so that the depth test drops the pixels they hide before shading. Where surfaces
+// meet at the same depth, the later one stays: the floor wins its seams with the walls and pits.
+constexpr std::array opaqueSurfaceOrder{BoardSurface::WallTop, BoardSurface::InnerWall, BoardSurface::Lava,
+                                        BoardSurface::Hole,    BoardSurface::Frame,     BoardSurface::Floor};
 static_assert(
     []
     {
@@ -157,7 +158,7 @@ void BoardRenderer::createScenePipelines(PipelineBuilder& pipelines, VkRenderPas
                       .vertexBuffers = boardVertexBuffers,
                       .vertexAttributes = boardVertexAttributes,
                       .cull = VK_CULL_MODE_BACK_BIT,
-                      .depth = DepthTest{}};
+                      .depth = DepthTest{.compare = VK_COMPARE_OP_LESS_OR_EQUAL}};
     // By far the largest shaders. Compile the parts at the same time, each on a thread of its own.
     std::array<std::future<Pipeline>, gpu::partCount> parts;
     for (int part = 0; part < gpu::partCount; ++part)
@@ -269,9 +270,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
     const auto& world = frame.world;
     vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &descriptors_, 0,
                             nullptr);
-    // Floor, walls and ball write depth.
-    if (!frame.view.skyOnly)
-        drawSurfaces(commands);
+    // The ball, walls and floor write depth. The ball hides the floor below it, and the sky fills the rest.
     shapes_.bindVertices(commands);
     if (!frame.view.skyOnly && ballAboveLava(world))
     {
@@ -279,6 +278,11 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
         drawRange(commands, shapes_.ball(),
                   modelMatrix(board_, world.ball.position, glm::vec3(ballRadius), world.ball.orientation),
                   {.mode = gpu::drawFootball});
+    }
+    if (!frame.view.skyOnly)
+    {
+        drawSurfaces(commands);
+        shapes_.bindVertices(commands);
     }
     bindPart(commands, gpu::partSky);
     drawRange(commands, screenTriangle, board_, {.mode = gpu::drawSky});
