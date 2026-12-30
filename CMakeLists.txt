@@ -215,6 +215,7 @@ add_module(vulkantest_render SOURCES
     src/render/vk/descriptors.cpp
     src/render/vk/graphics_device.cpp
     src/render/vk/pipeline.cpp
+    src/render/vk/pipeline_cache.cpp
     src/render/vk/render_pass.cpp
     src/render/vk/resources.cpp
     "${_shader_header}"

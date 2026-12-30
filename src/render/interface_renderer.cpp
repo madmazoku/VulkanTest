@@ -69,8 +69,8 @@ boardvk::DescriptorPool InterfaceRenderer::makeDescriptors(VkDevice device)
 }
 
 InterfaceRenderer::InterfaceRenderer(VkInstance instance, const boardvk::GraphicsDevice& gpu,
-                                     VkDescriptorPool descriptors, const Swapchain& swapchain,
-                                     std::uint32_t minimumImages)
+                                     VkDescriptorPool descriptors, VkPipelineCache cache,
+                                     const Swapchain& swapchain, std::uint32_t minimumImages)
     : linearOutput_(encodesSrgb(swapchain.format()))
 {
     ImGui::GetIO().UserData = this; // For checkResult.
@@ -82,6 +82,7 @@ InterfaceRenderer::InterfaceRenderer(VkInstance instance, const boardvk::Graphic
     info.QueueFamily = gpu.queueFamily();
     info.Queue = gpu.queue();
     info.DescriptorPool = descriptors;
+    info.PipelineCache = cache;
     info.RenderPass = swapchain.outputPass();
     info.MinImageCount = minimumImages;
     info.ImageCount = swapchain.imageCount();

@@ -4,6 +4,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <exception>
+#include <memory>
+#include <string>
 using namespace vt;
 
 namespace
@@ -27,9 +29,18 @@ void setSdlHints()
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
 }
 
+std::string pipelineCachePath()
+{
+    const std::unique_ptr<char, decltype(&SDL_free)> folder(SDL_GetPrefPath(nullptr, "VulkanTest"), SDL_free);
+    return folder ? std::string(folder.get()) + "pipelines.bin" : std::string{};
+}
+
 ExitCode play(SDL_Window* window, const LaunchOptions& options)
 {
     Renderer renderer;
+    // The checks compile everything anew, whatever the last launch has left.
+    if (options.mode != LaunchMode::RendererChecks)
+        renderer.setPipelineCachePath(pipelineCachePath());
     bool completed;
     {
         Application application(window, options, renderer);

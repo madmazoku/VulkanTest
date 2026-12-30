@@ -7,6 +7,7 @@ constexpr Topic topics[] = {
     {"swapchain", swapchainChecks},
     {"scene-data", sceneDataChecks},
     {"trail", trailChecks},
+    {"pipeline-cache", pipelineCacheChecks},
 };
 } // namespace
 

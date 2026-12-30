@@ -24,7 +24,7 @@ class InterfaceRenderer
 {
   public:
     InterfaceRenderer(VkInstance instance, const boardvk::GraphicsDevice& gpu, VkDescriptorPool descriptors,
-                      const Swapchain& swapchain, std::uint32_t minimumImages);
+                      VkPipelineCache cache, const Swapchain& swapchain, std::uint32_t minimumImages);
     ~InterfaceRenderer();
     InterfaceRenderer(const InterfaceRenderer&) = delete;
     InterfaceRenderer& operator=(const InterfaceRenderer&) = delete;

@@ -78,5 +78,6 @@ using DescriptorSetLayout = DeviceHandle<VkDescriptorSetLayout, vkDestroyDescrip
 using DescriptorPool = DeviceHandle<VkDescriptorPool, vkDestroyDescriptorPool>;
 using ShaderModule = DeviceHandle<VkShaderModule, vkDestroyShaderModule>;
 using PipelineLayout = DeviceHandle<VkPipelineLayout, vkDestroyPipelineLayout>;
+using PipelineCache = DeviceHandle<VkPipelineCache, vkDestroyPipelineCache>;
 using Pipeline = DeviceHandle<VkPipeline, vkDestroyPipeline>;
 } // namespace vt::boardvk

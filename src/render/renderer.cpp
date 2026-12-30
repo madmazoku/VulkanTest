@@ -106,19 +106,21 @@ bool Renderer::createDevice(SDL_Window* window)
 // touches the queue, so frames of the interface go on meanwhile.
 void Renderer::startPasses()
 {
-    pipelines_.emplace(gpu_->device());
     const auto outputFormat = Swapchain::formatFor(*gpu_, surface_->get());
-    pendingPasses_ = std::async(std::launch::async,
-                                [&gpu = *gpu_, &pipelines = *pipelines_, outputFormat]
-                                {
-                                    const auto started = SDL_GetTicksNS();
-                                    auto passes = std::make_unique<Passes>(gpu, pipelines, outputFormat);
-                                    if (pipelines.built() != boardPipelines)
-                                        throw std::logic_error("Update the number of board pipelines");
-                                    SDL_Log("Board passes ready: %u pipelines, %.1f ms", boardPipelines,
-                                            millisecondsSince(started));
-                                    return passes;
-                                });
+    pipelineCache_.emplace(gpu_->physical(), gpu_->device(), pipelineCachePath_);
+    pipelines_.emplace(gpu_->device(), pipelineCache_->get());
+    pendingPasses_ = std::async(
+        std::launch::async,
+        [&gpu = *gpu_, &pipelines = *pipelines_, &cache = *pipelineCache_, outputFormat]
+        {
+            const auto started = SDL_GetTicksNS();
+            auto passes = std::make_unique<Passes>(gpu, pipelines, outputFormat);
+            if (pipelines.built() != boardPipelines)
+                throw std::logic_error("Update the number of board pipelines");
+            SDL_Log("Board passes ready: %u pipelines, %.1f ms", boardPipelines, millisecondsSince(started));
+            cache.save();
+            return passes;
+        });
 }
 
 // Rethrows the error of a failed build.
@@ -202,8 +204,8 @@ void Renderer::createSwapchain(const SwapchainPlan& plan)
     if (passes_)
         connectOutput();
     plan_ = plan;
-    interfaceRenderer_.emplace(instance_->get(), *gpu_, interfaceDescriptors_, *swapchain_,
-                               plan.minimumImages);
+    interfaceRenderer_.emplace(instance_->get(), *gpu_, interfaceDescriptors_, pipelineCache_->get(),
+                               *swapchain_, plan.minimumImages);
 }
 
 // Gives the scene images of the window size.
@@ -317,6 +319,11 @@ void Renderer::record(VkCommandBuffer commands, const FrameScene& frame, ImDrawD
         capture_.record(*gpu_, commands, swapchain_->image(), extent, swapchain_->format());
 }
 
+void Renderer::setPipelineCachePath(std::string path)
+{
+    pipelineCachePath_ = std::move(path);
+}
+
 void Renderer::enableFrameCapture()
 {
     captureEnabled_ = true;
@@ -351,6 +358,7 @@ void Renderer::shutdown() noexcept
     }
     passes_.reset();
     pipelines_.reset();
+    pipelineCache_.reset();
     capture_ = {};
     interfaceDescriptors_ = {};
     gpu_.reset();

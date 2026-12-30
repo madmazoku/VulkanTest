@@ -7,6 +7,7 @@
 #include "render/swapchain.h"
 #include "render/vk/graphics_device.h"
 #include "render/vk/pipeline.h"
+#include "render/vk/pipeline_cache.h"
 #include <atomic>
 #include <cstdint>
 #include <future>
@@ -59,6 +60,8 @@ class Renderer
     // rebuild, or is unavailable.
     FrameResult drawFrame(const FrameScene& frame);
 
+    // Keep compiled shaders in this file between launches. Call before start().
+    void setPipelineCachePath(std::string path);
     // Allow captureNextFrame(). Call before start(): the swapchain must support copying.
     void enableFrameCapture();
     // Save the next drawn frame as a BMP without the interface.
@@ -102,6 +105,7 @@ class Renderer
     std::optional<boardvk::GraphicsDevice> gpu_;
     boardvk::DescriptorPool interfaceDescriptors_;
     boardvk::FrameCapture capture_;
+    std::optional<boardvk::PipelineCacheFile> pipelineCache_;
     std::optional<boardvk::PipelineBuilder> pipelines_;
     struct Passes
     {
@@ -127,6 +131,7 @@ class Renderer
     bool rebuild_ = false;
     bool suboptimal_ = false;
     bool surfaceLost_ = false;
+    std::string pipelineCachePath_; // Empty keeps compiled shaders in memory only.
     bool captureEnabled_ = false;
     std::string capturePath_; // The next frame is saved here unless empty.
 };

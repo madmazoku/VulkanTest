@@ -121,7 +121,7 @@ Pipeline PipelineBuilder::make(VkRenderPass pass, VkPipelineLayout layout, const
     config.layout = layout;
     config.renderPass = pass;
     Pipeline pipeline;
-    check(vkCreateGraphicsPipelines(device_, VK_NULL_HANDLE, 1, &config, nullptr, pipeline.receive(device_)));
+    check(vkCreateGraphicsPipelines(device_, cache_, 1, &config, nullptr, pipeline.receive(device_)));
     SDL_Log("Pipeline %s: %.1f ms", desc.name, double(SDL_GetTicksNS() - started) / 1.e6);
     built_.fetch_add(1, std::memory_order_relaxed);
     return pipeline;

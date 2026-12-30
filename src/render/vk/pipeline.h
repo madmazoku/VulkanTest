@@ -52,7 +52,8 @@ struct PipelineDesc
 class PipelineBuilder
 {
   public:
-    explicit PipelineBuilder(VkDevice device) : device_(device) {}
+    // The cache must outlive the builder.
+    PipelineBuilder(VkDevice device, VkPipelineCache cache) : device_(device), cache_(cache) {}
 
     // Throws std::runtime_error after cancel().
     Pipeline make(VkRenderPass pass, VkPipelineLayout layout, const PipelineDesc& desc);
@@ -68,6 +69,7 @@ class PipelineBuilder
 
   private:
     VkDevice device_;
+    VkPipelineCache cache_;
     std::atomic<unsigned> built_{0};
     std::atomic<bool> cancelled_{false};
 };
