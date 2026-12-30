@@ -130,8 +130,19 @@ void Renderer::adoptPasses()
         pendingPasses_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
         return;
     passes_ = pendingPasses_.get();
+    saveShadersAt_ = SDL_GetTicksNS() + SDL_NS_PER_SECOND;
     if (swapchain_)
         connectOutput();
+}
+
+// The Xclipse driver adds a compiled shader to the cache some time after returning the pipeline, so the
+// worker misses the last ones. Without this the phone compiles the floor again at every launch.
+void Renderer::saveLateShaders()
+{
+    if (!saveShadersAt_ || SDL_GetTicksNS() < *saveShadersAt_)
+        return;
+    saveShadersAt_.reset();
+    pipelineCache_->save();
 }
 
 ShaderProgress Renderer::shaderProgress() const
@@ -146,6 +157,7 @@ bool Renderer::beginFrame(SDL_Window* window, std::uint32_t minimumImages)
     if (width <= 0 || height <= 0 || (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED))
         return false;
     adoptPasses();
+    saveLateShaders();
     bool rebuild = rebuild_ || !swapchain_ || !plan_.matchesRequest(width, height, minimumImages);
     SwapchainPlan plan;
     if (rebuild || suboptimal_)
@@ -392,6 +404,7 @@ void Renderer::shutdown() noexcept
     }
     passes_.reset();
     pipelines_.reset();
+    saveShadersAt_.reset();
     pipelineCache_.reset();
     capture_ = {};
     interfaceDescriptors_ = {};

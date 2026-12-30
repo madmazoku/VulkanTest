@@ -36,7 +36,7 @@ class PipelineCacheFile
         return cache_;
     }
     // Writes the file if there is something new.
-    void save() const;
+    void save();
 
   private:
     std::string path_;

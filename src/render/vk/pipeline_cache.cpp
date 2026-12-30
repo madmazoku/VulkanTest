@@ -108,7 +108,7 @@ PipelineCacheFile::PipelineCacheFile(VkPhysicalDevice physical, VkDevice device,
         SDL_Log("Pipeline cache: %zu bytes loaded", savedSize_);
 }
 
-void PipelineCacheFile::save() const
+void PipelineCacheFile::save()
 {
     if (path_.empty())
         return;
@@ -125,7 +125,10 @@ void PipelineCacheFile::save() const
     const auto temporary = path_ + ".tmp";
     if (SDL_SaveFile(temporary.c_str(), file.data(), file.size()) &&
         SDL_RenamePath(temporary.c_str(), path_.c_str()))
+    {
+        savedSize_ = size;
         SDL_Log("Pipeline cache: %zu bytes saved", size);
+    }
     else
         SDL_LogWarn(SDL_LOG_CATEGORY_RENDER, "Pipeline cache not saved: %s", SDL_GetError());
 }

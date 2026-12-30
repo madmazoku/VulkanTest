@@ -100,6 +100,7 @@ class Renderer
     bool createDevice(SDL_Window* window);
     void startPasses();
     void adoptPasses();
+    void saveLateShaders();
     void connectOutput();
     void createSwapchain(const SwapchainPlan& plan);
     void releaseSwapchain() noexcept;
@@ -127,6 +128,7 @@ class Renderer
     };
     std::unique_ptr<Passes> passes_; // Empty while the worker builds them.
     std::future<std::unique_ptr<Passes>> pendingPasses_;
+    std::optional<std::uint64_t> saveShadersAt_; // Ticks. Empty when nothing is left to save.
 
     // Until the window surface is lost.
     std::optional<boardvk::Surface> surface_;
