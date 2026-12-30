@@ -17,7 +17,7 @@ using boardvk::VulkanError;
 namespace
 {
 // Shown as the goal of the startup progress. startPasses() checks it.
-constexpr unsigned boardPipelines = 18;
+constexpr unsigned boardPipelines = 20;
 
 double millisecondsSince(Uint64 started)
 {

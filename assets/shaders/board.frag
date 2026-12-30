@@ -7,6 +7,8 @@
 // Surfaces, ball and sky. The glow of the lava and the beacons have small shaders of their own.
 // Every part is compiled into a pipeline of its own, so the driver drops the code of the others.
 layout(constant_id = 0) const int boardPart = 0; // One of the part constants.
+const bool floorPart = boardPart == partFloor || boardPart == partAltarFloor;
+const bool altarsNear = boardPart == partAltarFloor || boardPart == partAltarWall || boardPart == partBall;
 
 // Each file uses the inputs above and the functions of the files before it.
 #include "optical_material.glsl"
@@ -86,7 +88,7 @@ vec4 opaqueColor() {
         Fragment f = Fragment(groundGrad, footprint, normalize(worldNormal),
                               normalize(scene.eye - worldPosition), normalize(scene.lightDirection));
         if (ball) color = shadeFootball(f);
-        else if (boardPart == partFloor) color = shadeFloor(f);
+        else if (floorPart) color = shadeFloor(f);
         else if (boardPart == partPit) color = shadePitShaft(f, cracks);
         else color = shadeWall(f);
     }

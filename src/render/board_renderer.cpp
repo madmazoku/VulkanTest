@@ -47,25 +47,26 @@ static_assert(
     }());
 
 // How board.frag draws a surface.
-constexpr int partOf(BoardSurface surface)
+constexpr int partOf(BoardSurface surface, bool nearAltar)
 {
     switch (surface)
     {
     case BoardSurface::Floor:
-        return gpu::partFloor;
+        return nearAltar ? gpu::partAltarFloor : gpu::partFloor;
     case BoardSurface::Hole:
         return gpu::partPit;
     case BoardSurface::Lava:
         return gpu::partLava;
     default:
-        return gpu::partWall;
+        return nearAltar ? gpu::partAltarWall : gpu::partWall;
     }
 }
 
 Pipeline makePart(PipelineBuilder& pipelines, VkRenderPass pass, VkPipelineLayout layout, PipelineDesc desc,
                   int part)
 {
-    constexpr const char* names[] = {"floor", "walls", "pits", "lava", "ball", "night sky"};
+    constexpr const char* names[] = {"floor", "walls", "altar floor", "altar walls",
+                                     "pits",  "lava",  "ball",        "night sky"};
     static_assert(std::size(names) == gpu::partCount);
     const VkSpecializationMapEntry entry{0, 0, sizeof(part)};
     const VkSpecializationInfo constants{1, &entry, sizeof(part), &part};
@@ -306,13 +307,13 @@ void BoardRenderer::drawSurfaces(VkCommandBuffer commands) const
 {
     level_.bindVertices(commands);
     for (const auto surface : opaqueSurfaceOrder)
-    {
-        bindPart(commands, partOf(surface));
         for (const auto& batch : level_.batches())
             if (batch.surface == surface)
+            {
+                bindPart(commands, partOf(surface, batch.nearAltar));
                 drawRange(commands, batch.range, board_,
                           {.mode = gpu::drawSurface, .material = static_cast<int>(batch.material)});
-    }
+            }
 }
 
 void BoardRenderer::drawBeacons(VkCommandBuffer commands, const FrameScene& frame) const

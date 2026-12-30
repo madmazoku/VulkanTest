@@ -37,12 +37,14 @@ SHARED_CONST int drawSky = 4;
 
 // Variants of board.frag, its specialization constant.
 SHARED_CONST int partFloor = 0;
-SHARED_CONST int partWall = 1; // Inner walls, their tops and the frame.
-SHARED_CONST int partPit = 2;
-SHARED_CONST int partLava = 3;
-SHARED_CONST int partBall = 4;
-SHARED_CONST int partSky = 5;
-SHARED_CONST int partCount = 6;
+SHARED_CONST int partWall = 1;       // Inner walls, their tops and the frame.
+SHARED_CONST int partAltarFloor = 2; // The same surfaces where an altar may show or light them.
+SHARED_CONST int partAltarWall = 3;
+SHARED_CONST int partPit = 4;
+SHARED_CONST int partLava = 5;
+SHARED_CONST int partBall = 6;
+SHARED_CONST int partSky = 7;
+SHARED_CONST int partCount = 8;
 
 SHARED_CONST int lavaLightSide = 16; // Tiles of the pit light grid along each axis.
 SHARED_CONST int trailBlock = 8;     // Trail segments under one bounding box.

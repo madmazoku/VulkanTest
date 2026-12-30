@@ -12,10 +12,14 @@
 
 namespace vt
 {
+// How far from itself a wall or the ball reads the color of the floor.
+inline constexpr float bounceReach = (1 + gpu::floorLightSpread) * gpu::floorLightReach * ballRadius;
+
 struct SurfaceBatch
 {
     BoardSurface surface;
     BoardMaterial material;
+    bool nearAltar; // An altar may show on these triangles or light them.
     BoardDrawRange range;
 };
 

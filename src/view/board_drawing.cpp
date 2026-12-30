@@ -1,31 +1,66 @@
 #include "view/board_drawing.h"
+#include "level/altar.h"
 #include "shared/shader_interface.h"
+#include <algorithm>
 #include <cmath>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <span>
 #include <utility>
 
 namespace vt
 {
+namespace
+{
+// Whether altarAt() of the shaders may find an altar from this triangle.
+bool nearAltar(const BoardMesh& mesh, std::span<const FloorSeat> altars, const BoardMeshTriangle& tri)
+{
+    const auto corner = [&](int i) { return glm::vec2(mesh.vertices()[tri.vertices[i]]); };
+    const auto a = corner(0), b = corner(1), c = corner(2);
+    const auto low = glm::min(glm::min(a, b), c), high = glm::max(glm::max(a, b), c);
+    // The floor shows the altar itself, the rest only its reflected light.
+    const float reach = .01f + (tri.surface == BoardSurface::Floor ? 0.f : bounceReach);
+    return std::ranges::any_of(altars,
+                               [&](const FloorSeat& seat)
+                               {
+                                   const auto nearest = glm::clamp(seat.center, low, high);
+                                   return glm::distance(seat.center, nearest) <
+                                          .5f * gpu::altarSpan * seat.radius + reach;
+                               });
+}
+} // namespace
+
 BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
 {
+    std::vector<FloorSeat> seats;
+    for (const auto index : indicesOf<Altar>(mesh->objects()))
+        seats.push_back(mesh->objects()[index]->seat());
     // Surface ranges serve geometry-only passes; their subranges serve the material pass.
-    std::array<std::array<std::uint32_t, gpu::materialCapacity>,
+    // Every material has two of them: away from the altars and near them.
+    std::array<std::array<std::uint32_t, 2 * gpu::materialCapacity>,
                static_cast<std::size_t>(BoardSurface::Count)>
         cursor{};
+    const auto slot = [&](const BoardMeshTriangle& tri) -> std::uint32_t&
+    {
+        return cursor[static_cast<std::size_t>(tri.surface)]
+                     [2 * static_cast<std::size_t>(tri.material) + (nearAltar(*mesh, seats, tri) ? 1 : 0)];
+    };
     for (const auto& tri : mesh->triangles())
-        cursor[static_cast<std::size_t>(tri.surface)][static_cast<std::size_t>(tri.material)] += 3;
+        slot(tri) += 3;
     std::uint32_t total = 0;
     for (std::size_t surface = 0; surface < cursor.size(); ++surface)
     {
         const auto first = total;
-        for (std::size_t material = 0; material < cursor[surface].size(); ++material)
+        for (std::size_t i = 0; i < cursor[surface].size(); ++i)
         {
-            auto& count = cursor[surface][material];
+            auto& count = cursor[surface][i];
             if (!count)
                 continue;
-            batches.push_back(
-                {static_cast<BoardSurface>(surface), static_cast<BoardMaterial>(material), {total, count}});
+            batches.push_back({static_cast<BoardSurface>(surface),
+                               static_cast<BoardMaterial>(i / 2),
+                               i % 2 == 1,
+                               {total, count}});
             const auto end = total + count;
             count = total;
             total = end;
@@ -40,7 +75,7 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     for (const auto& tri : mesh->triangles())
     {
         const auto surface = tri.surface;
-        auto& next = cursor[static_cast<std::size_t>(surface)][static_cast<std::size_t>(tri.material)];
+        auto& next = slot(tri);
         for (auto index : tri.vertices)
         {
             const auto point = mesh->vertices()[index];
