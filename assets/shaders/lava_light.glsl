@@ -4,7 +4,8 @@ float throughOpening(vec3 p, vec3 q, vec4 opening, float patchRadius, out vec3 h
     float spread = clamp((p.z - opening.z) / (p.z - q.z), 0.0, 1.0);
     hit = mix(p, q, spread);
     float overlap = opening.w - distance(hit.xy, opening.xy);
-    float width = max(0.001, spread * patchRadius);
+    // The corners of a round pit reach a little beyond its disk.
+    float width = max(0.01, spread * patchRadius);
     return smoothstep(-width, width, overlap);
 }
 
@@ -48,7 +49,7 @@ vec3 shaftLight(vec3 center, float radius, vec3 p, vec3 n, vec3 eye, OpticalMate
 // Seven equal-area patches, with the ring matching the disk's second moment.
 // Give each patch finite angular size so it cannot diverge at contact.
 vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
-    float radius = pit.w * scene.throatScale;
+    float radius = pit.w - scene.throatInset;
     vec3 center = vec3(pit.xy, scene.lavaLevel);
     vec3 delta = center - p;
     float d = length(delta.xy);
@@ -82,7 +83,9 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
         if (dot(smoothN, ray) <= 0.0 || dot(n, ray) <= 0.0) continue;
         float open = sphereVisibility(p, q, ball);
         if (open <= 0.0) continue;
-        if (d > radius) {
+        // Everything below the throat is inside the shaft already. Its walls follow the contour of
+        // the pit, not this disk, so their distance from the center tells nothing.
+        if (d > radius && p.z > pit.z) {
             vec3 hit;
             float fraction = throughOpening(p, q, throat, patchRadius, hit);
             if (fraction <= 0.0) continue;

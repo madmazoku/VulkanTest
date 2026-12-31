@@ -43,7 +43,7 @@ void respawnPointChecks()
 {
     LevelDefinition level;
     level.layout.halfSize = {8, 5};
-    level.layout.holes.push_back({{3, 0}, 1.2f});
+    level.layout.areas.push_back(circularPit({3, 0}, 1.2f));
     level.layout.spawn = {-3, 0};
     BoardSimulation board(level);
     expect(!board.frame().respawnObject && glm::vec2(board.frame().ball.position) == level.layout.spawn,

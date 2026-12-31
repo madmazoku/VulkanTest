@@ -44,44 +44,63 @@ glm::vec2 crackJunction(glm::ivec2 key)
     return glm::vec2(key) * glm::vec2(cellUnit, rowUnit) + .134f * jitter;
 }
 
-void appendCrack(std::vector<BoardVertex>& vertices, glm::vec2 a, glm::vec2 b, const BoardHole& hole)
+// The parts of a segment inside the contour, as distances from its start.
+std::vector<glm::vec2> partsInside(std::span<const glm::vec2> contour, glm::vec2 a, glm::vec2 b)
+{
+    const float length = glm::distance(a, b);
+    const auto axis = (b - a) / length;
+    const glm::vec2 across(-axis.y, axis.x);
+    std::vector<float> cuts{0, length};
+    for (std::size_t i = 0; i < contour.size(); ++i)
+    {
+        const auto p = contour[i] - a, q = contour[(i + 1) % contour.size()] - a;
+        const float above = glm::dot(p, across), below = glm::dot(q, across);
+        if ((above > 0) == (below > 0))
+            continue;
+        const float along = glm::dot(glm::mix(p, q, above / (above - below)), axis);
+        if (along > 0 && along < length)
+            cuts.push_back(along);
+    }
+    std::sort(cuts.begin(), cuts.end());
+    std::vector<glm::vec2> parts;
+    for (std::size_t i = 0; i + 1 < cuts.size(); ++i)
+        if (cuts[i] < cuts[i + 1] && contourContains(contour, a + .5f * (cuts[i] + cuts[i + 1]) * axis))
+            parts.emplace_back(cuts[i], cuts[i + 1]);
+    return parts;
+}
+
+// Clip the strip's spine to the throat. Opaque depth clips the halo to its actual polygonal wall.
+void appendCrack(std::vector<BoardVertex>& vertices, glm::vec2 a, glm::vec2 b,
+                 std::span<const glm::vec2> throat)
 {
     const auto axis = glm::normalize(b - a);
     const glm::vec2 across(-axis.y, axis.x);
-    // Clip the strip's spine to the throat. Opaque depth clips the halo to its actual polygonal wall.
-    const float radius = hole.radius * throatScale;
-    const float sideways = glm::dot(hole.center - a, across);
-    if (std::abs(sideways) >= radius)
-        return;
-    const float middle = glm::dot(hole.center - a, axis);
-    const float halfChord = std::sqrt(radius * radius - sideways * sideways);
-    const float begin = std::max(0.f, middle - halfChord);
-    const float end = std::min(glm::distance(a, b), middle + halfChord);
-    if (begin >= end)
-        return;
-    const glm::vec2 start = a + begin * axis, finish = a + end * axis;
-    constexpr float base = lavaHeight + .002f;
-    constexpr float top = base + .48f;
-    constexpr glm::vec3 up{0, 0, 1};
-    const auto wing = .058f * across;
-    const auto quad = [&](BoardVertex v0, BoardVertex v1, BoardVertex v2, BoardVertex v3)
-    { vertices.insert(vertices.end(), {v0, v1, v2, v0, v2, v3}); };
-    // materialPoint.x spans the halo width. A negative y selects crust, 0..1 is height in the air.
-    quad({{start - wing, base}, up, 1, {-1, -1}}, {{finish - wing, base}, up, 1, {-1, -1}},
-         {{finish + wing, base}, up, 1, {1, -1}}, {{start + wing, base}, up, 1, {1, -1}});
-    quad({{start, base}, up, 1, {0, 0}}, {{finish, base}, up, 1, {0, 0}}, {{finish, top}, up, 1, {0, 1}},
-         {{start, top}, up, 1, {0, 1}});
+    for (const auto part : partsInside(throat, a, b))
+    {
+        const glm::vec2 start = a + part.x * axis, finish = a + part.y * axis;
+        constexpr float base = lavaHeight + .002f;
+        constexpr float top = base + .48f;
+        constexpr glm::vec3 up{0, 0, 1};
+        const auto wing = .058f * across;
+        const auto quad = [&](BoardVertex v0, BoardVertex v1, BoardVertex v2, BoardVertex v3)
+        { vertices.insert(vertices.end(), {v0, v1, v2, v0, v2, v3}); };
+        // materialPoint.x spans the halo width. A negative y selects crust, 0..1 is height in the air.
+        quad({{start - wing, base}, up, 1, {-1, -1}}, {{finish - wing, base}, up, 1, {-1, -1}},
+             {{finish + wing, base}, up, 1, {1, -1}}, {{start + wing, base}, up, 1, {1, -1}});
+        quad({{start, base}, up, 1, {0, 0}}, {{finish, base}, up, 1, {0, 0}}, {{finish, top}, up, 1, {0, 1}},
+             {{start, top}, up, 1, {0, 1}});
+    }
 }
 } // namespace
 
-void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const BoardHole> holes)
+void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const Pit> pits)
 {
     const glm::vec2 stride(3 * cellUnit, 2 * rowUnit);
-    for (const auto& hole : holes)
+    for (const auto& pit : pits)
     {
-        const float radius = hole.radius * throatScale;
-        const auto first = glm::ivec2(glm::floor((hole.center - radius) / stride)) - 1;
-        const auto last = glm::ivec2(glm::ceil((hole.center + radius) / stride)) + 1;
+        const auto throat = insetContour(pit.outline, throatInset);
+        const auto first = glm::ivec2(glm::floor((pit.low + throatInset) / stride)) - 1;
+        const auto last = glm::ivec2(glm::ceil((pit.high - throatInset) / stride)) + 1;
         for (int x = first.x; x <= last.x; ++x)
             for (int y = first.y; y <= last.y; ++y)
             {
@@ -90,7 +109,7 @@ void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const BoardHol
                 for (std::size_t i = 1; i < std::size(corners); ++i)
                 {
                     const auto b = crackJunction(cell + corners[i]);
-                    appendCrack(vertices, a, b, hole);
+                    appendCrack(vertices, a, b, throat);
                     a = b;
                 }
             }

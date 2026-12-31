@@ -33,6 +33,13 @@ enum class FloorCover : std::uint8_t
     Gravel = gpu::coverGravel
 };
 
+// Where a material puts its area. The ball cannot climb from one level to the next by itself.
+enum class SurfaceLevel : std::uint8_t
+{
+    Pit, // Below the floor. The ball that gets there is lost.
+    Floor
+};
+
 enum class SolidFinish : std::uint8_t
 {
     Plain = gpu::solidPlain,
@@ -51,6 +58,7 @@ struct SurfaceMaterial
     glm::vec3 color{1}; // In sRGB. Paints a plain cover and the sides of a pit, tints the stones of gravel.
     float coarseness = gpu::defaultCoarseness; // Smooth and glossy (0) to coarse and matte (1).
     SolidFinish solidFinish = SolidFinish::Plain;
+    SurfaceLevel level = SurfaceLevel::Floor;
     bool operator==(const SurfaceMaterial&) const = default;
 };
 
@@ -60,9 +68,8 @@ inline constexpr unsigned boardTicksPerSecond = 120;
 inline constexpr float lavaHeight = -1.8f;
 inline constexpr float defaultWallHeight = 2.f;
 static_assert(defaultWallHeight > 2.5f * ballRadius, "A hop lifts the ball by 1.5 radii, below the wall top");
-inline constexpr float throatScale = .84f;
+inline constexpr float throatInset = .15f; // From the edge of a pit to its upright walls.
 inline constexpr float holeBevelDepth = .28f;
-inline constexpr int holeCircleHalfSegments = 32;
 
 struct BallSpec
 {
@@ -100,8 +107,6 @@ struct SolidMaterialIds
     BoardMaterial frame = BoardMaterial::Border;
     BoardMaterial partition = BoardMaterial::Border;
     BoardMaterial crown = BoardMaterial::Border;
-    BoardMaterial shaft = BoardMaterial::Hole;
-    BoardMaterial lava = BoardMaterial::Hole;
 
     BoardMaterial forSurface(BoardSurface surface) const
     {
@@ -116,9 +121,8 @@ struct SolidMaterialIds
         case BoardSurface::WallTop:
             return crown;
         case BoardSurface::Hole:
-            return shaft;
         case BoardSurface::Lava:
-            return lava;
+            return BoardMaterial::Hole; // The actual material comes from the area of the pit.
         case BoardSurface::Count:
             break;
         }
@@ -140,8 +144,15 @@ inline SurfaceMaterials defaultMaterials()
          Plain,
          {gpu::wallBaseRed, gpu::wallBaseGreen, gpu::wallBaseBlue},
          gpu::defaultCoarseness,
-         SolidFinish::Masonry},                                                         // Border
-        {{.46f, .30f, .014f, .30f}, .093f, false, Plain, {.26f, .22f, .20f}},           // Hole
+         SolidFinish::Masonry}, // Border
+        {{.46f, .30f, .014f, .30f},
+         .093f,
+         false,
+         Plain,
+         {.26f, .22f, .20f},
+         gpu::defaultCoarseness,
+         SolidFinish::Plain,
+         SurfaceLevel::Pit},                                                            // Hole
         {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Gravel
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
         // Rolls like the lawn but keeps no trail. altar.glsl draws it with the carving of each altar.
@@ -176,32 +187,31 @@ struct PhysicsSettings
     bool operator==(const PhysicsSettings&) const = default;
 };
 
-// Parts of the floor with a material of their own. A point is inside when it is inside an odd number
-// of the contours, so a contour within another one leaves an opening.
-struct MaterialRegion
+// A part of the board with a material of its own, which also decides whether it is floor or a pit.
+// A point is inside when it is inside an odd number of the contours, so a contour within another one
+// leaves an opening. Pits do not support openings yet: each contour is a pit of its own.
+struct BoardArea
 {
     BoardMaterial material = BoardMaterial::Gravel;
     std::vector<std::vector<glm::vec2>> contours;
-    bool operator==(const MaterialRegion&) const = default;
+    bool operator==(const BoardArea&) const = default;
 };
 
-inline MaterialRegion circleRegion(glm::vec2 center, float radius, BoardMaterial material)
+inline BoardArea circleArea(glm::vec2 center, float radius, BoardMaterial material)
 {
     return {material, {circleContour(center, radius, circleDirections(64))}};
+}
+
+inline BoardArea circularPit(glm::vec2 center, float radius)
+{
+    return circleArea(center, radius, BoardMaterial::Hole);
 }
 
 inline constexpr float boardWallThickness = .48f;
 inline constexpr float boardCornerRadius = .24f;
 
-struct BoardHole
-{
-    glm::vec2 center{0};
-    float radius = 0; // Must be positive.
-    bool operator==(const BoardHole&) const = default;
-};
-
 // Where everything stands on the board. BoardSimulation::level() keeps the arrangement a run starts from,
-// and a restart returns to it. Read walls, holes and materials of the board in play from its BoardMesh.
+// and a restart returns to it. Read walls, pits and materials of the board in play from its BoardMesh.
 // To change the board, build a new mesh from an edited copy instead of modifying a layout in place.
 struct LevelLayout
 {
@@ -211,10 +221,10 @@ struct LevelLayout
     std::shared_ptr<const MazeLayout> maze;
     float wallHeight = defaultWallHeight;
     std::optional<std::uint32_t> floorPatternSeed;
-    std::vector<BoardHole> holes;
     SurfaceMaterials materials = defaultMaterials();
     SolidMaterialIds solidMaterials{};
-    std::vector<MaterialRegion> materialRegions; // Later ones cover earlier ones. The rest is lawn.
+    // Later ones cover earlier ones, but a floor never fills a pit. The rest is lawn.
+    std::vector<BoardArea> areas;
 
     // Mazes and objects are compared by identity: every generated layout owns new ones.
     bool operator==(const LevelLayout&) const = default;

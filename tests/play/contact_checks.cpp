@@ -19,7 +19,7 @@ LevelDefinition contactLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {12, 6};
-    level.layout.materialRegions = {circleRegion({0, 2}, 3, BoardMaterial::Gravel)};
+    level.layout.areas = {circleArea({0, 2}, 3, BoardMaterial::Gravel)};
     return level;
 }
 
@@ -135,7 +135,7 @@ void floorMaterialChecks()
         if (contact && (crossed.empty() || crossed.back() != contact->material))
             crossed.push_back(contact->material);
     }
-    const auto lawn = BoardMaterial::Lawn, basalt = mixed.layout.materialRegions[0].material;
+    const auto lawn = BoardMaterial::Lawn, basalt = mixed.layout.areas[0].material;
     expect(std::size_t(basalt) >= defaultMaterials().size() &&
                crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
            "The ball feels an added material exactly inside its contours");
@@ -251,10 +251,10 @@ void flightChecks()
 
 void openingChecks()
 {
-    auto level = contactLevel();
     for (float radius : {.56f, 1.65f})
     {
-        level.layout.holes = {{{0, 0}, radius}};
+        auto level = contactLevel();
+        level.layout.areas.push_back(circularPit({0, 0}, radius));
         const BoardMesh mesh(level);
         auto crossing = rolling({-radius - .1f, 0, ballRadius}, {6, 0, 0});
         bool airborne = false, recovered = false, touchedThroat = false;
@@ -310,7 +310,7 @@ void floorSeamChecks()
     // Roll across many triangle seams and compare with the same pass on a simple flat board.
     const BoardMesh withSeams(makePrototypeLevel());
     auto smoothLevel = makePrototypeLevel();
-    smoothLevel.layout.holes = {};
+    smoothLevel.layout.areas.clear();
     const BoardMesh smoothMesh(smoothLevel);
     auto smooth = rolling({-6, -6, ballRadius}, {0, 5, 0});
     auto tessellated = smooth;

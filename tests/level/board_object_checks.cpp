@@ -86,7 +86,7 @@ void footprintChecks()
 {
     LevelDefinition arrow;
     arrow.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0), 1.f)};
-    arrow.layout.holes = {{{2.24f, 0}, .60f}};
+    arrow.layout.areas = {circularPit({2.24f, 0}, .60f)};
     bool overlapRejected = false;
     try
     {
@@ -97,7 +97,7 @@ void footprintChecks()
         overlapRejected = true;
     }
     expect(overlapRejected, "A pit cannot intersect a checkpoint arrow");
-    arrow.layout.holes[0].center = {2.1f, 2.1f};
+    arrow.layout.areas = {circularPit({2.1f, 2.1f}, .60f)};
     validatePlacement(arrow); // The complete circular socket, including its apron, clears the pit.
 
     expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
@@ -122,7 +122,7 @@ void footprintChecks()
            "The footprint includes the entire strip without reserving its bounding circle");
     LevelDefinition stripLevel;
     stripLevel.layout.objects = {std::make_shared<StripObject>()};
-    stripLevel.layout.holes = {{{2.5f, 0}, .7f}};
+    stripLevel.layout.areas = {circularPit({2.5f, 0}, .7f)};
     bool stripRejected = false;
     try
     {
@@ -133,7 +133,7 @@ void footprintChecks()
         stripRejected = true;
     }
     expect(stripRejected, "A seatless floor part cannot overlap a pit");
-    stripLevel.layout.holes[0].center = {0, 1.5f};
+    stripLevel.layout.areas = {circularPit({0, 1.5f}, .7f)};
     validatePlacement(stripLevel);
 }
 

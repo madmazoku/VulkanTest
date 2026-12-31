@@ -86,16 +86,21 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
         }
     }
     glow.first = total;
-    appendLavaGlow(vertices, mesh->holes());
+    appendLavaGlow(vertices, mesh->pits());
     glow.count = static_cast<std::uint32_t>(vertices.size()) - total;
 
     // There is no floor at the center. Average the rim once when the terrain changes.
-    for (const auto& hole : mesh->holes())
+    for (const auto& pit : mesh->pits())
     {
+        const auto& outline = pit.outline;
         float height = 0;
-        for (glm::vec2 direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
-            height += mesh->floorHeight(hole.center + direction * (hole.radius + .001f));
-        heatSources.push_back({glm::vec3(hole.center, height * .25f), hole.radius});
+        for (std::size_t i = 0; i < outline.size(); ++i)
+        {
+            constexpr float outside = .002f;
+            const auto a = outline[i], b = outline[(i + 1) % outline.size()];
+            height += mesh->floorHeight(.5f * (a + b) - outside * inwardNormal(a, b));
+        }
+        heatSources.push_back({glm::vec3(pit.center, height / float(outline.size())), pit.radius});
     }
 }
 

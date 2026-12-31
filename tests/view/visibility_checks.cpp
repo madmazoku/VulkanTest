@@ -125,10 +125,10 @@ void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
     expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
-    const auto pit =
-        std::find_if(level.layout.holes.begin(), level.layout.holes.end(), [](const BoardHole& hole)
-                     { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
-    if (pit == level.layout.holes.end())
+    const auto pits = pitsOf(level.layout);
+    const auto pit = std::find_if(pits.begin(), pits.end(), [](const Pit& p)
+                                  { return p.center.x < -12 && std::abs(p.center.y - 2) < 1; });
+    if (pit == pits.end())
     {
         expect(false, "Renderer check requires a shaft near the west wall");
         return;

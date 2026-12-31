@@ -15,4 +15,16 @@ std::vector<glm::vec2> circleContour(glm::vec2 center, float radius, std::span<c
 
 // Any simple shape, convex or not.
 bool contourContains(std::span<const glm::vec2> contour, glm::vec2 point);
+
+// Negative for a clockwise contour.
+float contourArea(std::span<const glm::vec2> contour);
+// The center of mass. The contour must enclose some area.
+glm::vec2 contourCentroid(std::span<const glm::vec2> contour);
+
+// Unit normal of a side of a counterclockwise contour.
+glm::vec2 inwardNormal(glm::vec2 a, glm::vec2 b);
+// How far a corner moves when both sides that meet in it move by one along their normals.
+glm::vec2 cornerOffset(glm::vec2 firstNormal, glm::vec2 secondNormal);
+// Moves all sides of a counterclockwise contour inwards. Meant for contours that stay simple.
+std::vector<glm::vec2> insetContour(std::span<const glm::vec2> contour, float distance);
 } // namespace vt

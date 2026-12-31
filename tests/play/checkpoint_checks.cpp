@@ -82,7 +82,7 @@ void checkpointSwitchingChecks()
     level.layout.spawn = {-6, 0};
     level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(-3.5f, 0)),
                             std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
-    level.layout.holes.push_back({{3, 0}, .85f});
+    level.layout.areas.push_back(circularPit({3, 0}, .85f));
     const glm::vec2 first = level.layout.objects[0]->seat().center,
                     second = level.layout.objects[1]->seat().center;
     BoardSimulation board(level);

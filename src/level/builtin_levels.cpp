@@ -16,9 +16,9 @@ LevelDefinition makePrototypeLevel()
                       std::make_shared<GoalAltar>(glm::vec2(3.5f, 6.5f)),
                       std::make_shared<CheckpointAltar>(glm::vec2(-.9f, -1.8f)),
                       std::make_shared<CheckpointAltar>(glm::vec2(.55f, 3.55f))};
-    layout.holes = {
-        {{0, -4.5f}, .96f}, {{-3.6f, -.5f}, 1.18f}, {{3.1f, 1.7f}, 1.28f}, {{-1.8f, 5.35f}, 1.06f}};
-    layout.materialRegions = {circleRegion({-1.4f, -1.0f}, .9f, BoardMaterial::Gravel)};
+    layout.areas = {circularPit({0, -4.5f}, .96f), circularPit({-3.6f, -.5f}, 1.18f),
+                    circularPit({3.1f, 1.7f}, 1.28f), circularPit({-1.8f, 5.35f}, 1.06f),
+                    circleArea({-1.4f, -1.0f}, .9f, BoardMaterial::Gravel)};
     return level;
 }
 
@@ -48,13 +48,13 @@ LevelDefinition makeMaterialLevel()
         const float radius = 2.6f + .7f * std::sin(3 * angle) + .35f * std::cos(5 * angle);
         blob.emplace_back(radius * std::cos(angle), radius * std::sin(angle));
     }
-    MaterialRegion field{basalt, {std::move(blob)}};
+    BoardArea field{basalt, {std::move(blob)}};
     field.contours.push_back(circleContour({0, 0}, .9f, circleDirections(64)));
-    layout.materialRegions = {
+    layout.areas = {
         std::move(field),
         {BoardMaterial::Gravel, {{{-4, 1.2f}, {-1.5f, 1.8f}, {0, 1.3f}, {0, 4.8f}, {-4, 4.4f}}}},
         {redGravel, {{{0, 1.3f}, {3.8f, 1.2f}, {2.6f, 2.8f}, {4, 4.6f}, {0, 4.8f}}}},
-        circleRegion({-2, 3.3f}, .6f, BoardMaterial::Lawn),
+        circleArea({-2, 3.3f}, .6f, BoardMaterial::Lawn),
     };
     return level;
 }
@@ -65,7 +65,7 @@ LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& setti
     level.physics = settings;
     level.layout.floorPatternSeed = seed;
     generateMaze(level.layout, seed);
-    level.layout.materialRegions = {gravelPatches(level.layout, seed)};
+    level.layout.areas.push_back(gravelPatches(level.layout, seed));
     return level;
 }
 } // namespace vt

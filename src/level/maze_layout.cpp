@@ -22,7 +22,7 @@ constexpr float minPitRadius = .85f;
 constexpr float shortestEdge = .015f; // Rooms with less of a common edge have no wall between them.
 constexpr float jointReach = .02f;    // Walls that end this close to each other meet in one joint.
 static_assert(jointReach > shortestEdge, "The ends around a dropped edge must still meet");
-static_assert(laneRadius > ballRadius && minPitRadius * throatScale > ballRadius);
+static_assert(laneRadius > ballRadius && minPitRadius - throatInset > ballRadius);
 
 using Sites = std::array<glm::vec2, rooms>;        // The centres of the rooms.
 using Links = std::array<std::vector<int>, rooms>; // The rooms reachable from each room.
@@ -374,8 +374,15 @@ bool placeAltars(LevelLayout& level, const MazeLayout& maze, const Sites& sites,
     return true;
 }
 
+struct RoundPit
+{
+    glm::vec2 center{0};
+    float radius = 0;
+};
+
 // Keeps walls, passages, altars and other pits clear.
-bool pitFits(const LevelLayout& level, const MazeLayout& maze, const BoardHole& pit)
+bool pitFits(const LevelLayout& level, const MazeLayout& maze, const std::vector<RoundPit>& others,
+             const RoundPit& pit)
 {
     const auto [p, radius] = pit;
     for (const auto& axis : maze.axes)
@@ -387,8 +394,8 @@ bool pitFits(const LevelLayout& level, const MazeLayout& maze, const BoardHole& 
     for (const auto& object : level.objects)
         if (glm::distance(p, object->seat().center) < radius + object->outerRadius())
             return false;
-    for (const auto& hole : level.holes)
-        if (glm::distance(p, hole.center) < radius + hole.radius + 1.f)
+    for (const auto& other : others)
+        if (glm::distance(p, other.center) < radius + other.radius + 1.f)
             return false;
     return true;
 }
@@ -396,18 +403,21 @@ bool pitFits(const LevelLayout& level, const MazeLayout& maze, const BoardHole& 
 // Drops pits at random places until there are enough. False if they do not fit.
 bool digPits(LevelLayout& level, const MazeLayout& maze, std::mt19937& rng)
 {
-    level.holes = {};
+    std::vector<RoundPit> pits;
     const unsigned count = 12 + rng() % 5;
-    for (int i = 0; i < 1600 && level.holes.size() < count; ++i)
+    for (int i = 0; i < 1600 && pits.size() < count; ++i)
     {
         const float radius = minPitRadius + randomUnit(rng) * .38f;
         const float margin = radius + 1.f;
         const glm::vec2 p =
             (glm::vec2{randomUnit(rng), randomUnit(rng)} * 2.f - 1.f) * (level.halfSize - margin);
-        if (pitFits(level, maze, {p, radius}))
-            level.holes.push_back({p, radius});
+        if (pitFits(level, maze, pits, {p, radius}))
+            pits.push_back({p, radius});
     }
-    return level.holes.size() == count;
+    level.areas = {};
+    for (const auto& pit : pits)
+        level.areas.push_back(circularPit(pit.center, pit.radius));
+    return pits.size() == count;
 }
 
 // One attempt. False if the random rooms do not make a playable maze.

@@ -119,7 +119,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.frameHalfWidth = .5f * boardWallThickness;
     scene.cornerRadius = boardCornerRadius;
     scene.wallHeight = mesh.wallHeight();
-    scene.throatScale = throatScale;
+    scene.throatInset = throatInset;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
     packAltars(scene, frame.drawing.altars, visuals, passes.altarPulses);

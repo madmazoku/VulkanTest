@@ -1,10 +1,9 @@
 #include "level/gravel_patches.h"
+#include "level/pit.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <glm/common.hpp>
-#include <glm/geometric.hpp>
-#include <glm/gtc/constants.hpp>
 #include <glm/gtc/noise.hpp>
 #include <random>
 #include <utility>
@@ -52,6 +51,7 @@ Samples gravelNoise(const LevelLayout& level, std::uint32_t seed)
             samples[y * side + x] = glm::perlin(world / 5.f + offset);
         }
 
+    const auto pits = pitsOf(level);
     std::vector<float> floorSamples, upperBounds;
     floorSamples.reserve(cells * cells);
     upperBounds.reserve(cells * cells);
@@ -62,23 +62,17 @@ Samples gravelNoise(const LevelLayout& level, std::uint32_t seed)
             const glm::vec2 lo = glm::vec2(x % divisions, y % divisions) / float(divisions);
             const glm::vec2 hi = lo + 1.f / divisions;
             const glm::vec2 world = extent * ((glm::vec2(x, y) + .5f) / float(cells) - .5f);
-            const bool inHole = std::any_of(level.holes.begin(), level.holes.end(),
-                                            [&](const BoardHole& hole)
-                                            {
-                                                const auto d = world - hole.center;
-                                                return glm::dot(d, d) < hole.radius * hole.radius;
-                                            });
-            if (!inHole)
+            if (std::none_of(pits.begin(), pits.end(), [&](const Pit& pit) { return pit.contains(world); }))
                 floorSamples.push_back(interpolate(samples, col, row, (lo + hi) * .5f));
             // A bilinear cell reaches its maximum at a corner. Counting entire potential
-            // subcells (even over holes) conservatively bounds the painted area.
+            // subcells (even over pits) conservatively bounds the painted area.
             upperBounds.push_back(
                 std::max({interpolate(samples, col, row, lo), interpolate(samples, col, row, {hi.x, lo.y}),
                           interpolate(samples, col, row, {lo.x, hi.y}), interpolate(samples, col, row, hi)}));
         }
     float availableArea = extent.x * extent.y;
-    for (const auto& hole : level.holes)
-        availableArea -= glm::pi<float>() * hole.radius * hole.radius;
+    for (const auto& pit : pits)
+        availableArea -= contourArea(pit.outline);
     const float floorFraction = std::clamp(availableArea / (extent.x * extent.y), 0.f, 1.f);
     const float threshold =
         floorSamples.empty()
@@ -159,7 +153,7 @@ class OutlineTracer
 };
 } // namespace
 
-MaterialRegion gravelPatches(const LevelLayout& level, std::uint32_t seed)
+BoardArea gravelPatches(const LevelLayout& level, std::uint32_t seed)
 {
     const auto samples = gravelNoise(level, seed);
     const glm::vec2 step = 2.f * level.halfSize / float(cells);
@@ -175,7 +169,7 @@ MaterialRegion gravelPatches(const LevelLayout& level, std::uint32_t seed)
             values[y * nodes + x] =
                 interpolate(samples, cell.x, cell.y, glm::vec2(p) / float(divisions) - glm::vec2(cell));
         }
-    MaterialRegion gravel{BoardMaterial::Gravel, OutlineTracer(glm::ivec2(nodes), std::move(values)).trace()};
+    BoardArea gravel{BoardMaterial::Gravel, OutlineTracer(glm::ivec2(nodes), std::move(values)).trace()};
     for (auto& outline : gravel.contours)
         for (auto& point : outline)
             point = (point - float(margin)) * step - level.halfSize;

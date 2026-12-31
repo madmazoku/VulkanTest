@@ -1,6 +1,6 @@
 #pragma once
 
-#include "level/level_definition.h"
+#include "level/pit.h"
 #include "shared/shader_interface.h"
 #include "view/board_vertex.h"
 #include <array>
@@ -29,5 +29,5 @@ struct LavaLightGrid
 };
 
 // Appends surface light and upright translucent strips to the renderer's level buffer.
-void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const BoardHole> holes);
+void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const Pit> pits);
 } // namespace vt

@@ -35,14 +35,16 @@ MaterialMap::MaterialMap(const LevelLayout& level)
 {
     std::vector<Place> places(std::size_t(size_.x) * size_.y,
                               {BoardMaterial::Lawn, BoardMaterial::Lawn, materialReach});
-    // Later regions cover earlier ones.
-    for (const auto& region : level.materialRegions)
+    // Later areas cover earlier ones.
+    for (const auto& area : level.areas)
     {
-        const auto distances = distancesTo(region);
+        if (materialIn(level.materials, area.material).level != SurfaceLevel::Floor)
+            continue;
+        const auto distances = distancesTo(area);
         for (std::size_t i = 0; i < places.size(); ++i)
-            paint(places[i], region.material, distances[i]);
+            paint(places[i], area.material, distances[i]);
     }
-    // Ordinary floor parts use the same grid as authored material regions.
+    // Ordinary floor parts use the same grid as authored areas.
     for (const auto& object : level.objects)
         for (const auto& part : object->parts())
         {
@@ -65,7 +67,7 @@ MaterialMap::MaterialMap(const LevelLayout& level)
             nodes_.push_back(pack(findNeighbor(places, {x, y})));
 }
 
-// Regions can share a side. Only the finished floor shows what lies behind it: another region,
+// Areas can share a side. Only the finished floor shows what lies behind it: another area,
 // or the same material without any border.
 MaterialMap::Place MaterialMap::findNeighbor(std::span<const Place> places, glm::ivec2 node) const
 {
@@ -95,12 +97,12 @@ MaterialMap::Place MaterialMap::findNeighbor(std::span<const Place> places, glm:
     return place;
 }
 
-std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
+std::vector<float> MaterialMap::distancesTo(const BoardArea& area) const
 {
     std::vector<float> distances(std::size_t(size_.x) * size_.y, materialReach);
     std::vector<char> crossed(distances.size(), 0); // Changes between outside and inside along a row.
     const glm::vec2 step = 2.f * halfSize_ / glm::vec2(size_ - 1);
-    for (const auto& contour : region.contours)
+    for (const auto& contour : area.contours)
         for (std::size_t i = 0; i < contour.size(); ++i)
         {
             const Segment2 side{contour[i], contour[(i + 1) % contour.size()]};
@@ -114,7 +116,7 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
                 const float height = position({0, y}).y;
                 if ((side.a.y > height) == (side.b.y > height))
                     continue;
-                // Regions with this side in common get exactly the same point.
+                // Areas with this side in common get exactly the same point.
                 const auto [below, above] =
                     side.a.y < side.b.y ? std::pair(side.a, side.b) : std::pair(side.b, side.a);
                 const float cut = below.x + (height - below.y) * (above.x - below.x) / (above.y - below.y);
@@ -134,7 +136,7 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
             const std::size_t i = std::size_t(y) * size_.x + x;
             if (crossed[i])
                 inside = !inside;
-            // A node right on a side is inside one of the two regions that share it.
+            // A node right on a side is inside one of the two areas that share it.
             if (!inside)
                 distances[i] = std::min(-distances[i], -std::numeric_limits<float>::min());
         }

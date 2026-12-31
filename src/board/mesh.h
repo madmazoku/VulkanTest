@@ -2,6 +2,7 @@
 
 #include "board/material_map.h"
 #include "board/triangle_grid.h"
+#include "level/pit.h"
 #include <glm/vec4.hpp>
 #include <span>
 #include <vector>
@@ -75,9 +76,9 @@ class BoardMesh
         return terrain_;
     }
 
-    std::span<const BoardHole> holes() const
+    std::span<const Pit> pits() const
     {
-        return layout_.holes;
+        return pits_;
     }
 
     const BoardObjects& objects() const
@@ -116,6 +117,7 @@ class BoardMesh
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     MaterialMap materialMap_;
+    std::vector<Pit> pits_;
     std::vector<const Altar*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
     float highestWallFloor_ = 0;

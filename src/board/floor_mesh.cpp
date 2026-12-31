@@ -21,8 +21,8 @@ void sortUnique(std::vector<float>& points)
     points.erase(std::unique(points.begin(), points.end()), points.end());
 }
 
-std::vector<float> floorAxis(const LevelLayout& level, const TerrainSettings& terrain,
-                             std::span<const PlacedSeat> seats, int axis)
+// A flat floor without cuts needs no inner lines.
+std::vector<float> floorAxis(const LevelLayout& level, const TerrainSettings& terrain, bool cuts, int axis)
 {
     const float half = level.halfSize[axis];
     std::vector<float> lines{-half, half};
@@ -36,7 +36,7 @@ std::vector<float> floorAxis(const LevelLayout& level, const TerrainSettings& te
     for (int i = 1; i * terrainSpacing < 2 * half; ++i)
     {
         const float p = -half + i * terrainSpacing;
-        if ((!level.holes.empty() || !seats.empty()) && i % 5 == 0)
+        if (cuts && i % 5 == 0)
             lines.push_back(p);
     }
     sortUnique(lines);
@@ -55,33 +55,33 @@ std::vector<PlacedSeat> placeSeats(const BoardObjects& objects)
 }
 
 void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettings& terrain,
-                std::span<const PlacedSeat> seats)
+                std::span<const Pit> pits, std::span<const PlacedSeat> seats)
 {
-    auto xs = floorAxis(level, terrain, seats, 0), ys = floorAxis(level, terrain, seats, 1);
+    const bool cuts = !pits.empty() || !seats.empty();
+    auto xs = floorAxis(level, terrain, cuts, 0), ys = floorAxis(level, terrain, cuts, 1);
     // A cut needs at least one crossing to avoid a polygon with an interior
     // hole. This is only needed for small custom openings on a coarse flat floor.
-    const auto split = [&](glm::vec2 p, float r)
+    const auto split = [&](glm::vec2 low, glm::vec2 high)
     {
-        auto contains = [](const std::vector<float>& lines, float center, float radius)
+        auto contains = [](const std::vector<float>& lines, float first, float last)
         {
-            auto it = std::upper_bound(lines.begin(), lines.end(), center - radius + 1.e-5f);
-            return it != lines.end() && *it < center + radius - 1.e-5f;
+            auto it = std::upper_bound(lines.begin(), lines.end(), first + 1.e-5f);
+            return it != lines.end() && *it < last - 1.e-5f;
         };
-        if (!contains(xs, p.x, r) && !contains(ys, p.y, r))
-            xs.insert(std::lower_bound(xs.begin(), xs.end(), p.x), p.x);
+        const float middle = .5f * (low.x + high.x);
+        if (!contains(xs, low.x, high.x) && !contains(ys, low.y, high.y))
+            xs.insert(std::lower_bound(xs.begin(), xs.end(), middle), middle);
     };
-    for (auto hole : level.holes)
-        split(hole.center, hole.radius);
+    for (const auto& pit : pits)
+        split(pit.low, pit.high);
     for (const auto& seat : seats)
-        split(seat.center, seat.socketRadius());
-    mesh.indices.reserve(xs.size() * ys.size() + level.holes.size() * 200);
+        split(seat.center - seat.socketRadius(), seat.center + seat.socketRadius());
+    mesh.indices.reserve(xs.size() * ys.size() + pits.size() * 200);
     FloorGrid grid(std::move(xs), std::move(ys));
-    const auto rim = circleDirections(2 * holeCircleHalfSegments);
-    for (std::uint32_t i = 0; i < level.holes.size(); ++i)
+    for (std::uint32_t i = 0; i < pits.size(); ++i)
     {
-        const auto& hole = level.holes[i];
         mesh.owner = {BoardPart::Pit, i};
-        buildHole(mesh, hole.center, grid.cut(circleContour(hole.center, hole.radius, rim)).boundary);
+        buildHole(mesh, pits[i], grid.cut(pits[i].outline));
     }
     for (const auto& seat : seats)
     {

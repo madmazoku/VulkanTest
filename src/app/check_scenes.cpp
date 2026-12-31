@@ -125,7 +125,7 @@ LevelDefinition cornerLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {8, 10};
-    level.layout.holes = {{{.7f, 3.1f}, .86f}};
+    level.layout.areas = {circularPit({.7f, 3.1f}, .86f)};
     auto maze = std::make_shared<MazeLayout>();
     maze->axes = {{{-1.5f, -.1f}, {-1.5f, 1.2f}}, {{-1.5f, 1.2f}, {3.5f, 1.2f}}};
     level.layout.maze = maze;
@@ -136,7 +136,7 @@ LevelDefinition flatLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {16, 20};
-    level.layout.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
+    level.layout.areas = {circularPit({-5.f, 0.f}, 1.18f)}; // Outside the north-wall test view.
     return level;
 }
 
@@ -402,7 +402,7 @@ void posePartition(const SceneFrame& frame)
 RendererChange showLavaLight(const SceneSetup& setup)
 {
     auto level = partitionLevel(1.72f);
-    level.layout.holes = {{{0.f, 0.f}, 1.18f}};
+    level.layout.areas = {circularPit({0.f, 0.f}, 1.18f)};
     setup.session.show(level, false);
     return RendererChange::None;
 }

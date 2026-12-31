@@ -104,7 +104,8 @@ void wallEventChecks()
 void lossEventChecks()
 {
     auto level = makePrototypeLevel();
-    level.layout.holes.front().center.y -= .25f; // The same approach to the first pit as in lavaFallChecks().
+    // The same approach to the first pit as in lavaFallChecks().
+    level.layout.areas.front() = circularPit({0, -4.75f}, .96f);
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 400 && !all.has<BallRespawned>(); ++tick)

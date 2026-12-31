@@ -16,7 +16,7 @@ enum class BoardPart : std::uint8_t
 {
     Terrain,
     Object, // The slab and its apron. The index points into LevelLayout::objects.
-    Pit,    // The index points into LevelLayout::holes.
+    Pit,    // The index points into BoardMesh::pits().
     Wall    // All walls are one body, so the index stays zero.
 };
 

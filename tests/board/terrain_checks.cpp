@@ -198,7 +198,7 @@ void localReliefChecks()
         }
     expect(extentError < .0001f, "Expanding the arena preserves local relief at the same world coordinates");
 
-    level.layout.holes.push_back({{0, 0}, .75f});
+    level.layout.areas.push_back(circularPit({0, 0}, .75f));
     const BoardMesh carved(level);
 
     float minRim = level.physics.terrain.amplitude(), maxRim = -minRim, rimError = 0;

@@ -13,7 +13,7 @@ float shaftOcclusion(vec3 p) {
     for (uint i = 0; i < range.y; ++i) {
         LavaLightDisk pit = pits.disks[range.x + i];
         if (distance(p.xy, pit.center) <= pit.radius + 0.001) {
-            float radius = pit.radius * scene.throatScale;
+            float radius = pit.radius - scene.throatInset;
             float depth = max(0.0, pit.throatZ - p.z);
             return 0.82 * smoothstep(0.0, 1.5 * radius, depth);
         }

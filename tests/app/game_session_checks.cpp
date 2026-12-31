@@ -154,7 +154,7 @@ void interpolationChecks()
 void respawnChecks()
 {
     LevelDefinition level;
-    level.layout.holes = {{{-.5f, -3.5f}, 1.f}};
+    level.layout.areas = {circularPit({-.5f, -3.5f}, 1.f)};
     GameSession session(level);
     const glm::vec3 home = ball(session).position;
     session.advance(tiltedInput(), maxAngle, .5f * step, true);

@@ -1,5 +1,6 @@
 #pragma once
 #include "check.h"
+#include "level/level_definition.h"
 namespace vt::checks
 {
 // Print the values stored in baselines.inc.
@@ -27,6 +28,11 @@ void floorPatchChecks();
 
 // owner_checks.cpp
 void triangleOwnerChecks();
+
+// pit_checks.cpp
+// Two pits with inward curves in one area. Their contours run in opposite directions.
+LevelDefinition makeBentPitLevel();
+void pitShapeChecks();
 
 // terrain_checks.cpp
 void levelTerrainChecks();

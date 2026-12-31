@@ -80,6 +80,7 @@ add_module(vulkantest_level SOURCES
     src/level/geometry2d.cpp
     src/level/gravel_patches.cpp
     src/level/maze_layout.cpp
+    src/level/pit.cpp
     src/level/validate_level.cpp)
 add_module(vulkantest_board SOURCES
     src/board/floor_grid.cpp

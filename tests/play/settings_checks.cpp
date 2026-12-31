@@ -80,7 +80,7 @@ void physicsSettingsChecks()
 
     LevelDefinition nearHole;
     nearHole.layout.spawn = {-1.38f, 0};
-    nearHole.layout.holes.push_back({{0, 0}, .9f});
+    nearHole.layout.areas.push_back(circularPit({0, 0}, .9f));
     board.reset(nearHole);
     steps(board, 12, {-1, 0});
     const auto before = board.frame();

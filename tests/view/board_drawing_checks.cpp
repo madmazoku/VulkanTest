@@ -64,18 +64,17 @@ void boardVisualChecks()
         if (triangle.surface == BoardSurface::Frame)
             expectEqual(painted.mesh->materialAt(triangle, {}), BoardMaterial::Stone,
                         "The physical face and its draw batch share the material");
-    level.layout.holes = {};
     std::vector<BoardVertex> glow;
-    appendLavaGlow(glow, level.layout.holes);
-    expect(glow.empty(), "Disabled holes emit no geometry");
-    level.layout.holes.push_back({{.3f, -.2f}, .8f});
-    appendLavaGlow(glow, level.layout.holes);
+    appendLavaGlow(glow, {});
+    expect(glow.empty(), "A board without pits emits no geometry");
+    level.layout.areas = {circularPit({.3f, -.2f}, .8f)};
+    appendLavaGlow(glow, pitsOf(level.layout));
     bool inside = true, upright = false;
     for (const auto& vertex : glow)
         if (vertex.materialPoint.y >= 0)
         {
-            inside &= glm::distance(glm::vec2(vertex.position), level.layout.holes[0].center) <=
-                          level.layout.holes[0].radius * throatScale + .0001f &&
+            inside &= glm::distance(glm::vec2(vertex.position), glm::vec2(.3f, -.2f)) <=
+                          .8f - throatInset + .0001f &&
                       vertex.position.z >= lavaHeight && vertex.position.z < 0;
             upright |= vertex.materialPoint.y == 1 && vertex.position.z > lavaHeight + .25f;
         }
@@ -97,19 +96,19 @@ void boardVisualChecks()
 
     LevelDefinition uneven;
     uneven.physics.terrain = {TerrainSettings::maxRelief, 3.2f};
-    uneven.layout.holes = {{{1.f, .5f}, .9f}};
+    uneven.layout.areas = {circularPit({1.f, .5f}, .9f)};
     const BoardDrawing drawing(std::make_shared<BoardMesh>(uneven));
-    const auto& hole = uneven.layout.holes.front();
+    const auto pit = pitsOf(uneven.layout).front();
     expectEqual(drawing.heatSources.size(), 1, "Every pit produces hot air");
     if (!drawing.heatSources.empty())
     {
         const auto& source = drawing.heatSources.front();
-        expect(source.radius == hole.radius && glm::vec2(source.mouth) == hole.center &&
+        expect(source.radius == pit.radius && glm::vec2(source.mouth) == pit.center &&
                    std::abs(source.mouth.z) > .001f &&
                    std::abs(source.mouth.z) <= uneven.physics.terrain.amplitude(),
                "The heat source follows the elevated rim on rough terrain");
         const LavaLightGrid grid(uneven.layout.halfSize, drawing.heatSources);
-        const gpu::LavaLightDisk disk{hole.center, source.mouth.z - holeBevelDepth, hole.radius};
+        const gpu::LavaLightDisk disk{pit.center, source.mouth.z - holeBevelDepth, pit.radius};
         expect(!grid.disks.empty() && std::all_of(grid.disks.begin(), grid.disks.end(),
                                                   [disk](const gpu::LavaLightDisk& d) { return d == disk; }),
                "Light and hot air share the same pit and terrain elevation");
@@ -126,6 +125,6 @@ void boardVisualChecks()
     const LavaLightGrid empty({4, 5}, {});
     expect(empty.disks.empty() && std::all_of(empty.ranges.begin(), empty.ranges.end(),
                                               [](glm::uvec2 range) { return range == glm::uvec2(0); }),
-           "A board without holes has a valid empty light grid");
+           "A board without pits has a valid empty light grid");
 }
 } // namespace vt::checks

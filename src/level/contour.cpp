@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 
 namespace vt
@@ -43,5 +44,56 @@ bool contourContains(std::span<const glm::vec2> contour, glm::vec2 point)
             inside = !inside;
     }
     return inside;
+}
+
+float contourArea(std::span<const glm::vec2> contour)
+{
+    // Measure from a corner to keep the precision far from the middle of the board.
+    double doubled = 0;
+    for (std::size_t i = 1; i + 1 < contour.size(); ++i)
+    {
+        const auto a = glm::dvec2(contour[i]) - glm::dvec2(contour[0]),
+                   b = glm::dvec2(contour[i + 1]) - glm::dvec2(contour[0]);
+        doubled += a.x * b.y - a.y * b.x;
+    }
+    return float(.5 * doubled);
+}
+
+glm::vec2 contourCentroid(std::span<const glm::vec2> contour)
+{
+    double doubled = 0;
+    glm::dvec2 sum(0);
+    for (std::size_t i = 1; i + 1 < contour.size(); ++i)
+    {
+        const auto a = glm::dvec2(contour[i]) - glm::dvec2(contour[0]),
+                   b = glm::dvec2(contour[i + 1]) - glm::dvec2(contour[0]);
+        const double part = a.x * b.y - a.y * b.x;
+        doubled += part;
+        sum += part * (a + b);
+    }
+    return glm::vec2(glm::dvec2(contour[0]) + sum / (3 * doubled));
+}
+
+glm::vec2 inwardNormal(glm::vec2 a, glm::vec2 b)
+{
+    const auto along = glm::normalize(b - a);
+    return {-along.y, along.x};
+}
+
+glm::vec2 cornerOffset(glm::vec2 firstNormal, glm::vec2 secondNormal)
+{
+    return (firstNormal + secondNormal) / (1 + glm::dot(firstNormal, secondNormal));
+}
+
+std::vector<glm::vec2> insetContour(std::span<const glm::vec2> contour, float distance)
+{
+    std::vector<glm::vec2> result;
+    result.reserve(contour.size());
+    const auto n = contour.size();
+    for (std::size_t i = 0; i < n; ++i)
+        result.push_back(contour[i] +
+                         distance * cornerOffset(inwardNormal(contour[(i + n - 1) % n], contour[i]),
+                                                 inwardNormal(contour[i], contour[(i + 1) % n])));
+    return result;
 }
 } // namespace vt

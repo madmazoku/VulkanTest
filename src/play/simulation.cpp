@@ -44,10 +44,9 @@ float fallPlayback(std::uint64_t ticks)
     return glm::mix(1.0f, fallPlaybackRate, glm::smoothstep(0.f, fallSlowdownSeconds, seconds));
 }
 
-bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
+bool overPit(std::span<const Pit> pits, glm::vec2 point)
 {
-    return std::any_of(holes.begin(), holes.end(), [&](const BoardHole& hole)
-                       { return glm::distance(hole.center, point) <= hole.radius * throatScale; });
+    return std::any_of(pits.begin(), pits.end(), [&](const Pit& pit) { return pit.contains(point); });
 }
 } // namespace
 
@@ -228,7 +227,7 @@ void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
     const glm::vec3 contact = glm::mix(previous, current, fraction);
     // Only a pit or the outside of the frame leads this deep. Both lose the ball,
     // but only a pit has lava to hit.
-    frame_.fall = Fall{contact, frame_.tick, overPit(mesh_->holes(), glm::vec2(contact))};
+    frame_.fall = Fall{contact, frame_.tick, overPit(mesh_->pits(), glm::vec2(contact))};
     ++frame_.losses;
     events.add(BallLost());
 }

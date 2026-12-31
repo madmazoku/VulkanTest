@@ -44,7 +44,8 @@ std::optional<float> heightOfFloor(const TriangleGrid& grid, std::span<const glm
 } // namespace
 
 BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
-    : layout_(layout), terrain_(terrain), materialMap_(layout), grid_(layout.halfSize + boardWallThickness)
+    : layout_(layout), terrain_(terrain), materialMap_(layout), pits_(pitsOf(layout)),
+      grid_(layout.halfSize + boardWallThickness)
 {
     altars_ = objectsOf<Altar>(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
@@ -53,7 +54,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
                       .indices = {},
                       .owner = {},
                       .materials = layout.solidMaterials};
-    buildFloor(floor, layout, terrain, seats);
+    buildFloor(floor, layout, terrain, pits_, seats);
 
     // The walls stand on the finished floor. Find it by its own grid, because the triangles under
     // the walls are removed afterwards.
@@ -114,8 +115,8 @@ std::optional<glm::vec3> BoardMesh::respawnPosition(glm::vec2 p) const
     const auto playable = layout_.halfSize - MazeLayout::fillet;
     if (!glm::all(glm::lessThan(glm::abs(p) + ballRadius, playable)))
         return {};
-    for (const auto& hole : layout_.holes)
-        if (glm::distance(p, hole.center) < hole.radius + ballRadius)
+    for (const auto& pit : pits_)
+        if (pit.closerThan(ballRadius, p))
             return {};
     for (const auto& wall : wallOutline_)
         if (distanceTo(p, wall) < ballRadius)

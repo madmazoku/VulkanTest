@@ -184,18 +184,17 @@ void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardOb
 void altarChecks()
 {
     auto level = makePrototypeLevel();
-    level.layout.holes.clear();
     level.layout.floorPatternSeed = 412;
     level.layout.halfSize = {8, 8};
     level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-4, -4)),
                             std::make_shared<GoalAltar>(glm::vec2(4, -4)),
                             std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
                             std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
-    level.layout.materialRegions.clear();
+    level.layout.areas.clear();
     for (const auto& object : level.layout.objects)
     {
         const auto p = object->seat().center;
-        level.layout.materialRegions.push_back(
+        level.layout.areas.push_back(
             {BoardMaterial::Gravel,
              {{p + glm::vec2(-3, -3), p + glm::vec2(0, -3), p + glm::vec2(0, 3), p + glm::vec2(-3, 3)}}});
     }

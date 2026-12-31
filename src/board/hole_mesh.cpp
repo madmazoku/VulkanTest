@@ -1,6 +1,7 @@
 #include "board/hole_mesh.h"
 #include <cmath>
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 
 namespace vt
@@ -9,31 +10,65 @@ namespace
 {
 constexpr float throatDepth = 3.0f;
 
-void shaftSegment(MeshBuilder& mesh, glm::vec2 a, glm::vec2 b, glm::vec2 hole)
+// How every point of the cut moves when the edge of the pit is set back by one metre. Crossings with the
+// grid share the move of both corners of their side, so the walls stay parallel to it and never fold.
+std::vector<glm::vec2> inwardOffsets(const FloorCut& cut)
 {
-    const glm::vec2 narrowA = glm::mix(hole, a, throatScale);
-    const glm::vec2 narrowB = glm::mix(hole, b, throatScale);
-    mesh.triangle(BoardSurface::Lava, {hole, lavaHeight}, {narrowA, lavaHeight}, {narrowB, lavaHeight});
-    glm::vec3 previousA(a, 0), previousB(b, 0);
-    constexpr int lipBands = 8;
-    for (int i = 1; i <= lipBands; ++i)
+    const auto count = cut.sides.size() - 1, points = cut.boundary.size();
+    std::vector<glm::vec2> normals;
+    for (std::size_t i = 0; i < count; ++i)
+        normals.push_back(inwardNormal(cut.boundary[cut.sides[i]], cut.boundary[cut.sides[i + 1] % points]));
+    std::vector<glm::vec2> offsets;
+    offsets.reserve(points);
+    for (std::size_t i = 0; i < count; ++i)
     {
-        const float angle = glm::half_pi<float>() * float(i) / lipBands;
-        const float scale = i == lipBands ? throatScale : 1.f - (1.f - throatScale) * std::sin(angle);
-        const float z = i == lipBands ? -holeBevelDepth : -holeBevelDepth * (1.f - std::cos(angle));
-        const glm::vec3 nextA(glm::mix(hole, a, scale), z), nextB(glm::mix(hole, b, scale), z);
-        mesh.quad(BoardSurface::Hole, previousA, previousB, nextB, nextA);
-        previousA = nextA;
-        previousB = nextB;
+        const auto first = cut.boundary[cut.sides[i]], last = cut.boundary[cut.sides[i + 1] % points];
+        const auto firstOffset = cornerOffset(normals[(i + count - 1) % count], normals[i]),
+                   lastOffset = cornerOffset(normals[i], normals[(i + 1) % count]);
+        for (auto k = cut.sides[i]; k < cut.sides[i + 1]; ++k)
+        {
+            const float share = glm::distance(first, cut.boundary[k]) / glm::distance(first, last);
+            offsets.push_back(glm::mix(firstOffset, lastOffset, share));
+        }
     }
-    mesh.quad(BoardSurface::Hole, {narrowA, -holeBevelDepth}, {narrowB, -holeBevelDepth},
-              {narrowB, -throatDepth}, {narrowA, -throatDepth});
+    return offsets;
+}
+
+// The lip goes down in a quarter of an ellipse, then the shaft falls straight.
+void buildShaft(MeshBuilder& mesh, SurfaceStyle style, const FloorCut& cut)
+{
+    const auto offsets = inwardOffsets(cut);
+    const auto at = [&](std::size_t i, float inset, float z)
+    { return glm::vec3(cut.boundary[i] + inset * offsets[i], z); };
+    constexpr int lipBands = 8;
+    for (std::size_t i = 0; i < cut.boundary.size(); ++i)
+    {
+        const auto next = (i + 1) % cut.boundary.size();
+        float inset = 0, z = 0;
+        for (int band = 1; band <= lipBands; ++band)
+        {
+            const float angle = glm::half_pi<float>() * float(band) / lipBands;
+            const float lowerInset = band == lipBands ? throatInset : throatInset * std::sin(angle);
+            const float lowerZ =
+                band == lipBands ? -holeBevelDepth : -holeBevelDepth * (1.f - std::cos(angle));
+            mesh.quad(style, at(i, inset, z), at(next, inset, z), at(next, lowerInset, lowerZ),
+                      at(i, lowerInset, lowerZ));
+            inset = lowerInset;
+            z = lowerZ;
+        }
+        mesh.quad(style, at(i, inset, z), at(next, inset, z), at(next, inset, -throatDepth),
+                  at(i, inset, -throatDepth));
+    }
 }
 } // namespace
 
-void buildHole(MeshBuilder& mesh, glm::vec2 center, std::span<const glm::vec2> boundary)
+void buildHole(MeshBuilder& mesh, const Pit& pit, const FloorCut& cut)
 {
-    for (std::size_t i = 0; i < boundary.size(); ++i)
-        shaftSegment(mesh, boundary[i], boundary[(i + 1) % boundary.size()], center);
+    buildShaft(mesh, {BoardSurface::Hole, pit.material}, cut);
+    // The walls of the shaft reach below the lava and hide everything around it. The ball does not
+    // touch this surface, so its shape needs no more than the bounds of the pit.
+    const auto low = pit.low + throatInset, high = pit.high - throatInset;
+    mesh.quad({BoardSurface::Lava, pit.material}, {low, lavaHeight}, {high.x, low.y, lavaHeight},
+              {high, lavaHeight}, {low.x, high.y, lavaHeight});
 }
 } // namespace vt

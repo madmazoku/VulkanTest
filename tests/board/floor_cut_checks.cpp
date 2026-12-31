@@ -7,20 +7,6 @@
 
 namespace vt::checks
 {
-namespace
-{
-float contourArea(std::span<const glm::vec2> contour)
-{
-    float doubled = 0;
-    for (std::size_t i = 0; i < contour.size(); ++i)
-    {
-        const auto a = contour[i], b = contour[(i + 1) % contour.size()];
-        doubled += a.x * b.y - a.y * b.x;
-    }
-    return .5f * doubled;
-}
-} // namespace
-
 void floorCutChecks()
 {
     const std::vector<glm::vec2> corner{{-3.3f, -3.1f}, {-.3f, -3.1f}, {-.3f, -2.1f},

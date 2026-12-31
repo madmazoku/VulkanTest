@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdint>
 #include <glm/geometric.hpp>
-#include <glm/gtc/constants.hpp>
 #include <map>
 #include <set>
 #include <utility>
@@ -72,12 +71,11 @@ void meshChecks()
                 lipEdges.insert(edge);
         }
     }
-    constexpr float sides = 64;
     float expectedArea = 4 * level.layout.halfSize.x * level.layout.halfSize.y;
-    for (const auto& hole : level.layout.holes)
+    for (const auto& pit : mesh.pits())
     {
-        expectedArea -= sides * .5f * std::sin(glm::two_pi<float>() / sides) * hole.radius * hole.radius;
-        expect(mesh.candidates({hole.center, 0}, {hole.center, 0}, .03f).empty(),
+        expectedArea -= contourArea(pit.outline);
+        expect(mesh.candidates({pit.center, 0}, {pit.center, 0}, .03f).empty(),
                "The center of an opening has no floor triangles");
     }
     expectNear({{floorArea, expectedArea, .002}},
@@ -110,51 +108,53 @@ void meshChecks()
     };
     compareWithBruteForce({-7, -9, .4f}, {7, 9, .4f});
     compareWithBruteForce({-11, 0, 0}, {-7, 0, .1f});
-    for (const auto& hole : level.layout.holes)
+    for (const auto& pit : mesh.pits())
     {
-        compareWithBruteForce({hole.center, .5f}, {hole.center, -3.2f});
-        const auto shaft =
-            mesh.candidates({hole.center - glm::vec2(hole.radius, 0), lavaHeight - 1.f},
-                            {hole.center + glm::vec2(hole.radius, 0), lavaHeight - 1.f}, radius);
+        compareWithBruteForce({pit.center, .5f}, {pit.center, -3.2f});
+        const auto shaft = mesh.candidates({pit.center - glm::vec2(pit.radius, 0), lavaHeight - 1.f},
+                                           {pit.center + glm::vec2(pit.radius, 0), lavaHeight - 1.f}, radius);
         expect(!shaft.empty() && std::all_of(shaft.begin(), shaft.end(), [&](auto i)
                                              { return mesh.triangles()[i].surface == BoardSurface::Hole; }),
                "A query under the board can reach the open throat walls without hitting the floor");
     }
 
-    level.layout.materialRegions = {circleRegion({0, 0}, .9f, BoardMaterial::Gravel),
-                                    circleRegion({.6f, 0}, .10f, BoardMaterial::Border)};
+    level.layout.areas.back() = circleArea({0, 0}, .9f, BoardMaterial::Gravel);
+    level.layout.areas.push_back(circleArea({.6f, 0}, .10f, BoardMaterial::Border));
     BoardSimulation board(level);
     const auto surface = board.mesh();
     expect(surface->materialAt(BoardSurface::Floor, {0, -.25f, 0}) == BoardMaterial::Gravel &&
                surface->materialAt(BoardSurface::Floor, {0, .25f, 0}) == BoardMaterial::Gravel &&
                surface->materialAt(BoardSurface::Floor, {0, 1, 0}) == BoardMaterial::Lawn &&
                surface->materialAt(BoardSurface::Floor, {.6f, 0, 0}) == BoardMaterial::Border,
-           "Circle coverage crosses floor triangle edges and later regions override earlier ones");
+           "Circle coverage crosses floor triangle edges and later areas override earlier ones");
     expect(surface->materialAt(BoardSurface::Frame, {0, -.25f, 1}) == BoardMaterial::Border &&
                surface->materialAt(BoardSurface::InnerWall, {0, -.25f, 1}) == BoardMaterial::Border &&
                surface->materialAt(BoardSurface::Hole, {0, -.25f, -1}) == BoardMaterial::Hole,
            "Floor patches do not change the material of walls and shafts");
     board.restartWithPhysics(level.physics);
     expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");
-    level.layout.holes[0].radius += .05f; // Keep the enlarged rim clear of the start arrow.
+    level.layout.areas[0] = circularPit({0, -4.5f}, 1.01f);
     board.reset(level);
     expect(board.mesh() != surface && board.mesh()->matches(level.layout, level.physics.terrain),
-           "An altered hole replaces the shared mesh");
+           "An altered pit replaces the shared mesh");
 }
 
 void floorPatchChecks()
 {
     LevelDefinition stitched;
     stitched.physics.terrain = {.4f, 3.2f};
-    stitched.layout.holes = {{{-2, -1.1f}, .85f}, {{-.6f, .12f}, .83f}, {{2.1f, 2}, .76f}};
+    stitched.layout.areas = {circularPit({-2, -1.1f}, .85f), circularPit({-.6f, .12f}, .83f),
+                             circularPit({2.1f, 2}, .76f)};
     checkFloorEdges(stitched);
     // A lip vertex lies on the diagonal of a flat cell. A second opening
     // passes just beside a corner, crossing the diagonal and both grid lines.
     stitched.physics.terrain = {};
-    stitched.layout.holes = {{{.1f, -.4f}, .5f}, {{-1.7207413f, -1.6956482f}, .870012f}};
+    stitched.layout.areas = {circularPit({.1f, -.4f}, .5f),
+                             circularPit({-1.7207413f, -1.6956482f}, .870012f)};
     checkFloorEdges(stitched);
     stitched.physics.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
-    stitched.layout.holes = {{{-.3f, .1f}, .5f}};
+    stitched.layout.areas = {circularPit({-.3f, .1f}, .5f)};
     checkFloorEdges(stitched);
+    checkFloorEdges(makeBentPitLevel());
 }
 } // namespace vt::checks

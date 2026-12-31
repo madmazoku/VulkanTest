@@ -7,20 +7,19 @@ namespace vt::checks
 void lavaFallChecks()
 {
     auto largeLevel = makePrototypeLevel();
-    // Approach the rim on a line that misses the center of the hole.
-    largeLevel.layout.holes.front().center.y -= .25f;
+    // Approach the rim on a line that misses the center of the pit.
+    largeLevel.layout.areas.front() = circularPit({0, -4.75f}, .96f);
     const glm::vec2 start = startPlace(largeLevel.layout).center;
     BoardSimulation prototype(largeLevel);
     expectEqual(largeLevel.layout.halfSize, glm::vec2(8, 10),
                 "The playable prototype uses the expanded board");
-    const auto firstHole = largeLevel.layout.holes.front();
+    const auto firstPit = pitsOf(largeLevel.layout).front();
     bool rolledOverLip = false;
     for (int i = 0; i < 300 && !prototype.frame().fall; ++i)
     {
         prototype.step({{1, 0}, 25});
         const auto& frame = prototype.frame();
-        const float inset =
-            firstHole.radius - glm::distance(glm::vec2(frame.ball.position), firstHole.center);
+        const float inset = firstPit.radius - glm::distance(glm::vec2(frame.ball.position), firstPit.center);
         rolledOverLip |= inset > .06f && !frame.fall && frame.ball.position.z < ballRadius;
     }
     const auto entry = prototype.frame().ball;
@@ -32,8 +31,7 @@ void lavaFallChecks()
            "Loss is confirmed only below the mouth after a continuous descent over the rim");
     const auto fall = prototype.frame().fall.value_or(Fall{});
     expect(fall.intoLava && fall.startTick == prototype.frame().tick &&
-               entry.position.z - ballRadius <= lavaHeight &&
-               glm::distance(glm::vec2(fall.origin), firstHole.center) < firstHole.radius &&
+               entry.position.z - ballRadius <= lavaHeight && firstPit.contains(glm::vec2(fall.origin)) &&
                std::abs(fall.origin.z - ballRadius - lavaHeight) < .0001f,
            "The loss records when and where the ball hit the lava surface");
     steps(prototype, 8);
@@ -81,13 +79,12 @@ void pitBevelChecks()
     // A ball that reaches the hole bevel before the board levels must roll into the hole, not hover.
     LevelDefinition lipLevel;
     lipLevel.layout.spawn = {-1.0f, 0};
-    lipLevel.layout.holes.push_back({{1.5f, 0}, 0.90f});
+    lipLevel.layout.areas.push_back(circularPit({1.5f, 0}, 0.90f));
+    const auto pit = pitsOf(lipLevel.layout).front();
     BoardSimulation board(lipLevel);
-    for (int i = 0; i < 300 && !board.frame().fall &&
-                    lipLevel.layout.holes[0].radius - glm::distance(glm::vec2(board.frame().ball.position),
-                                                                    lipLevel.layout.holes[0].center) <=
-                        .12f;
-         ++i)
+    const auto inset = [&]
+    { return pit.radius - glm::distance(glm::vec2(board.frame().ball.position), pit.center); };
+    for (int i = 0; i < 300 && !board.frame().fall && inset() <= .12f; ++i)
         board.step({{1, 0}, 20});
     expect(!board.frame().fall, "The ball should still be on the bevel when the board levels");
     steps(board, 120);

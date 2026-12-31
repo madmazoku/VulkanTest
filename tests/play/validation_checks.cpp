@@ -8,7 +8,7 @@ namespace vt::checks
 {
 namespace
 {
-// Room for a hole in the middle, a start and a goal in opposite corners.
+// Room for a pit in the middle, a start and a goal in opposite corners.
 LevelDefinition smallLevel()
 {
     LevelDefinition level;
@@ -60,7 +60,7 @@ void wallPlacementChecks()
     expect(rejects(
                [](auto& l)
                {
-                   l.layout.holes = {{{0, 1}, .8f}};
+                   l.layout.areas = {circularPit({0, 1}, .8f)};
                    wallAt(l, {0, 1});
                }),
            "The mouth of a shaft must clear the wall foot");
@@ -68,12 +68,12 @@ void wallPlacementChecks()
 
 void throatChecks()
 {
-    expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, .45f}); }),
+    expect(rejects([](auto& l) { l.layout.areas.push_back(circularPit({0, 0}, .45f)); }),
            "A throat narrower than the ball must be rejected");
     // The ball would fit through a round throat of this radius.
-    expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, .4765f}); }),
+    expect(rejects([](auto& l) { l.layout.areas.push_back(circularPit({0, 0}, .5505f)); }),
            "The sphere must clear the inscribed faces of the throat");
-    expect(!rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, .48f}); }),
+    expect(!rejects([](auto& l) { l.layout.areas.push_back(circularPit({0, 0}, .56f)); }),
            "A throat slightly wider than the ball is valid");
 }
 
@@ -99,6 +99,8 @@ void materialValueChecks()
            "Unbounded restitution must be rejected");
     expect(rejects([](auto& l) { l.layout.materials[0].solidFinish = static_cast<SolidFinish>(99); }),
            "A material needs a known solid finish");
+    expect(rejects([](auto& l) { l.layout.materials[0].level = static_cast<SurfaceLevel>(99); }),
+           "A material needs a known level");
     expect(rejects([](auto& l) { l.layout.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
     expect(rejects([](auto& l) { l.layout.materials[0].coarseness = -.1f; }), "Coarseness is a share");
     expect(rejects([](auto& l) { l.layout.materials[0].color.y = std::nanf(""); }), "A color must be valid");
@@ -111,23 +113,22 @@ void materialValueChecks()
             [&](auto& l)
             {
                 l.layout.materials.push_back(l.layout.materials[0]);
-                l.layout.materialRegions = {circleRegion({0, 0}, 1, static_cast<BoardMaterial>(material))};
+                l.layout.areas = {circleArea({0, 0}, 1, static_cast<BoardMaterial>(material))};
             });
     };
     expect(!paveWith(defaultMaterials().size()), "A board can add materials of its own");
-    expect(paveWith(defaultMaterials().size() + 1), "A region must use a material of the board");
+    expect(paveWith(defaultMaterials().size() + 1), "An area must use a material of the board");
     expect(rejects([](auto& l) { l.layout.materials.resize(257); }),
            "The number of a material must fit in one byte");
     expect(rejects(
                [](auto& l)
                {
-                   auto& contour = l.layout.materialRegions.emplace_back().contours.emplace_back();
+                   auto& contour = l.layout.areas.emplace_back().contours.emplace_back();
                    contour.assign(2, glm::vec2(0));
                }),
            "A contour needs three corners");
     expect(
-        rejects([](auto& l)
-                { l.layout.materialRegions = {circleRegion({0, 0}, std::nanf(""), BoardMaterial::Gravel)}; }),
+        rejects([](auto& l) { l.layout.areas = {circleArea({0, 0}, std::nanf(""), BoardMaterial::Gravel)}; }),
         "Non-finite contours are rejected");
 }
 
@@ -149,28 +150,28 @@ void geometryValueChecks()
         rejects([](auto& l)
                 { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.3f, 3.3f), std::nanf("")); }),
         "A non-finite goal must be rejected");
-    expect(rejects([](auto& l) { l.layout.holes.push_back({{3.05f, 0}, .9f}); }) &&
-               !rejects([](auto& l) { l.layout.holes.push_back({{2.9f, 0}, .9f}); }),
+    expect(rejects([](auto& l) { l.layout.areas.push_back(circularPit({3.05f, 0}, .9f)); }) &&
+               !rejects([](auto& l) { l.layout.areas.push_back(circularPit({2.9f, 0}, .9f)); }),
            "A pit must clear the rounded foot of the frame");
-    expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, -1}); }),
-           "Negative hole radius must be rejected");
-    expect(rejects([](auto& l) { l.layout.holes.push_back({{0, 0}, 0}); }), "A hole must have a size");
+    expect(rejects([](auto& l) { l.layout.areas.push_back(circularPit({0, 0}, 0)); }),
+           "A pit must have a size");
     expect(rejects(
                [](auto& l)
                {
-                   l.layout.holes.push_back({{0, 0}, .6f});
-                   l.layout.holes.push_back({{.5f, 0}, .6f});
+                   l.layout.areas.push_back(circularPit({0, 0}, .6f));
+                   l.layout.areas.push_back(circularPit({.5f, 0}, .6f));
                }),
            "Overlapping openings must be rejected");
-    expect(rejects([](auto& l) { l.layout.holes.push_back({l.layout.objects[0]->seat().center, .5f}); }),
-           "A hole cannot contain the start altar");
+    expect(rejects([](auto& l)
+                   { l.layout.areas.push_back(circularPit(l.layout.objects[0]->seat().center, .6f)); }),
+           "A pit cannot contain the start altar");
     expect(rejects(
                [](auto& l)
                {
                    l.layout.objects.clear();
-                   l.layout.holes.push_back({l.layout.spawn, .5f});
+                   l.layout.areas.push_back(circularPit(l.layout.spawn, .6f));
                }),
-           "A hole cannot contain the spawn");
+           "A pit cannot contain the spawn");
 }
 
 void objectPlacementChecks()
@@ -239,23 +240,19 @@ void problemReportChecks()
     expectEqual(problem([](auto& l) { l.layout.materials[3].contact.restitution = 2; }),
                 "Material 3: restitution must be between 0 and 1",
                 "The report names the material and its wrong property");
-    expectEqual(problem([](auto& l) { l.layout.holes = {{{0, 0}, .6f}, {{.5f, 0}, .6f}}; }),
-                "Hole 1 overlaps hole 0", "The report names both holes");
+    expectEqual(
+        problem([](auto& l) { l.layout.areas = {circularPit({0, 0}, .6f), circularPit({.5f, 0}, .6f)}; }),
+        "Area 1 overlaps area 0", "The report names both pits");
     const auto checkpoint = [](glm::vec2 center) { return std::make_shared<CheckpointAltar>(center, .5f); };
-    expectEqual(problem(
-                    [&](auto& l)
-                    {
-                        l.layout.holes.clear();
-                        l.layout.objects = {checkpoint({-1, 0}), checkpoint({-.8f, 0})};
-                    }),
+    expectEqual(problem([&](auto& l) { l.layout.objects = {checkpoint({-1, 0}), checkpoint({-.8f, 0})}; }),
                 "Object 1 overlaps object 0", "The report names both objects");
     expectEqual(problem(
                     [&](auto& l)
                     {
-                        l.layout.holes = {{{1, 0}, .6f}};
+                        l.layout.areas = {circularPit({1, 0}, .6f)};
                         l.layout.objects = {checkpoint({1, 0})};
                     }),
-                "Object 0 overlaps hole 0", "The report names the object and the hole under it");
+                "Object 0 overlaps area 0", "The report names the object and the pit under it");
 }
 
 void startClampChecks()

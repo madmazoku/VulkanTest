@@ -1,13 +1,13 @@
 #include "level/validate_level.h"
 #include "level/altar.h"
 #include "level/board_error.h"
+#include "level/pit.h"
 #include "shared/board_constants.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
-#include <numbers>
 #include <span>
 #include <string>
 
@@ -67,6 +67,8 @@ void validateMaterials(const SurfaceMaterials& materials)
         require(material.cover == FloorCover::Plain || material.cover == FloorCover::Lawn ||
                     material.cover == FloorCover::Gravel,
                 name + ": unknown floor cover");
+        require(material.level == SurfaceLevel::Pit || material.level == SurfaceLevel::Floor,
+                name + ": unknown level");
         require(material.solidFinish == SolidFinish::Plain || material.solidFinish == SolidFinish::Masonry,
                 name + ": unknown solid finish");
         require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");
@@ -82,44 +84,67 @@ glm::vec2 openHalfSize(const LevelLayout& level)
     return level.halfSize - MazeLayout::fillet;
 }
 
-void validateHoles(const LevelLayout& level)
+void validateAreas(const LevelLayout& level)
 {
-    // The throat is an inscribed polygon. The ball must clear its faces, not just its vertices.
-    constexpr float clearance = .0001f;
-    const float apothem = throatScale * std::cos(std::numbers::pi_v<float> / (2 * holeCircleHalfSegments));
-    for (std::size_t i = 0; i < level.holes.size(); ++i)
+    for (std::size_t i = 0; i < level.areas.size(); ++i)
     {
-        const auto& hole = level.holes[i];
-        const auto name = numbered("Hole", i);
-        require(finite(hole.center) && std::isfinite(hole.radius) && hole.radius > 0,
-                name + " needs a position and a positive radius");
-        require(glm::all(glm::lessThan(glm::abs(hole.center) + hole.radius, openHalfSize(level))),
-                name + " does not fit inside the frame");
-        require(hole.radius * apothem > ballRadius + clearance, name + " is too narrow for the ball");
-        for (std::size_t j = 0; j < i; ++j)
-            require(glm::distance(hole.center, level.holes[j].center) >= hole.radius + level.holes[j].radius,
-                    name + numbered(" overlaps hole", j));
-    }
-}
-
-void validateRegions(const LevelLayout& level)
-{
-    for (std::size_t i = 0; i < level.materialRegions.size(); ++i)
-    {
-        const auto& region = level.materialRegions[i];
-        const auto name = numbered("Material region", i);
-        require(static_cast<std::size_t>(region.material) < level.materials.size(),
+        const auto& area = level.areas[i];
+        const auto name = numbered("Area", i);
+        require(static_cast<std::size_t>(area.material) < level.materials.size(),
                 name + " uses an unknown material");
-        for (const auto& contour : region.contours)
+        for (const auto& contour : area.contours)
             require(contour.size() >= 3 && std::all_of(contour.begin(), contour.end(), finite),
                     name + " has a contour without three valid corners");
     }
 }
 
-bool overlapsHole(const LevelLayout& level, glm::vec2 center, float margin)
+// The falling ball must be able to touch the walls of a pit everywhere. In a narrower neck or corner
+// it would get stuck.
+bool ballFits(const Pit& pit)
 {
-    return std::any_of(level.holes.begin(), level.holes.end(), [center, margin](const BoardHole& hole)
-                       { return glm::distance(hole.center, center) < hole.radius + margin; });
+    constexpr float clearance = .0001f;
+    constexpr float reach = throatInset + ballRadius + clearance;
+    constexpr float spacing = .3f; // Between the tested points of a long side.
+    const auto& outline = pit.outline;
+    const auto side = [&](std::size_t i) { return Segment2{outline[i], outline[(i + 1) % outline.size()]}; };
+    for (std::size_t i = 0; i < outline.size(); ++i)
+    {
+        const auto [a, b] = side(i);
+        const int count = std::max(1, int(std::ceil(glm::distance(a, b) / spacing)));
+        for (int k = 0; k < count; ++k)
+        {
+            const auto p = glm::mix(a, b, (float(k) + .5f) / float(count)) + reach * inwardNormal(a, b);
+            if (!pit.contains(p))
+                return false;
+            for (std::size_t j = 0; j < outline.size(); ++j)
+                if (distanceTo(p, side(j)) < reach - .5f * clearance)
+                    return false;
+        }
+    }
+    return true;
+}
+
+void validatePits(const LevelLayout& level, std::span<const Pit> pits)
+{
+    const auto open = openHalfSize(level);
+    for (std::size_t i = 0; i < pits.size(); ++i)
+    {
+        const auto& pit = pits[i];
+        const auto name = numbered("Area", pit.area);
+        require(pit.radius > 0, name + " is empty");
+        require(glm::all(glm::lessThan(glm::max(-pit.low, pit.high), open)),
+                name + " does not fit inside the frame");
+        require(ballFits(pit), name + " is too narrow for the ball");
+        for (std::size_t j = 0; j < i; ++j)
+        {
+            // Each side is tested, so only a pit inside this one is left.
+            bool overlap = pit.contains(pits[j].outline.front());
+            for (std::size_t k = 0; k < pit.outline.size() && !overlap; ++k)
+                overlap = pits[j].closerThan(
+                    1.e-5f, Segment2{pit.outline[k], pit.outline[(k + 1) % pit.outline.size()]});
+            require(!overlap, name + numbered(" overlaps area", pits[j].area));
+        }
+    }
 }
 
 struct OccupiedFloor
@@ -128,8 +153,8 @@ struct OccupiedFloor
     std::size_t object;
 };
 
-// Every wall must leave room around the objects and holes for its rounded foot.
-void validateWalls(const LevelLayout& level, const MazeLayout& maze)
+// Every wall must leave room around the objects and pits for its rounded foot.
+void validateWalls(const LevelLayout& level, const MazeLayout& maze, std::span<const Pit> pits)
 {
     std::vector<OccupiedFloor> occupied;
     for (std::size_t i = 0; i < level.objects.size(); ++i)
@@ -144,17 +169,15 @@ void validateWalls(const LevelLayout& level, const MazeLayout& maze)
         const auto& axis = maze.axes[i];
         if (!finiteSegment(axis))
             throw BoardError(numbered("Maze wall", i) + " has invalid coordinates");
-        const auto blocked = [&](glm::vec2 center, float radius)
-        { return distanceTo(center, axis) < radius + MazeLayout::halfWidth + MazeLayout::fillet; };
         const FloorArea wall{axis, MazeLayout::halfWidth + MazeLayout::fillet};
         for (const auto& [area, object] : occupied)
             if (wall.overlaps(area))
                 throw BoardError(numbered("Maze wall", i) + numbered(" overlaps object", object));
-        for (std::size_t j = 0; j < level.holes.size(); ++j)
-            if (blocked(level.holes[j].center, level.holes[j].radius))
-                throw BoardError(numbered("Maze wall", i) + numbered(" overlaps hole", j));
+        for (const auto& pit : pits)
+            if (pit.overlaps(wall))
+                throw BoardError(numbered("Maze wall", i) + numbered(" overlaps area", pit.area));
         const auto start = startPlace(level);
-        if (blocked(start.center, std::max(start.radius, ballRadius)))
+        if (wall.overlaps(FloorArea::disc(start.center, std::max(start.radius, ballRadius))))
             throw BoardError(numbered("Maze wall", i) + " overlaps the start");
     }
 }
@@ -218,7 +241,8 @@ void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& ma
 
 // The floor is cut along the socket of an object, so it needs free floor around it.
 void validateFootprint(const LevelLayout& level, std::span<const FloorArea> footprint,
-                       std::span<const OccupiedFloor> occupied, const std::string& name)
+                       std::span<const OccupiedFloor> occupied, std::span<const Pit> pits,
+                       const std::string& name)
 {
     for (const auto& area : footprint)
     {
@@ -226,16 +250,16 @@ void validateFootprint(const LevelLayout& level, std::span<const FloorArea> foot
         const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
         require(glm::all(glm::lessThan(extent, openHalfSize(level))),
                 name + " does not fit inside the frame");
-        for (std::size_t j = 0; j < level.holes.size(); ++j)
-            if (area.overlaps(FloorArea::disc(level.holes[j].center, level.holes[j].radius)))
-                throw BoardError(name + numbered(" overlaps hole", j));
+        for (const auto& pit : pits)
+            if (pit.overlaps(area))
+                throw BoardError(name + numbered(" overlaps area", pit.area));
         for (const auto& [other, owner] : occupied)
             if (area.overlaps(other))
                 throw BoardError(name + numbered(" overlaps object", owner));
     }
 }
 
-void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
+void validateObjects(const LevelLayout& level, const TerrainSettings& terrain, std::span<const Pit> pits)
 {
     validateAltarCounts(level.objects);
     std::vector<OccupiedFloor> occupied;
@@ -250,7 +274,7 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
         validateParts(object.parts(), level.materials, name);
-        validateFootprint(level, object.footprint(), occupied, name);
+        validateFootprint(level, object.footprint(), occupied, pits, name);
         for (const auto& area : object.footprint())
             occupied.push_back({area, i});
     }
@@ -274,24 +298,25 @@ void validateLevel(const LevelDefinition& level)
     validateContact(physics.ball.material, "The ball");
     validateTerrain(physics.terrain);
     validateMaterials(layout.materials);
-    for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop,
-                               BoardSurface::Hole, BoardSurface::Lava})
+    for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
         require(static_cast<std::size_t>(layout.solidMaterials.forSurface(surface)) < layout.materials.size(),
                 "A solid surface uses an unknown material");
-    validateHoles(layout);
-    validateRegions(layout);
+    validateAreas(layout);
+    validatePits(layout, pitsOf(layout));
 }
 
 void validatePlacement(const LevelDefinition& level)
 {
     const auto& layout = level.layout;
-    validateObjects(layout, level.physics.terrain);
+    const auto pits = pitsOf(layout);
+    validateObjects(layout, level.physics.terrain, pits);
     const auto start = startPlace(layout);
     require(glm::all(glm::lessThan(glm::abs(start.center) + ballRadius, openHalfSize(layout))),
             "The start does not fit inside the frame");
-    if (overlapsHole(layout, start.center, ballRadius))
-        throw BoardError("The start overlaps a hole");
+    for (const auto& pit : pits)
+        if (pit.closerThan(ballRadius, start.center))
+            throw BoardError("The start" + numbered(" overlaps area", pit.area));
     if (layout.maze)
-        validateWalls(layout, *layout.maze);
+        validateWalls(layout, *layout.maze, pits);
 }
 } // namespace vt

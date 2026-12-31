@@ -1,5 +1,6 @@
 #include "level/altar.h"
 #include "level/builtin_levels.h"
+#include "level/pit.h"
 #include "level_checks.h"
 #include <algorithm>
 #include <cstdint>
@@ -38,8 +39,9 @@ void layoutChecks()
     const auto checkSeed = [](std::uint32_t seed)
     {
         const auto layout = makeRandomLevel(seed);
-        expect(layout.layout.maze && layout.layout.halfSize == glm::vec2(16, 20) &&
-                   layout.layout.holes.size() >= 12 && layout.layout.holes.size() <= 16,
+        const auto pits = pitsOf(layout.layout);
+        expect(layout.layout.maze && layout.layout.halfSize == glm::vec2(16, 20) && pits.size() >= 12 &&
+                   pits.size() <= 16,
                "Each seed includes a full maze and its hazards");
         expect(layout.layout.objects.size() == 4 &&
                    objectsOf<StartAltar>(layout.layout.objects).size() == 1 &&
@@ -47,8 +49,8 @@ void layoutChecks()
                    objectsOf<CheckpointAltar>(layout.layout.objects).size() == 2,
                "Each seed has one start, one goal and two checkpoints");
         for (const auto& passage : layout.layout.maze->passages)
-            for (const auto& hole : layout.layout.holes)
-                expect(distanceTo(hole.center, passage) > hole.radius + 1.5f * ballRadius,
+            for (const auto& pit : pits)
+                expect(distanceTo(pit.center, passage) > pit.radius + 1.5f * ballRadius,
                        "The ball can cross each selected portal without jumping a pit");
         for (const auto& object : layout.layout.objects)
         {
@@ -59,8 +61,8 @@ void layoutChecks()
             for (const auto& axis : layout.layout.maze->axes)
                 expect(distanceTo(site.center, axis) >= clearance + MazeLayout::halfWidth,
                        "An altar arrow must clear wall bases");
-            for (const auto& hole : layout.layout.holes)
-                expect(glm::distance(site.center, hole.center) >= object->outerRadius() + hole.radius,
+            for (const auto& pit : pits)
+                expect(glm::distance(site.center, pit.center) >= object->outerRadius() + pit.radius,
                        "Altar arrows must stay clear of pit rims");
             for (const auto& other : layout.layout.objects)
                 expect(object == other || glm::distance(site.center, other->seat().center) >=

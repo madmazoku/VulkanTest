@@ -7,7 +7,7 @@
 
 namespace vt
 {
-// The material regions of the floor on a grid. Every node keeps its material, the nearest other one and
+// The floor areas on a grid. Every node keeps its material, the nearest other one and
 // the distance to it. material_map.glsl reads the same nodes in the same way.
 class MaterialMap
 {
@@ -51,8 +51,8 @@ class MaterialMap
     }
 
   private:
-    // Signed distance from every node to the border of a region, never zero outside.
-    std::vector<float> distancesTo(const MaterialRegion& region) const;
+    // Signed distance from every node to the border of an area, never zero outside.
+    std::vector<float> distancesTo(const BoardArea& area) const;
     Place findNeighbor(std::span<const Place> places, glm::ivec2 node) const;
     static Place unpack(std::uint32_t node);
     glm::vec2 toGrid(glm::vec2 point) const; // Clamped to the board.

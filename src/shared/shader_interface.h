@@ -175,7 +175,7 @@ struct SceneData
     float frameHalfWidth;
     float cornerRadius; // Inner corners of the frame.
     float wallHeight;
-    float throatScale;     // Radius of the throat of a pit, in pit radii.
+    float throatInset;     // From the edge of a pit to its upright walls.
     float lavaLightReach;  // In pit radii.
     float contactScale;    // Texture coordinates of the contact map per metre.
     ivec2 materialMapSize; // Nodes along each axis.
