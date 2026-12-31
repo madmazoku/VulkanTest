@@ -404,6 +404,7 @@
 | [Камень алтарей](../assets/shaders/altar.glsl) | altarAt, altarDesign, altarLight, carvingHit, altarStone | Находит алтарь под точкой, вырезает рельеф и складывает плиту из частей. Форму площадок задают [алтари уровня](../src/level/altar.h). |
 | [Насыпь у стен](../assets/shaders/garden.glsl) | bankPaint, SurfacePaint | На галтели `bankPaint` смешивает исходное покрытие с матовой землёй и угловатой щебёнкой. Вес профиля привязывает переход к местному уровню пола. |
 | [Каменная кладка](../assets/shaders/masonry.glsl) | Masonry, graniteBlocks, fieldstones, stoneAt, reliefIntersection, reliefLight, masonry | Полевой камень и гранит с глубокими швами, вид выбирает `SolidFinish` материала. Всё, чем они отличаются, собрано в `Masonry`. |
+| [Базальт](../assets/shaders/basalt.glsl) | basalt | Тёмный пористый камень шестиугольных столбов: зерно, поры, а сверху скруглённый стёртый край и тёмный шов. Вид выбирает `SolidFinish::Basalt`, одинаково для стены, пола и стенок ямы. |
 | [Материалы поля](../assets/shaders/board_surface.glsl) | Fragment, BoardFinish, groundFinish, addMasonry, ballFinish | Собирает материал каждой поверхности для основного шейдера [board.frag](../assets/shaders/board.frag), который выбирает порядок слоёв. Константа специализации `boardPart` собирает из него отдельный вариант на каждую часть поля. |
 
 ### Оптические материалы
@@ -445,6 +446,7 @@
 
 - Каждая поверхность заполняет `BoardFinish`: материал, нормали, точку для карты теней и ослабление света растениями и швами.
 - `floorCoating` задаёт долю покрытия пола: 1 на полу, меньше на кромке ямы и у подножия стены. Покрытие рисует [floorPaint](../assets/shaders/floor_paint.glsl) по [карте материалов](../assets/shaders/material_map.glsl), поверх `groundFinish` добавляет траву, `addMasonry` кладёт камни. `floorPaint` используется и для отражённого света.
+- `columnFinish` рисует шестиугольные столбы. Расстояние до края верха шейдер берёт из `triangleCoord`: первая вершина каждого треугольника верха лежит в центре столба.
 - Стенку шахты и корку лавы описывает [pit_surface.glsl](../assets/shaders/pit_surface.glsl), жар и вспышку — [lava_glow.glsl](../assets/shaders/lava_glow.glsl).
 - Все слои освещает [lightFinish](../assets/shaders/surface_light.glsl), тень от источника считает [lightVisibility](../assets/shaders/shadow_filter.glsl). Она учитывает наклон поверхности при каждом из девяти сравнений глубины и выбирает веса с учётом поддержки линейной фильтрации.
 - Туман, рёбра треугольников и маяки лежат в [fog.glsl](../assets/shaders/fog.glsl), [wireframe.glsl](../assets/shaders/wireframe.glsl) и [beacon.frag](../assets/shaders/beacon.frag). `wireCoverage` считает расстояние до рёбер в пикселях по барицентрическим координатам, поэтому каркасу нужен неиндексированный список треугольников.

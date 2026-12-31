@@ -2,6 +2,7 @@
 // then all of them share the lighting in surface_light.glsl.
 struct Fragment {
     mat2 groundGrad;   // Screen derivatives of the board XY.
+    vec2 coreStep;     // Screen derivatives of triangleCoord.x.
     float footprint;   // Pixel size in metres.
     vec3 smoothNormal; // World space, without relief.
     vec3 eye;          // Unit directions in world space.
@@ -93,6 +94,24 @@ BoardFinish groundFinish(Fragment f, int surface, float coating) {
         finish.fillNormal = finish.normal;
         finish.material.baseColor = reliefColor(finish.material.baseColor, localPosition.z);
     }
+    return finish;
+}
+
+bool columnsHere() {
+    return materials.looks[draw.material].solidFinish == solidBasalt;
+}
+
+// Every top of a column is a fan of triangles that start in its centre, so triangleCoord.x is 1 there
+// and 0 along the sides. See CellBuilder.
+BoardFinish columnFinish(Fragment f) {
+    MaterialLook solid = materials.looks[draw.material];
+    vec3 n = normalize(localDirection);
+    vec2 rise = vec2(0.0);
+    if (n.z > 0.9 && abs(determinant(f.groundGrad)) > 1e-12)
+        rise = f.coreStep * inverse(f.groundGrad);
+    BoardFinish finish = plainFinish(f, OpticalMaterial(solid.color, groundRoughness(solid.coarseness), 0.0, vec3(0.0)));
+    basalt(localPosition, n, f.footprint, triangleCoord.x, rise, finish.material.baseColor, finish.normal,
+           finish.material.roughness);
     return finish;
 }
 

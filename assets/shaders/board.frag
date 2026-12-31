@@ -17,6 +17,7 @@ const bool altarsNear = boardPart == partAltarFloor || boardPart == partAltarWal
 #include "ball.glsl"
 #include "garden.glsl"
 #include "masonry.glsl"
+#include "basalt.glsl"
 #include "shadow_filter.glsl"
 #include "altar_parts.glsl"
 #include "altar_start.glsl"
@@ -41,13 +42,20 @@ vec3 shadeBall(Fragment f) {
 }
 
 vec3 shadeFloor(Fragment f) {
-    BoardFinish finish = groundFinish(f, surfaceFloor, 1.0);
+    BoardFinish finish;
+    if (columnsHere()) {
+        finish = columnFinish(f);
+        finish.material.baseColor = reliefColor(finish.material.baseColor, localPosition.z);
+    } else finish = groundFinish(f, surfaceFloor, 1.0);
     return lightFinish(finish, f, normalize(localDirection), receiverFloor, 0.0);
 }
 
 vec3 shadePitShaft(Fragment f, float cracks) {
-    float coating = floorCoating(surfaceHole);
-    BoardFinish finish = groundFinish(f, surfaceHole, coating);
+    bool columns = columnsHere();
+    float coating = columns ? 0.0 : floorCoating(surfaceHole);
+    BoardFinish finish;
+    if (columns) finish = columnFinish(f);
+    else finish = groundFinish(f, surfaceHole, coating);
     addShaftRock(finish, coating, cracks);
     vec3 n = normalize(localDirection);
     float shaftBlocked = shaftOcclusion(localPosition) * (1.0 - coating);
@@ -58,9 +66,13 @@ vec3 shadePitShaft(Fragment f, float cracks) {
 }
 
 vec3 shadeWall(Fragment f) {
-    float coating = floorCoating(surfaceInnerWall); // The walls of the frame share it.
-    BoardFinish finish = groundFinish(f, surfaceInnerWall, coating);
-    addWallFinish(finish, f, coating);
+    BoardFinish finish;
+    if (columnsHere()) finish = columnFinish(f);
+    else {
+        float coating = floorCoating(surfaceInnerWall); // The walls of the frame share it.
+        finish = groundFinish(f, surfaceInnerWall, coating);
+        addWallFinish(finish, f, coating);
+    }
     return lightFinish(finish, f, normalize(localDirection), receiverWall, 0.0);
 }
 
@@ -75,6 +87,7 @@ vec4 opaqueColor() {
     vec2 lines = wire ? wireCoverage() : vec2(0);
     mat2 groundGrad = mat2(dFdx(localPosition.xy), dFdy(localPosition.xy));
     float footprint = max(length(dFdx(localPosition)), length(dFdy(localPosition)));
+    vec2 coreStep = vec2(dFdx(triangleCoord.x), dFdy(triangleCoord.x));
     float cracks = 0.0;
     if (boardPart == partPit)
         cracks = fissure((localPosition.xy + localPosition.z * vec2(0.38, 0.27)) * 3.0);
@@ -85,7 +98,7 @@ vec4 opaqueColor() {
     if (boardPart == partLava) {
         color = lavaCrust();
     } else {
-        Fragment f = Fragment(groundGrad, footprint, normalize(worldNormal),
+        Fragment f = Fragment(groundGrad, coreStep, footprint, normalize(worldNormal),
                               normalize(scene.eye - worldPosition), normalize(scene.lightDirection));
         if (ball) color = shadeBall(f);
         else if (floorPart) color = shadeFloor(f);

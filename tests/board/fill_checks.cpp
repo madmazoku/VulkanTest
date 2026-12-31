@@ -270,6 +270,25 @@ void checkShading(const LevelDefinition& level)
             worst = std::max(worst, glm::distance(normals[index], triangle.normal));
     }
     expectNear({{worst, 0, rounding}}, "Light shows sharp edges between the faces of a column");
+    // The shader rounds the edge of a top opposite to the first corner of its triangles.
+    const auto roundedTop = [&](const BoardMeshTriangle& triangle)
+    {
+        return triangle.normal.z > .9999f && triangle.surface != BoardSurface::Lava &&
+               materialIn(level.layout.materials, triangle.material).solidFinish == SolidFinish::Basalt;
+    };
+    bool fans = true;
+    for (const auto& triangle : mesh.triangles())
+        if (roundedTop(triangle))
+        {
+            const auto [a, b, c] = triangle.vertices;
+            const auto apex = mesh.vertices()[a], p = mesh.vertices()[b], q = mesh.vertices()[c];
+            const float side = glm::distance(p, q);
+            if (side < .01f)
+                continue; // Too short to measure a height over it.
+            const float height = glm::length(glm::cross(p - apex, q - apex)) / side;
+            fans &= height > .2f && height < .36f;
+        }
+    expect(fans, "The triangles of a top start in its centre");
     bool bare = true;
     for (const auto& batch : drawing.batches)
         if (batch.material == level.layout.areas[wallIndex].material)

@@ -73,10 +73,10 @@ void validateMaterials(const SurfaceMaterials& materials)
         require(material.level == SurfaceLevel::Pit || material.level == SurfaceLevel::Floor ||
                     material.level == SurfaceLevel::Wall,
                 name + ": unknown level");
-        require(material.solidFinish == SolidFinish::Plain ||
-                    material.solidFinish == SolidFinish::Fieldstone ||
-                    material.solidFinish == SolidFinish::Granite,
-                name + ": unknown solid finish");
+        require(
+            material.solidFinish == SolidFinish::Plain || material.solidFinish == SolidFinish::Fieldstone ||
+                material.solidFinish == SolidFinish::Granite || material.solidFinish == SolidFinish::Basalt,
+            name + ": unknown solid finish");
         require(!material.molten || (material.fill && material.level == SurfaceLevel::Pit),
                 name + ": only a surface in a pit can be lava");
         require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");

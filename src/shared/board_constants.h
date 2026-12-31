@@ -31,6 +31,7 @@ SHARED_CONST int coverGravel = 2;
 SHARED_CONST int solidPlain = 0;
 SHARED_CONST int solidFieldstone = 1; // Warm rounded stones.
 SHARED_CONST int solidGranite = 2;    // Large squared blocks.
+SHARED_CONST int solidBasalt = 3;     // Porous rock of hexagonal columns, on every surface they have.
 SHARED_CONST float wallBaseRed = 0.23f;
 SHARED_CONST float wallBaseGreen = 0.38f;
 SHARED_CONST float wallBaseBlue = 0.45f;

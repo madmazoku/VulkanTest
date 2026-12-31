@@ -178,6 +178,7 @@ class CellBuilder
         SurfacePatch cap{.surface = place_.top, .triangles = {}};
         const glm::vec3 center(lattice_.center(cell), top);
         for (std::size_t i = 0; i < edge.size(); ++i)
+            // The shader finds the edge of the top by the distance from the first corner.
             cap.triangles.push_back({center, edge[i], edge[(i + 1) % edge.size()]});
         result_.patches.push_back(std::move(cap));
     }
@@ -280,6 +281,7 @@ SurfaceMaterial columnBasalt(SurfaceLevel level, const CellSpec& cells)
 {
     SurfaceMaterial material{
         .contact = {.55f, .40f, .012f, .45f}, .grain = .08f, .color = {.25f, .25f, .28f}};
+    material.solidFinish = SolidFinish::Basalt;
     material.level = level;
     material.fill = cellFill(cells);
     return material;
