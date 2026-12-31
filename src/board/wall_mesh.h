@@ -11,8 +11,9 @@ struct WallMesh
 {
     // One per wall vertex: the ideal profile normal, plus the weight of the floor tangent.
     std::vector<glm::vec4> normals;
-    std::vector<Segment2> outline;       // The upright faces inside the frame.
-    std::vector<Segment2> buriedOutline; // Closed loops around the floor hidden under the walls.
+    std::vector<Segment2> outline; // The visible upright faces inside the frame. They never cross.
+    // Closed loops around the floor hidden under the walls, for each material.
+    std::vector<std::vector<Segment2>> buried;
 };
 
 // Height of the finished floor inside the frame. Empty when the whole floor lies at zero.

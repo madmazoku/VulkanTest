@@ -23,6 +23,7 @@ constexpr Topic topics[] = {
     {"local-relief", localReliefChecks},
     {"inner-walls", innerWallChecks},
     {"wall-profile", wallProfileChecks},
+    {"wall-joints", wallJointChecks},
     {"wall-shapes", wallShapeChecks},
 };
 } // namespace

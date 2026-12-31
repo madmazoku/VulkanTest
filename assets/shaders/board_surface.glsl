@@ -102,9 +102,9 @@ void addWallFinish(inout BoardFinish finish, Fragment f, float coating) {
     MaterialLook solid = materials.looks[draw.material];
     vec3 rockColor = solid.color, rockNormal = f.smoothNormal;
     float rockRoughness = groundRoughness(solid.coarseness);
-    if (solid.solidFinish == solidMasonry) {
+    if (solid.solidFinish != solidPlain) {
         mat3 toBoard = mat3(scene.worldToBoard);
-        masonry(localPosition, normalize(localDirection), toBoard * f.eye, toBoard * f.light,
+        masonry(solid.solidFinish, localPosition, normalize(localDirection), toBoard * f.eye, toBoard * f.light,
                 f.footprint, coating, rockColor, rockNormal, rockRoughness, finish.wallShading);
         // The established stone palette corresponds to the default wall tint.
         rockColor *= solid.color / linearRgb(vec3(wallBaseRed, wallBaseGreen, wallBaseBlue));

@@ -44,7 +44,8 @@ enum class SurfaceLevel : std::uint8_t
 enum class SolidFinish : std::uint8_t
 {
     Plain = gpu::solidPlain,
-    Masonry = gpu::solidMasonry
+    Fieldstone = gpu::solidFieldstone,
+    Granite = gpu::solidGranite
 };
 
 class AreaFill;
@@ -65,7 +66,7 @@ struct SurfaceMaterial
     SolidFinish solidFinish = SolidFinish::Plain;
     SurfaceLevel level = SurfaceLevel::Floor;
     // Builds the surface of an area, see level/area_fill.h. Without it a floor only paints the terrain and
-    // a wall follows its whole contour in one body with the frame.
+    // a wall follows its whole contour and has a level top.
     std::shared_ptr<const AreaFill> fill = nullptr;
     bool operator==(const SurfaceMaterial&) const = default;
 };
@@ -105,11 +106,12 @@ enum class BoardSurface : std::uint8_t
 enum class BoardMaterial : std::uint8_t
 {
     Lawn,
-    Border,
+    Border, // The walls inside.
     Hole,
     Gravel,
     Cup,
-    Stone // The slabs and arrows of the altars.
+    Stone,  // The slabs and arrows of the altars.
+    Granite // The outer wall.
 };
 
 // The table of a board. BoardMaterial numbers its first entries, a board can add more.
@@ -117,16 +119,19 @@ using SurfaceMaterials = std::vector<SurfaceMaterial>;
 inline SurfaceMaterials defaultMaterials()
 {
     using enum FloorCover;
+    const SurfaceMaterial fieldstone{{.10f, .07f, .010f, .475f},
+                                     .067f,
+                                     false,
+                                     Plain,
+                                     {gpu::wallBaseRed, gpu::wallBaseGreen, gpu::wallBaseBlue},
+                                     gpu::defaultCoarseness,
+                                     SolidFinish::Fieldstone,
+                                     SurfaceLevel::Wall};
+    auto granite = fieldstone;
+    granite.solidFinish = SolidFinish::Granite;
     return {
         {{.65f, .45f, .020f, .25f}, .133f, true, Lawn, {1, 1, 1}, .0485926f}, // Lawn
-        {{.10f, .07f, .010f, .475f},
-         .067f,
-         false,
-         Plain,
-         {gpu::wallBaseRed, gpu::wallBaseGreen, gpu::wallBaseBlue},
-         gpu::defaultCoarseness,
-         SolidFinish::Masonry,
-         SurfaceLevel::Wall}, // Border
+        fieldstone,                                                           // Border
         {{.46f, .30f, .014f, .30f},
          .093f,
          false,
@@ -140,6 +145,7 @@ inline SurfaceMaterials defaultMaterials()
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
         // Rolls like the lawn but keeps no trail. altar.glsl draws it with the carving of each altar.
         {{.65f, .45f, .020f, .25f}, .133f, false, Plain, {.42f, .41f, .40f}}, // Stone
+        granite,
     };
 }
 
@@ -172,8 +178,9 @@ struct PhysicsSettings
 
 // A part of the board with a material of its own, which also decides whether it is a pit, floor or a wall.
 // A point of the floor is inside when it is inside an odd number of the contours, so a contour within
-// another one leaves an opening. Pits and walls do not support openings yet: each contour is a solid piece,
-// and overlapping pieces of walls grow together.
+// another one leaves an opening. Pits and walls do not support openings yet: each contour is a solid piece.
+// Overlapping walls of one material are one wall. A wall of another material ends
+// at the face of a later one.
 struct BoardArea
 {
     BoardMaterial material = BoardMaterial::Gravel;
@@ -211,7 +218,7 @@ struct LevelLayout
     float wallHeight = defaultWallHeight;
     std::optional<std::uint32_t> floorPatternSeed;
     SurfaceMaterials materials = defaultMaterials();
-    BoardMaterial frameMaterial = BoardMaterial::Border;
+    BoardMaterial frameMaterial = BoardMaterial::Granite; // The outer wall lies over all the areas.
     // Later ones cover earlier ones, but a floor never covers a pit or a wall. The rest is lawn.
     std::vector<BoardArea> areas;
 

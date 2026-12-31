@@ -73,7 +73,9 @@ void validateMaterials(const SurfaceMaterials& materials)
         require(material.level == SurfaceLevel::Pit || material.level == SurfaceLevel::Floor ||
                     material.level == SurfaceLevel::Wall,
                 name + ": unknown level");
-        require(material.solidFinish == SolidFinish::Plain || material.solidFinish == SolidFinish::Masonry,
+        require(material.solidFinish == SolidFinish::Plain ||
+                    material.solidFinish == SolidFinish::Fieldstone ||
+                    material.solidFinish == SolidFinish::Granite,
                 name + ": unknown solid finish");
         require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");
         require(within(material.coarseness, 0, 1), name + ": coarseness must be between 0 and 1");
@@ -206,7 +208,7 @@ void validatePits(const LevelLayout& level, std::span<const Pit> pits)
     }
 }
 
-// A fill cuts the floor, so nothing else may stand there. Solid walls grow together where they meet and
+// A fill cuts the floor, so nothing else may stand there. Solid walls may overlap each other and
 // need room for their rounded foot beside everything else.
 void validateOpenings(const LevelLayout& level)
 {

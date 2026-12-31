@@ -74,7 +74,8 @@ void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
 {
     const auto shading = floorShadingNormals(mesh);
     bool unit = true, inside = true, vertical = true, smoothToe = true, raisedToe = false, hasBevel = false,
-         oriented = true, frameToe = false, frameFace = false, outerFace = false, roundJoin = false;
+         oriented = true, frameToe = false, frameFace = false, outerFace = false, crisp = true,
+         reaches = false;
     using Edge = std::pair<std::uint32_t, std::uint32_t>;
     std::map<Edge, unsigned> uses;
     for (const auto& t : mesh.triangles())
@@ -96,8 +97,10 @@ void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
                 frameFace |= std::abs(p.x + layout.halfSize.x) < .0001f && n.x > .999f;
                 outerFace |= std::abs(p.x + layout.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
             }
-            if (std::abs(p.x) < .5f && p.y < -layout.halfSize.y + .5f)
-                roundJoin |= std::abs(n.x) > .25f && n.y > .25f && std::abs(n.z) < .001f;
+            // A wall runs straight into the frame and ends behind its face.
+            if (std::abs(p.x) < .5f && std::abs(p.y + layout.halfSize.y - .25f) < .24f)
+                crisp &= std::abs(n.z) > .001f || std::min(std::abs(n.x), std::abs(n.y)) < .001f;
+            reaches |= t.surface == BoardSurface::InnerWall && p.y < -layout.halfSize.y;
             unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
             if (t.surface == BoardSurface::InnerWall && std::abs(p.x + partitionHalfWidth) < .003f &&
                 p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < layout.wallHeight - .001f)
@@ -123,10 +126,10 @@ void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
                          std::abs(b.z - mesh.floorHeight(b) + .003f) < .0001f;
         sealed &= count == 1 && (boundary || toe);
     }
-    expect(inside && sealed, "Frame and partitions share edges all the way from the toe to the crown");
+    expect(inside && sealed, "The frame and the walls are closed from the toe to the crown");
     expect(frameToe && frameFace && outerFace && boardWallThickness > 2 * partitionHalfWidth,
            "The thicker frame extends outwards and curves into the floor at the original inner face");
-    expect(roundJoin, "The upright frame normal turns continuously into the partition");
+    expect(crisp && reaches, "A wall meets the frame edge to edge, without a rounded corner");
     expect(unit && hasBevel && vertical,
            "Rounded shoulders use unit lighting normals and leave the vertical face flat");
     expect(raisedToe && smoothToe,
@@ -176,6 +179,68 @@ void wallProfileChecks()
     wallBuriedTerrain(mesh);
     wallGeometry(mesh, level.layout);
     wallJunctionCollision(mesh, level);
+}
+
+namespace
+{
+float outlineLength(const BoardMesh& mesh)
+{
+    float length = 0;
+    for (const auto& edge : mesh.wallOutline())
+        if (glm::all(glm::lessThan(glm::abs(.5f * (edge.a + edge.b)), glm::vec2(7))))
+            length += glm::distance(edge.a, edge.b);
+    return length;
+}
+
+double topArea(const BoardMesh& mesh, BoardMaterial material)
+{
+    double area = 0;
+    for (const auto& t : mesh.triangles())
+    {
+        const auto [a, b, c] = t.vertices;
+        const auto u = mesh.vertices()[a], v = mesh.vertices()[b], w = mesh.vertices()[c];
+        if (t.surface == BoardSurface::WallTop && t.material == material)
+            area += .5 * glm::length(glm::cross(v - u, w - u));
+    }
+    return area;
+}
+} // namespace
+
+void wallJointChecks()
+{
+    // A cross of two bars, 6 by 2 metres each.
+    const std::vector<glm::vec2> flat{{-3, -1}, {3, -1}, {3, 1}, {-3, 1}},
+        tall{{-1, -3}, {1, -3}, {1, 3}, {-1, 3}};
+    LevelDefinition level;
+    level.layout.halfSize = {8, 8};
+    level.layout.spawn = {-6, -6};
+    const auto second = static_cast<BoardMaterial>(level.layout.materials.size());
+    level.layout.materials.push_back(materialIn(level.layout.materials, BoardMaterial::Border));
+    const auto build = [&](BoardMaterial first, BoardMaterial last)
+    {
+        level.layout.areas = {BoardArea{first, {flat}}, BoardArea{last, {tall}}};
+        return BoardMesh(level);
+    };
+    const auto one = build(BoardMaterial::Border, BoardMaterial::Border);
+    const auto two = build(BoardMaterial::Border, second);
+    constexpr double crown = wallCrownRadius,
+                     end = 1 - (crown - .01); // Of the flat bar, beyond the tall one.
+    const double tallTop = (2 - 2 * crown) * (6 - 2 * crown), sideTop = (2 - 2 * crown) * (3 - crown - end);
+    expectNear({{topArea(one, BoardMaterial::Border), tallTop + (2 - 2 * crown) * 4, .1},
+                {topArea(two, second), tallTop, .05},
+                {topArea(two, BoardMaterial::Border), 2 * sideTop, .1},
+                {outlineLength(one), 24, .6},
+                {outlineLength(two), 24, .6}},
+               "The later wall covers the earlier one and together they keep the outline of one wall");
+    bool apart = true;
+    for (const auto& edge : two.wallOutline())
+        apart &= glm::any(glm::greaterThan(glm::abs(.5f * (edge.a + edge.b)), glm::vec2(.98f)));
+    expect(apart, "No outline remains inside the joint");
+
+    // The same bar in another material hides the first one completely.
+    level.layout.areas = {BoardArea{BoardMaterial::Border, {flat}}, BoardArea{second, {flat}}};
+    expectNear({{topArea(BoardMesh(level), BoardMaterial::Border), 0, 1e-6}},
+               "A wall painted over leaves no slivers");
 }
 
 void wallShapeChecks()

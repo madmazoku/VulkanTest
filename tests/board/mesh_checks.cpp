@@ -132,7 +132,8 @@ void meshChecks()
         if (triangle.surface == BoardSurface::Hole || triangle.surface == BoardSurface::Lava)
             solid &= triangle.material == BoardMaterial::Hole;
         else if (triangle.surface != BoardSurface::Floor)
-            solid &= triangle.material == BoardMaterial::Border;
+            solid &=
+                triangle.material == BoardMaterial::Border || triangle.material == BoardMaterial::Granite;
     expect(solid, "Floor patches do not change the material of walls and shafts");
     board.restartWithPhysics(level.physics);
     expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");

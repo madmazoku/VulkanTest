@@ -117,7 +117,6 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     }
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;
-    scene.cornerRadius = boardCornerRadius;
     scene.wallHeight = mesh.wallHeight();
     scene.throatInset = throatInset;
     scene.lavaLightReach = LavaLightGrid::reach;

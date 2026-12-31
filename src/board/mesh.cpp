@@ -86,7 +86,9 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
         if (const auto& outline = fill.outline.outline; fill.owner.part == BoardPart::Wall)
             for (std::size_t i = 0; i < outline.size(); ++i)
                 wallOutline_.push_back({outline[i], outline[(i + 1) % outline.size()]});
-    removeBuriedFloor(vertices_, triangles_, walls.buriedOutline, floorGrid);
+    // Bodies overlap where they meet, so each one hides its own floor.
+    for (const auto& outline : walls.buried)
+        removeBuriedFloor(vertices_, triangles_, outline, floorGrid);
     markExposedEdges(vertices_, triangles_);
     grid_.add(vertices_, triangles_);
     HeightRange range{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};

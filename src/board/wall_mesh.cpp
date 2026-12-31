@@ -7,6 +7,8 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
+#include <optional>
+#include <span>
 #include <unordered_map>
 #include <utility>
 
@@ -41,10 +43,14 @@ glm::vec2 quarterTurn(int step, int steps)
     return step == steps ? glm::vec2(1, 0) : glm::vec2(std::sin(angle), std::cos(angle));
 }
 
+float cross(glm::vec2 u, glm::vec2 v)
+{
+    return u.x * v.y - u.y * v.x;
+}
+
 // Converging normals inside a tight junction must stop before their offset curves cross.
 float reachLimit(WallPoint a, WallPoint b)
 {
-    const auto cross = [](glm::vec2 u, glm::vec2 v) { return u.x * v.y - u.y * v.x; };
     const float turn = cross(a.normal, b.normal);
     if (std::abs(turn) < 1.e-6f)
         return 1.f;
@@ -53,32 +59,78 @@ float reachLimit(WallPoint a, WallPoint b)
     return alongA > 0 && alongB > 0 ? .82f * alongA : 1.f;
 }
 
+// Whether the point lies inside an odd number of closed loops.
+bool enclosed(glm::vec2 p, std::span<const Segment2> loops)
+{
+    bool inside = false;
+    for (const auto& [a, b] : loops)
+        if ((a.y > p.y) != (b.y > p.y) && glm::mix(a.x, b.x, (p.y - a.y) / (b.y - a.y)) > p.x)
+            inside = !inside;
+    return inside;
+}
+
+struct Crossing
+{
+    glm::vec2 place;
+    float alongFirst, alongSecond; // As shares of the segments.
+};
+
+std::optional<Crossing> crossingOf(const Segment2& first, const Segment2& second)
+{
+    constexpr float tolerance = 1.e-5f; // A corner may lie exactly on the other segment.
+    const auto u = first.b - first.a, v = second.b - second.a, between = second.a - first.a;
+    const float turn = cross(u, v);
+    if (turn == 0)
+        return {};
+    const float s = cross(between, v) / turn, t = cross(between, u) / turn;
+    if (std::min(s, t) < -tolerance || std::max(s, t) > 1 + tolerance)
+        return {};
+    return Crossing{first.a + s * u, s, t};
+}
+
 class WallBuilder
 {
   public:
     WallBuilder(const LevelLayout& level, MeshBuilder mesh, const FloorHeight& floorHeight)
         : mesh_(std::move(mesh)), firstVertex_(mesh_.vertices.size()), halfSize_(level.halfSize),
-          height_(level.wallHeight), floorHeight_(floorHeight)
+          frameMaterial_(level.frameMaterial), height_(level.wallHeight), floorHeight_(floorHeight)
     {
     }
 
-    void addTop(const WallFootprint& footprint)
+    void add(const WallFootprint& body)
     {
-        for (const auto& t : footprint.top)
-            triangle({BoardSurface::WallTop, t.material}, {{t.corners[0], height_}, up},
-                     {{t.corners[1], height_}, up}, {{t.corners[2], height_}, up});
+        mesh_.indices.clear(); // Bodies that touch keep their own normals.
+        faces_.emplace_back();
+        result_.buried.emplace_back();
+        for (const auto& [a, b, c] : body.top)
+            triangle({BoardSurface::WallTop, body.material}, {{a, height_}, up}, {{b, height_}, up},
+                     {{c, height_}, up});
+        for (const auto& contour : body.contours)
+            addSides(contour, body.material);
     }
 
-    void addSides(const WallContour& contour)
+    WallMesh finish()
+    {
+        for (std::size_t body = 0; body < faces_.size(); ++body)
+            for (const auto& face : faces_[body])
+                if (face.a != face.b && clipSegment(face, halfSize_))
+                    traceExposed(body, face);
+        return std::move(result_);
+    }
+
+  private:
+    void addSides(const WallContour& contour, BoardMaterial material)
     {
         const auto profiles = makeProfiles(contour);
         for (std::size_t i = 0; i < profiles.size(); ++i)
         {
             const auto& a = profiles[i];
             const auto& b = profiles[(i + 1) % profiles.size()];
-            traceOutlines(a, b, contour.exterior);
-            const SurfaceStyle style{surfaceAt(.5f * glm::vec2(a[profileEnd].p + b[profileEnd].p)),
-                                     contour.materials[i]};
+            faces_.back().push_back({a[footSteps].p, b[footSteps].p});
+            const int skirt = contour.exterior ? footSteps : 1;
+            result_.buried.back().push_back({a[skirt].p, b[skirt].p});
+            const SurfaceStyle style{surfaceAt(.5f * glm::vec2(a[profileEnd].p + b[profileEnd].p), material),
+                                     material};
             for (int j = contour.exterior ? footSteps : 0; j < profileEnd - 1; ++j)
             {
                 triangle(style, a[j], b[j], b[j + 1]);
@@ -88,12 +140,6 @@ class WallBuilder
         }
     }
 
-    WallMesh finish()
-    {
-        return std::move(result_);
-    }
-
-  private:
     void triangle(SurfaceStyle style, const ProfileVertex& a, const ProfileVertex& b, const ProfileVertex& c)
     {
         const auto old = mesh_.triangles.size();
@@ -108,8 +154,10 @@ class WallBuilder
         normals[ids[2] - firstVertex_] = c.normal;
     }
 
-    BoardSurface surfaceAt(glm::vec2 crown) const
+    BoardSurface surfaceAt(glm::vec2 crown, BoardMaterial material) const
     {
+        if (material != frameMaterial_)
+            return BoardSurface::InnerWall;
         const auto offset = glm::abs(crown) - halfSize_;
         return std::max(offset.x, offset.y) < -wallCrownRadius ? BoardSurface::InnerWall
                                                                : BoardSurface::Frame;
@@ -167,16 +215,48 @@ class WallBuilder
         }
     }
 
-    void traceOutlines(const Profile& a, const Profile& b, bool exterior)
+    // Outlines the parts of a face that no wall of another material covers.
+    void traceExposed(std::size_t body, const Segment2& face)
     {
-        // Closed loops give the floor cull the right parity even at a frame junction.
-        const int skirt = exterior ? footSteps : 1;
-        result_.buriedOutline.push_back({a[skirt].p, b[skirt].p});
-        if (exterior)
-            return;
-        // In an acute join a shortened profile can run into the solid frame.
+        struct Cut
+        {
+            float along;
+            glm::vec2 place;
+        };
+        std::vector<Cut> cuts{{0, face.a}, {1, face.b}};
+        for (std::size_t other = 0; other < faces_.size(); ++other)
+            for (const auto& edge : faces_[other])
+            {
+                if (other == body ||
+                    glm::any(glm::lessThan(glm::max(edge.a, edge.b), glm::min(face.a, face.b))) ||
+                    glm::any(glm::greaterThan(glm::min(edge.a, edge.b), glm::max(face.a, face.b))))
+                    continue;
+                // Both faces of a joint must end at exactly the same point, so take them in the same order.
+                const bool first = body < other;
+                if (const auto crossing = first ? crossingOf(face, edge) : crossingOf(edge, face))
+                    cuts.push_back({first ? crossing->alongFirst : crossing->alongSecond, crossing->place});
+            }
+        std::ranges::sort(cuts, {}, &Cut::along);
+        // Look just in front of the face: where two faces coincide, both stay.
+        constexpr float clearance = 1.e-4f;
+        const auto along = glm::normalize(face.b - face.a);
+        const auto outward = clearance * glm::vec2(along.y, -along.x);
+        for (std::size_t i = 1; i < cuts.size(); ++i)
+        {
+            const Segment2 part{cuts[i - 1].place, cuts[i].place};
+            const auto before = .5f * (part.a + part.b) + outward;
+            bool covered = false;
+            for (std::size_t other = 0; other < faces_.size() && !covered; ++other)
+                covered = other != body && enclosed(before, faces_[other]);
+            if (!covered)
+                traceOutline(part);
+        }
+    }
+
+    void traceOutline(const Segment2& face)
+    {
         // Keep only the part inside the four straight visibility boundaries.
-        if (const auto edge = clipSegment({a[footSteps].p, b[footSteps].p}, halfSize_))
+        if (const auto edge = clipSegment(face, halfSize_))
         {
             const auto& [u, v] = *edge;
             if (u != v && !(u.x == v.x && std::abs(u.x) == halfSize_.x) &&
@@ -203,9 +283,11 @@ class WallBuilder
     MeshBuilder mesh_;
     std::size_t firstVertex_;
     glm::vec2 halfSize_;
+    BoardMaterial frameMaterial_;
     float height_;
     const FloorHeight& floorHeight_;
     WallMesh result_;
+    std::vector<std::vector<Segment2>> faces_; // Closed loops along the upright faces of each body.
 };
 } // namespace
 
@@ -213,13 +295,10 @@ WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
                     std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
                     const FloorHeight& floorHeight)
 {
-    const auto footprint = buildWallFootprint(level, terrain);
     MeshBuilder mesh{.vertices = vertices, .triangles = triangles, .indices = {}, .owner = {BoardPart::Wall}};
-    mesh.indices.reserve(footprint.top.size() * 2);
     WallBuilder builder(level, std::move(mesh), floorHeight);
-    builder.addTop(footprint);
-    for (const auto& contour : footprint.contours)
-        builder.addSides(contour);
+    for (const auto& body : buildWallFootprints(level, terrain))
+        builder.add(body);
     return builder.finish();
 }
 
@@ -236,7 +315,7 @@ void removeBuriedFloor(std::span<const glm::vec3> vertices, std::vector<BoardMes
             rows[y].push_back(edge);
     }
 
-    // The contours include the parts beyond the frame, so parity also works at perimeter joins.
+    // The contours include the parts beyond the frame, so parity also works at the perimeter.
     std::unordered_map<float, std::vector<float>> crossings;
     const auto inside = [&](glm::vec2 p)
     {

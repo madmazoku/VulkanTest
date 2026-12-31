@@ -6,11 +6,6 @@ struct Stone {
     float tint;
 };
 
-float frameDistance(vec2 p) {
-    vec2 v = abs(p) - (0.5 * scene.boardSize - scene.cornerRadius);
-    return length(max(v, vec2(0))) + min(max(v.x, v.y), 0.0) - scene.cornerRadius;
-}
-
 const vec3 graniteAlbedo = vec3(0.132, 0.178, 0.230);
 const vec3 fieldstoneAlbedo = vec3(0.53, 0.361, 0.225);
 
@@ -29,7 +24,7 @@ struct Masonry {
     float roughness;
 };
 
-// Large squared blocks of the frame with sharp chamfers.
+// Large squared blocks with sharp chamfers. They fit the length of the frame.
 Masonry graniteBlocks() {
     Masonry kind;
     kind.squared = true;
@@ -46,7 +41,7 @@ Masonry graniteBlocks() {
     return kind;
 }
 
-// Warm rounded stones of the walls inside.
+// Warm rounded stones.
 Masonry fieldstones() {
     Masonry kind;
     kind.squared = false;
@@ -119,36 +114,22 @@ float faceSlope(float edge, Masonry kind) {
            0.28 * profileSlope(edge, 0.012, kind.crown);
 }
 
-Stone wallStone(vec3 p, Masonry kind, vec3 warp, float lod) {
-    Stone block = stoneAt(p, kind, warp, lod);
-    float joint = frameDistance(p.xy) + 0.09;
-    if (abs(joint) < block.edge) {
-        vec2 v = abs(p.xy) - (0.5 * scene.boardSize - scene.cornerRadius);
-        vec2 outside = max(v, vec2(0.0));
-        vec2 across = length(outside) > 0.0 ? normalize(outside) :
-                      (v.x > v.y ? vec2(1, 0) : vec2(0, 1));
-        block.inward = vec3(sign(joint) * sign(p.xy) * across, 0.0);
-        block.edge = abs(joint);
-    }
-    return block;
-}
-
 // Trace from the highest plane of the stone to the first relief intersection.
 // Fade the offset at the silhouette and at subpixel distances. Interpolate the
 // final interval so a moving camera does not show successive depth layers.
 Stone reliefIntersection(inout vec3 p, vec3 ray, Masonry kind, vec3 warp, float lod) {
-    Stone block = wallStone(p, kind, warp, lod);
+    Stone block = stoneAt(p, kind, warp, lod);
     float previous = 1.0 - stoneFace(block.edge, kind);
     if (previous <= 0.0 || dot(ray, ray) < 1e-8) return block;
     const int steps = 16;
     for (int i = 1; i <= steps; ++i) {
         float t = float(i) / float(steps);
-        block = wallStone(p + t * ray, kind, warp, lod);
+        block = stoneAt(p + t * ray, kind, warp, lod);
         float gap = 1.0 - stoneFace(block.edge, kind) - t;
         if (gap <= 0.0) {
             float hit = t + gap / (float(steps) * max(previous - gap, 1e-6));
             p += hit * ray;
-            return wallStone(p, kind, warp, lod);
+            return stoneAt(p, kind, warp, lod);
         }
         previous = gap;
     }
@@ -168,19 +149,17 @@ float reliefLight(vec3 p, vec3 n, vec3 light, float face, float depth,
     const int steps = 6;
     for (int i = 1; i < steps; ++i) {
         float t = float(i) / float(steps);
-        float surface = stoneFace(wallStone(p + t * ray, kind, warp, lod).edge, kind);
+        float surface = stoneFace(stoneAt(p + t * ray, kind, warp, lod).edge, kind);
         float height = face + remaining * t;
         blocked = max(blocked, smoothstep(0.025, 0.15, surface - height));
     }
     return 1.0 - 0.80 * blocked * smoothstep(0.0, 0.18, cosine);
 }
 
-void masonry(vec3 p, vec3 n, vec3 view, vec3 light, float footprint, inout float coating,
+void masonry(int finish, vec3 p, vec3 n, vec3 view, vec3 light, float footprint, inout float coating,
              out vec3 color, inout vec3 normal, out float roughness, out vec2 shading) {
-    // Carry the granite slightly past the inner edge into the rounded junction.
-    float joint = frameDistance(p.xy) + 0.09;
     Masonry kind = fieldstones();
-    if (joint >= 0.0) kind = graniteBlocks();
+    if (finish == solidGranite) kind = graniteBlocks();
     // Sample the rock at two nonparallel slants. This keeps mineral flecks
     // continuous around a bend without stretching them up a vertical face.
     float lod = log2(max(footprint * float(textureSize(garden, 0).x) / 4.8, 0.001));

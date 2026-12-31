@@ -173,11 +173,11 @@ struct SceneData
     float cupRadius;
     float gravelRadius; // Also the half-width of the blend between two materials.
     float frameHalfWidth;
-    float cornerRadius; // Inner corners of the frame.
     float wallHeight;
     float throatInset;     // From the edge of a pit to its upright walls.
     float lavaLightReach;  // In pit radii.
     float contactScale;    // Texture coordinates of the contact map per metre.
+    float spare;           // Aligns the next vector.
     ivec2 materialMapSize; // Nodes along each axis.
     vec2 reserved;
     AltarData altars[altarSiteCount];
@@ -266,7 +266,7 @@ VT_ALIGNED(SceneData, eye);
 VT_ALIGNED(SceneData, roomUp);
 VT_ALIGNED(SceneData, boardSize);
 VT_ALIGNED(SceneData, cupRadius);
-VT_ALIGNED(SceneData, wallHeight);
+VT_ALIGNED(SceneData, throatInset);
 VT_ALIGNED(SceneData, materialMapSize);
 VT_ALIGNED(SceneData, altars);
 VT_ALIGNED(SceneData, sight);
