@@ -49,8 +49,8 @@ enum class SolidFinish : std::uint8_t
 };
 
 class AreaFill;
-// The fill of an ordinary pit: a shaft with a rounded lip along the whole contour.
-std::shared_ptr<const AreaFill> lipFill();
+// The fill of an ordinary pit: an open shaft with lava, below the rounded edge of the terrain.
+std::shared_ptr<const AreaFill> shaftFill();
 
 // What a surface of the board is made of, for the ball, the hand and the eye. The shaders take the look
 // of the floor from here and never derive it from the contact. Two kinds of the same covering are two of
@@ -79,6 +79,7 @@ inline constexpr float defaultWallHeight = 2.f;
 static_assert(defaultWallHeight > 2.5f * ballRadius, "A hop lifts the ball by 1.5 radii, below the wall top");
 inline constexpr float throatInset = .15f; // From the edge of a pit to its upright walls.
 inline constexpr float holeBevelDepth = .28f;
+inline constexpr float shaftDepth = 3.f;          // Upright faces in a pit end here, below the lava.
 inline constexpr float partitionHalfWidth = .18f; // Of a wall drawn as a line.
 inline constexpr float wallFillet = .15f;         // Width of the rounded foot, beyond the contour of a wall.
 inline constexpr float wallCrownRadius = .06f;
@@ -140,7 +141,7 @@ inline SurfaceMaterials defaultMaterials()
          gpu::defaultCoarseness,
          SolidFinish::Plain,
          SurfaceLevel::Pit,
-         lipFill()},                                                                    // Hole
+         shaftFill()},                                                                  // Hole
         {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Gravel
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
         // Rolls like the lawn but keeps no trail. altar.glsl draws it with the carving of each altar.
@@ -180,7 +181,7 @@ struct PhysicsSettings
 // A point of the floor is inside when it is inside an odd number of the contours, so a contour within
 // another one leaves an opening. Pits and walls do not support openings yet: each contour is a solid piece.
 // Overlapping walls of one material are one wall. A wall of another material ends
-// at the face of a later one.
+// at the face of a later one. A wall may stand over a part of a pit.
 struct BoardArea
 {
     BoardMaterial material = BoardMaterial::Gravel;

@@ -82,12 +82,13 @@ add_module(vulkantest_level SOURCES
     src/level/floor_seat.cpp
     src/level/geometry2d.cpp
     src/level/gravel_patches.cpp
-    src/level/lip_fill.cpp
     src/level/maze_layout.cpp
     src/level/pit.cpp
+    src/level/shaft_fill.cpp
     src/level/validate_level.cpp)
 add_module(vulkantest_board SOURCES
     src/board/area_mesh.cpp
+    src/board/fillet.cpp
     src/board/floor_grid.cpp
     src/board/floor_mesh.cpp
     src/board/material_map.cpp

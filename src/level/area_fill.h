@@ -19,7 +19,7 @@ struct FilledPlace
 {
     SurfaceLevel level;
     float height;                     // Of the level. The surface starts from the terrain moved by this much.
-    std::vector<glm::vec3> rim;       // The edge of the floor around the opening, counterclockwise.
+    std::vector<glm::vec3> rim;       // The edge of the terrain around the opening, counterclockwise.
     std::vector<std::size_t> corners; // Where the corners of the contour are in the rim, then its size.
     const GroundHeight& ground;
 };
@@ -50,7 +50,7 @@ struct AreaSurface
 };
 
 // What a material makes of an area. It takes the contour someone has drawn, decides which part of it to
-// take up on the terrain, and builds a surface of any shape there. A round pit with a rounded lip and a
+// take up on the terrain, and builds a surface of any shape there. An open shaft with lava and a
 // group of columns are two results of the same rule. The rest of the board knows only the results.
 // The same area always gives the same result.
 class AreaFill
@@ -64,6 +64,11 @@ class AreaFill
     virtual AreaSurface surface(const FilledPlace& place) const = 0;
     // How far the places where a ball can come to rest lie from the terrain moved to the level.
     virtual HeightRange heights() const = 0;
+    // Whether the terrain rolls over the edge of a pit before the opening begins, see board/fillet.h.
+    virtual bool roundsEdge() const
+    {
+        return false;
+    }
 };
 
 // What the upright faces of a surface are.
@@ -72,9 +77,9 @@ inline BoardSurface sideSurface(SurfaceLevel level)
     return level == SurfaceLevel::Pit ? BoardSurface::Hole : BoardSurface::InnerWall;
 }
 
-// The lava at the bottom of a pit, over the bounds of the rim moved inwards. The ball does not touch
+// The lava at the bottom of a pit, over the bounds of the rim. The ball does not touch
 // this surface, so its shape matters only as far as the walls around it hide the rest.
-SurfacePatch lavaIn(const FilledPlace& place, float inset);
+SurfacePatch lavaIn(const FilledPlace& place);
 
 // Regular hexagonal columns of one lattice that covers the whole board. A column stands wherever it fits
 // into the area completely. Every column has a flat top at a height of its own, near the terrain moved to

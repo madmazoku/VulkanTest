@@ -3,7 +3,7 @@
 
 namespace vt
 {
-SurfacePatch lavaIn(const FilledPlace& place, float inset)
+SurfacePatch lavaIn(const FilledPlace& place)
 {
     glm::vec2 low(place.rim.front()), high = low;
     for (const auto& p : place.rim)
@@ -11,8 +11,6 @@ SurfacePatch lavaIn(const FilledPlace& place, float inset)
         low = glm::min(low, glm::vec2(p));
         high = glm::max(high, glm::vec2(p));
     }
-    low += inset;
-    high -= inset;
     SurfacePatch patch{.surface = BoardSurface::Lava, .triangles = {}};
     patch.quad({low, lavaHeight}, {high.x, low.y, lavaHeight}, {high, lavaHeight},
                {low.x, high.y, lavaHeight});

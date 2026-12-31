@@ -1,4 +1,5 @@
 #include "level/contour.h"
+#include "level/geometry2d.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -45,6 +46,18 @@ bool contourContains(std::span<const glm::vec2> contour, glm::vec2 point)
             inside = !inside;
     }
     return inside;
+}
+
+glm::vec2 nearestOnContour(std::span<const glm::vec2> contour, glm::vec2 point)
+{
+    auto nearest = contour.front();
+    for (std::size_t i = 0; i < contour.size(); ++i)
+    {
+        const auto p = nearestPoint(point, {contour[i], contour[(i + 1) % contour.size()]});
+        if (glm::distance(point, p) < glm::distance(point, nearest))
+            nearest = p;
+    }
+    return nearest;
 }
 
 float contourArea(std::span<const glm::vec2> contour)

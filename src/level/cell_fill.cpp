@@ -228,7 +228,7 @@ class CellFill final : public AreaFill
     {
         auto result = CellBuilder(lattice_, spec_, place).build();
         if (place.level == SurfaceLevel::Pit)
-            result.patches.push_back(lavaIn(place, 0)); // The upright faces close the pit all around.
+            result.patches.push_back(lavaIn(place)); // The upright faces close the pit all around.
         return result;
     }
 

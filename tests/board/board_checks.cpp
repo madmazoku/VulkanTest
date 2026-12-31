@@ -24,6 +24,7 @@ constexpr Topic topics[] = {
     {"inner-walls", innerWallChecks},
     {"wall-profile", wallProfileChecks},
     {"wall-joints", wallJointChecks},
+    {"wall-over-pit", wallOverPitChecks},
     {"wall-shapes", wallShapeChecks},
 };
 } // namespace

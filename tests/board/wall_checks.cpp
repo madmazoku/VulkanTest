@@ -243,6 +243,50 @@ void wallJointChecks()
                "A wall painted over leaves no slivers");
 }
 
+void wallOverPitChecks()
+{
+    // The wall hides the far edge of the pit, and its face rises straight out of the lava.
+    constexpr float pitRadius = 1.4f, wallY = 1.15f, face = wallY - partitionHalfWidth;
+    LevelDefinition level;
+    level.physics.terrain.relief = .4f;
+    level.layout.halfSize = {6, 6};
+    level.layout.spawn = {-3, .3f};
+    level.layout.areas = {circularPit({0, 0}, pitRadius), wallArea({{-3, wallY}, {3, wallY}})};
+    const BoardMesh mesh(level);
+    bool open = true, deep = false, banked = false;
+    const auto first = mesh.firstWallVertex();
+    for (auto i = first; i < first + mesh.wallNormals().size(); ++i)
+    {
+        const auto p = mesh.vertices()[i];
+        if (p.z > .5f)
+            continue;
+        const float fromCenter = glm::length(glm::vec2(p));
+        if (fromCenter < pitRadius - throatInset - .01f)
+        {
+            open &= p.y > face - .01f;
+            deep |= p.z == -shaftDepth;
+        }
+        // The bank keeps its width up to the edge of the shaft.
+        banked |= fromCenter < pitRadius - throatInset + .02f && p.y < face - .1f;
+        expect(std::isfinite(mesh.wallNormals()[i - first].z),
+               "The bank at the edge of a pit has valid normals");
+    }
+    expect(open && deep, "No ground hangs over the shaft and the wall goes down below the lava");
+    expect(banked, "The ground is rounded towards the wall up to the edge of the pit");
+
+    // Level ground, because a slope that rises towards a wall can hold the ball there.
+    level.physics.terrain.relief = 0;
+    BoardSimulation board(level);
+    float nearest = -1;
+    for (int i = 0; i < 600 && !board.frame().fall; ++i)
+    {
+        board.step({{1, .1f}, 20});
+        nearest = std::max(nearest, board.frame().ball.position.y);
+    }
+    expectNear({{nearest, face - ballRadius, .01}}, "The ball rolls along the wall");
+    expect(board.frame().fall && board.frame().fall->intoLava, "The ball falls into the pit under the wall");
+}
+
 void wallShapeChecks()
 {
     // A block with an inward corner, much thicker than a partition.

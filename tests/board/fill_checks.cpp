@@ -44,7 +44,7 @@ void checkFootprints(const LevelLayout& layout)
         expect(inside && share > .5f && share < 1,
                "Columns take up a part of the drawn area and never leave it");
     }
-    const auto pit = lipFill()->footprint(layout.areas[pitIndex].contours.front());
+    const auto pit = shaftFill()->footprint(layout.areas[pitIndex].contours.front());
     expect(pit.size() == 1 && pit.front() == layout.areas[pitIndex].contours.front(),
            "An ordinary pit takes up the whole contour");
     expect(cellFill({.width = 6})->footprint(layout.areas[pitIndex].contours.front()).empty(),
@@ -233,7 +233,8 @@ void checkShading(const LevelDefinition& level)
         const auto p = mesh.vertices()[a], q = mesh.vertices()[b], r = mesh.vertices()[c];
         const bool column = std::ranges::any_of(level.layout.areas, [&](const BoardArea& area)
                                                 { return area.material == triangle.material; });
-        if (!column || triangle.material == BoardMaterial::Border || triangle.surface == BoardSurface::Lava ||
+        if (!column || triangle.material == BoardMaterial::Border ||
+            triangle.material == BoardMaterial::Hole || triangle.surface == BoardSurface::Lava ||
             glm::length(glm::cross(q - p, r - p)) < sliver)
             continue;
         for (const auto index : triangle.vertices)

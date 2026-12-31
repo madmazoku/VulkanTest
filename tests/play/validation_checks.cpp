@@ -252,13 +252,18 @@ void problemReportChecks()
                         l.layout.objects = {checkpoint({1, 0})};
                     }),
                 "Object 0 overlaps area 0", "The report names the object and the pit under it");
-    expectEqual(problem(
-                    [&](auto& l)
-                    {
-                        l.layout.areas = {circularPit({0, 0}, .6f), wallArea({{-1, .7f}, {1, .7f}})};
-                        l.layout.objects = {checkpoint({0, -2.5f})};
-                    }),
-                "Area 1 overlaps area 0", "The report names the wall and the pit under its foot");
+    const auto wallOverPit = [&](float y)
+    {
+        return problem(
+            [&](auto& l)
+            {
+                l.layout.areas = {circularPit({0, 0}, .6f), wallArea({{-1, y}, {1, y}})};
+                l.layout.objects = {checkpoint({0, -2.5f})};
+            });
+    };
+    expectEqual(wallOverPit(.7f), "", "A wall can stand right at the edge of a pit");
+    expectEqual(wallOverPit(.3f), "Area 0 is too narrow for the ball beside area 1",
+                "The ball would get stuck between the wall and the pit");
 }
 
 void startClampChecks()

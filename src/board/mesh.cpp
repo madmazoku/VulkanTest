@@ -57,7 +57,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     // The walls stand on the finished floor. Find it by its own grid, because the triangles under
     // the walls are removed afterwards.
     TriangleGrid floorGrid(layout.halfSize + boardWallThickness);
-    FloorHeight wallFoot;
+    GroundHeight wallFoot;
     const auto ground = groundHeight(layout, terrain, seats);
     if (!seats.empty() || terrain_.relief > 0)
     {
@@ -67,7 +67,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
         highestWallFloor_ = -std::numeric_limits<float>::infinity();
         wallFoot = [&](glm::vec2 p)
         {
-            const float height = heightOfFloor(floorGrid, vertices_, triangles_, p).value_or(0.f);
+            const float height = heightOfFloor(floorGrid, vertices_, triangles_, p).value_or(ground(p));
             highestWallFloor_ = std::max(highestWallFloor_, height);
             return height;
         };

@@ -139,14 +139,6 @@ void validateFillHeights(const LevelLayout& level, const TerrainSettings& terrai
     }
 }
 
-glm::vec2 nearestPoint(glm::vec2 p, const Segment2& side)
-{
-    const auto delta = side.b - side.a;
-    const float length2 = glm::dot(delta, delta);
-    return length2 > 0 ? side.a + std::clamp(glm::dot(p - side.a, delta) / length2, 0.f, 1.f) * delta
-                       : side.a;
-}
-
 // Pushes a disc away from the side it overlaps most, a few times.
 bool slidesFree(std::span<const glm::vec2> outline, glm::vec2 p, float radius, float tolerance)
 {
@@ -155,13 +147,7 @@ bool slidesFree(std::span<const glm::vec2> outline, glm::vec2 p, float radius, f
     {
         if (!contourContains(outline, p))
             return false;
-        auto nearest = outline.front();
-        for (std::size_t j = 0; j < outline.size(); ++j)
-        {
-            const auto q = nearestPoint(p, {outline[j], outline[(j + 1) % outline.size()]});
-            if (glm::distance(p, q) < glm::distance(p, nearest))
-                nearest = q;
-        }
+        const auto nearest = nearestOnContour(outline, p);
         const float distance = glm::distance(p, nearest);
         if (distance >= radius - tolerance)
             return true;
@@ -194,9 +180,61 @@ bool ballFits(const Pit& pit)
     return true;
 }
 
+// The same for a ball between the walls that stand over a pit and what is left of its shaft. A wall meets
+// the edge at a sharp corner, which the ball leaves in many small steps.
+bool slidesFreeOfWalls(const Pit& pit, std::span<const AreaOutline> walls, glm::vec2 p)
+{
+    constexpr int pushes = 64;
+    constexpr float tolerance = .0001f;
+    for (int i = 0; i <= pushes; ++i)
+    {
+        float overlap = tolerance;
+        glm::vec2 push(0);
+        const auto keep = [&](const AreaOutline& outline, float distance, bool within)
+        {
+            const auto nearest = nearestOnContour(outline.outline, p);
+            const float away = glm::distance(p, nearest);
+            const bool right = outline.contains(p) == within; // The side where the ball belongs.
+            const float missing = distance + (right ? -away : away);
+            if (missing <= overlap || away <= 0)
+                return;
+            overlap = missing;
+            push = missing / away * (right ? p - nearest : nearest - p);
+        };
+        keep(pit, throatInset + ballRadius, true);
+        for (const auto& wall : walls)
+            keep(wall, ballRadius, false);
+        if (push == glm::vec2(0))
+            return true;
+        p += push;
+    }
+    return false;
+}
+
+bool ballFitsBeside(const AreaOutline& wall, const Pit& pit, std::span<const AreaOutline> walls)
+{
+    constexpr float spacing = .3f; // Between the tested points of a long side.
+    for (std::size_t i = 0; i < wall.outline.size(); ++i)
+    {
+        const auto a = wall.outline[i], b = wall.outline[(i + 1) % wall.outline.size()];
+        const int count = std::max(1, int(std::ceil(glm::distance(a, b) / spacing)));
+        for (int k = 0; k < count; ++k)
+        {
+            const auto p = glm::mix(a, b, (float(k) + .5f) / float(count));
+            const bool overShaft =
+                pit.contains(p) && glm::distance(p, nearestOnContour(pit.outline, p)) > throatInset;
+            if (overShaft && !slidesFreeOfWalls(pit, walls, p - ballRadius * inwardNormal(a, b)))
+                return false;
+        }
+    }
+    return true;
+}
+
 void validatePits(const LevelLayout& level, std::span<const Pit> pits)
 {
     const auto open = openHalfSize(level);
+    auto walls = outlinesOf(level, SurfaceLevel::Wall);
+    std::erase_if(walls, [](const AreaOutline& wall) { return wall.fill != nullptr; });
     for (std::size_t i = 0; i < pits.size(); ++i)
     {
         const auto& pit = pits[i];
@@ -205,11 +243,14 @@ void validatePits(const LevelLayout& level, std::span<const Pit> pits)
         require(glm::all(glm::lessThan(glm::max(-pit.low, pit.high), open)),
                 name + " does not fit inside the frame");
         require(ballFits(pit), name + " is too narrow for the ball");
+        for (const auto& wall : walls)
+            require(!pit.closerThan(1.e-5f, wall) || ballFitsBeside(wall, pit, walls),
+                    name + numbered(" is too narrow for the ball beside area", wall.area));
     }
 }
 
-// A fill cuts the floor, so nothing else may stand there. Solid walls may overlap each other and
-// need room for their rounded foot beside everything else.
+// A fill cuts the floor, so nothing else may stand there. Solid walls may overlap each other and the
+// pits, and need room for their rounded foot beside everything else.
 void validateOpenings(const LevelLayout& level)
 {
     constexpr float seam = 1.e-5f;
@@ -224,7 +265,8 @@ void validateOpenings(const LevelLayout& level)
                         glm::all(glm::lessThan(glm::max(-outline.low, outline.high), openHalfSize(level))),
                     name + " does not fit inside the frame");
             for (const auto& other : placed)
-                if (outline.fill || other.fill)
+                if (outline.fill ||
+                    (other.fill && materialIn(level.materials, other.material).level != SurfaceLevel::Pit))
                     require(!outline.closerThan(outline.fill && other.fill ? seam : wallFillet, other),
                             name + numbered(" overlaps area", other.area));
             placed.push_back(outline);

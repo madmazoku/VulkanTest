@@ -1,4 +1,5 @@
 #include "board/area_mesh.h"
+#include "board/fillet.h"
 #include <glm/common.hpp>
 #include <utility>
 
@@ -68,6 +69,8 @@ std::vector<float> buildFills(std::vector<glm::vec3>& vertices, std::vector<Boar
             place.rim.push_back(vertices[index]);
             smooth.indices.emplace(vertices[index], index);
         }
+        if (area.outline.fill->roundsEdge())
+            place.rim = buildLip(smooth, {sideSurface(surfaceLevel), material}, place);
         auto surface = area.outline.fill->surface(place);
         highest.push_back(surface.highest);
         for (std::size_t side = 0; side + 1 < place.corners.size(); ++side)

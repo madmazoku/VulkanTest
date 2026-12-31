@@ -1,4 +1,5 @@
 #include "board/wall_mesh.h"
+#include "board/fillet.h"
 #include "board/wall_footprint.h"
 #include <algorithm>
 #include <array>
@@ -19,29 +20,11 @@ namespace
 constexpr glm::vec4 up{0, 0, 1, 0};
 constexpr float frameBottom = -.8f;
 
-// A circular fillet as tall as the ball acts as a launch ramp.
-// Keep the full width but bring the upright face below the ball's centre.
-constexpr float footRise = .10f;
-constexpr float footSink = .003f; // Hides the seam between the fillet and the floor.
-
-struct ProfileVertex
-{
-    glm::vec3 p;
-    glm::vec4 normal; // Ideal profile normal, plus the weight of the floor tangent.
-};
-
 // A vertical section of a wall: the fillet from the floor to the upright face, then the rounded crown.
-constexpr int footSteps = 5, crownSteps = 4;
+constexpr int footSteps = bankSteps, crownSteps = 4;
 constexpr int crownStart = footSteps + 1;
 constexpr int profileEnd = crownStart + crownSteps;
-using Profile = std::array<ProfileVertex, profileEnd + 1>;
-
-// Sine and cosine of a step of a quarter turn. The last step is exact.
-glm::vec2 quarterTurn(int step, int steps)
-{
-    const float angle = glm::half_pi<float>() * step / steps;
-    return step == steps ? glm::vec2(1, 0) : glm::vec2(std::sin(angle), std::cos(angle));
-}
+using Profile = std::array<BankPoint, profileEnd + 1>;
 
 float cross(glm::vec2 u, glm::vec2 v)
 {
@@ -91,9 +74,9 @@ std::optional<Crossing> crossingOf(const Segment2& first, const Segment2& second
 class WallBuilder
 {
   public:
-    WallBuilder(const LevelLayout& level, MeshBuilder mesh, const FloorHeight& floorHeight)
+    WallBuilder(const LevelLayout& level, MeshBuilder mesh, const GroundHeight& floorHeight)
         : mesh_(std::move(mesh)), firstVertex_(mesh_.vertices.size()), halfSize_(level.halfSize),
-          frameMaterial_(level.frameMaterial), height_(level.wallHeight), floorHeight_(floorHeight)
+          frameMaterial_(level.frameMaterial), height_(level.wallHeight), bank_(level, floorHeight)
     {
     }
 
@@ -121,17 +104,25 @@ class WallBuilder
   private:
     void addSides(const WallContour& contour, BoardMaterial material)
     {
-        const auto profiles = makeProfiles(contour);
+        const auto edges = makeEdges(contour);
+        const auto profiles = makeProfiles(contour, edges);
         for (std::size_t i = 0; i < profiles.size(); ++i)
         {
             const auto& a = profiles[i];
-            const auto& b = profiles[(i + 1) % profiles.size()];
+            const auto next = (i + 1) % profiles.size();
+            const auto& b = profiles[next];
             faces_.back().push_back({a[footSteps].p, b[footSteps].p});
             const int skirt = contour.exterior ? footSteps : 1;
             result_.buried.back().push_back({a[skirt].p, b[skirt].p});
             const SurfaceStyle style{surfaceAt(.5f * glm::vec2(a[profileEnd].p + b[profileEnd].p), material),
                                      material};
-            for (int j = contour.exterior ? footSteps : 0; j < profileEnd - 1; ++j)
+            const bool overPit = !contour.exterior && bank_.nearPit(faces_.back().back());
+            if (overPit)
+            {
+                addBank(style, bank_.sectionsBetween(edges[i], edges[next]));
+                addDeepFace(style, a[crownStart], b[crownStart]);
+            }
+            for (int j = overPit ? crownStart : contour.exterior ? footSteps : 0; j < profileEnd - 1; ++j)
             {
                 triangle(style, a[j], b[j], b[j + 1]);
                 triangle(style, a[j], b[j + 1], a[j + 1]);
@@ -140,7 +131,35 @@ class WallBuilder
         }
     }
 
-    void triangle(SurfaceStyle style, const ProfileVertex& a, const ProfileVertex& b, const ProfileVertex& c)
+    // The ground beside a face, and the upright cut where it ends above a pit.
+    void addBank(SurfaceStyle style, const std::vector<BankSection>& sections)
+    {
+        for (std::size_t i = 1; i < sections.size(); ++i)
+        {
+            const auto &a = sections[i - 1], &b = sections[i];
+            triangle(style, a.cut, b.cut, b.points[0]);
+            triangle(style, a.cut, b.points[0], a.points[0]);
+            for (int j = 0; j < bankSteps; ++j)
+            {
+                triangle(style, a.points[j], b.points[j], b.points[j + 1]);
+                triangle(style, a.points[j], b.points[j + 1], a.points[j + 1]);
+            }
+        }
+    }
+
+    // Behind the bank and through the pit, down to the end of the shaft.
+    void addDeepFace(SurfaceStyle style, const BankPoint& a, const BankPoint& b)
+    {
+        const auto below = [](BankPoint point)
+        {
+            point.p.z = -shaftDepth;
+            return point;
+        };
+        triangle(style, below(a), below(b), b);
+        triangle(style, below(a), b, a);
+    }
+
+    void triangle(SurfaceStyle style, const BankPoint& a, const BankPoint& b, const BankPoint& c)
     {
         const auto old = mesh_.triangles.size();
         mesh_.triangle(style, a.p, b.p, c.p);
@@ -163,11 +182,11 @@ class WallBuilder
                                                                : BoardSurface::Frame;
     }
 
-    // One profile per station of the contour.
-    std::vector<Profile> makeProfiles(const WallContour& contour) const
+    // One for every station of the contour.
+    std::vector<WallEdge> makeEdges(const WallContour& contour) const
     {
         const auto& stations = contour.stations;
-        std::vector<Profile> profiles(stations.size());
+        std::vector<WallEdge> edges;
         for (std::size_t i = 0; i < stations.size(); ++i)
         {
             const auto& p = contour.points[stations[i]];
@@ -176,42 +195,35 @@ class WallBuilder
             constexpr float fullReach = wallFillet + wallCrownRadius;
             const float scale =
                 std::min({1.f, reachLimit(p, before) / fullReach, reachLimit(p, after) / fullReach});
+            edges.push_back({p.position, scale * p.normal});
+        }
+        return edges;
+    }
+
+    std::vector<Profile> makeProfiles(const WallContour& contour, std::span<const WallEdge> edges) const
+    {
+        std::vector<Profile> profiles(edges.size());
+        for (std::size_t i = 0; i < edges.size(); ++i)
+        {
+            const auto normal = contour.points[contour.stations[i]].normal;
             if (contour.exterior)
-                profiles[i][footSteps] = {{p.position + wallCrownRadius * p.normal, frameBottom},
-                                          {p.normal, 0, 0}};
+                profiles[i][footSteps] = {{edges[i].crown + wallCrownRadius * normal, frameBottom},
+                                          {normal, 0, 0}};
             else
-                shapeFoot(profiles[i], p, scale);
-            shapeCrown(profiles[i], p, scale);
+                std::ranges::copy(bank_.section(edges[i]).points, profiles[i].begin());
+            shapeCrown(profiles[i], edges[i], normal);
         }
         return profiles;
     }
 
-    void shapeFoot(Profile& profile, const WallPoint& p, float scale) const
-    {
-        for (int j = 0; j <= footSteps; ++j)
-        {
-            const auto turn = quarterTurn(j, footSteps);
-            const float s = turn.x, c = turn.y;
-            auto xy = p.position + scale * (wallCrownRadius + (1 - s) * wallFillet) * p.normal;
-            // Keep straight runs exactly on the analytic visibility boundary.
-            for (int axis = 0; axis < 2; ++axis)
-                if (std::abs(std::abs(xy[axis]) - halfSize_[axis]) < .00001f)
-                    xy[axis] = std::copysign(halfSize_[axis], xy[axis]);
-            const float z = floorHeight_ ? floorHeight_(glm::clamp(xy, -halfSize_, halfSize_)) : 0.f;
-            const auto n = glm::normalize(glm::vec2(footRise * s, wallFillet * c));
-            profile[j] = {{xy, z + (1 - c) * footRise - (j == 0 ? footSink : 0.f)},
-                          {n.x * p.normal, n.y, n.y}};
-        }
-    }
-
-    void shapeCrown(Profile& profile, const WallPoint& p, float scale) const
+    void shapeCrown(Profile& profile, const WallEdge& edge, glm::vec2 normal) const
     {
         for (int j = 0; j <= crownSteps; ++j)
         {
             const auto turn = quarterTurn(j, crownSteps);
             const float s = turn.x, c = turn.y;
-            const auto xy = p.position + scale * wallCrownRadius * c * p.normal;
-            profile[crownStart + j] = {{xy, height_ - wallCrownRadius * (1 - s)}, {c * p.normal, s, 0}};
+            const auto xy = edge.crown + wallCrownRadius * c * edge.offset;
+            profile[crownStart + j] = {{xy, height_ - wallCrownRadius * (1 - s)}, {c * normal, s, 0}};
         }
     }
 
@@ -266,14 +278,14 @@ class WallBuilder
     }
 
     // Stitches the last narrow band to every original crown edge. No T-junctions reach physics.
-    void stitchCrown(const WallContour& contour, std::size_t station, SurfaceStyle style,
-                     const ProfileVertex& a, const ProfileVertex& b)
+    void stitchCrown(const WallContour& contour, std::size_t station, SurfaceStyle style, const BankPoint& a,
+                     const BankPoint& b)
     {
         const auto& stations = contour.stations;
         const auto first = stations[station];
         const auto end = station + 1 < stations.size() ? stations[station + 1] : contour.points.size();
         const auto mid = (first + end) / 2;
-        const auto top = [&](std::size_t n) -> ProfileVertex
+        const auto top = [&](std::size_t n) -> BankPoint
         { return {{contour.points[n % contour.points.size()].position, height_}, up}; };
         triangle(style, a, b, top(mid));
         for (auto n = first; n < end; ++n)
@@ -285,7 +297,7 @@ class WallBuilder
     glm::vec2 halfSize_;
     BoardMaterial frameMaterial_;
     float height_;
-    const FloorHeight& floorHeight_;
+    WallBank bank_;
     WallMesh result_;
     std::vector<std::vector<Segment2>> faces_; // Closed loops along the upright faces of each body.
 };
@@ -293,7 +305,7 @@ class WallBuilder
 
 WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
                     std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
-                    const FloorHeight& floorHeight)
+                    const GroundHeight& floorHeight)
 {
     MeshBuilder mesh{.vertices = vertices, .triangles = triangles, .indices = {}, .owner = {BoardPart::Wall}};
     WallBuilder builder(level, std::move(mesh), floorHeight);

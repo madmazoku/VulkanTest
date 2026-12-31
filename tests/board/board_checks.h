@@ -49,5 +49,6 @@ void localReliefChecks();
 void innerWallChecks();
 void wallProfileChecks();
 void wallJointChecks();
+void wallOverPitChecks();
 void wallShapeChecks();
 } // namespace vt::checks

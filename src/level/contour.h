@@ -15,6 +15,7 @@ std::vector<glm::vec2> circleContour(glm::vec2 center, float radius, std::span<c
 
 // Any simple shape, convex or not.
 bool contourContains(std::span<const glm::vec2> contour, glm::vec2 point);
+glm::vec2 nearestOnContour(std::span<const glm::vec2> contour, glm::vec2 point);
 
 // Negative for a clockwise contour.
 float contourArea(std::span<const glm::vec2> contour);

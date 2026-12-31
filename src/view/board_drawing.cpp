@@ -92,18 +92,21 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     appendLavaGlow(vertices, mesh->pits());
     glow.count = static_cast<std::uint32_t>(vertices.size()) - total;
 
-    // There is no floor at the center. Average the rim once when the terrain changes.
+    // There is no floor at the center. Average the open rim once when the terrain changes.
     for (const auto& pit : mesh->pits())
     {
         const auto& outline = pit.outline;
         float height = 0;
+        int count = 0;
         for (std::size_t i = 0; i < outline.size(); ++i)
         {
             constexpr float outside = .002f;
             const auto a = outline[i], b = outline[(i + 1) % outline.size()];
-            height += mesh->floorHeight(.5f * (a + b) - outside * inwardNormal(a, b));
+            const auto floor = mesh->floorHeightAt(.5f * (a + b) - outside * inwardNormal(a, b));
+            height += floor.value_or(0.f);
+            count += floor.has_value();
         }
-        heatSources.push_back({glm::vec3(pit.center, height / float(outline.size())), pit.radius});
+        heatSources.push_back({glm::vec3(pit.center, height / float(std::max(count, 1))), pit.radius});
     }
 }
 

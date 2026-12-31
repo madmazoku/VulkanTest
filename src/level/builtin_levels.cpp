@@ -85,6 +85,7 @@ LevelDefinition makeColumnLevel()
         circleArea({3.4f, 4}, 2.1f, stones),
         wallArea({{-5, -6}, {-1, -6}}), // An ordinary wall to compare with.
         circleArea({3.4f, -3.2f}, 2.2f, steps),
+        circularPit({-3, -7.25f}, 1.4f), // Partly under the ordinary wall.
     };
     return level;
 }
