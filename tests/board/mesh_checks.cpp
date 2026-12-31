@@ -119,18 +119,21 @@ void meshChecks()
     }
 
     level.layout.areas.back() = circleArea({0, 0}, .9f, BoardMaterial::Gravel);
-    level.layout.areas.push_back(circleArea({.6f, 0}, .10f, BoardMaterial::Border));
+    level.layout.areas.push_back(circleArea({.6f, 0}, .10f, BoardMaterial::Cup));
     BoardSimulation board(level);
     const auto surface = board.mesh();
-    expect(surface->materialAt(BoardSurface::Floor, {0, -.25f, 0}) == BoardMaterial::Gravel &&
-               surface->materialAt(BoardSurface::Floor, {0, .25f, 0}) == BoardMaterial::Gravel &&
-               surface->materialAt(BoardSurface::Floor, {0, 1, 0}) == BoardMaterial::Lawn &&
-               surface->materialAt(BoardSurface::Floor, {.6f, 0, 0}) == BoardMaterial::Border,
+    expect(surface->floorMaterialAt({0, -.25f, 0}) == BoardMaterial::Gravel &&
+               surface->floorMaterialAt({0, .25f, 0}) == BoardMaterial::Gravel &&
+               surface->floorMaterialAt({0, 1, 0}) == BoardMaterial::Lawn &&
+               surface->floorMaterialAt({.6f, 0, 0}) == BoardMaterial::Cup,
            "Circle coverage crosses floor triangle edges and later areas override earlier ones");
-    expect(surface->materialAt(BoardSurface::Frame, {0, -.25f, 1}) == BoardMaterial::Border &&
-               surface->materialAt(BoardSurface::InnerWall, {0, -.25f, 1}) == BoardMaterial::Border &&
-               surface->materialAt(BoardSurface::Hole, {0, -.25f, -1}) == BoardMaterial::Hole,
-           "Floor patches do not change the material of walls and shafts");
+    bool solid = true;
+    for (const auto& triangle : surface->triangles())
+        if (triangle.surface == BoardSurface::Hole || triangle.surface == BoardSurface::Lava)
+            solid &= triangle.material == BoardMaterial::Hole;
+        else if (triangle.surface != BoardSurface::Floor)
+            solid &= triangle.material == BoardMaterial::Border;
+    expect(solid, "Floor patches do not change the material of walls and shafts");
     board.restartWithPhysics(level.physics);
     expect(board.mesh() == surface, "Replay retains the same CPU and renderer geometry");
     level.layout.areas[0] = circularPit({0, -4.5f}, 1.01f);

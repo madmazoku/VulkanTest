@@ -95,13 +95,11 @@ class BoardMesh
         return layout_.floorPatternSeed;
     }
 
-    // The layout default for solids; the actual face can specify another material.
-    // Floor material comes from the shared map and carved objects.
-    BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
+    // The floor takes its material from the shared map and the objects, everything else from its triangles.
+    BoardMaterial floorMaterialAt(glm::vec3 position) const;
     BoardMaterial materialAt(const BoardMeshTriangle& triangle, glm::vec3 position) const
     {
-        return triangle.surface == BoardSurface::Floor ? materialAt(triangle.surface, position)
-                                                       : triangle.material;
+        return triangle.surface == BoardSurface::Floor ? floorMaterialAt(position) : triangle.material;
     }
     const SurfaceMaterial& properties(BoardMaterial material) const
     {

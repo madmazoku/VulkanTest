@@ -14,9 +14,9 @@ std::uint32_t MeshBuilder::index(glm::vec3 position)
     return entry->second;
 }
 
-void MeshBuilder::triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c)
+void MeshBuilder::floorTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 c)
 {
-    triangle({surface, materials.forSurface(surface)}, a, b, c);
+    triangle({BoardSurface::Floor, BoardMaterial::Lawn}, a, b, c);
 }
 
 void MeshBuilder::triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c)
@@ -28,9 +28,9 @@ void MeshBuilder::triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::ve
             {{index(a), index(b), index(c)}, cross / area, style.surface, owner, style.material});
 }
 
-void MeshBuilder::quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
+void MeshBuilder::floorQuad(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
 {
-    quad({surface, materials.forSurface(surface)}, a, b, c, d);
+    quad({BoardSurface::Floor, BoardMaterial::Lawn}, a, b, c, d);
 }
 
 void MeshBuilder::quad(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)

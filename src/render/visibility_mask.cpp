@@ -53,10 +53,10 @@ void VisibilityMask::createPipelines(VkDevice device, PipelineBuilder& pipelines
 void VisibilityMask::setMesh(const GraphicsDevice& gpu, const BoardMesh& mesh)
 {
     ready_ = false;
-    constexpr float limit = 2 * MazeLayout::halfWidth + MazeLayout::fillet;
+    constexpr float limit = 2 * partitionHalfWidth + wallFillet;
     // The clamp-to-edge sampler carries the inner face's visibility across the entire
     // frame without increasing the reveal distance behind interior partitions.
-    mapping_ = {.5f / mesh.halfSize(), MazeLayout::halfWidth, limit};
+    mapping_ = {.5f / mesh.halfSize(), partitionHalfWidth, limit};
     // At most two angular events per edge, each with a near and a far vertex.
     const VkDeviceSize bytes = (4ull * (mesh.wallOutline().size() + 4) + 1) * sizeof(glm::vec2);
     if (bytes <= vertices_.size())

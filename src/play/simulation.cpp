@@ -137,7 +137,7 @@ void BoardSimulation::spawnBall(glm::vec3 position)
     frame_.ball.position = position;
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = position.z;
-    const auto material = mesh_->materialAt(BoardSurface::Floor, position);
+    const auto material = mesh_->floorMaterialAt(position);
     frame_.floorContact = FloorContact{material, 0, glm::vec2(position)};
     updateTrail(frame_.floorContact);
     refreshOccupancy();

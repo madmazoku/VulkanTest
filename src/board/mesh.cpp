@@ -49,11 +49,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
 {
     altars_ = objectsOf<Altar>(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
-    MeshBuilder floor{.vertices = vertices_,
-                      .triangles = triangles_,
-                      .indices = {},
-                      .owner = {},
-                      .materials = layout.solidMaterials};
+    MeshBuilder floor{.vertices = vertices_, .triangles = triangles_, .indices = {}, .owner = {}};
     buildFloor(floor, layout, terrain, pits_, seats);
 
     // The walls stand on the finished floor. Find it by its own grid, because the triangles under
@@ -112,7 +108,7 @@ float BoardMesh::floorHeight(glm::vec2 p) const
 
 std::optional<glm::vec3> BoardMesh::respawnPosition(glm::vec2 p) const
 {
-    const auto playable = layout_.halfSize - MazeLayout::fillet;
+    const auto playable = layout_.halfSize - wallFillet;
     if (!glm::all(glm::lessThan(glm::abs(p) + ballRadius, playable)))
         return {};
     for (const auto& pit : pits_)
@@ -140,10 +136,8 @@ glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals
     return glm::normalize((1 - u - v) * normals[i] + u * normals[j] + v * normals[k]);
 }
 
-BoardMaterial BoardMesh::materialAt(BoardSurface surface, glm::vec3 position) const
+BoardMaterial BoardMesh::floorMaterialAt(glm::vec3 position) const
 {
-    if (surface != BoardSurface::Floor)
-        return layout_.solidMaterials.forSurface(surface);
     const glm::vec2 point(position);
     // Objects hide the ground. floor_paint.glsl draws the same priority.
     for (const auto* altar : altars_)

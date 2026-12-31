@@ -4,6 +4,7 @@
 #include "view/board_drawing.h"
 #include "view_checks.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <memory>
@@ -34,17 +35,35 @@ void boardVisualChecks()
                 smooth |= glm::distance(normals[index], tri.normal) > .05f;
             }
     expect(unit && smooth, "Curved floor lighting uses shared unit normals independent of collision faces");
-    level.layout.solidMaterials.frame = BoardMaterial::Stone;
-    level.layout.solidMaterials.crown = BoardMaterial::Gravel;
+    // Two walls and the frame, each of its own material.
+    std::vector<BoardMaterial> added;
+    for (int i = 0; i < 2; ++i)
+    {
+        added.push_back(static_cast<BoardMaterial>(level.layout.materials.size()));
+        level.layout.materials.push_back(materialIn(level.layout.materials, BoardMaterial::Border));
+    }
+    level.layout.frameMaterial = added[0];
+    level.layout.areas.push_back(wallArea({{-6, -8}, {-6, -6}}));
+    level.layout.areas.push_back(wallArea({{6, -8}, {6, -6}}, added[1]));
     const BoardDrawing painted(std::make_shared<BoardMesh>(level));
+    bool ownMaterials = true;
+    std::array<int, 3> topBatches{};
     for (const auto& batch : painted.batches)
     {
         if (batch.surface == BoardSurface::Frame)
-            expectEqual(batch.material, BoardMaterial::Stone,
-                        "The frame keeps its chosen material in the draw batch");
-        if (batch.surface == BoardSurface::WallTop)
-            expectEqual(batch.material, BoardMaterial::Gravel, "The crown has an independent draw material");
+            ownMaterials &= batch.material == added[0];
+        if (batch.surface == BoardSurface::InnerWall || batch.surface == BoardSurface::WallTop)
+            for (std::uint32_t i = 0; i < batch.range.count; ++i)
+            {
+                const auto p = painted.vertices[batch.range.first + i].position;
+                const bool inside = std::abs(p.x) < 7 && std::abs(p.y) < 9;
+                const auto expected = !inside ? added[0] : p.x < 0 ? BoardMaterial::Border : added[1];
+                ownMaterials &= batch.material == expected;
+                ++topBatches[!inside ? 0 : p.x < 0 ? 1 : 2];
+            }
     }
+    expect(ownMaterials && std::ranges::all_of(topBatches, [](int count) { return count > 0; }),
+           "The frame and every wall are drawn with materials of their own");
     bool apart = true, split[2]{};
     for (const auto& batch : painted.batches)
     {
@@ -62,7 +81,7 @@ void boardVisualChecks()
     expect(apart && split[0] && split[1], "Triangles drawn without the altars stay outside their pictures");
     for (const auto& triangle : painted.mesh->triangles())
         if (triangle.surface == BoardSurface::Frame)
-            expectEqual(painted.mesh->materialAt(triangle, {}), BoardMaterial::Stone,
+            expectEqual(painted.mesh->materialAt(triangle, {}), added[0],
                         "The physical face and its draw batch share the material");
     std::vector<BoardVertex> glow;
     appendLavaGlow(glow, {});

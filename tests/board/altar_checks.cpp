@@ -73,7 +73,7 @@ void checkAltarMaterials(const BoardMesh& mesh, const BoardObjects& objects)
                 foundArrow = true;
                 expectNear({{mesh.floorHeight(point), platformHeight, .0001}},
                            "All arrow stones lie on the level inner mesh");
-                expectEqual(mesh.materialAt(BoardSurface::Floor, {point, 0}), BoardMaterial::Stone,
+                expectEqual(mesh.floorMaterialAt({point, 0}), BoardMaterial::Stone,
                             "Arrow stones override the terrain material");
             }
             expect(foundArrow, "Each of the four directions has its own arrow");
@@ -88,8 +88,7 @@ void checkAltarMaterials(const BoardMesh& mesh, const BoardObjects& objects)
             expectNear({{mesh.floorHeight(gap), platformHeight, .0001}},
                        "The ground between arrows belongs to the inner mesh");
             expect(!object->materialAt(gap) && !object->materialAt(apron) &&
-                       mesh.materialAt(BoardSurface::Floor, {gap, 0}) == ground &&
-                       mesh.materialAt(BoardSurface::Floor, {apron, 0}) == ground,
+                       mesh.floorMaterialAt({gap, 0}) == ground && mesh.floorMaterialAt({apron, 0}) == ground,
                    "The platform gaps and apron preserve the original lawn or gravel");
         }
     }

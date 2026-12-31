@@ -1,12 +1,14 @@
 #include "board/wall_footprint.h"
 #include "board/terrain_relief.h"
+#include "level/area_outline.h"
 #include "level/board_error.h"
-#include "level/level_definition.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/vector_relational.hpp>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -14,52 +16,63 @@ namespace vt
 {
 namespace
 {
-// Only nearby axes contribute to the narrow band containing the crown contour.
+// Signed distance from the frame and the walls, negative inside, and moved inwards by the crown radius.
+// Only nearby sides contribute to the narrow band containing the crown contour.
 class CrownField
 {
-    static constexpr float partitionSearchDistance = .55f;
+    static constexpr float searchDistance = .37f;
     static constexpr float filterRadius = .055f;
-    static constexpr float binReach = partitionSearchDistance + filterRadius;
+    static constexpr float binReach = searchDistance + filterRadius;
+    static constexpr float anchorage = .18f; // How far a wall runs into the solid frame before it ends there.
 
-    struct Axis
+    struct Side
     {
         glm::vec2 start, delta;
         float inverseLength2;
+        glm::vec2 outward;
+    };
+    struct NearbyWall
+    {
+        const AreaOutline* wall;
+        std::vector<Side> sides;
     };
 
   public:
     CrownField(const LevelLayout& level, glm::vec2 origin, glm::vec2 extent)
-        : origin_(origin), halfSize_(level.halfSize), size_(glm::ivec2(glm::ceil(extent)) + 1),
-          bins_(size_.x * size_.y)
+        : walls_(outlinesOf(level, SurfaceLevel::Wall)), frameMaterial_(level.frameMaterial), origin_(origin),
+          halfSize_(level.halfSize), size_(glm::ivec2(glm::ceil(extent)) + 1), bins_(size_.x * size_.y)
     {
-        if (!level.maze)
-            return;
-        for (const auto& source : level.maze->axes)
+        for (const auto& wall : walls_)
         {
-            // Terminate even a crossing partition inside the solid frame.
-            const auto clipped = clipSegment(source, halfSize_);
-            if (!clipped)
-                continue;
-            const auto& segment = *clipped;
-            const auto lo = cell(glm::min(segment.a, segment.b) - binReach);
-            const auto hi = cell(glm::max(segment.a, segment.b) + binReach);
-            const auto d = segment.b - segment.a;
-            const float length2 = glm::dot(d, d);
-            Axis axis{segment.a, d, length2 > 0 ? 1.f / length2 : 0.f};
+            const auto lo = cell(wall.low - binReach), hi = cell(wall.high + binReach);
             for (int y = lo.y; y <= hi.y; ++y)
                 for (int x = lo.x; x <= hi.x; ++x)
-                    bins_[y * size_.x + x].push_back(axis);
+                {
+                    const auto corner = origin_ + glm::vec2(x, y);
+                    auto sides = sidesNear(wall, corner - binReach, corner + 1.f + binReach);
+                    if (!sides.empty() || wall.contains(corner + .5f))
+                        bins_[y * size_.x + x].push_back({&wall, std::move(sides)});
+                }
         }
     }
 
     float operator()(glm::vec2 p) const
     {
-        return filtered(p, false).distance - (MazeLayout::halfWidth - MazeLayout::crownRadius);
+        return filtered(p, false).distance + wallCrownRadius;
     }
     glm::vec2 normal(glm::vec2 p) const
     {
         const auto g = filtered(p, true).gradient;
         return glm::dot(g, g) > 1.e-12f ? glm::normalize(g) : glm::vec2{1, 0};
+    }
+    // The material on top of this place and on the side of the wall below it.
+    BoardMaterial materialAt(glm::vec2 p) const
+    {
+        const auto offset = glm::abs(p) - halfSize_;
+        if (std::max(offset.x, offset.y) >= -wallCrownRadius)
+            return frameMaterial_;
+        const auto* wall = nearestWall(p, wallsNear(p)).wall;
+        return wall ? wall->material : frameMaterial_;
     }
 
   private:
@@ -68,42 +81,75 @@ class CrownField
         float distance;
         glm::vec2 gradient;
     };
-
-    static FieldSample nearestPartition(glm::vec2 q, std::span<const Axis> axes)
+    struct WallSample
     {
-        glm::vec2 nearest{partitionSearchDistance, 0};
-        float best = partitionSearchDistance * partitionSearchDistance;
-        for (const auto& axis : axes)
+        FieldSample field{searchDistance, {1, 0}};
+        const AreaOutline* wall = nullptr;
+    };
+
+    static std::vector<Side> sidesNear(const AreaOutline& wall, glm::vec2 low, glm::vec2 high)
+    {
+        std::vector<Side> sides;
+        for (std::size_t i = 0; i < wall.outline.size(); ++i)
         {
-            const auto r = q - axis.start;
-            const auto delta =
-                r - axis.delta * std::clamp(glm::dot(r, axis.delta) * axis.inverseLength2, 0.f, 1.f);
+            const auto a = wall.outline[i], b = wall.outline[(i + 1) % wall.outline.size()];
+            if (a == b || glm::any(glm::lessThan(glm::max(a, b), low)) ||
+                glm::any(glm::greaterThan(glm::min(a, b), high)))
+                continue;
+            sides.push_back({a, b - a, 1.f / glm::dot(b - a, b - a), -inwardNormal(a, b)});
+        }
+        return sides;
+    }
+
+    static FieldSample signedDistance(const NearbyWall& nearby, glm::vec2 p)
+    {
+        glm::vec2 nearest{searchDistance, 0}, outward{1, 0};
+        float best = searchDistance * searchDistance;
+        bool besideSide = false; // Not beyond an end of it.
+        for (const auto& side : nearby.sides)
+        {
+            const auto r = p - side.start;
+            const float t = glm::dot(r, side.delta) * side.inverseLength2;
+            const auto delta = r - side.delta * std::clamp(t, 0.f, 1.f);
             const float square = glm::dot(delta, delta);
             if (square < best)
             {
                 best = square;
                 nearest = delta;
+                outward = side.outward;
+                besideSide = t >= 0 && t <= 1;
             }
         }
         const float distance = std::sqrt(best);
-        return {distance, distance > 1.e-8f ? nearest / distance : glm::vec2{0}};
+        const float sign = nearby.wall->contains(p) ? -1.f : 1.f;
+        if (!besideSide && distance > 1.e-6f)
+            outward = sign * nearest / distance;
+        return {sign * distance, outward};
     }
 
-    // Signed distance from the rounded inner rectangle. Its zero stays on the
+    // Later walls lie on top of earlier ones.
+    static WallSample nearestWall(glm::vec2 p, std::span<const NearbyWall> walls)
+    {
+        WallSample result;
+        for (const auto& nearby : walls)
+            if (const auto field = signedDistance(nearby, p); field.distance <= result.field.distance)
+                result = {field, nearby.wall};
+        return result;
+    }
+
+    // Signed distance from the rounded inner rectangle, positive outside. Its zero stays on the
     // original playing boundary. Offsetting it outwards gives a constant-width rim.
-    FieldSample frameField(glm::vec2 q, bool wantGradient) const
+    FieldSample rimField(glm::vec2 q, bool wantGradient) const
     {
         constexpr float corner = boardCornerRadius;
         const auto v = glm::abs(q) - (halfSize_ - corner);
         const auto outside = glm::max(v, glm::vec2(0));
         const float length = glm::length(outside);
-        const float edge = length + std::min(std::max(v.x, v.y), 0.f) - corner;
-        const float distance = MazeLayout::halfWidth + std::max(-edge, edge - boardWallThickness);
+        const float distance = length + std::min(std::max(v.x, v.y), 0.f) - corner;
         if (!wantGradient)
             return {distance, {}};
         const auto axis = v.x > v.y ? glm::vec2(1, 0) : glm::vec2(0, 1);
-        const auto outward = glm::sign(q) * (length > 0 ? outside / length : axis);
-        return {distance, edge > .5f * boardWallThickness ? outward : -outward};
+        return {distance, glm::sign(q) * (length > 0 ? outside / length : axis)};
     }
 
     // A smooth minimum rounds the two inside corners at each partition root.
@@ -116,40 +162,53 @@ class CrownField
                 glm::mix(frame.gradient, partition.gradient, h)};
     }
 
-    FieldSample sample(glm::vec2 q, std::span<const Axis> axes, bool wantGradient) const
+    FieldSample sample(glm::vec2 q, std::span<const NearbyWall> walls, bool wantGradient) const
     {
-        return smoothMin(frameField(q, wantGradient), nearestPartition(q, axes));
+        const auto rim = rimField(q, wantGradient);
+        const bool outerHalf = rim.distance > .5f * boardWallThickness;
+        const FieldSample frame{std::max(-rim.distance, rim.distance - boardWallThickness),
+                                outerHalf ? rim.gradient : -rim.gradient};
+        auto wall = nearestWall(q, walls).field;
+        // Terminate even a crossing wall inside the solid frame.
+        if (rim.distance - anchorage > wall.distance)
+            wall = {std::min(rim.distance - anchorage, searchDistance), rim.gradient};
+        return smoothMin(frame, wall);
     }
 
     // Average the distance and its analytic derivative over the same small symmetric kernel.
-    // This preserves the exact normals along straight sides and rounds the join between capsules.
+    // This preserves the exact normals along straight sides and rounds the join between walls.
     FieldSample filtered(glm::vec2 p, bool wantGradient) const
     {
-        const auto bin = cell(p);
-        const auto& axes = bins_[bin.y * size_.x + bin.x];
-        const auto center = sample(p, axes, wantGradient);
+        const auto walls = wallsNear(p);
+        const auto center = sample(p, walls, wantGradient);
         // The filter cannot change the sign outside this band. A normal still
         // needs the derivative of the exact same filtered field.
-        if (!wantGradient &&
-            std::abs(center.distance - (MazeLayout::halfWidth - MazeLayout::crownRadius)) > filterRadius)
+        if (!wantGradient && std::abs(center.distance + wallCrownRadius) > filterRadius)
             return center;
         constexpr glm::vec2 dx{filterRadius, 0}, dy{0, filterRadius};
         FieldSample result{4.f * center.distance, 4.f * center.gradient};
         for (const auto offset : {dx, -dx, dy, -dy})
         {
-            const auto neighbor = sample(p + offset, axes, wantGradient);
+            const auto neighbor = sample(p + offset, walls, wantGradient);
             result.distance += neighbor.distance;
             result.gradient += neighbor.gradient;
         }
         return {result.distance * .125f, result.gradient * .125f};
     }
+    std::span<const NearbyWall> wallsNear(glm::vec2 p) const
+    {
+        const auto bin = cell(p);
+        return bins_[bin.y * size_.x + bin.x];
+    }
     glm::ivec2 cell(glm::vec2 p) const
     {
         return glm::clamp(glm::ivec2(glm::floor(p - origin_)), glm::ivec2(0), size_ - 1);
     }
+    std::vector<AreaOutline> walls_;
+    BoardMaterial frameMaterial_;
     glm::vec2 origin_, halfSize_;
     glm::ivec2 size_;
-    std::vector<std::vector<Axis>> bins_;
+    std::vector<std::vector<NearbyWall>> bins_; // Squares of one metre.
 };
 
 void chooseStations(WallContour& contour, float maxSpan)
@@ -158,7 +217,7 @@ void chooseStations(WallContour& contour, float maxSpan)
     const auto n = points.size();
     auto point = [&](std::size_t i) -> const WallPoint& { return points[i % n]; };
     // Check the crown and the widest offset (the toe). A short maximum span follows uneven floors.
-    constexpr float reach = MazeLayout::fillet + MazeLayout::crownRadius;
+    constexpr float reach = wallFillet + wallCrownRadius;
     for (std::size_t first = 0; first < n;)
     {
         contour.stations.push_back(first);
@@ -234,9 +293,13 @@ class CrownTracer
     }
 
     // The part of the grid inside the crowns.
-    std::vector<std::array<glm::vec2, 3>> takeTop()
+    std::vector<CrownTriangle> takeTop()
     {
         return std::move(top_);
+    }
+    const CrownField& field() const
+    {
+        return field_;
     }
 
     // The closed edges of the crowns, without repeated points.
@@ -338,7 +401,10 @@ class CrownTracer
             }
         }
         for (unsigned i = 2; i < count; ++i)
-            top_.push_back({clipped[0].p, clipped[i - 1].p, clipped[i].p});
+        {
+            const std::array corners{clipped[0].p, clipped[i - 1].p, clipped[i].p};
+            top_.push_back({corners, field_.materialAt((corners[0] + corners[1] + corners[2]) / 3.f)});
+        }
         for (unsigned i = 0; i < count; ++i)
         {
             const int a = clipped[i].rim, b = clipped[(i + 1) % count].rim;
@@ -358,10 +424,10 @@ class CrownTracer
     std::vector<int> crossings_; // Places in points_, for the three edges that start at each node.
     std::vector<WallPoint> points_;
     std::vector<int> next_; // The following point of the same crown edge.
-    std::vector<std::array<glm::vec2, 3>> top_;
+    std::vector<CrownTriangle> top_;
 };
 
-WallContour makeContour(const LevelLayout& level, const TerrainSettings& terrain,
+WallContour makeContour(const LevelLayout& level, const TerrainSettings& terrain, const CrownField& field,
                         std::vector<WallPoint> points)
 {
     WallContour contour;
@@ -375,6 +441,11 @@ WallContour makeContour(const LevelLayout& level, const TerrainSettings& terrain
     // On relief, a long chord can bridge several ridges and leave gaps at the foot.
     const bool followsTerrain = !contour.exterior && terrain.relief > 0;
     chooseStations(contour, followsTerrain ? terrainSpacing : .48f);
+    const auto& stations = contour.stations;
+    for (std::size_t i = 0; i < stations.size(); ++i)
+        contour.materials.push_back(
+            field.materialAt(.5f * (contour.points[stations[i]].position +
+                                    contour.points[stations[(i + 1) % stations.size()]].position)));
     return contour;
 }
 } // namespace
@@ -385,7 +456,7 @@ WallFootprint buildWallFootprint(const LevelLayout& level, const TerrainSettings
     WallFootprint result;
     result.top = tracer.takeTop();
     for (auto& loop : tracer.takeLoops())
-        result.contours.push_back(makeContour(level, terrain, std::move(loop)));
+        result.contours.push_back(makeContour(level, terrain, tracer.field(), std::move(loop)));
     return result;
 }
 } // namespace vt

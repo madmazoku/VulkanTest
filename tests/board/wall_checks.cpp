@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace vt::checks
 {
@@ -18,9 +19,7 @@ void innerWallChecks()
 {
     // Exercise a junction and a rounded free end on the actual shared wall mesh.
     LevelDefinition practice;
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -3}, {0, 3}}, {{0, 0}, {2, 0}}};
-    practice.layout.maze = maze;
+    practice.layout.areas = {wallArea({{0, -3}, {0, 3}}), wallArea({{0, 0}, {2, 0}})};
     BoardMesh barrier(practice);
     expect(!barrier.wallOutline().empty(), "Inner walls expose a closed footprint");
     BallState kicked;
@@ -51,7 +50,7 @@ void wallGardenCoverage(const BoardDrawing& drawing, const LevelLayout& layout)
             const auto& vertex = drawing.vertices[i];
             ground |= vertex.opacity == 1;
             transition |= vertex.opacity > 0 && vertex.opacity < 1;
-            if (vertex.position.z >= layout.wallHeight - MazeLayout::crownRadius || vertex.normal.z <= 0)
+            if (vertex.position.z >= layout.wallHeight - wallCrownRadius || vertex.normal.z <= 0)
                 bare &= vertex.opacity == 0;
         }
         expect(range.count && bare && (surface == BoardSurface::WallTop || (ground && transition)),
@@ -92,7 +91,7 @@ void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
                 glm::lessThanEqual(glm::abs(glm::vec2(p)), layout.halfSize + boardWallThickness + .00001f));
             if (t.surface == BoardSurface::Frame && p.x < 0 && std::abs(p.y) < 1)
             {
-                frameToe |= std::abs(p.x + layout.halfSize.x - MazeLayout::fillet) < .0001f &&
+                frameToe |= std::abs(p.x + layout.halfSize.x - wallFillet) < .0001f &&
                             std::abs(p.z + .003f) < .0001f && n.z > .999f;
                 frameFace |= std::abs(p.x + layout.halfSize.x) < .0001f && n.x > .999f;
                 outerFace |= std::abs(p.x + layout.halfSize.x + boardWallThickness) < .0001f && n.x < -.999f;
@@ -100,11 +99,11 @@ void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
             if (std::abs(p.x) < .5f && p.y < -layout.halfSize.y + .5f)
                 roundJoin |= std::abs(n.x) > .25f && n.y > .25f && std::abs(n.z) < .001f;
             unit &= std::isfinite(n.z) && std::abs(glm::length(n) - 1) < .001f;
-            if (t.surface == BoardSurface::InnerWall && std::abs(p.x + MazeLayout::halfWidth) < .003f &&
+            if (t.surface == BoardSurface::InnerWall && std::abs(p.x + partitionHalfWidth) < .003f &&
                 p.y > 1 && p.y < 2.5f && p.z > 0 && p.z < layout.wallHeight - .001f)
                 vertical &= std::abs(n.z) < .001f && n.x < -.999f;
-            hasBevel |= p.z > layout.wallHeight - MazeLayout::crownRadius && p.z < layout.wallHeight &&
-                        n.z > .1f && n.z < .999f;
+            hasBevel |= p.z > layout.wallHeight - wallCrownRadius && p.z < layout.wallHeight && n.z > .1f &&
+                        n.z < .999f;
             if (p.y > -2.5f && p.y < -.8f && p.x < 0 && std::abs(p.z - mesh.floorHeight(p) + .003f) < .0001f)
             {
                 smoothToe &= glm::distance(n, mesh.floorNormal(p, shading)) < .001f;
@@ -125,7 +124,7 @@ void wallGeometry(const BoardMesh& mesh, const LevelLayout& layout)
         sealed &= count == 1 && (boundary || toe);
     }
     expect(inside && sealed, "Frame and partitions share edges all the way from the toe to the crown");
-    expect(frameToe && frameFace && outerFace && boardWallThickness > 2 * MazeLayout::halfWidth,
+    expect(frameToe && frameFace && outerFace && boardWallThickness > 2 * partitionHalfWidth,
            "The thicker frame extends outwards and curves into the floor at the original inner face");
     expect(roundJoin, "The upright frame normal turns continuously into the partition");
     expect(unit && hasBevel && vertical,
@@ -158,8 +157,8 @@ void wallJunctionCollision(const BoardMesh& mesh, const LevelDefinition& level)
         supported &= std::abs(ball.position.z - ballRadius) < .001f &&
                      ball.position.y >= -level.layout.halfSize.y + ballRadius - .001f;
     }
-    expect(supported && rebounded && nearest > -MazeLayout::halfWidth - ballRadius - .15f &&
-               nearest <= -MazeLayout::halfWidth - ballRadius + .001f,
+    expect(supported && rebounded && nearest > -partitionHalfWidth - ballRadius - .15f &&
+               nearest <= -partitionHalfWidth - ballRadius + .001f,
            "The ball reaches the joint without snagging, hopping or crossing either wall");
 }
 } // namespace
@@ -169,16 +168,59 @@ void wallProfileChecks()
     LevelDefinition level;
     // No playable level puts a hill under a wall. Here it makes the wall toe climb.
     level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -level.layout.halfSize.y - 2}, {0, 3}},
-                  {{0, 0}, {2, 0}},
-                  {{1, 3}, {3, level.layout.halfSize.y}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{0, -level.layout.halfSize.y - 2}, {0, 3}}), wallArea({{0, 0}, {2, 0}}),
+                          wallArea({{1, 3}, {3, level.layout.halfSize.y}})};
     const BoardDrawing drawing(std::make_shared<BoardMesh>(level));
     const auto& mesh = *drawing.mesh;
     wallGardenCoverage(drawing, level.layout);
     wallBuriedTerrain(mesh);
     wallGeometry(mesh, level.layout);
     wallJunctionCollision(mesh, level);
+}
+
+void wallShapeChecks()
+{
+    // A block with an inward corner, much thicker than a partition.
+    const std::vector<glm::vec2> block{{-2, -2}, {3, -2}, {3, 0}, {0, 0}, {0, 2.5f}, {-2, 2.5f}};
+    LevelDefinition level;
+    level.layout.halfSize = {8, 8};
+    level.layout.spawn = {-5, 0};
+    // The pit only makes the flat floor finer than two triangles.
+    level.layout.areas = {BoardArea{BoardMaterial::Border, {block}}, circularPit({5, 5}, .8f)};
+    BoardSimulation board(level);
+    const auto& mesh = *board.mesh();
+    float farthest = 0, length = 0;
+    for (const auto& edge : mesh.wallOutline())
+    {
+        const auto middle = .5f * (edge.a + edge.b);
+        if (glm::any(glm::greaterThan(glm::abs(middle), glm::vec2(7))))
+            continue;
+        float distance = 100;
+        for (std::size_t i = 0; i < block.size(); ++i)
+            distance = std::min(distance, distanceTo(middle, {block[i], block[(i + 1) % block.size()]}));
+        farthest = std::max(farthest, distance);
+        length += glm::distance(edge.a, edge.b);
+    }
+    expect(farthest < .06f && std::abs(length - 19) < .5f,
+           "The upright faces follow the contour of the wall");
+    expect(!mesh.floorHeightAt({-1, -1}) && !mesh.floorHeightAt({-1, 1}) && mesh.floorHeightAt({1, 1}),
+           "Only the floor under the wall is removed");
+    double crown = 0;
+    for (const auto& t : mesh.triangles())
+    {
+        const auto [a, b, c] = t.vertices;
+        const auto u = mesh.vertices()[a], v = mesh.vertices()[b], w = mesh.vertices()[c];
+        if (t.surface == BoardSurface::WallTop && glm::length(glm::vec2(u)) < 5)
+            crown += .5 * glm::length(glm::cross(v - u, w - u));
+    }
+    expect(std::abs(crown - (15 - 19 * wallCrownRadius)) < .2, "The crown covers the whole block");
+
+    float furthest = -5;
+    for (int i = 0; i < 600; ++i)
+    {
+        board.step({{1, 0}, 25});
+        furthest = std::max(furthest, board.frame().ball.position.x);
+    }
+    expect(std::abs(furthest + 2 + ballRadius) < .05f, "The ball stops at the face of the block");
 }
 } // namespace vt::checks

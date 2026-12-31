@@ -65,8 +65,8 @@ class WallBuilder
     void addTop(const WallFootprint& footprint)
     {
         for (const auto& t : footprint.top)
-            triangle(BoardSurface::WallTop, {{t[0], height_}, up}, {{t[1], height_}, up},
-                     {{t[2], height_}, up});
+            triangle({BoardSurface::WallTop, t.material}, {{t.corners[0], height_}, up},
+                     {{t.corners[1], height_}, up}, {{t.corners[2], height_}, up});
     }
 
     void addSides(const WallContour& contour)
@@ -77,13 +77,14 @@ class WallBuilder
             const auto& a = profiles[i];
             const auto& b = profiles[(i + 1) % profiles.size()];
             traceOutlines(a, b, contour.exterior);
-            const auto surface = surfaceAt(.5f * glm::vec2(a[profileEnd].p + b[profileEnd].p));
+            const SurfaceStyle style{surfaceAt(.5f * glm::vec2(a[profileEnd].p + b[profileEnd].p)),
+                                     contour.materials[i]};
             for (int j = contour.exterior ? footSteps : 0; j < profileEnd - 1; ++j)
             {
-                triangle(surface, a[j], b[j], b[j + 1]);
-                triangle(surface, a[j], b[j + 1], a[j + 1]);
+                triangle(style, a[j], b[j], b[j + 1]);
+                triangle(style, a[j], b[j + 1], a[j + 1]);
             }
-            stitchCrown(contour, i, surface, a[profileEnd - 1], b[profileEnd - 1]);
+            stitchCrown(contour, i, style, a[profileEnd - 1], b[profileEnd - 1]);
         }
     }
 
@@ -93,11 +94,10 @@ class WallBuilder
     }
 
   private:
-    void triangle(BoardSurface surface, const ProfileVertex& a, const ProfileVertex& b,
-                  const ProfileVertex& c)
+    void triangle(SurfaceStyle style, const ProfileVertex& a, const ProfileVertex& b, const ProfileVertex& c)
     {
         const auto old = mesh_.triangles.size();
-        mesh_.triangle(surface, a.p, b.p, c.p);
+        mesh_.triangle(style, a.p, b.p, c.p);
         if (old == mesh_.triangles.size())
             return;
         auto& normals = result_.normals;
@@ -111,8 +111,8 @@ class WallBuilder
     BoardSurface surfaceAt(glm::vec2 crown) const
     {
         const auto offset = glm::abs(crown) - halfSize_;
-        return std::max(offset.x, offset.y) < -MazeLayout::crownRadius ? BoardSurface::InnerWall
-                                                                       : BoardSurface::Frame;
+        return std::max(offset.x, offset.y) < -wallCrownRadius ? BoardSurface::InnerWall
+                                                               : BoardSurface::Frame;
     }
 
     // One profile per station of the contour.
@@ -125,11 +125,11 @@ class WallBuilder
             const auto& p = contour.points[stations[i]];
             const auto& before = contour.points[stations[(i + stations.size() - 1) % stations.size()]];
             const auto& after = contour.points[stations[(i + 1) % stations.size()]];
-            constexpr float fullReach = MazeLayout::fillet + MazeLayout::crownRadius;
+            constexpr float fullReach = wallFillet + wallCrownRadius;
             const float scale =
                 std::min({1.f, reachLimit(p, before) / fullReach, reachLimit(p, after) / fullReach});
             if (contour.exterior)
-                profiles[i][footSteps] = {{p.position + MazeLayout::crownRadius * p.normal, frameBottom},
+                profiles[i][footSteps] = {{p.position + wallCrownRadius * p.normal, frameBottom},
                                           {p.normal, 0, 0}};
             else
                 shapeFoot(profiles[i], p, scale);
@@ -144,14 +144,13 @@ class WallBuilder
         {
             const auto turn = quarterTurn(j, footSteps);
             const float s = turn.x, c = turn.y;
-            auto xy =
-                p.position + scale * (MazeLayout::crownRadius + (1 - s) * MazeLayout::fillet) * p.normal;
+            auto xy = p.position + scale * (wallCrownRadius + (1 - s) * wallFillet) * p.normal;
             // Keep straight runs exactly on the analytic visibility boundary.
             for (int axis = 0; axis < 2; ++axis)
                 if (std::abs(std::abs(xy[axis]) - halfSize_[axis]) < .00001f)
                     xy[axis] = std::copysign(halfSize_[axis], xy[axis]);
             const float z = floorHeight_ ? floorHeight_(glm::clamp(xy, -halfSize_, halfSize_)) : 0.f;
-            const auto n = glm::normalize(glm::vec2(footRise * s, MazeLayout::fillet * c));
+            const auto n = glm::normalize(glm::vec2(footRise * s, wallFillet * c));
             profile[j] = {{xy, z + (1 - c) * footRise - (j == 0 ? footSink : 0.f)},
                           {n.x * p.normal, n.y, n.y}};
         }
@@ -163,9 +162,8 @@ class WallBuilder
         {
             const auto turn = quarterTurn(j, crownSteps);
             const float s = turn.x, c = turn.y;
-            const auto xy = p.position + scale * MazeLayout::crownRadius * c * p.normal;
-            profile[crownStart + j] = {{xy, height_ - MazeLayout::crownRadius * (1 - s)},
-                                       {c * p.normal, s, 0}};
+            const auto xy = p.position + scale * wallCrownRadius * c * p.normal;
+            profile[crownStart + j] = {{xy, height_ - wallCrownRadius * (1 - s)}, {c * p.normal, s, 0}};
         }
     }
 
@@ -188,7 +186,7 @@ class WallBuilder
     }
 
     // Stitches the last narrow band to every original crown edge. No T-junctions reach physics.
-    void stitchCrown(const WallContour& contour, std::size_t station, BoardSurface surface,
+    void stitchCrown(const WallContour& contour, std::size_t station, SurfaceStyle style,
                      const ProfileVertex& a, const ProfileVertex& b)
     {
         const auto& stations = contour.stations;
@@ -197,9 +195,9 @@ class WallBuilder
         const auto mid = (first + end) / 2;
         const auto top = [&](std::size_t n) -> ProfileVertex
         { return {{contour.points[n % contour.points.size()].position, height_}, up}; };
-        triangle(surface, a, b, top(mid));
+        triangle(style, a, b, top(mid));
         for (auto n = first; n < end; ++n)
-            triangle(surface, n < mid ? a : b, top(n + 1), top(n));
+            triangle(style, n < mid ? a : b, top(n + 1), top(n));
     }
 
     MeshBuilder mesh_;
@@ -216,12 +214,7 @@ WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
                     const FloorHeight& floorHeight)
 {
     const auto footprint = buildWallFootprint(level, terrain);
-    MeshBuilder mesh{.vertices = vertices,
-                     .triangles = triangles,
-                     .indices = {},
-                     .owner = {},
-                     .materials = level.solidMaterials};
-    mesh.owner = {BoardPart::Wall};
+    MeshBuilder mesh{.vertices = vertices, .triangles = triangles, .indices = {}, .owner = {BoardPart::Wall}};
     mesh.indices.reserve(footprint.top.size() * 2);
     WallBuilder builder(level, std::move(mesh), floorHeight);
     builder.addTop(footprint);

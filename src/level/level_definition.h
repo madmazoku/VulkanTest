@@ -2,7 +2,6 @@
 
 #include "level/board_object.h"
 #include "level/contour.h"
-#include "level/maze_layout.h"
 #include "shared/board_constants.h"
 #include <cstddef>
 #include <cstdint>
@@ -37,7 +36,8 @@ enum class FloorCover : std::uint8_t
 enum class SurfaceLevel : std::uint8_t
 {
     Pit, // Below the floor. The ball that gets there is lost.
-    Floor
+    Floor,
+    Wall // The ball bounces off. Only walls block the view.
 };
 
 enum class SolidFinish : std::uint8_t
@@ -70,6 +70,9 @@ inline constexpr float defaultWallHeight = 2.f;
 static_assert(defaultWallHeight > 2.5f * ballRadius, "A hop lifts the ball by 1.5 radii, below the wall top");
 inline constexpr float throatInset = .15f; // From the edge of a pit to its upright walls.
 inline constexpr float holeBevelDepth = .28f;
+inline constexpr float partitionHalfWidth = .18f; // Of a wall drawn as a line.
+inline constexpr float wallFillet = .15f;         // Width of the rounded foot, beyond the contour of a wall.
+inline constexpr float wallCrownRadius = .06f;
 
 struct BallSpec
 {
@@ -101,36 +104,6 @@ enum class BoardMaterial : std::uint8_t
     Stone // The slabs and arrows of the altars.
 };
 
-// Defaults for geometry builders. Individual faces can use other materials.
-struct SolidMaterialIds
-{
-    BoardMaterial frame = BoardMaterial::Border;
-    BoardMaterial partition = BoardMaterial::Border;
-    BoardMaterial crown = BoardMaterial::Border;
-
-    BoardMaterial forSurface(BoardSurface surface) const
-    {
-        switch (surface)
-        {
-        case BoardSurface::Floor:
-            return BoardMaterial::Lawn; // The actual material comes from the floor map.
-        case BoardSurface::Frame:
-            return frame;
-        case BoardSurface::InnerWall:
-            return partition;
-        case BoardSurface::WallTop:
-            return crown;
-        case BoardSurface::Hole:
-        case BoardSurface::Lava:
-            return BoardMaterial::Hole; // The actual material comes from the area of the pit.
-        case BoardSurface::Count:
-            break;
-        }
-        throw std::invalid_argument("Unknown board surface");
-    }
-    bool operator==(const SolidMaterialIds&) const = default;
-};
-
 // The table of a board. BoardMaterial numbers its first entries, a board can add more.
 using SurfaceMaterials = std::vector<SurfaceMaterial>;
 inline SurfaceMaterials defaultMaterials()
@@ -144,7 +117,8 @@ inline SurfaceMaterials defaultMaterials()
          Plain,
          {gpu::wallBaseRed, gpu::wallBaseGreen, gpu::wallBaseBlue},
          gpu::defaultCoarseness,
-         SolidFinish::Masonry}, // Border
+         SolidFinish::Masonry,
+         SurfaceLevel::Wall}, // Border
         {{.46f, .30f, .014f, .30f},
          .093f,
          false,
@@ -187,9 +161,10 @@ struct PhysicsSettings
     bool operator==(const PhysicsSettings&) const = default;
 };
 
-// A part of the board with a material of its own, which also decides whether it is floor or a pit.
-// A point is inside when it is inside an odd number of the contours, so a contour within another one
-// leaves an opening. Pits do not support openings yet: each contour is a pit of its own.
+// A part of the board with a material of its own, which also decides whether it is a pit, floor or a wall.
+// A point of the floor is inside when it is inside an odd number of the contours, so a contour within
+// another one leaves an opening. Pits and walls do not support openings yet: each contour is a solid piece,
+// and overlapping pieces of walls grow together.
 struct BoardArea
 {
     BoardMaterial material = BoardMaterial::Gravel;
@@ -207,6 +182,12 @@ inline BoardArea circularPit(glm::vec2 center, float radius)
     return circleArea(center, radius, BoardMaterial::Hole);
 }
 
+// A wall along a line, with rounded ends and corners.
+inline BoardArea wallArea(const std::vector<glm::vec2>& line, BoardMaterial material = BoardMaterial::Border)
+{
+    return {material, strokeContours(line, partitionHalfWidth)};
+}
+
 inline constexpr float boardWallThickness = .48f;
 inline constexpr float boardCornerRadius = .24f;
 
@@ -218,15 +199,14 @@ struct LevelLayout
     glm::vec2 halfSize{4, 5};
     glm::vec2 spawn{-2.5f, -3.5f}; // Where the ball appears on a board without a start altar.
     BoardObjects objects;          // Everything fixed to the board. The order is stable.
-    std::shared_ptr<const MazeLayout> maze;
     float wallHeight = defaultWallHeight;
     std::optional<std::uint32_t> floorPatternSeed;
     SurfaceMaterials materials = defaultMaterials();
-    SolidMaterialIds solidMaterials{};
-    // Later ones cover earlier ones, but a floor never fills a pit. The rest is lawn.
+    BoardMaterial frameMaterial = BoardMaterial::Border;
+    // Later ones cover earlier ones, but a floor never covers a pit or a wall. The rest is lawn.
     std::vector<BoardArea> areas;
 
-    // Mazes and objects are compared by identity: every generated layout owns new ones.
+    // Objects are compared by identity: every generated layout owns new ones.
     bool operator==(const LevelLayout&) const = default;
 };
 

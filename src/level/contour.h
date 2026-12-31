@@ -27,4 +27,7 @@ glm::vec2 inwardNormal(glm::vec2 a, glm::vec2 b);
 glm::vec2 cornerOffset(glm::vec2 firstNormal, glm::vec2 secondNormal);
 // Moves all sides of a counterclockwise contour inwards. Meant for contours that stay simple.
 std::vector<glm::vec2> insetContour(std::span<const glm::vec2> contour, float distance);
+// A line of some thickness with rounded ends. Sharp turns split it into pieces that overlap at the turn,
+// so every contour stays simple.
+std::vector<std::vector<glm::vec2>> strokeContours(std::span<const glm::vec2> line, float halfWidth);
 } // namespace vt

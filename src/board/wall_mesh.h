@@ -18,7 +18,7 @@ struct WallMesh
 // Height of the finished floor inside the frame. Empty when the whole floor lies at zero.
 using FloorHeight = std::function<float(glm::vec2)>;
 
-// Appends the frame and the maze walls. They share no vertices with the floor.
+// Appends the frame and the walls. They share no vertices with the floor.
 WallMesh buildWalls(const LevelLayout& level, const TerrainSettings& terrain,
                     std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
                     const FloorHeight& floorHeight);

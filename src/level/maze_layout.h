@@ -1,21 +1,18 @@
 #pragma once
-#include "level/geometry2d.h"
-#include <memory>
-#include <vector>
+#include "level/level_definition.h"
 
 namespace vt
 {
-struct LevelLayout;
-
-// The shape in board coordinates is shared across physics restarts and both views.
-struct MazeLayout
+// The lines a maze was drawn with. The level itself keeps only the areas made from them.
+struct Maze
 {
-    static constexpr float halfWidth = .18f;
-    static constexpr float fillet = .15f;
-    static constexpr float crownRadius = .06f;
-    std::vector<Segment2> axes;
-    std::vector<Segment2> passages; // A clear connection through every selected portal.
+    std::vector<std::vector<glm::vec2>> walls; // The middle line of every wall.
+    std::vector<Segment2> passages;            // A clear connection through every selected portal.
+
+    // All straight pieces of the walls.
+    std::vector<Segment2> axes() const;
 };
 
-void generateMaze(LevelLayout& level, unsigned seed);
+// Fills an empty level with walls, altars and pits.
+Maze generateMaze(LevelLayout& level, unsigned seed);
 } // namespace vt

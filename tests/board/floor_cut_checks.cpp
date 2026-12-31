@@ -54,9 +54,9 @@ void floorCutChecks()
     std::vector<BoardMeshTriangle> nonManifoldTriangles;
     MeshBuilder nonManifold{nonManifoldVertices, nonManifoldTriangles, {}};
     const glm::vec3 a{0, 0, 0}, b{1, 0, 0};
-    nonManifold.triangle(BoardSurface::Floor, a, b, {0, 1, 0});
-    nonManifold.triangle(BoardSurface::Floor, b, a, {0, -1, 0});
-    nonManifold.triangle(BoardSurface::Floor, a, b, {0, 0, 1});
+    nonManifold.floorTriangle(a, b, {0, 1, 0});
+    nonManifold.floorTriangle(b, a, {0, -1, 0});
+    nonManifold.floorTriangle(a, b, {0, 0, 1});
     bool rejected = false;
     try
     {

@@ -21,9 +21,9 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::ve
         {
             const auto next = (i + 1) % sides;
             if (inner[i] == inner[next])
-                mesh.triangle(BoardSurface::Floor, inner[i], outer[i], outer[next]);
+                mesh.floorTriangle(inner[i], outer[i], outer[next]);
             else
-                mesh.quad(BoardSurface::Floor, inner[i], outer[i], outer[next], inner[next]);
+                mesh.floorQuad(inner[i], outer[i], outer[next], inner[next]);
         }
         inner.swap(outer);
     };
@@ -51,9 +51,9 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::ve
         for (auto j = mid + 1; j <= cut.sides[i + 1]; ++j)
             if (glm::distance(at(j), .5f * (a + b)) < glm::distance(at(mid), .5f * (a + b)))
                 mid = j;
-        mesh.triangle(BoardSurface::Floor, a, at(mid), b);
+        mesh.floorTriangle(a, at(mid), b);
         for (auto j = cut.sides[i]; j < cut.sides[i + 1]; ++j)
-            mesh.triangle(BoardSurface::Floor, j < mid ? a : b, at(j), at(j + 1));
+            mesh.floorTriangle(j < mid ? a : b, at(j), at(j + 1));
     }
 }
 } // namespace vt

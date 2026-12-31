@@ -46,7 +46,7 @@ GardenGrid::GardenGrid(const BoardMesh& mesh)
 
 bool roomForPlants(const BoardMesh& mesh, glm::vec2 center, float radius, float gravelMargin)
 {
-    const float reach = radius + MazeLayout::fillet;
+    const float reach = radius + wallFillet;
     if (glm::any(glm::greaterThanEqual(glm::abs(center) + reach, mesh.halfSize())))
         return false;
     for (const auto& pit : mesh.pits())

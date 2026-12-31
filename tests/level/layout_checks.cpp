@@ -1,5 +1,6 @@
 #include "level/altar.h"
 #include "level/builtin_levels.h"
+#include "level/maze_layout.h"
 #include "level/pit.h"
 #include "level_checks.h"
 #include <algorithm>
@@ -24,9 +25,9 @@ void closeJointChecks()
     for (const auto& [seed, place] : {Joint{387276970u, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}},
                                       Joint{166, {-4.564f, 13.876f}}})
     {
-        const auto level = makeRandomLevel(seed);
+        LevelLayout level;
         float nearest = 100;
-        for (const auto& axis : level.layout.maze->axes)
+        for (const auto& axis : generateMaze(level, seed).axes())
             nearest = std::min(nearest, distanceTo(place, axis));
         expectNear({{nearest, 0, .02}}, "Walls around almost common corners of four rooms meet");
     }
@@ -40,7 +41,11 @@ void layoutChecks()
     {
         const auto layout = makeRandomLevel(seed);
         const auto pits = pitsOf(layout.layout);
-        expect(layout.layout.maze && layout.layout.halfSize == glm::vec2(16, 20) && pits.size() >= 12 &&
+        // The level keeps the areas of the walls, so draw the same maze again for its lines.
+        LevelLayout drawn;
+        const auto maze = generateMaze(drawn, seed);
+        const auto axes = maze.axes();
+        expect(!axes.empty() && layout.layout.halfSize == glm::vec2(16, 20) && pits.size() >= 12 &&
                    pits.size() <= 16,
                "Each seed includes a full maze and its hazards");
         expect(layout.layout.objects.size() == 4 &&
@@ -48,18 +53,18 @@ void layoutChecks()
                    objectsOf<GoalAltar>(layout.layout.objects).size() == 1 &&
                    objectsOf<CheckpointAltar>(layout.layout.objects).size() == 2,
                "Each seed has one start, one goal and two checkpoints");
-        for (const auto& passage : layout.layout.maze->passages)
+        for (const auto& passage : maze.passages)
             for (const auto& pit : pits)
                 expect(distanceTo(pit.center, passage) > pit.radius + 1.5f * ballRadius,
                        "The ball can cross each selected portal without jumping a pit");
         for (const auto& object : layout.layout.objects)
         {
             const auto& site = object->seat();
-            const float clearance = object->outerRadius() + MazeLayout::fillet;
+            const float clearance = object->outerRadius() + wallFillet;
             expect(glm::all(glm::lessThanEqual(glm::abs(site.center) + clearance, layout.layout.halfSize)),
                    "All four altar arrows must fit inside the frame");
-            for (const auto& axis : layout.layout.maze->axes)
-                expect(distanceTo(site.center, axis) >= clearance + MazeLayout::halfWidth,
+            for (const auto& axis : axes)
+                expect(distanceTo(site.center, axis) >= clearance + partitionHalfWidth,
                        "An altar arrow must clear wall bases");
             for (const auto& pit : pits)
                 expect(glm::distance(site.center, pit.center) >= object->outerRadius() + pit.radius,

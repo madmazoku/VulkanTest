@@ -96,8 +96,8 @@ void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
         }
         if (ear == points.size())
             throw BoardError("Invalid floor contour");
-        mesh.triangle(BoardSurface::Floor, {points[(ear + points.size() - 1) % points.size()], 0},
-                      {points[ear], 0}, {points[(ear + 1) % points.size()], 0});
+        mesh.floorTriangle({points[(ear + points.size() - 1) % points.size()], 0}, {points[ear], 0},
+                           {points[(ear + 1) % points.size()], 0});
         points.erase(points.begin() + ear);
     }
 }
@@ -154,7 +154,7 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
     if (edges.empty())
     {
         if (!cell.covered)
-            mesh.triangle(BoardSurface::Floor, {lo, 0}, {corners[1], 0}, {hi, 0});
+            mesh.floorTriangle({lo, 0}, {corners[1], 0}, {hi, 0});
         return;
     }
     closeCellLoops(edges, corners, lo, hi);

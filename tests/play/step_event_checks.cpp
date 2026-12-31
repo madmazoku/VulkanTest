@@ -82,10 +82,17 @@ void landingEventChecks()
 
 void wallEventChecks()
 {
-    for (const auto material : {BoardMaterial::Border, BoardMaterial::Stone})
+    for (const bool added : {false, true})
     {
         LevelDefinition level;
-        level.layout.solidMaterials.frame = material;
+        auto& materials = level.layout.materials;
+        auto material = BoardMaterial::Border;
+        if (added)
+        {
+            material = static_cast<BoardMaterial>(materials.size());
+            materials.push_back(materialIn(materials, BoardMaterial::Border));
+        }
+        level.layout.frameMaterial = material;
         BoardSimulation board(level);
         StepEvents all;
         for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)

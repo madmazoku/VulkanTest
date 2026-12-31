@@ -283,7 +283,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
             impact = support.time > 1;
         }
         const auto material =
-            hit.surface == BoardSurface::Floor ? mesh.materialAt(hit.surface, hit.point) : hit.material;
+            hit.surface == BoardSurface::Floor ? mesh.floorMaterialAt(hit.point) : hit.material;
         const float impulse =
             resolve(ball, spec, hit.normal,
                     combineMaterials(spec.material, mesh.properties(material).contact), impact);
@@ -303,7 +303,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
     {
         const float normalSpeed = glm::dot(ball.velocity, support.normal);
         if (normalSpeed <= supportDeparture)
-            contacts.floor = FloorContact{mesh.materialAt(support.surface, support.point),
+            contacts.floor = FloorContact{mesh.floorMaterialAt(support.point),
                                           glm::length(ball.velocity - normalSpeed * support.normal),
                                           glm::vec2(support.point)};
     }

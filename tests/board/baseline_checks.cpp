@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "level/maze_layout.h"
 #include "play/simulation.h"
 #include <algorithm>
 #include <array>
@@ -42,8 +43,7 @@ template <typename Items, typename Value> double total(const Items& items, Value
 int roughFloorSamples(const BoardMesh& mesh, std::span<const glm::vec2> samples)
 {
     return static_cast<int>(std::ranges::count_if(
-        samples,
-        [&](glm::vec2 p) { return mesh.materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Gravel; }));
+        samples, [&](glm::vec2 p) { return mesh.floorMaterialAt({p, 0}) == BoardMaterial::Gravel; }));
 }
 
 std::array<double, surfaceCount> surfaceAreas(const BoardMesh& mesh)
@@ -70,7 +70,10 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
         for (int x = 0; x < 32; ++x)
             samples.push_back(glm::vec2(x + .37f, y + .63f) - level.layout.halfSize);
 
-    const auto& walls = level.layout.maze->axes;
+    // The level keeps the areas of the walls, so draw the same maze again for its lines.
+    LevelLayout drawn;
+    const auto maze = generateMaze(drawn, seed);
+    const auto walls = maze.axes();
     const auto pits = mesh.pits();
     const auto areas = surfaceAreas(mesh);
     const auto area = [&](BoardSurface surface) { return areas[static_cast<std::size_t>(surface)]; };
@@ -80,7 +83,7 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
     return {
         {"number of pits", double(pits.size()), 0},
         {"number of walls", double(walls.size()), 0},
-        {"number of passages", double(level.layout.maze->passages.size()), 0},
+        {"number of passages", double(maze.passages.size()), 0},
         {"rough floor samples", double(roughFloorSamples(mesh, samples)), 2},
         {"start x", altar(0).x},
         {"start y", altar(0).y},

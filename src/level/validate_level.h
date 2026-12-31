@@ -7,7 +7,7 @@ namespace vt
 // Throws BoardError for levels whose physics would divide by zero or leave no playable area.
 void validateLevel(const LevelDefinition& level);
 
-// Throws BoardError when objects, pits and maze walls have no room beside each other
+// Throws BoardError when objects, pits and walls have no room beside each other
 // or inside the frame.
 // Expects a level accepted by validateLevel() with the start inside the frame.
 void validatePlacement(const LevelDefinition& level);

@@ -67,7 +67,8 @@ void validateMaterials(const SurfaceMaterials& materials)
         require(material.cover == FloorCover::Plain || material.cover == FloorCover::Lawn ||
                     material.cover == FloorCover::Gravel,
                 name + ": unknown floor cover");
-        require(material.level == SurfaceLevel::Pit || material.level == SurfaceLevel::Floor,
+        require(material.level == SurfaceLevel::Pit || material.level == SurfaceLevel::Floor ||
+                    material.level == SurfaceLevel::Wall,
                 name + ": unknown level");
         require(material.solidFinish == SolidFinish::Plain || material.solidFinish == SolidFinish::Masonry,
                 name + ": unknown solid finish");
@@ -81,7 +82,7 @@ void validateMaterials(const SurfaceMaterials& materials)
 // The floor from the centre to the rounded foot of the frame.
 glm::vec2 openHalfSize(const LevelLayout& level)
 {
-    return level.halfSize - MazeLayout::fillet;
+    return level.halfSize - wallFillet;
 }
 
 void validateAreas(const LevelLayout& level)
@@ -137,12 +138,8 @@ void validatePits(const LevelLayout& level, std::span<const Pit> pits)
         require(ballFits(pit), name + " is too narrow for the ball");
         for (std::size_t j = 0; j < i; ++j)
         {
-            // Each side is tested, so only a pit inside this one is left.
-            bool overlap = pit.contains(pits[j].outline.front());
-            for (std::size_t k = 0; k < pit.outline.size() && !overlap; ++k)
-                overlap = pits[j].closerThan(
-                    1.e-5f, Segment2{pit.outline[k], pit.outline[(k + 1) % pit.outline.size()]});
-            require(!overlap, name + numbered(" overlaps area", pits[j].area));
+            const auto& other = pits[j];
+            require(!pit.closerThan(1.e-5f, other), name + numbered(" overlaps area", other.area));
         }
     }
 }
@@ -154,31 +151,20 @@ struct OccupiedFloor
 };
 
 // Every wall must leave room around the objects and pits for its rounded foot.
-void validateWalls(const LevelLayout& level, const MazeLayout& maze, std::span<const Pit> pits)
+void validateWalls(const LevelLayout& level, std::span<const Pit> pits)
 {
-    std::vector<OccupiedFloor> occupied;
-    for (std::size_t i = 0; i < level.objects.size(); ++i)
-        for (const auto& area : level.objects[i]->footprint())
-            occupied.push_back({area, i});
-    const auto finiteSegment = [](const Segment2& s) { return finite(s.a) && finite(s.b); };
-    for (std::size_t i = 0; i < maze.passages.size(); ++i)
-        if (!finiteSegment(maze.passages[i]))
-            throw BoardError(numbered("Maze passage", i) + " has invalid coordinates");
-    for (std::size_t i = 0; i < maze.axes.size(); ++i)
+    const auto start = startPlace(level);
+    const auto startFloor = FloorArea::disc(start.center, std::max(start.radius, ballRadius));
+    for (const auto& wall : outlinesOf(level, SurfaceLevel::Wall))
     {
-        const auto& axis = maze.axes[i];
-        if (!finiteSegment(axis))
-            throw BoardError(numbered("Maze wall", i) + " has invalid coordinates");
-        const FloorArea wall{axis, MazeLayout::halfWidth + MazeLayout::fillet};
-        for (const auto& [area, object] : occupied)
-            if (wall.overlaps(area))
-                throw BoardError(numbered("Maze wall", i) + numbered(" overlaps object", object));
+        const auto name = numbered("Area", wall.area);
+        require(contourArea(wall.outline) > 0, name + " is empty");
+        for (std::size_t i = 0; i < level.objects.size(); ++i)
+            for (const auto& floor : level.objects[i]->footprint())
+                require(!wall.closerThan(wallFillet, floor), name + numbered(" overlaps object", i));
         for (const auto& pit : pits)
-            if (pit.overlaps(wall))
-                throw BoardError(numbered("Maze wall", i) + numbered(" overlaps area", pit.area));
-        const auto start = startPlace(level);
-        if (wall.overlaps(FloorArea::disc(start.center, std::max(start.radius, ballRadius))))
-            throw BoardError(numbered("Maze wall", i) + " overlaps the start");
+            require(!wall.closerThan(wallFillet, pit), name + numbered(" overlaps area", pit.area));
+        require(!wall.closerThan(wallFillet, startFloor), name + " overlaps the start");
     }
 }
 
@@ -251,7 +237,7 @@ void validateFootprint(const LevelLayout& level, std::span<const FloorArea> foot
         require(glm::all(glm::lessThan(extent, openHalfSize(level))),
                 name + " does not fit inside the frame");
         for (const auto& pit : pits)
-            if (pit.overlaps(area))
+            if (pit.closerThan(0, area))
                 throw BoardError(name + numbered(" overlaps area", pit.area));
         for (const auto& [other, owner] : occupied)
             if (area.overlaps(other))
@@ -298,9 +284,9 @@ void validateLevel(const LevelDefinition& level)
     validateContact(physics.ball.material, "The ball");
     validateTerrain(physics.terrain);
     validateMaterials(layout.materials);
-    for (const auto surface : {BoardSurface::Frame, BoardSurface::InnerWall, BoardSurface::WallTop})
-        require(static_cast<std::size_t>(layout.solidMaterials.forSurface(surface)) < layout.materials.size(),
-                "A solid surface uses an unknown material");
+    require(static_cast<std::size_t>(layout.frameMaterial) < layout.materials.size() &&
+                materialIn(layout.materials, layout.frameMaterial).level == SurfaceLevel::Wall,
+            "The frame needs a material of a wall");
     validateAreas(layout);
     validatePits(layout, pitsOf(layout));
 }
@@ -316,7 +302,6 @@ void validatePlacement(const LevelDefinition& level)
     for (const auto& pit : pits)
         if (pit.closerThan(ballRadius, start.center))
             throw BoardError("The start" + numbered(" overlaps area", pit.area));
-    if (layout.maze)
-        validateWalls(layout, *layout.maze, pits);
+    validateWalls(layout, pits);
 }
 } // namespace vt

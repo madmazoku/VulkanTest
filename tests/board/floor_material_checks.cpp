@@ -94,8 +94,8 @@ void floorMaterialMapChecks()
     areaShapeChecks();
     auto prototype = makePrototypeLevel();
     BoardSimulation board(prototype);
-    expect(board.mesh()->materialAt(BoardSurface::Floor, {-1.4f, -1, 0}) == BoardMaterial::Gravel &&
-               board.mesh()->materialAt(BoardSurface::Floor, {startPlace(prototype.layout).center, 0}) ==
+    expect(board.mesh()->floorMaterialAt({-1.4f, -1, 0}) == BoardMaterial::Gravel &&
+               board.mesh()->floorMaterialAt({startPlace(prototype.layout).center, 0}) ==
                    BoardMaterial::Stone,
            "The starting layout has a repeatable comparison patch");
 
@@ -113,7 +113,7 @@ void floorMaterialMapChecks()
                 const float distance = altar.radius * (float(i) + .5f) / 65;
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
                 coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Gravel;
-                const auto material = generated.materialAt(BoardSurface::Floor, {p, 0});
+                const auto material = generated.floorMaterialAt({p, 0});
                 if (material != BoardMaterial::Stone && material != BoardMaterial::Cup)
                     allStone = false;
             }
@@ -151,14 +151,13 @@ void floorMaterialMapChecks()
                                 [&](const Pit& pit) { return pit.contains(p); }))
                     continue;
                 ++playable;
-                if (mesh->materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Gravel)
+                if (mesh->floorMaterialAt({p, 0}) == BoardMaterial::Gravel)
                     ++rough;
             }
         const float fraction = float(rough) / playable;
         lowest = std::min(lowest, fraction);
         highest = std::max(highest, fraction);
-        expect(fraction >= .15f && fraction <= .20f &&
-                   mesh->materialAt(BoardSurface::Frame, {}) == BoardMaterial::Border,
+        expect(fraction >= .15f && fraction <= .20f,
                "Generated roughness occupies the target fraction of playable floor only");
         auto tuned = layout.physics;
         tuned.ball.material.rollingResistance = .09f;
@@ -177,10 +176,10 @@ void floorMaterialMapChecks()
     const BoardMesh overrideMesh(overridden);
     bool found = false;
     for (auto vertex : original.vertices())
-        if (original.materialAt(BoardSurface::Floor, vertex) == BoardMaterial::Gravel)
+        if (original.floorMaterialAt(vertex) == BoardMaterial::Gravel)
         {
             found = true;
-            expectEqual(overrideMesh.materialAt(BoardSurface::Floor, vertex), BoardMaterial::Lawn,
+            expectEqual(overrideMesh.floorMaterialAt(vertex), BoardMaterial::Lawn,
                         "Later areas cover generated patches");
             break;
         }

@@ -36,9 +36,7 @@ template <typename Change> bool rejects(Change change)
 
 void wallAt(LevelDefinition& level, glm::vec2 p)
 {
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes.push_back({p, p + glm::vec2(.25f, 0)});
-    level.layout.maze = maze;
+    level.layout.areas.push_back(wallArea({p, p + glm::vec2(.25f, 0)}));
 }
 } // namespace
 
@@ -105,8 +103,9 @@ void materialValueChecks()
     expect(rejects([](auto& l) { l.layout.materials[0].coarseness = -.1f; }), "Coarseness is a share");
     expect(rejects([](auto& l) { l.layout.materials[0].color.y = std::nanf(""); }), "A color must be valid");
     expect(rejects([](auto& l) { l.layout.materials.pop_back(); }), "A board needs all built-in materials");
-    expect(rejects([](auto& l) { l.layout.solidMaterials.partition = static_cast<BoardMaterial>(255); }),
-           "A solid face must use a material that exists on the board");
+    expect(rejects([](auto& l) { l.layout.frameMaterial = static_cast<BoardMaterial>(255); }) &&
+               rejects([](auto& l) { l.layout.frameMaterial = BoardMaterial::Gravel; }),
+           "The frame must use a material of a wall that exists on the board");
     const auto paveWith = [](std::size_t material)
     {
         return rejects(
@@ -253,6 +252,13 @@ void problemReportChecks()
                         l.layout.objects = {checkpoint({1, 0})};
                     }),
                 "Object 0 overlaps area 0", "The report names the object and the pit under it");
+    expectEqual(problem(
+                    [&](auto& l)
+                    {
+                        l.layout.areas = {circularPit({0, 0}, .6f), wallArea({{-1, .7f}, {1, .7f}})};
+                        l.layout.objects = {checkpoint({0, -2.5f})};
+                    }),
+                "Area 1 overlaps area 0", "The report names the wall and the pit under its foot");
 }
 
 void startClampChecks()

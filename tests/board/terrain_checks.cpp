@@ -24,12 +24,12 @@ void levelTerrainChecks()
            "Zero background relief preserves the authored start hill and goal bowl");
     expectNear({{flat->floorRange().high, top(start), .001f}, {flat->floorRange().low, top(goal), .001f}},
                "The measured floor range includes the slab and the authored shape");
-    expectEqual(flat->materialAt(BoardSurface::Floor, {goal.center, 0}), BoardMaterial::Cup,
+    expectEqual(flat->floorMaterialAt({goal.center, 0}), BoardMaterial::Cup,
                 "The goal bottom has a braking material independent of background roughness");
     const auto beside = [&](float share)
     { return glm::vec3(goal.center + glm::vec2(share * goal.radius, 0), 0); };
-    expect(flat->materialAt(BoardSurface::Floor, beside(.79f)) == BoardMaterial::Cup &&
-               flat->materialAt(BoardSurface::Floor, beside(.81f)) == BoardMaterial::Stone,
+    expect(flat->floorMaterialAt(beside(.79f)) == BoardMaterial::Cup &&
+               flat->floorMaterialAt(beside(.81f)) == BoardMaterial::Stone,
            "The braking material covers the inner eighty percent of the cup radius");
     steps(board, 120);
     expect(glm::distance(glm::vec2(board.frame().ball.position), start.center) < .001f,

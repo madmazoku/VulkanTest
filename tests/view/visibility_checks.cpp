@@ -1,3 +1,4 @@
+#include "level/maze_layout.h"
 #include "play/simulation.h"
 #include "view/visibility.h"
 #include "view_checks.h"
@@ -85,10 +86,8 @@ void movingCorner(float sign)
 {
     LevelDefinition level;
     level.layout.halfSize = {8, 10};
-    auto maze = std::make_shared<MazeLayout>();
     const glm::vec2 corner{-1.5f * sign, 1.2f};
-    maze->axes = {{{corner.x, -.1f}, corner}, {corner, {3.5f * sign, corner.y}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{corner.x, -.1f}, corner, {3.5f * sign, corner.y}})};
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     float previous = 0;
@@ -96,10 +95,10 @@ void movingCorner(float sign)
     {
         const auto frame = visibility.update({-2.65f * sign, -.65f - .01f * i});
         // Find the leftmost visible point (rightmost in the mirror) on the long face.
-        const float face = corner.y - MazeLayout::halfWidth;
+        const float face = corner.y - partitionHalfWidth;
         float x = level.layout.halfSize.x;
         for (const auto point : frame.polygon)
-            if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + MazeLayout::halfWidth)
+            if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + partitionHalfWidth)
                 x = std::min(x, point.x * sign);
         if (x > 3.5f)
         {
@@ -254,7 +253,7 @@ void openBoardChecks()
     expectNear({{range(frame, {1, 0}), half.x, .0001}, {range(frame, {0, 1}), half.y, .0001}},
                "Pits, start hill, checkpoints and goal do not block the view");
     const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
-    expect(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
+    expect(diagonal < glm::length(half) && diagonal > glm::length(half) - wallFillet,
            "The rounded inner corner blocks only the end of a diagonal sightline");
     compare(mesh, frame, 128);
     const auto* cached = frame.polygon.data();
@@ -268,13 +267,11 @@ void openBoardChecks()
 void wallJunctionChecks()
 {
     LevelDefinition level;
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -7}, {0, 2}}, {{0, 0}, {2, 0}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{0, -7}, {0, 2}}), wallArea({{0, 0}, {2, 0}})};
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({-2, 1});
-    expectNear({{range(frame, {1, 0}), (2 - MazeLayout::halfWidth), .005}},
+    expectNear({{range(frame, {1, 0}), (2 - partitionHalfWidth), .005}},
                "Stop at the near wall face, not at its centerline");
     expect(range(frame, {1, 1.5}) > 2.5, "View opens beyond the rounded end");
     compare(mesh, frame, 2048);
@@ -294,9 +291,7 @@ void narrowOpeningChecks()
 {
     LevelDefinition level;
     level.layout.halfSize = {16, 20};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-18, 12}, {-.27f, 12}}, {{.27f, 12}, {18, 12}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{-18, 12}, {-.27f, 12}}), wallArea({{.27f, 12}, {18, 12}})};
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, -19});
@@ -308,6 +303,8 @@ void narrowOpeningChecks()
 void generatedMazeChecks()
 {
     const auto level = makeRandomLevel(913);
+    LevelLayout drawn;
+    const auto passages = generateMaze(drawn, 913).passages;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     checkPreview(level, visibility);
@@ -319,9 +316,9 @@ void generatedMazeChecks()
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());
     for (const auto& object : level.layout.objects)
         compare(mesh, visibility.update(object->seat().center), 256);
-    for (std::size_t i = 0; i < level.layout.maze->passages.size(); i += 23)
+    for (std::size_t i = 0; i < passages.size(); i += 23)
     {
-        const auto& path = level.layout.maze->passages[i];
+        const auto& path = passages[i];
         compare(mesh, visibility.update((path.a + path.b) * .5f), 128);
     }
     const auto again = visibility.update(home);

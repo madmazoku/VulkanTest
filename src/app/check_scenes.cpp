@@ -5,7 +5,6 @@
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
 #include <iterator>
-#include <memory>
 
 namespace vt
 {
@@ -126,9 +125,7 @@ LevelDefinition cornerLevel()
     LevelDefinition level;
     level.layout.halfSize = {8, 10};
     level.layout.areas = {circularPit({.7f, 3.1f}, .86f)};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-1.5f, -.1f}, {-1.5f, 1.2f}}, {{-1.5f, 1.2f}, {3.5f, 1.2f}}};
-    level.layout.maze = maze;
+    level.layout.areas.push_back(wallArea({{-1.5f, -.1f}, {-1.5f, 1.2f}, {3.5f, 1.2f}}));
     return level;
 }
 
@@ -143,9 +140,7 @@ LevelDefinition flatLevel()
 LevelDefinition partitionLevel(float wallY)
 {
     auto level = flatLevel();
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-3, wallY}, {3, wallY}}};
-    level.layout.maze = maze;
+    level.layout.areas.push_back(wallArea({{-3, wallY}, {3, wallY}}));
     return level;
 }
 
@@ -402,7 +397,7 @@ void posePartition(const SceneFrame& frame)
 RendererChange showLavaLight(const SceneSetup& setup)
 {
     auto level = partitionLevel(1.72f);
-    level.layout.areas = {circularPit({0.f, 0.f}, 1.18f)};
+    level.layout.areas.front() = circularPit({0.f, 0.f}, 1.18f); // Beside the wall.
     setup.session.show(level, false);
     return RendererChange::None;
 }
