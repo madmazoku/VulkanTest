@@ -4,7 +4,9 @@
 
 **Source** · *Dynamic Labyrinth & Volcanic Metamorphosis — 5-PR Summary Plan* (`dynamic_labyrinth_plan_summary.md`).
 
-**Status** · See the [progress table](#progress) for current work and the next review.
+**Status** · See the [progress table](#progress) for finished work. The order of the remaining work, its scope and
+the contents of each version now come from the [development plan](roadmap.md). The rules and checks below still apply
+unless that plan changes them.
 
 The player guides a football through a living garden. Meteorites open passages through stone
 and cut new lava pits into the ground. Cooling leaves traversable basalt or raised rock.
@@ -24,15 +26,10 @@ needs manual verification and what comes next. Keep implementation, owner accept
 and merge status distinct. A label such as 1A.2 identifies stage 1, PR A within
 that stage, and its second planned commit.
 
-**Refactoring** · Done without behavior changes. [The next stages of the board](refactoring-plan.md) prepare 2A and 2B.
-
-**Next · [1F](#pr-1f)** · Measure each small rendering change against its immediate parent revision, using the same scene, device, build mode and resolution. The `v0.15.0` measurements remain a historical reference.
-Start with opaque draw order. Review each change separately and keep only measured
-wins at unchanged image quality. No performance change has been accepted yet.
-
-**Then** · Continue with [2A](#pr-2a) through [6A](#pr-6a). Football detail
-moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
-8A sound are now [8A](#pr-8a) and [9A](#pr-9a). Completed work keeps its labels.
+**Next** · The [development plan](roadmap.md). Its stage 1 covers [2A](#pr-2a), stage 5 covers [2B](#pr-2b),
+stage 7 covers [3A](#pr-3a) through [5A](#pr-5a), stage 8 covers [9A](#pr-9a). [5B](#pr-5b) and [6A](#pr-6a) follow version 1.0,
+except the change to the inferno, which belongs to stage 7. The refactoring is done and the
+[structure of the board](refactoring-plan.md) records its decisions.
 
 | Stage | Item | Work | Status |
 |---|---|---|---|
@@ -52,10 +49,10 @@ moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
 | 1 | [1D.3](#pr-1d) | Capture wave, beacon states, completion pulse and Android 30 FPS cap | Accepted, merged in #14 (`ff83839`) |
 | 1 | [1E.1](#pr-1e) | Post-process glow / bloom in `ScenePass`, altar cusp pulse and warm lava walls | Accepted, merged in #15 (`4d8af13`) |
 | 1 | [1E.2](#pr-1e) | Quarter-res bloom optimization and soft-edged beacon cores | Accepted, merged in #15 (`8f2dab0`) |
-| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Planned, after the refactoring |
+| 1 | [1F.1](#pr-1f) | Draw opaque occluders before the floor | Merged in #21 (`025d5cc`) |
 | 1 | [1F.2](#pr-1f) | Skip masonry self-shadow tracing in full shadow | Planned |
 | 1 | [1F.3](#pr-1f) | Reject distant grass trail queries with one bounds test | Conditional on a live-trail comparison |
-| 2 | [2A](#pr-2a) | Irregular and merged pits | Planned |
+| 2 | [2A](#pr-2a) | Pits of any outline | Planned |
 | 2 | [2B](#pr-2b) | Live geometry changes and fog preservation | Planned |
 | 3 | [3A](#pr-3a) | Event scheduling and route safety | Planned |
 | 3 | [3B](#pr-3b) | Meteor waves, warnings and impacts | Planned |
@@ -63,7 +60,7 @@ moves from the old 1F to [7A](#pr-7a). The former 7A graphics profiles and
 | 5 | [5A](#pr-5a) | Cooling and traversable basalt | Planned |
 | 5 | [5B](#pr-5b) | Basalt masses and difficulty settings | Planned |
 | 6 | [6A](#pr-6a) | Atmosphere and local effects | Planned |
-| 7 | [7A.1](#pr-7a) | Football panels and seams | Deferred until after 6A |
+| 7 | [7A.1](#pr-7a) | Football panels and seams | Cancelled, a wooden ball replaces the football |
 | 8 | [8A](#pr-8a) | Performance and graphics profiles | On hold |
 | 9 | [9A](#pr-9a) | Gameplay audio | Unscheduled |
 
@@ -243,7 +240,7 @@ separate football detail, graphics profiles and sound.
 | 1 · Ritual altars | [1D](#pr-1d) | 1C | Read purpose, checkpoint history and capture progress from carved stone and light | 1 |
 | 1 · Post-process glow | [1E](#pr-1e) | 1D | Soft bloom in `ScenePass` for runes, gems, lava and future meteors | New |
 | 1 · Rendering | [1F](#pr-1f) | 1E and device measurements | Reduce redundant floor and wall shading at native resolution | Early work from former 7A |
-| 2 · Mutable surfaces | [2A](#pr-2a) | 1D | Play a fixed board with irregular, merged pits that respect altar footprints | 2 |
+| 2 · Mutable surfaces | [2A](#pr-2a) | 1D | Play a fixed board with pits of any outline that respect altar footprints | 2 |
 | 2 · Mutable surfaces | [2B](#pr-2b) | 2A | Change a board during a run using scripted events, preserving fog and play state | 2 |
 | 3 · Meteorites | [3A](#pr-3a) | 2B | Inspect repeatable candidate events and route decisions in test scenarios | 2 |
 | 3 · Meteorites | [3B](#pr-3b) | 3A | Play the opening wave and later floor strikes, including death and shock | 2 |
@@ -255,8 +252,8 @@ separate football detail, graphics profiles and sound.
 | 8 · Performance and graphics profiles | [8A](#pr-8a) | 1F findings and device measurements | Switch graphics profiles during a run | Former PR11, on hold |
 | 9 · Sound | [9A](#pr-9a) | Ball contacts and 3B meteor events | Hear surface changes, collisions, nearby warnings and distant impacts | New |
 
-A campaign with increasingly difficult boards, a minimap and a GPU physics rewrite
-remain outside this roadmap.
+A campaign is now part of the [development plan](roadmap.md). A minimap and a GPU physics rewrite
+remain outside the roadmap.
 
 ## Changes to the five-PR summary
 
@@ -692,7 +689,8 @@ profiles and resolution changes stay in [8A](#pr-8a).
 ### PR 2A
 
 **Irregular pits on a fixed board.** Prove the shape once across all consumers before
-introducing real-time swaps. Retain explicit circular fixtures and Classic coverage.
+introducing real-time swaps. The generator draws each pit as one outline and never merges
+pits. Only a meteorite next to a pit extends its outline. Retain explicit circular fixtures and Classic coverage.
 
 1. **Shape and simulation.** A proposed 2D signed distance field (SDF) combines a few
    seeded lobes into one footprint. Extract a shared opening, rounded lip, throat,
@@ -714,9 +712,9 @@ introducing real-time swaps. Retain explicit circular fixtures and Classic cover
    from the surrounding burned ground.
 
 **Check.** Use a circle, tangent pair, figure eight, concave chain, narrow neck and
-near-wall cut. Sweep relief and approach speeds. Compare the collision
+near-wall cut, each as one outline. Sweep relief and approach speeds. Compare the collision
 boundary, shadows, lava contact and visible outline. Keep the existing seeded maze
-tests meaningful. Inspect a merged pool in a grazing view and during a fall.
+tests meaningful. Inspect a pit of a complex outline in a grazing view and during a fall.
 
 ### PR 2B
 
@@ -921,7 +919,7 @@ Verify readability on a small screen and measure sustained performance.
 
 ### PR 7A
 
-**Deferred until after [6A](#pr-6a).** This was originally 1F. The current
+**Cancelled.** The [development plan](roadmap.md) replaces the football with a wooden ball. This was originally 1F. The current
 ball is sufficient to test new surfaces, impacts and atmospheric effects.
 
 1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
