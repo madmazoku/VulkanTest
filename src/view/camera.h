@@ -2,6 +2,7 @@
 
 #include "play/world_frame.h"
 #include <glm/mat4x4.hpp>
+#include <optional>
 
 namespace vt
 {
@@ -24,13 +25,14 @@ enum class DisplayLocation
     External
 };
 
-// Display palette in sRGB. Color, roughness and metallic are in [0,1].
+// Everything is in [0,1].
 struct BallAppearance
 {
-    glm::vec3 color{.98f, .96f, .89f};
-    float roughness = .42f;
+    std::optional<float> gold = 0.f; // Share of the wood that has turned into gold.
+    // A ball of one color instead, for the renderer checks. The color is in sRGB.
+    glm::vec3 color{1};
+    float roughness = .5f;
     float metallic = 0;
-    bool panels = true;
 };
 
 struct BoardView

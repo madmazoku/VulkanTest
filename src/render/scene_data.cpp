@@ -140,7 +140,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.ballCenter = world.ball.position;
     scene.ballVisible = ballAboveLava(world);
     scene.ballColor = glm::convertSRGBToLinear(ball.color);
-    scene.ballPanels = ball.panels;
+    scene.ballGold = ball.gold.value_or(-1.f);
     scene.ballRoughness = ball.roughness;
     scene.ballMetallic = ball.metallic;
     scene.ballLightSize = {float(ballLightExtent.width),

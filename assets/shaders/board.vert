@@ -37,7 +37,7 @@ void main() {
     gl_Position = scene.viewProjection * world;
     // The ball samples the same board-space contact field as the static geometry.
     // Its pattern still rotates with the mesh through localDirection.
-    localPosition = mode == drawFootball ? (scene.worldToBoard * world).xyz : position;
+    localPosition = mode == drawBall ? (scene.worldToBoard * world).xyz : position;
     localDirection = normal;
     worldPosition = world.xyz;
     mat3 modelBasis = mat3(draw.model);

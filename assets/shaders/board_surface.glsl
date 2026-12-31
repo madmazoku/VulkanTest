@@ -22,9 +22,15 @@ BoardFinish plainFinish(Fragment f, OpticalMaterial material) {
                        GardenLight(vec2(1.0), 0.0), vec2(1.0));
 }
 
-BoardFinish footballFinish(Fragment f) {
-    vec3 color = football(normalize(localDirection));
-    return plainFinish(f, OpticalMaterial(color, scene.ballRoughness, scene.ballMetallic, vec3(0.0)));
+BoardFinish ballFinish(Fragment f) {
+    vec3 n = normalize(localDirection);
+    float pixelSize = f.footprint / ballRadius;
+    float lod = clamp(log2(pixelSize * float(textureSize(garden, 0).x) / ballMapSpan), 0.0, 5.0);
+    BallSurface surface = ballSurface(n, lod);
+    BoardFinish finish = plainFinish(f, OpticalMaterial(surface.color, surface.roughness, surface.metallic, vec3(0.0)));
+    finish.normal = normalize(mat3(draw.model) * ballNormal(n, surface.height, max(0.012, pixelSize), lod));
+    finish.fillNormal = finish.normal;
+    return finish;
 }
 
 // Share of the floor finish. The rounded lip of a pit starts tangent to the floor. Carry the same

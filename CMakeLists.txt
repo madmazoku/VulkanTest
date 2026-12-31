@@ -189,7 +189,7 @@ set(_altar_outline "${CMAKE_CURRENT_BINARY_DIR}/generated/altar_outline.h")
 add_custom_command(OUTPUT "${_turf_header}" "${_altar_outline}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}" "${_altar_outline}"
-    DEPENDS tools/bake_turf.py tools/bake_common.py tools/bake_garden.py tools/bake_stone.py tools/bake_altars.py
+    DEPENDS tools/bake_turf.py tools/bake_common.py tools/bake_garden.py tools/bake_stone.py tools/bake_altars.py tools/bake_ball.py
             src/shared/altar_shape.h src/shared/texture_layers.h
     VERBATIM)
 add_custom_target(vulkantest_textures DEPENDS "${_turf_header}" "${_altar_outline}")

@@ -496,6 +496,7 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
              .viewingTilt = tilt,
              .ambientSeconds = toSeconds(now),
              .skyBrightness = settings.skyBrightness(),
+             .ballAppearance = {.gold = settings.goldPercent / 100.f},
              .wireframe = settings.wireframe};
     // The simulation tick stops in menus, in the background and after a win.
     session_.fog().advance(played, settings.forgetRate);
@@ -524,6 +525,7 @@ void Application::checkFrame(float seconds)
     const auto& settings = menu_.settings();
     view_ = {.viewingTilt = visible.tiltRadians,
              .skyBrightness = settings.skyBrightness(),
+             .ballAppearance = {.gold = settings.goldPercent / 100.f},
              .wireframe = settings.wireframe};
     checks_->pose(visible, view_, session_);
     if (!checks_->retrying())
@@ -593,7 +595,7 @@ MenuCommands Application::beginControls()
 {
     placeControlsWindow(window_);
     // Show the backdrop while dragging its slider, then restore the normal menu tint.
-    ImGui::SetNextWindowBgAlpha(menu_.open() ? (menu_.adjustingSky() ? .12f : .93f) : 0.f);
+    ImGui::SetNextWindowBgAlpha(menu_.open() ? (menu_.adjustingPicture() ? .12f : .93f) : 0.f);
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                              ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                              ImGuiWindowFlags_NoSavedSettings;

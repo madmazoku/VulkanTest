@@ -2,6 +2,7 @@
 
 ## [0.22.0] - Unreleased (AI-22)
 
+- Replace the football with a wooden ball. **Golden core** in the menu turns it into gold: the wood chars along a branching web, gold veins come through, scales grow from it, then they melt into engraved knotwork.
 - Run every configuration of a pull request in a CI job of its own, run the check programs at the same time and spread the long loops over seeds across the processor cores.
 
 ## [0.21.0] - Unreleased (AI-21)

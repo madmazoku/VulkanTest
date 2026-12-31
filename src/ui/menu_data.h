@@ -21,6 +21,7 @@ struct MenuSettings
     bool vibration = true;
     float forgetRate = 1.f / 3; // Half-lives of the fog memory per second of play.
     int skyPercent = 100;
+    int goldPercent = 0; // Share of the ball that has turned from wood into gold.
     bool showMeasurements = false;
     bool wireframe = false;
 

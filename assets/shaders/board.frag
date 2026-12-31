@@ -14,7 +14,7 @@ const bool altarsNear = boardPart == partAltarFloor || boardPart == partAltarWal
 #include "optical_material.glsl"
 #include "diffuse_source.glsl"
 #include "material_map.glsl"
-#include "football.glsl"
+#include "ball.glsl"
 #include "garden.glsl"
 #include "masonry.glsl"
 #include "shadow_filter.glsl"
@@ -34,8 +34,8 @@ const bool altarsNear = boardPart == partAltarFloor || boardPart == partAltarWal
 #include "pit_surface.glsl"
 #include "surface_light.glsl"
 
-vec3 shadeFootball(Fragment f) {
-    BoardFinish finish = footballFinish(f);
+vec3 shadeBall(Fragment f) {
+    BoardFinish finish = ballFinish(f);
     vec3 n = normalize(localPosition - scene.ballCenter);
     return lightFinish(finish, f, n, receiverBall, 0.0);
 }
@@ -87,7 +87,7 @@ vec4 opaqueColor() {
     } else {
         Fragment f = Fragment(groundGrad, footprint, normalize(worldNormal),
                               normalize(scene.eye - worldPosition), normalize(scene.lightDirection));
-        if (ball) color = shadeFootball(f);
+        if (ball) color = shadeBall(f);
         else if (floorPart) color = shadeFloor(f);
         else if (boardPart == partPit) color = shadePitShaft(f, cracks);
         else color = shadeWall(f);

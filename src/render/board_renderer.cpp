@@ -278,7 +278,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
         bindPart(commands, gpu::partBall);
         drawRange(commands, shapes_.ball(),
                   modelMatrix(board_, world.ball.position, glm::vec3(ballRadius), world.ball.orientation),
-                  {.mode = gpu::drawFootball});
+                  {.mode = gpu::drawBall});
     }
     if (!frame.view.skyOnly)
     {

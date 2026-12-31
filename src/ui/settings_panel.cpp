@@ -121,7 +121,12 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
 
     widgets.limitWidth(.56f, 300);
     ImGui::SliderInt("Sky brightness", &settings.skyPercent, 0, 200, "%d%%", ImGuiSliderFlags_AlwaysClamp);
-    const bool adjustingSky = ImGui::IsItemActive();
+    bool adjusting = ImGui::IsItemActive();
+    widgets.noteUse();
+
+    widgets.limitWidth(.6f, 300);
+    ImGui::SliderInt("Golden core", &settings.goldPercent, 0, 100, "%d%%", ImGuiSliderFlags_AlwaysClamp);
+    adjusting |= ImGui::IsItemActive();
     widgets.noteUse();
 
     widgets.checkbox("Wireframe overlay", settings.wireframe);
@@ -130,6 +135,6 @@ bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool h
         ImGui::SameLine();
         ImGui::TextDisabled("F3");
     }
-    return adjustingSky;
+    return adjusting;
 }
 } // namespace vt

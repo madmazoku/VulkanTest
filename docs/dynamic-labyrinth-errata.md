@@ -927,7 +927,7 @@ ball is sufficient to test new surfaces, impacts and atmospheric effects.
 1. **Football.** Render 12 pentagons and 20 hexagons with rounded, recessed seams,
    slightly convex panels and fine grain. Start with analytic bump mapping. Preserve
    the turquoise panel, physical sphere and independent angular motion. Keep
-   [football.glsl](../assets/shaders/football.glsl) shared by the visible ball
+   `football.glsl` shared by the visible ball
    and its reflected light.
 
 **Check.** Follow seams between white panels during rolling and hopping. Check

@@ -1,5 +1,6 @@
 """Bake the board texture array and write the embedded C++ header."""
 
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import struct
 import sys
@@ -9,11 +10,13 @@ if __package__:
     from .bake_garden import bake, tips, plants
     from .bake_stone import pebble_layout, gravel, crushed_stone, stone_cells, stone_sites, stone_grain
     from .bake_altars import altars, runes
+    from .bake_ball import ball_layers, ball_pages
 else:
     from bake_common import SIDE, LAYERS
     from bake_garden import bake, tips, plants
     from bake_stone import pebble_layout, gravel, crushed_stone, stone_cells, stone_sites, stone_grain
     from bake_altars import altars, runes
+    from bake_ball import ball_layers, ball_pages
 
 
 def mip_chain(data, side):
@@ -42,9 +45,11 @@ def write_altar_outline(path, pixels):
         header.write("};\n}\n")
 
 
-def write_header(path, outline_path=None):
+def bake_layers(run, outline_path):
+    """Mip chains of all layers. `run` maps a function over arguments, best in other processes."""
     stones = pebble_layout(SIDE)
     grain = stone_grain(SIDE)
+    ball_halves = ball_pages(SIDE, grain, run)
     baked = [None] * LAYERS["gardenLayerCount"]
 
     def place(name, *images):
@@ -75,9 +80,16 @@ def write_header(path, outline_path=None):
     place("altarOutlineLayer", altar_outlines)
     place("altarHeightLayer", altar_heights)
     place("runeLayer", runes(SIDE))
+    place("ballLayer", *ball_layers(ball_halves))
     if None in baked:
         raise ValueError(f"Texture layer {baked.index(None)} is empty")
-    layers = [mip_chain(layer, SIDE) for layer in baked]
+    return [mip_chain(layer, SIDE) for layer in baked]
+
+
+def write_header(path, outline_path=None):
+    # The ball takes as long as everything else together, so it runs beside it.
+    with ProcessPoolExecutor(2) as pool:
+        layers = bake_layers(pool.map, outline_path)
     # One tightly packed copy per mip, with all array layers next to each other.
     pixels = b''.join(data for level in zip(*layers, strict=True) for data in level)
     with path.open("w", encoding="ascii", newline="\n") as header:

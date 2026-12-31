@@ -36,10 +36,10 @@ class GameMenu
             open_ = true;
     }
     void close();
-    // The sky slider is being dragged, so the backdrop should show through the menu.
-    bool adjustingSky() const
+    // The slider of the sky or the ball is being dragged, so the picture should show through the menu.
+    bool adjustingPicture() const
     {
-        return adjustingSky_;
+        return adjustingPicture_;
     }
     bool touchOnField(glm::vec2 point) const;
     // SDL turns only the first finger into a mouse. This presses the button under any of them,
@@ -94,7 +94,7 @@ class GameMenu
     PhysicsPanel physicsPanel_;
     bool open_ = false;
     bool touchScroll_ = false;
-    bool adjustingSky_ = false;
+    bool adjustingPicture_ = false;
     std::string loadError_;
     std::vector<HudButton> hudButtons_; // The gameplay buttons shown last.
     std::vector<HudButtonId> touched_;

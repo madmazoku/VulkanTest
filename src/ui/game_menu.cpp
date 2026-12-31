@@ -11,7 +11,7 @@ void GameMenu::close()
 {
     open_ = false;
     touchScroll_ = false;
-    adjustingSky_ = false;
+    adjustingPicture_ = false;
     loadError_.clear();
     controlsPanel_.reportSelection(true);
     physicsPanel_.discardDraft();
@@ -124,7 +124,7 @@ MenuCommands GameMenu::controls(const ControlsView& view)
     {
         controlsPanel_.draw(widgets, view, settings_, commands);
         drawLevelButtons(widgets, view, commands);
-        adjustingSky_ = drawVisualizationPanel(widgets, settings_, view.hasTouch);
+        adjustingPicture_ = drawVisualizationPanel(widgets, settings_, view.hasTouch);
         physicsPanel_.draw(widgets, view, settings_, commands);
     }
     commands.controls = widgets.use();

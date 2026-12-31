@@ -335,16 +335,17 @@ void poseHop(const SceneFrame& frame)
     frame.view.zoom = 1.9f;
 }
 
-constexpr BallAppearance gray{{.5f, .5f, .5f}, .5f, 0, false};
-constexpr BallAppearance red{{.95f, .16f, .07f}, .5f, 0, false};
-constexpr BallAppearance blue{{.07f, .22f, .95f}, .5f, 0, false};
-constexpr BallAppearance nearBlack{{.06f, .06f, .06f}, .5f, 0, false};
-constexpr BallAppearance glossyWhite{{.88f, .88f, .88f}, .32f, 0, false};
-constexpr BallAppearance matteWhite{{.88f, .88f, .88f}, .9f, 0, false};
-constexpr BallAppearance gold{{.98f, .78f, .37f}, .4f, 1, false};
-constexpr BallAppearance football{};
+constexpr BallAppearance gray{{}, {.5f, .5f, .5f}, .5f, 0};
+constexpr BallAppearance red{{}, {.95f, .16f, .07f}, .5f, 0};
+constexpr BallAppearance blue{{}, {.07f, .22f, .95f}, .5f, 0};
+constexpr BallAppearance nearBlack{{}, {.06f, .06f, .06f}, .5f, 0};
+constexpr BallAppearance glossyWhite{{}, {.88f, .88f, .88f}, .32f, 0};
+constexpr BallAppearance matteWhite{{}, {.88f, .88f, .88f}, .9f, 0};
+constexpr BallAppearance gold{{}, {.98f, .78f, .37f}, .4f, 1};
+constexpr BallAppearance wood{};
+constexpr BallAppearance halfGilded{.5f};
 
-constexpr BallAppearance finishes[] = {gray, red, blue, nearBlack, glossyWhite, matteWhite, gold, football};
+constexpr BallAppearance finishes[] = {gray, red, blue, nearBlack, glossyWhite, matteWhite, gold, halfGilded};
 
 void poseFinish(const SceneFrame& frame)
 {
@@ -361,8 +362,8 @@ struct BouncingBall
     BallAppearance appearance;
     glm::quat orientation{1, 0, 0, 0};
 };
-constexpr BouncingBall bouncingBalls[] = {{matteWhite}, {red},      {blue},
-                                          {nearBlack},  {football}, {football, {.5f, .5f, .5f, .5f}}};
+constexpr BouncingBall bouncingBalls[] = {{matteWhite}, {red},  {blue},
+                                          {nearBlack},  {wood}, {halfGilded, {.5f, .5f, .5f, .5f}}};
 constexpr unsigned bouncePoses = 3; // Two cameras over a resting ball, then a raised ball.
 
 void poseBouncedLight(const SceneFrame& frame)

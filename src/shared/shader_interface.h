@@ -31,7 +31,7 @@ using uint = std::uint32_t;
 // Shading modes in DrawData::mode.
 SHARED_CONST int drawBeacon = 0;
 SHARED_CONST int drawSurface = 1;
-SHARED_CONST int drawFootball = 2;
+SHARED_CONST int drawBall = 2;
 SHARED_CONST int drawLavaGlow = 3;
 SHARED_CONST int drawSky = 4;
 
@@ -199,11 +199,11 @@ struct SceneData
     vec3 ballCenter; // In board space.
     int ballVisible; // Flag: the ball casts a shadow and reflects light.
     vec3 ballColor;
-    int ballPanels; // Flag: football panels.
+    float ballGold; // Share of the wood that has turned into gold. Negative for a ball of one color.
     float ballRoughness;
     float ballMetallic;
     vec2 ballLightSize; // Texels in one slice of the directional map.
-    mat4 boardToBall;   // Inverse of the rotation applied to the football panels.
+    mat4 boardToBall;   // Inverse of the rotation applied to the pattern of the ball.
 
     int trailCount;
     float trailScale;                                    // Inverse footprint radius.
