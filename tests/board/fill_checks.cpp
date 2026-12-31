@@ -6,6 +6,7 @@
 #include "level/validate_level.h"
 #include "play/simulation.h"
 #include "view/board_drawing.h"
+#include "view/visibility.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -18,20 +19,21 @@ namespace vt::checks
 {
 namespace
 {
-constexpr std::size_t wallIndex = 0, pitIndex = 1; // In makeColumnLevel().
+constexpr std::size_t wallIndex = 0, pitIndex = 1, floorIndex = 3; // In makeColumnLevel().
+constexpr glm::vec2 floorCenter{3.4f, -3.2f};
 
 AreaOutline outlineOf(const LevelLayout& layout, SurfaceLevel level)
 {
     for (const auto& outline : outlinesOf(layout, level))
         if (outline.fill)
             return outline;
-    expect(false, "The board needs a filled wall and a filled pit");
+    expect(false, "The board needs a filled area on every level");
     return {};
 }
 
 void checkFootprints(const LevelLayout& layout)
 {
-    for (const auto level : {SurfaceLevel::Pit, SurfaceLevel::Wall})
+    for (const auto level : {SurfaceLevel::Pit, SurfaceLevel::Floor, SurfaceLevel::Wall})
     {
         const auto taken = outlineOf(layout, level);
         const auto& drawn = layout.areas[taken.area].contours.front();
@@ -99,11 +101,11 @@ void checkColumns(const BoardMesh& mesh, const LevelLayout& layout)
             if (open || (!wall.closerThan(.01f, p) && !pit.closerThan(.01f, p)))
                 cut &= mesh.floorHeightAt(p).has_value() != open;
         }
-    expect(cut, "The floor is missing exactly where columns stand");
+    expect(cut, "Only a wall and a pit leave the board without a floor");
 
     const auto wallMaterial = layout.areas[wallIndex].material, pitMaterial = layout.areas[pitIndex].material;
     bool straight = true, inBand = true;
-    float low = 5, high = -5;
+    float low = 5, high = -5, highestStone = -5;
     for (const auto& triangle : mesh.triangles())
     {
         const bool inWall = triangle.material == wallMaterial;
@@ -114,36 +116,93 @@ void checkColumns(const BoardMesh& mesh, const LevelLayout& layout)
         if (!top)
             continue;
         const float z = mesh.vertices()[triangle.vertices[0]].z;
-        inBand &= inWall ? z > 1.6f && z <= layout.wallHeight : z < -1.6f;
+        // The relief lies between -.2 and .2, a top can be .15 above or below it.
+        inBand &= std::abs(z - (inWall ? layout.wallHeight : lavaHeight)) < .36f;
         if (inWall)
         {
             low = std::min(low, z);
             high = std::max(high, z);
         }
+        else
+            highestStone = std::max(highestStone, z);
     }
     expect(straight, "Columns have level tops and upright sides from top to bottom");
-    expect(inBand && high - low > .1f, "Every column has a height of its own within the band of its level");
+    expect(inBand && high - low > .1f,
+           "Every column has a height of its own near the terrain moved to its level");
+    expect(mesh.wallHeight() == std::max(high, layout.wallHeight) && mesh.pits()[0].bottom == highestStone,
+           "The board knows the highest wall and the highest stone");
+}
+
+// A surface on the level of the terrain, partly above and partly below it.
+void checkFloor(const BoardMesh& mesh, const LevelLayout& layout)
+{
+    const auto taken = outlineOf(layout, SurfaceLevel::Floor);
+    const auto material = layout.areas[floorIndex].material;
+    bool level = true, own = true, lawn = true;
+    int tops = 0;
+    for (const auto& triangle : mesh.triangles())
+        if (triangle.material == material && triangle.surface == BoardSurface::Floor)
+        {
+            const auto [a, b, c] = triangle.vertices;
+            const auto middle = (mesh.vertices()[a] + mesh.vertices()[b] + mesh.vertices()[c]) / 3.f;
+            ++tops;
+            level &= triangle.normal.z > .9999f && std::abs(middle.z) < .33f;
+            own &= mesh.floorMaterialAt(middle) == material;
+        }
+    expect(tops > 100 && level, "The floor of columns is made of level tops near the terrain");
+    expect(own, "The columns show and feel their own material up to the edge");
+    bool above = false, below = false;
+    for (std::size_t i = 0; i < taken.outline.size(); ++i)
+    {
+        const auto a = taken.outline[i], b = taken.outline[(i + 1) % taken.outline.size()];
+        const auto middle = .5f * (a + b), inward = .01f * inwardNormal(a, b);
+        const float step = mesh.floorHeight(middle + inward) - mesh.floorHeight(middle - inward);
+        above |= step > .02f;
+        below |= step < -.02f;
+    }
+    expect(above && below, "The edge of the columns runs both above and below the terrain");
+    for (int y = -95; y <= 95; ++y)
+        for (int x = -75; x <= 75; ++x)
+            if (const auto p = .1f * glm::vec2(x, y); !taken.closerThan(.2f, p))
+                lawn &= mesh.floorMaterialAt({p, 0}) == BoardMaterial::Lawn;
+    expect(lawn, "The rest of the drawn area stays lawn");
+}
+
+// Only walls hide what is behind them.
+void checkSight(const BoardMesh& mesh)
+{
+    VisibilitySystem visibility(mesh);
+    const auto sees = [&](glm::vec2 from, glm::vec2 to)
+    {
+        const auto polygon = visibility.update(from).polygon;
+        return contourContains(polygon, to);
+    };
+    expect(!sees({.5f, 4}, {-7.3f, 4}) && !sees({-7.3f, 4}, {.5f, 4}), "A wall of columns blocks the view");
+    expect(sees({.5f, 4}, {7, 4}), "The view goes across a pit");
+    expect(sees({.5f, -3.2f}, {7, -3.2f}) && sees(floorCenter, {7, -3.2f}),
+           "The view goes across a floor of columns and starts on it");
 }
 
 // Sides and tops leave no gap in the opening of the floor.
-void checkClosed(const BoardMesh& mesh, const LevelLayout& layout)
+void checkClosed(const BoardMesh& mesh, const LevelLayout& layout, SurfaceLevel level,
+                 BoardSurface topSurface)
 {
-    const auto wall = outlineOf(layout, SurfaceLevel::Wall);
+    const auto taken = outlineOf(layout, level);
     double top = 0;
     glm::dvec3 total(0);
     for (const auto& triangle : mesh.triangles())
-        if (triangle.material == layout.areas[wallIndex].material)
+        if (triangle.material == taken.material)
         {
             const auto [a, b, c] = triangle.vertices;
             const auto u = mesh.vertices()[a], v = mesh.vertices()[b], w = mesh.vertices()[c];
             const auto area = .5 * glm::dvec3(glm::cross(v - u, w - u));
             total += area;
-            if (triangle.surface == BoardSurface::WallTop)
+            if (triangle.surface == topSurface)
                 top += area.z;
         }
     // The vector area of a surface depends only on its edge: here the rim of the floor.
     glm::dvec2 weight(0);
-    const auto& outline = wall.outline;
+    const auto& outline = taken.outline;
     for (std::size_t i = 0; i < outline.size(); ++i)
     {
         const auto a = outline[i], b = outline[(i + 1) % outline.size()];
@@ -205,6 +264,20 @@ void checkPlay(LevelDefinition level)
     }
     expect(std::abs(nearest - ballRadius) < .01f, "The ball touches a wall of columns and does not enter it");
 
+    level.layout.spawn = floorCenter;
+    board.reset(level);
+    expectEqual(board.frame().floorContact->material, level.layout.areas[floorIndex].material,
+                "A ball can start on a column");
+    bool supported = true;
+    for (int i = 0; i < 1200; ++i)
+    {
+        const float angle = .01f * float(i);
+        board.step({{std::cos(angle), .6f * std::cos(1.3f * angle)}, 15});
+        const auto p = board.frame().ball.position;
+        supported &= p.z > board.mesh()->floorHeight(glm::vec2(p)) + .5f * ballRadius;
+    }
+    expect(supported && !board.frame().losses, "The ball rolls over the columns and never through them");
+
     level.layout.spawn = {.5f, 4};
     board.reset(level);
     for (int i = 0; i < 900 && !board.frame().losses; ++i)
@@ -234,29 +307,22 @@ void checkLimits()
 {
     const auto wall = "Material " + std::to_string(defaultMaterials().size()),
                pit = "Material " + std::to_string(defaultMaterials().size() + 1);
-    expectEqual(problemWith({.height = 1.4f}, wallIndex), wall + " is too low for a wall",
+    expectEqual(problemWith({.unevenness = .5f}, wallIndex), wall + " is too low for a wall",
                 "The ball could hop on a low wall");
-    expectEqual(problemWith({.height = 2.1f}, wallIndex), wall + " is higher than the walls of the board",
-                "The camera looks over the walls");
-    expectEqual(problemWith({.height = -1}, pitIndex), pit + " rises too close to the floor for a pit",
+    expectEqual(problemWith({.unevenness = .3f}, pitIndex), pit + " rises too close to the floor for a pit",
                 "A pit must be deep");
-    expectEqual(problemWith({.height = 1.8f}, wallIndex, {5, 0}), "Area 0 overlaps area 1",
+    expectEqual(problemWith({}, wallIndex, {5, 0}), "Area 0 overlaps area 1",
                 "Two openings cannot share the floor");
-    expectEqual(problemWith({.height = 1.8f}, wallIndex, {0, 5}), "Area 0 does not fit inside the frame",
+    expectEqual(problemWith({}, wallIndex, {0, 5}), "Area 0 does not fit inside the frame",
                 "Columns must stay inside the frame");
-    auto level = makeColumnLevel();
-    level.layout.materials[0].fill = cellFill({});
-    std::string problem;
-    try
-    {
-        validateLevel(level);
-    }
-    catch (const BoardError& error)
-    {
-        problem = error.what();
-    }
-    expectEqual(problem, "Material 0 covers the floor and cannot build a surface of its own",
-                "Shapes at the level of the terrain belong to objects");
+    const auto floor = "Material " + std::to_string(defaultMaterials().size() + 2);
+    expectEqual(problemWith({.unevenness = 1.3f}, floorIndex), floor + " reaches into the lava",
+                "A floor must stay above the lava");
+    expectEqual(problemWith({.unevenness = .9f}, floorIndex),
+                floor + " rises too close to the wall tops for a floor",
+                "A hop from the floor must not clear the walls");
+    expectEqual(problemWith({}, floorIndex, {0, 5}), "Area 3 overlaps area 1",
+                "A floor cannot reach over a pit");
 }
 } // namespace
 
@@ -267,7 +333,10 @@ void areaFillChecks()
     checkFootprints(level.layout);
     checkRandomContours();
     checkColumns(mesh, level.layout);
-    checkClosed(mesh, level.layout);
+    checkFloor(mesh, level.layout);
+    checkSight(mesh);
+    checkClosed(mesh, level.layout, SurfaceLevel::Wall, BoardSurface::WallTop);
+    checkClosed(mesh, level.layout, SurfaceLevel::Floor, BoardSurface::Floor);
     checkShading(level);
     checkPlay(level);
     checkLimits();

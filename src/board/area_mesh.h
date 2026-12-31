@@ -18,8 +18,10 @@ struct FilledArea
 // The pits come first, as in pitsOf().
 std::vector<FilledArea> filledAreas(const LevelLayout& level);
 
-// Lets every material build its surface on the finished floor. Smooth pieces share the vertices of
-// the rim, all others have vertices of their own.
-void buildFills(std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
-                std::span<const FilledArea> fills, const LevelLayout& level, const GroundHeight& ground);
+// Lets every material build its surface and joins it to the finished floor with upright faces. Smooth pieces
+// share the vertices of the rim, all others have vertices of their own. Returns AreaSurface::highest of every
+// area.
+std::vector<float> buildFills(std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
+                              std::span<const FilledArea> fills, const LevelLayout& level,
+                              const GroundHeight& ground);
 } // namespace vt

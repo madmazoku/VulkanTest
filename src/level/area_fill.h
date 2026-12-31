@@ -18,6 +18,7 @@ using GroundHeight = std::function<float(glm::vec2)>;
 struct FilledPlace
 {
     SurfaceLevel level;
+    float height;                     // Of the level. The surface starts from the terrain moved by this much.
     std::vector<glm::vec3> rim;       // The edge of the floor around the opening, counterclockwise.
     std::vector<std::size_t> corners; // Where the corners of the contour are in the rim, then its size.
     const GroundHeight& ground;
@@ -38,10 +39,20 @@ struct SurfacePatch
     }
 };
 
-// What the material of a wall or a pit makes of an area. It takes the contour someone has drawn, decides
-// which part of it to take up on the terrain, and builds a surface of any shape there. A round pit with a
-// rounded lip and a group of columns are two results of the same rule. The rest of the board knows only the
-// results. The same area always gives the same result.
+// What a material puts into an opening of the floor.
+struct AreaSurface
+{
+    std::vector<SurfacePatch> patches;
+    // Where the edge of the surface ends above or below the rim, at the start and the end of every piece
+    // between two points of the rim. The board closes the rest with an upright face.
+    std::vector<std::array<float, 2>> edge;
+    float highest = 0; // Where a ball can come to rest.
+};
+
+// What a material makes of an area. It takes the contour someone has drawn, decides which part of it to
+// take up on the terrain, and builds a surface of any shape there. A round pit with a rounded lip and a
+// group of columns are two results of the same rule. The rest of the board knows only the results.
+// The same area always gives the same result.
 class AreaFill
 {
   public:
@@ -49,24 +60,29 @@ class AreaFill
     // The contours really taken up, counterclockwise, inside the drawn one and apart from each other.
     // The floor is cut along them. The rest of the area looks as if it were not there.
     virtual std::vector<std::vector<glm::vec2>> footprint(std::span<const glm::vec2> contour) const = 0;
-    // Closes the opening of one of these contours. Its edge must use the points of the rim.
-    virtual std::vector<SurfacePatch> surface(const FilledPlace& place) const = 0;
-    // The lowest and the highest place where a ball can come to rest. Above the terrain everywhere for
-    // a wall and below it for a pit.
+    // The surface in one of these contours. Its edge runs above or below the points of the rim.
+    virtual AreaSurface surface(const FilledPlace& place) const = 0;
+    // How far the places where a ball can come to rest lie from the terrain moved to the level.
     virtual HeightRange heights() const = 0;
 };
+
+// What the upright faces of a surface are.
+inline BoardSurface sideSurface(SurfaceLevel level)
+{
+    return level == SurfaceLevel::Pit ? BoardSurface::Hole : BoardSurface::InnerWall;
+}
 
 // The lava at the bottom of a pit, over the bounds of the rim moved inwards. The ball does not touch
 // this surface, so its shape matters only as far as the walls around it hide the rest.
 SurfacePatch lavaIn(const FilledPlace& place, float inset);
 
 // Regular hexagonal columns of one lattice that covers the whole board. A column stands wherever it fits
-// into the area completely. Every column has a flat top at a height of its own.
+// into the area completely. Every column has a flat top at a height of its own, near the terrain moved to
+// the level of the area.
 struct CellSpec
 {
     float width = .6f;    // Between opposite sides.
-    float height = 0;     // The middle height of the tops, the same everywhere on the board.
-    float unevenness = 0; // How far a top can be above or below it.
+    float unevenness = 0; // How far a top can be above or below the moved terrain.
 };
 std::shared_ptr<const AreaFill> cellFill(const CellSpec& spec);
 } // namespace vt

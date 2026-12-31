@@ -49,9 +49,10 @@ class BoardMesh
     {
         return layout_.halfSize;
     }
+    // The highest top of all walls.
     float wallHeight() const
     {
-        return layout_.wallHeight;
+        return wallHeight_;
     }
     float maxTerrainSlope() const
     {
@@ -116,6 +117,7 @@ class BoardMesh
     TerrainSettings terrain_;
     MaterialMap materialMap_;
     std::vector<Pit> pits_;
+    float wallHeight_;
     std::vector<const Altar*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
     float highestWallFloor_ = 0;

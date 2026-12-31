@@ -1,4 +1,5 @@
 #include "board/material_map.h"
+#include "level/area_fill.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,6 +29,20 @@ void paint(MaterialMap::Place& place, BoardMaterial material, float inside)
     else
         place.depth = std::min(place.depth, -inside);
 }
+
+// The contours to paint. A surface of its own shows its material up to the edge and a little around it,
+// because the materials of the map blend across a border.
+std::vector<std::vector<glm::vec2>> paintedContours(const SurfaceMaterial& material, const BoardArea& area)
+{
+    constexpr float footing = .08f;
+    if (!material.fill)
+        return area.contours;
+    std::vector<std::vector<glm::vec2>> contours;
+    for (const auto& contour : area.contours)
+        for (const auto& piece : material.fill->footprint(contour))
+            contours.push_back(insetContour(piece, -footing));
+    return contours;
+}
 } // namespace
 
 MaterialMap::MaterialMap(const LevelLayout& level)
@@ -38,9 +53,10 @@ MaterialMap::MaterialMap(const LevelLayout& level)
     // Later areas cover earlier ones.
     for (const auto& area : level.areas)
     {
-        if (materialIn(level.materials, area.material).level != SurfaceLevel::Floor)
+        const auto& material = materialIn(level.materials, area.material);
+        if (material.level != SurfaceLevel::Floor)
             continue;
-        const auto distances = distancesTo(area);
+        const auto distances = distancesTo(paintedContours(material, area));
         for (std::size_t i = 0; i < places.size(); ++i)
             paint(places[i], area.material, distances[i]);
     }
@@ -97,12 +113,12 @@ MaterialMap::Place MaterialMap::findNeighbor(std::span<const Place> places, glm:
     return place;
 }
 
-std::vector<float> MaterialMap::distancesTo(const BoardArea& area) const
+std::vector<float> MaterialMap::distancesTo(const std::vector<std::vector<glm::vec2>>& contours) const
 {
     std::vector<float> distances(std::size_t(size_.x) * size_.y, materialReach);
     std::vector<char> crossed(distances.size(), 0); // Changes between outside and inside along a row.
     const glm::vec2 step = 2.f * halfSize_ / glm::vec2(size_ - 1);
-    for (const auto& contour : area.contours)
+    for (const auto& contour : contours)
         for (std::size_t i = 0; i < contour.size(); ++i)
         {
             const Segment2 side{contour[i], contour[(i + 1) % contour.size()]};

@@ -103,9 +103,10 @@ void validateAreas(const LevelLayout& level)
 }
 
 // Every level has a band of heights of its own, so the ball cannot climb from one to the next.
-void validateFillHeights(const LevelLayout& level)
+void validateFillHeights(const LevelLayout& level, const TerrainSettings& terrain)
 {
     constexpr float ballHeight = 2 * ballRadius;
+    constexpr float hopReach = 2.5f * ballRadius; // Of the centre above the floor, see BoardSimulation.
     for (std::size_t i = 0; i < level.materials.size(); ++i)
     {
         const auto& material = level.materials[i];
@@ -114,19 +115,23 @@ void validateFillHeights(const LevelLayout& level)
                 name + " has nothing to fill a pit with");
         if (!material.fill)
             continue;
-        const auto [low, high] = material.fill->heights();
-        require(std::isfinite(low) && std::isfinite(high) && low <= high, name + " has invalid heights");
+        const auto range = material.fill->heights();
+        require(std::isfinite(range.low) && std::isfinite(range.high) && range.low <= range.high,
+                name + " has invalid heights");
+        const float height = levelHeight(level, material.level);
+        const float low = height + range.low, high = height + range.high; // Above the terrain.
         switch (material.level)
         {
         case SurfaceLevel::Pit:
             require(high < -2 * ballHeight, name + " rises too close to the floor for a pit");
             break;
         case SurfaceLevel::Floor:
-            require(false, name + " covers the floor and cannot build a surface of its own");
+            require(low - terrain.amplitude() > lavaHeight + ballRadius, name + " reaches into the lava");
+            require(high + terrain.amplitude() <= level.wallHeight - hopReach,
+                    name + " rises too close to the wall tops for a floor");
             break;
         case SurfaceLevel::Wall:
             require(low > 2 * ballHeight, name + " is too low for a wall");
-            require(high <= level.wallHeight, name + " is higher than the walls of the board");
             break;
         }
     }
@@ -207,9 +212,11 @@ void validateOpenings(const LevelLayout& level)
 {
     constexpr float seam = 1.e-5f;
     std::vector<AreaOutline> placed;
-    for (const auto surfaceLevel : {SurfaceLevel::Pit, SurfaceLevel::Wall})
+    for (const auto surfaceLevel : {SurfaceLevel::Pit, SurfaceLevel::Floor, SurfaceLevel::Wall})
         for (const auto& outline : outlinesOf(level, surfaceLevel))
         {
+            if (!outline.fill && surfaceLevel == SurfaceLevel::Floor)
+                continue; // Only painted.
             const auto name = numbered("Area", outline.area);
             require(!outline.fill ||
                         glm::all(glm::lessThan(glm::max(-outline.low, outline.high), openHalfSize(level))),
@@ -303,7 +310,7 @@ void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& ma
 
 // The floor is cut along the socket of an object, so it needs free floor around it.
 void validateFootprint(const LevelLayout& level, std::span<const FloorArea> footprint,
-                       std::span<const OccupiedFloor> occupied, std::span<const AreaOutline> pits,
+                       std::span<const OccupiedFloor> occupied, std::span<const AreaOutline> openings,
                        const std::string& name)
 {
     for (const auto& area : footprint)
@@ -312,9 +319,9 @@ void validateFootprint(const LevelLayout& level, std::span<const FloorArea> foot
         const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
         require(glm::all(glm::lessThan(extent, openHalfSize(level))),
                 name + " does not fit inside the frame");
-        for (const auto& pit : pits)
-            if (pit.closerThan(0, area))
-                throw BoardError(name + numbered(" overlaps area", pit.area));
+        for (const auto& opening : openings)
+            if (opening.closerThan(0, area))
+                throw BoardError(name + numbered(" overlaps area", opening.area));
         for (const auto& [other, owner] : occupied)
             if (area.overlaps(other))
                 throw BoardError(name + numbered(" overlaps object", owner));
@@ -324,7 +331,10 @@ void validateFootprint(const LevelLayout& level, std::span<const FloorArea> foot
 void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
 {
     validateAltarCounts(level.objects);
-    const auto pits = outlinesOf(level, SurfaceLevel::Pit);
+    auto openings = outlinesOf(level, SurfaceLevel::Pit);
+    for (const auto& outline : outlinesOf(level, SurfaceLevel::Floor))
+        if (outline.fill)
+            openings.push_back(outline);
     std::vector<OccupiedFloor> occupied;
     for (std::size_t i = 0; i < level.objects.size(); ++i)
     {
@@ -337,7 +347,7 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
         validateParts(object.parts(), level.materials, name);
-        validateFootprint(level, object.footprint(), occupied, pits, name);
+        validateFootprint(level, object.footprint(), occupied, openings, name);
         for (const auto& area : object.footprint())
             occupied.push_back({area, i});
     }
@@ -365,7 +375,7 @@ void validateLevel(const LevelDefinition& level)
                 materialIn(layout.materials, layout.frameMaterial).level == SurfaceLevel::Wall &&
                 !materialIn(layout.materials, layout.frameMaterial).fill,
             "The frame needs a material of a solid wall");
-    validateFillHeights(layout);
+    validateFillHeights(layout, physics.terrain);
     validateAreas(layout);
     validatePits(layout, pitsOf(layout));
     validateOpenings(layout);

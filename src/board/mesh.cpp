@@ -46,7 +46,7 @@ std::optional<float> heightOfFloor(const TriangleGrid& grid, std::span<const glm
 
 BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     : layout_(layout), terrain_(terrain), materialMap_(layout), pits_(pitsOf(layout)),
-      grid_(layout.halfSize + boardWallThickness)
+      wallHeight_(layout.wallHeight), grid_(layout.halfSize + boardWallThickness)
 {
     altars_ = objectsOf<Altar>(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
@@ -72,7 +72,12 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
             return height;
         };
     }
-    buildFills(vertices_, triangles_, fills, layout, ground);
+    const auto highest = buildFills(vertices_, triangles_, fills, layout, ground);
+    for (std::size_t i = 0; i < fills.size(); ++i)
+        if (fills[i].owner.part == BoardPart::Pit)
+            pits_[fills[i].owner.index].bottom = highest[i];
+        else if (fills[i].owner.part == BoardPart::Wall)
+            wallHeight_ = std::max(wallHeight_, highest[i]);
     firstWallVertex_ = vertices_.size();
     auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
     wallNormals_ = std::move(walls.normals);

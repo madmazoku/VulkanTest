@@ -99,9 +99,9 @@ class CellBuilder
 {
   public:
     CellBuilder(const Lattice& lattice, const CellSpec& spec, const FilledPlace& place)
-        : lattice_(lattice), place_(place),
-          top_(place.level == SurfaceLevel::Pit ? BoardSurface::Hole : BoardSurface::WallTop),
-          side_(place.level == SurfaceLevel::Pit ? BoardSurface::Hole : BoardSurface::InnerWall)
+        : lattice_(lattice), place_(place), top_(place.level == SurfaceLevel::Pit     ? BoardSurface::Hole
+                                                 : place.level == SurfaceLevel::Floor ? BoardSurface::Floor
+                                                                                      : BoardSurface::WallTop)
     {
         std::vector<glm::vec2> outline;
         for (std::size_t i = 0; i + 1 < place.corners.size(); ++i)
@@ -109,18 +109,35 @@ class CellBuilder
             outline.emplace_back(place.rim[place.corners[i]]);
             rimCorners_[keyOf(lattice.nearestCorner(outline.back()))] = i;
         }
-        lattice.visitInside(outline, [&](glm::ivec2 cell)
-                            { tops_[keyOf(cell)] = spec.height + spec.unevenness * randomShare(cell); });
+        result_.edge.resize(place.rim.size());
+        lattice.visitInside(outline,
+                            [&](glm::ivec2 cell)
+                            {
+                                tops_[keyOf(cell)] =
+                                    place.height + terrainUnder(cell) + spec.unevenness * randomShare(cell);
+                            });
     }
 
-    std::vector<SurfacePatch> build()
+    AreaSurface build()
     {
+        result_.highest = tops_.begin()->second;
         for (const auto& [cell, top] : tops_)
+        {
             addColumn({cell.first, cell.second}, top);
-        return std::move(patches_);
+            result_.highest = std::max(result_.highest, top);
+        }
+        return std::move(result_);
     }
 
   private:
+    float terrainUnder(glm::ivec2 cell) const
+    {
+        float sum = place_.ground(lattice_.center(cell));
+        for (int k = 0; k < 6; ++k)
+            sum += place_.ground(lattice_.corner(cornerOf(cell, k)));
+        return sum / 7.f;
+    }
+
     // The floor grid may have moved a corner of the rim by a hair. Columns must meet it exactly.
     glm::vec2 cornerPoint(glm::ivec2 corner) const
     {
@@ -138,7 +155,12 @@ class CellBuilder
             const auto neighbor = tops_.find(keyOf(cell + neighbors[k]));
             if (neighbor == tops_.end())
             {
-                addRimSide(rimCorners_.at(keyOf(from)), top, edge);
+                const auto corner = rimCorners_.at(keyOf(from));
+                for (auto i = place_.corners[corner]; i < place_.corners[corner + 1]; ++i)
+                {
+                    edge.emplace_back(glm::vec2(place_.rim[i]), top);
+                    result_.edge[i] = {top, top};
+                }
                 continue;
             }
             edge.emplace_back(cornerPoint(from), top);
@@ -146,39 +168,24 @@ class CellBuilder
             if (neighbor->second < top)
             {
                 const auto p = cornerPoint(from), q = cornerPoint(to);
-                SurfacePatch side{.surface = side_, .triangles = {}};
+                SurfacePatch side{.surface = sideSurface(place_.level), .triangles = {}};
                 side.quad({p, neighbor->second}, {q, neighbor->second}, {q, top}, {p, top});
-                patches_.push_back(std::move(side));
+                result_.patches.push_back(std::move(side));
             }
         }
         SurfacePatch cap{.surface = top_, .triangles = {}};
         const glm::vec3 center(lattice_.center(cell), top);
         for (std::size_t i = 0; i < edge.size(); ++i)
             cap.triangles.push_back({center, edge[i], edge[(i + 1) % edge.size()]});
-        patches_.push_back(std::move(cap));
-    }
-
-    // The upright face between a column and the floor around the area. The top of a wall is above the floor
-    // everywhere and the bottom of a pit below it, so the face looks out of a wall and into a pit.
-    void addRimSide(std::size_t corner, float top, std::vector<glm::vec3>& edge)
-    {
-        SurfacePatch side{.surface = side_, .triangles = {}};
-        for (auto i = place_.corners[corner]; i < place_.corners[corner + 1]; ++i)
-        {
-            const auto p = place_.rim[i], q = place_.rim[(i + 1) % place_.rim.size()];
-            const glm::vec3 a(glm::vec2(p), top), b(glm::vec2(q), top);
-            edge.push_back(a);
-            side.quad(p, q, b, a);
-        }
-        patches_.push_back(std::move(side));
+        result_.patches.push_back(std::move(cap));
     }
 
     const Lattice& lattice_;
     const FilledPlace& place_;
-    BoardSurface top_, side_;
+    BoardSurface top_;
     std::map<Key, std::size_t> rimCorners_; // Their numbers in the contour.
     std::map<Key, float> tops_;
-    std::vector<SurfacePatch> patches_;
+    AreaSurface result_;
 };
 
 class CellFill final : public AreaFill
@@ -217,17 +224,17 @@ class CellFill final : public AreaFill
         return loops;
     }
 
-    std::vector<SurfacePatch> surface(const FilledPlace& place) const override
+    AreaSurface surface(const FilledPlace& place) const override
     {
-        auto patches = CellBuilder(lattice_, spec_, place).build();
+        auto result = CellBuilder(lattice_, spec_, place).build();
         if (place.level == SurfaceLevel::Pit)
-            patches.push_back(lavaIn(place, 0)); // The columns close the pit all around.
-        return patches;
+            result.patches.push_back(lavaIn(place, 0)); // The upright faces close the pit all around.
+        return result;
     }
 
     HeightRange heights() const override
     {
-        return {spec_.height - spec_.unevenness, spec_.height + spec_.unevenness};
+        return {-spec_.unevenness, spec_.unevenness};
     }
 
   private:
@@ -261,9 +268,9 @@ class CellFill final : public AreaFill
 std::shared_ptr<const AreaFill> cellFill(const CellSpec& spec)
 {
     constexpr float narrowest = .2f; // Thinner columns would only cost triangles.
-    if (!(std::isfinite(spec.width) && spec.width >= narrowest && std::isfinite(spec.height) &&
-          std::isfinite(spec.unevenness) && spec.unevenness >= 0))
-        throw BoardError("Columns need a width of at least 0.2 and valid heights");
+    if (!(std::isfinite(spec.width) && spec.width >= narrowest && std::isfinite(spec.unevenness) &&
+          spec.unevenness >= 0))
+        throw BoardError("Columns need a width of at least 0.2 and a valid unevenness");
     return std::make_shared<const CellFill>(spec);
 }
 } // namespace vt

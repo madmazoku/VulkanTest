@@ -67,6 +67,7 @@ LevelDefinition makeColumnLevel()
     auto& layout = level.layout;
     layout.halfSize = {8, 10};
     layout.spawn = {-3, -2};
+    // The same basalt on every level.
     const auto basalt = [&](SurfaceLevel surfaceLevel, const CellSpec& cells)
     {
         SurfaceMaterial material{
@@ -76,12 +77,14 @@ LevelDefinition makeColumnLevel()
         layout.materials.push_back(material);
         return static_cast<BoardMaterial>(layout.materials.size() - 1);
     };
-    const auto wall = basalt(SurfaceLevel::Wall, {.width = .7f, .height = 1.84f, .unevenness = .15f});
-    const auto stones = basalt(SurfaceLevel::Pit, {.width = .6f, .height = lavaHeight, .unevenness = .12f});
+    const auto wall = basalt(SurfaceLevel::Wall, {.width = .7f, .unevenness = .15f});
+    const auto stones = basalt(SurfaceLevel::Pit, {.width = .6f, .unevenness = .12f});
+    const auto steps = basalt(SurfaceLevel::Floor, {.width = .6f, .unevenness = .12f});
     layout.areas = {
         {wall, {{{-6, 2}, {-1.5f, 2}, {-1.5f, 6.5f}, {-6, 5}}}},
         circleArea({3.4f, 4}, 2.1f, stones),
         wallArea({{-5, -6}, {-1, -6}}), // An ordinary wall to compare with.
+        circleArea({3.4f, -3.2f}, 2.2f, steps),
     };
     return level;
 }

@@ -32,7 +32,8 @@ enum class FloorCover : std::uint8_t
     Gravel = gpu::coverGravel
 };
 
-// Where a material puts its area. The ball cannot climb from one level to the next by itself.
+// Moves the terrain of an area to another height, see levelHeight(). The area keeps the relief it lies on.
+// The ball cannot climb from one level to the next by itself.
 enum class SurfaceLevel : std::uint8_t
 {
     Pit, // Below the floor. The ball that gets there is lost.
@@ -63,8 +64,8 @@ struct SurfaceMaterial
     float coarseness = gpu::defaultCoarseness; // Smooth and glossy (0) to coarse and matte (1).
     SolidFinish solidFinish = SolidFinish::Plain;
     SurfaceLevel level = SurfaceLevel::Floor;
-    // Builds a wall or a pit, see level/area_fill.h. A wall without it follows its whole contour in one body
-    // with the frame. A floor never has one: it paints the terrain.
+    // Builds the surface of an area, see level/area_fill.h. Without it a floor only paints the terrain and
+    // a wall follows its whole contour in one body with the frame.
     std::shared_ptr<const AreaFill> fill = nullptr;
     bool operator==(const SurfaceMaterial&) const = default;
 };
@@ -217,6 +218,21 @@ struct LevelLayout
     // Objects are compared by identity: every generated layout owns new ones.
     bool operator==(const LevelLayout&) const = default;
 };
+
+// How far a level lies above the terrain.
+inline float levelHeight(const LevelLayout& layout, SurfaceLevel level)
+{
+    switch (level)
+    {
+    case SurfaceLevel::Pit:
+        return lavaHeight;
+    case SurfaceLevel::Wall:
+        return layout.wallHeight;
+    case SurfaceLevel::Floor:
+        break;
+    }
+    return 0;
+}
 
 // A playable level. Functions that need only one part should take that part.
 struct LevelDefinition

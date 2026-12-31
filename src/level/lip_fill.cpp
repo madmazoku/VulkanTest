@@ -50,15 +50,20 @@ class LipFill final : public AreaFill
         return {std::move(outline)};
     }
 
-    std::vector<SurfacePatch> surface(const FilledPlace& place) const override
+    AreaSurface surface(const FilledPlace& place) const override
     {
         // The walls of the shaft reach below the lava and hide everything around it.
-        return {shaft(place), lavaIn(place, throatInset)};
+        AreaSurface result{
+            .patches = {shaft(place), lavaIn(place, throatInset)}, .edge = {}, .highest = -throatDepth};
+        for (std::size_t i = 0; i < place.rim.size(); ++i)
+            result.edge.push_back({place.rim[i].z, place.rim[(i + 1) % place.rim.size()].z});
+        return result;
     }
 
     HeightRange heights() const override
     {
-        return {-throatDepth, -throatDepth}; // The lava takes the ball before that.
+        constexpr float fromLevel = -throatDepth - lavaHeight;
+        return {fromLevel, fromLevel}; // The lava takes the ball before that.
     }
 
   private:
