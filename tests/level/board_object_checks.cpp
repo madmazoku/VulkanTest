@@ -1,6 +1,6 @@
+#include "check/level_check.h"
 #include "level/altar.h"
 #include "level/board_error.h"
-#include "level/validate_level.h"
 #include "level_checks.h"
 #include <glm/geometric.hpp>
 #include <limits>
@@ -72,7 +72,7 @@ void invalidObjectChecks()
         bool rejected = false;
         try
         {
-            validatePlacement(bad);
+            checkLevel(bad);
         }
         catch (const BoardError&)
         {
@@ -90,7 +90,7 @@ void footprintChecks()
     bool overlapRejected = false;
     try
     {
-        validatePlacement(arrow);
+        checkLevel(arrow);
     }
     catch (const BoardError&)
     {
@@ -98,7 +98,7 @@ void footprintChecks()
     }
     expect(overlapRejected, "A pit cannot intersect a checkpoint arrow");
     arrow.layout.areas = {circularPit({2.1f, 2.1f}, .60f)};
-    validatePlacement(arrow); // The complete circular socket, including its apron, clears the pit.
+    checkLevel(arrow); // The complete circular socket, including its apron, clears the pit.
 
     expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
            "An object needs neither a trigger nor a material");
@@ -126,7 +126,7 @@ void footprintChecks()
     bool stripRejected = false;
     try
     {
-        validatePlacement(stripLevel);
+        checkLevel(stripLevel);
     }
     catch (const BoardError&)
     {
@@ -134,7 +134,7 @@ void footprintChecks()
     }
     expect(stripRejected, "A seatless floor part cannot overlap a pit");
     stripLevel.layout.areas = {circularPit({0, 1.5f}, .7f)};
-    validatePlacement(stripLevel);
+    checkLevel(stripLevel);
 }
 
 void altarContractChecks()

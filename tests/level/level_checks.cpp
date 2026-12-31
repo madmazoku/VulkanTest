@@ -7,7 +7,6 @@ constexpr Topic topics[] = {
     {"board-objects", boardObjectChecks},
     {"line-contours", lineContourChecks},
     {"floor-seat", floorSeatChecks},
-    {"layouts", layoutChecks},
 };
 } // namespace
 

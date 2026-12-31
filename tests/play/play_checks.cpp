@@ -37,11 +37,6 @@ constexpr Topic topics[] = {
     {"run-copy", runCopyChecks},
     {"physics-settings", physicsSettingsChecks},
     {"step-events", stepEventChecks},
-    {"wall-placement", wallPlacementChecks},
-    {"throats", throatChecks},
-    {"level-values", levelValueChecks},
-    {"problem-report", problemReportChecks},
-    {"start-clamp", startClampChecks},
 };
 } // namespace
 

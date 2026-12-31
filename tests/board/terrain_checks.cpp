@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "generator/random_level.h"
 #include "level/altar.h"
 #include "simulation_steps.h"
 #include <algorithm>

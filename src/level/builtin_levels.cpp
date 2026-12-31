@@ -1,8 +1,6 @@
 #include "level/builtin_levels.h"
 #include "level/altar.h"
 #include "level/area_fill.h"
-#include "level/gravel_patches.h"
-#include "level/maze_layout.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 
@@ -87,16 +85,6 @@ LevelDefinition makeColumnLevel()
         circleArea({3.4f, -3.2f}, 2.2f, steps),
         circularPit({-3, -7.25f}, 1.4f), // Partly under the ordinary wall.
     };
-    return level;
-}
-
-LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& settings)
-{
-    LevelDefinition level;
-    level.physics = settings;
-    level.layout.floorPatternSeed = seed;
-    generateMaze(level.layout, seed);
-    level.layout.areas.push_back(gravelPatches(level.layout, seed));
     return level;
 }
 } // namespace vt

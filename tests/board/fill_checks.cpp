@@ -1,9 +1,9 @@
 #include "board_checks.h"
+#include "check/level_check.h"
 #include "level/area_fill.h"
 #include "level/area_outline.h"
 #include "level/board_error.h"
 #include "level/builtin_levels.h"
-#include "level/validate_level.h"
 #include "play/simulation.h"
 #include "view/board_drawing.h"
 #include "view/visibility.h"
@@ -295,7 +295,7 @@ std::string problemWith(const CellSpec& cells, std::size_t area, glm::vec2 shift
         corner += shift;
     try
     {
-        validateLevel(level);
+        checkLevel(level);
     }
     catch (const BoardError& error)
     {

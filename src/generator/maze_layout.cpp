@@ -1,4 +1,4 @@
-#include "level/maze_layout.h"
+#include "generator/maze_layout.h"
 #include "level/altar.h"
 #include "level/board_error.h"
 #include <algorithm>

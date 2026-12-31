@@ -9,5 +9,4 @@ LevelDefinition makePrototypeLevel();
 LevelDefinition makeMaterialLevel();
 // A board for the checks: a wall, a pit and a piece of the floor filled with hexagonal columns.
 LevelDefinition makeColumnLevel();
-LevelDefinition makeRandomLevel(std::uint32_t seed, const PhysicsSettings& settings = {});
 } // namespace vt

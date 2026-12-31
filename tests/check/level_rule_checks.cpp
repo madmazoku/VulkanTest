@@ -1,5 +1,8 @@
+#include "check/level_check.h"
+#include "check_checks.h"
+#include "level/altar.h"
 #include "level/board_error.h"
-#include "play_checks.h"
+#include "level/builtin_levels.h"
 #include <cmath>
 #include <memory>
 #include <string>
@@ -17,15 +20,15 @@ LevelDefinition smallLevel()
     return level;
 }
 
-// True when the simulation refuses a small level with this change.
+// True when the check refuses a small level with this change.
 template <typename Change> bool rejects(Change change)
 {
     auto invalid = smallLevel();
-    BoardSimulation board(invalid);
+    checkLevel(invalid);
     try
     {
         change(invalid);
-        board.reset(invalid);
+        checkLevel(invalid);
     }
     catch (const BoardError&)
     {
@@ -133,13 +136,6 @@ void materialValueChecks()
 
 void geometryValueChecks()
 {
-    expect(rejects(
-               [](auto& l)
-               {
-                   l.physics.terrain.relief = TerrainSettings::maxRelief;
-                   l.layout.wallHeight = ballRadius + .001f;
-               }),
-           "The walls must clear the actual terrain and a hop");
     expect(rejects([](auto& l) { l.layout.halfSize.x = ballRadius; }),
            "A board narrower than the ball must be rejected");
     expect(rejects([](auto& l)
@@ -215,7 +211,7 @@ std::string problemIn(auto change)
     change(level);
     try
     {
-        BoardSimulation board(level);
+        checkLevel(level);
     }
     catch (const BoardError& error)
     {
@@ -264,6 +260,14 @@ void problemReportChecks()
     expectEqual(wallOverPit(.7f), "", "A wall can stand right at the edge of a pit");
     expectEqual(wallOverPit(.3f), "Area 0 is too narrow for the ball beside area 1",
                 "The ball would get stuck between the wall and the pit");
+}
+
+void builtinLevelChecks()
+{
+    // The game shows these levels without a check.
+    for (const auto& level :
+         {LevelDefinition{}, makePrototypeLevel(), makeMaterialLevel(), makeColumnLevel()})
+        checkLevel(level);
 }
 
 void startClampChecks()

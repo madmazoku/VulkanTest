@@ -21,13 +21,15 @@ WORLD = {"level", "board", "play", "view"}
 MODULES = {
     "shared": set(),
     "level": set(),
+    "check": {"level"},
+    "generator": {"level", "check"},
     "board": {"level"},
     "play": {"level", "board"},
     "view": {"level", "board", "play"},
     "input": set(),
     "render": WORLD,
     "ui": WORLD | {"input"},
-    "app": WORLD | {"input", "render", "ui"},
+    "app": WORLD | {"check", "generator", "input", "render", "ui"},
 }
 
 

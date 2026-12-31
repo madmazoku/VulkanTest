@@ -29,6 +29,7 @@ class BoardSimulation
     // From reaching the lava to the respawn, 0.6 seconds.
     static constexpr unsigned lossPresentationTicks = 6 * ticksPerSecond / 10;
 
+    // Takes a level that has passed checkLevel(). Throws BoardError if no board comes out of it.
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
     void restartWithPhysics(const PhysicsSettings& settings);

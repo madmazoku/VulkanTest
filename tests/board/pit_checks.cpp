@@ -1,6 +1,6 @@
 #include "board_checks.h"
+#include "check/level_check.h"
 #include "level/board_error.h"
-#include "level/validate_level.h"
 #include "play/simulation.h"
 #include <algorithm>
 #include <cmath>
@@ -104,7 +104,7 @@ void pitShapeChecks()
     std::string problem;
     try
     {
-        validateLevel(narrow);
+        checkLevel(narrow);
     }
     catch (const BoardError& error)
     {

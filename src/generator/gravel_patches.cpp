@@ -1,4 +1,4 @@
-#include "level/gravel_patches.h"
+#include "generator/gravel_patches.h"
 #include "level/pit.h"
 #include <algorithm>
 #include <array>

@@ -1,4 +1,4 @@
-#include "level/validate_level.h"
+#include "check/level_check.h"
 #include "level/altar.h"
 #include "level/area_fill.h"
 #include "level/area_outline.h"
@@ -396,9 +396,8 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
             occupied.push_back({area, i});
     }
 }
-} // namespace
 
-void validateLevel(const LevelDefinition& level)
+void validateValues(const LevelDefinition& level)
 {
     const auto& layout = level.layout;
     const auto& physics = level.physics;
@@ -436,5 +435,12 @@ void validatePlacement(const LevelDefinition& level)
         if (pit.closerThan(ballRadius, start.center))
             throw BoardError("The start" + numbered(" overlaps area", pit.area));
     validateWalls(layout);
+}
+} // namespace
+
+void checkLevel(const LevelDefinition& level)
+{
+    validateValues(level);
+    validatePlacement(level);
 }
 } // namespace vt

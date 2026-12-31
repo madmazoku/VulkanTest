@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "generator/random_level.h"
 #include "play/simulation.h"
 #include <cstdint>
 #include <cstdio>

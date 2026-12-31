@@ -756,7 +756,7 @@ random events in normal play. Review candidate acceptance before adding the spec
    event. Allow multiple warnings, impacts and animations to coexist. The original
    single `lastImpact` cannot represent a wave. Honor pause, grace and restart.
 2. **Route validation.** Apply the [route rules](#a-route-through-a-changing-board).
-   Start from [maze generation](../src/level/maze_layout.cpp). Preserve initial reachability
+   Start from [maze generation](../src/generator/maze_layout.cpp). Preserve initial reachability
    and the existing 1,000-seed sweep. Move the 12–16 static hazard assertion to Classic
    when modes ship. Test the actual ball radius, wall feet and clearance along edges,
    including a ball resting against a wall. Validate a checkpoint before making it

@@ -1,6 +1,5 @@
 #include "play/simulation.h"
 #include "level/board_error.h"
-#include "level/validate_level.h"
 #include "play/ball_contacts.h"
 #include <algorithm>
 #include <cmath>
@@ -105,8 +104,6 @@ BoardSimulation::BoardSimulation(LevelDefinition level)
 
 void BoardSimulation::reset(LevelDefinition level)
 {
-    validateLevel(level);
-    validatePlacement(level);
     auto mesh = mesh_;
     if (!mesh || !mesh->matches(level.layout, level.physics.terrain))
         mesh = std::make_shared<const BoardMesh>(level);

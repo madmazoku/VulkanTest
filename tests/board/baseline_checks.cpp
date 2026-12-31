@@ -1,5 +1,6 @@
 #include "board_checks.h"
-#include "level/maze_layout.h"
+#include "generator/maze_layout.h"
+#include "generator/random_level.h"
 #include "play/simulation.h"
 #include <algorithm>
 #include <array>

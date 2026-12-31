@@ -8,6 +8,7 @@
 - Join walls edge to edge. Overlapping walls of one material are one wall, and a wall of another material ends at the face of the later one. The granite of the outer wall is a material of its own, and the walls inside no longer melt into it.
 - Round the terrain, not the walls and pits, where it ends at an upright face. A wall can stand right at the edge of a pit or over a part of it, as long as the ball still fits into the rest.
 - Keep the ball rolling along a wall where the ground rises towards it. It used to stop there for a moment.
+- Move the level check and the maze generator out of the level library. Whoever makes or changes a level checks it, and the game trusts the result.
 - Run every configuration of a pull request in a CI job of its own, run the check programs at the same time and spread the long loops over seeds across the processor cores.
 
 ## [0.21.0] - Unreleased (AI-21)

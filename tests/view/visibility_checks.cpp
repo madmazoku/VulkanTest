@@ -1,4 +1,5 @@
-#include "level/maze_layout.h"
+#include "generator/maze_layout.h"
+#include "generator/random_level.h"
 #include "play/simulation.h"
 #include "view/visibility.h"
 #include "view_checks.h"

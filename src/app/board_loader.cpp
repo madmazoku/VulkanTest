@@ -1,4 +1,6 @@
 #include "app/board_loader.h"
+#include "check/level_check.h"
+#include "generator/random_level.h"
 #include "level/board_error.h"
 #include <SDL3/SDL_log.h>
 #include <chrono>
@@ -38,7 +40,12 @@ LoadedBoard buildBoard(BoardSimulation simulation, const PhysicsSettings& settin
     if (seed)
         resetRandomLevel(simulation, settings, *seed);
     else
-        simulation.restartWithPhysics(settings);
+    {
+        auto level = simulation.level();
+        level.physics = settings;
+        checkLevel(level);
+        simulation.reset(std::move(level));
+    }
     LoadedBoard result{std::move(simulation), std::nullopt};
     if (result.simulation.mesh() != previousMesh)
         result.presentation.emplace(result.simulation.mesh());

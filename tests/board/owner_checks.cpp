@@ -1,6 +1,6 @@
 #include "board/mesh.h"
 #include "board_checks.h"
-#include "level/builtin_levels.h"
+#include "generator/random_level.h"
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <vector>

@@ -81,11 +81,16 @@ add_module(vulkantest_level SOURCES
     src/level/contour.cpp
     src/level/floor_seat.cpp
     src/level/geometry2d.cpp
-    src/level/gravel_patches.cpp
-    src/level/maze_layout.cpp
     src/level/pit.cpp
-    src/level/shaft_fill.cpp
-    src/level/validate_level.cpp)
+    src/level/shaft_fill.cpp)
+add_module(vulkantest_check SOURCES
+    src/check/level_check.cpp
+    LIBRARIES vulkantest_level)
+add_module(vulkantest_generator SOURCES
+    src/generator/gravel_patches.cpp
+    src/generator/maze_layout.cpp
+    src/generator/random_level.cpp
+    LIBRARIES vulkantest_check)
 add_module(vulkantest_board SOURCES
     src/board/area_mesh.cpp
     src/board/fillet.cpp
@@ -272,7 +277,7 @@ else()
         VERBATIM)
     add_custom_command(TARGET VulkanTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:VulkanTest>)
 endif()
-target_link_libraries(VulkanTest PRIVATE vulkantest_render vulkantest_ui)
+target_link_libraries(VulkanTest PRIVATE vulkantest_generator vulkantest_render vulkantest_ui)
 if(VULKANTEST_TESTS AND NOT ANDROID)
     enable_testing()
     # One program per module, built from tests/<module>. It can run a single topic: BoardChecks wall-profile
@@ -288,21 +293,23 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
         add_dependencies(checks ${_program})
     endfunction()
     add_custom_target(checks)
-    add_checks(Level LIBRARIES vulkantest_level)
-    add_checks(Board LIBRARIES vulkantest_view)
-    add_checks(Play LIBRARIES vulkantest_play)
-    add_checks(View LIBRARIES vulkantest_view)
+    add_checks(Level LIBRARIES vulkantest_check)
+    add_checks(Check LIBRARIES vulkantest_check)
+    add_checks(Generator LIBRARIES vulkantest_generator)
+    add_checks(Board LIBRARIES vulkantest_generator vulkantest_view)
+    add_checks(Play LIBRARIES vulkantest_generator vulkantest_play)
+    add_checks(View LIBRARIES vulkantest_generator vulkantest_view)
     add_checks(Input SOURCES src/app/ball_haptics.cpp LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
     add_checks(Ui LIBRARIES vulkantest_ui)
     add_checks(Render LIBRARIES vulkantest_render)
     add_checks(App
         SOURCES src/app/board_loader.cpp src/app/budget_profile.cpp src/app/game_session.cpp src/app/launch_options.cpp
-        LIBRARIES vulkantest_view SDL3::SDL3)
+        LIBRARIES vulkantest_generator vulkantest_view SDL3::SDL3)
 endif()
 foreach(_target
-    VulkanTest vulkantest_level vulkantest_board vulkantest_play vulkantest_view vulkantest_input
-    vulkantest_render vulkantest_ui
-    LevelChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks AppChecks)
+    VulkanTest vulkantest_level vulkantest_check vulkantest_generator vulkantest_board vulkantest_play
+    vulkantest_view vulkantest_input vulkantest_render vulkantest_ui
+    LevelChecks CheckChecks GeneratorChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks AppChecks)
     if(TARGET ${_target})
         if(MSVC)
             target_compile_options(${_target} PRIVATE /W4 /utf-8)

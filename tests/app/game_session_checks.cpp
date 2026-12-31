@@ -1,5 +1,6 @@
 #include "app/game_session.h"
 #include "app_checks.h"
+#include "generator/random_level.h"
 #include "level/board_error.h"
 #include <algorithm>
 #include <chrono>

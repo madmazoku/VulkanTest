@@ -1,5 +1,6 @@
 #include "app/application.h"
 #include "app/touch_routing.h"
+#include "generator/random_level.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "level/altar.h"
