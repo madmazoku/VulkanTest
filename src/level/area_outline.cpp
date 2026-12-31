@@ -1,4 +1,5 @@
 #include "level/area_outline.h"
+#include "level/area_fill.h"
 #include <algorithm>
 #include <glm/common.hpp>
 #include <glm/vector_relational.hpp>
@@ -12,7 +13,10 @@ AreaOutline makeOutline(std::size_t area, BoardMaterial material, std::vector<gl
 {
     if (contourArea(outline) < 0)
         std::reverse(outline.begin(), outline.end());
-    AreaOutline result{.area = area, .material = material, .outline = std::move(outline)};
+    AreaOutline result;
+    result.area = area;
+    result.material = material;
+    result.outline = std::move(outline);
     result.low = result.high = result.outline.front();
     for (const auto corner : result.outline)
     {
@@ -62,9 +66,20 @@ std::vector<AreaOutline> outlinesOf(const LevelLayout& layout, SurfaceLevel leve
     for (std::size_t i = 0; i < layout.areas.size(); ++i)
     {
         const auto& area = layout.areas[i];
-        if (materialIn(layout.materials, area.material).level == level)
-            for (const auto& contour : area.contours)
-                outlines.push_back(makeOutline(i, area.material, contour));
+        const auto& material = materialIn(layout.materials, area.material);
+        if (material.level != level)
+            continue;
+        const auto add = [&](std::vector<glm::vec2> outline)
+        {
+            outlines.push_back(makeOutline(i, area.material, std::move(outline)));
+            outlines.back().fill = material.fill;
+        };
+        for (const auto& contour : area.contours)
+            if (!material.fill)
+                add(contour);
+            else
+                for (auto& piece : material.fill->footprint(contour))
+                    add(std::move(piece));
     }
     return outlines;
 }

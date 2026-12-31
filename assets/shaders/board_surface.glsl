@@ -38,7 +38,12 @@ BoardFinish ballFinish(Fragment f) {
 // the shaft. The bank at the foot of a wall fades by its profile weight.
 float floorCoating(int surface) {
     if (surface == surfaceFloor) return 1.0;
-    if (surface == surfaceHole) return smoothstep(0.04, 0.82, normalize(localDirection).z);
+    if (surface == surfaceHole) {
+        // Nothing grows on the stones between the lava, however level they are.
+        const float barren = 0.6;
+        if (localPosition.z < scene.lavaLevel + barren) return 0.0;
+        return smoothstep(0.04, 0.82, normalize(localDirection).z);
+    }
     return smoothstep(0.0, 0.75, vertexOpacity);
 }
 

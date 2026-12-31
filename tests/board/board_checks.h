@@ -13,6 +13,9 @@ void altarRuneChecks();
 // baseline_checks.cpp
 void baselineChecks();
 
+// fill_checks.cpp
+void areaFillChecks();
+
 // floor_cut_checks.cpp
 void floorCutChecks();
 

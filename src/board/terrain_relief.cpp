@@ -6,6 +6,8 @@
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/noise.hpp>
 #include <glm/trigonometric.hpp>
+#include <memory>
+#include <vector>
 
 namespace vt
 {
@@ -196,22 +198,25 @@ class LocalRelief
 
 } // namespace
 
-// The same final vertex heights feed collision, decals, camera queries and both render passes.
-float shapeFloor(const LevelLayout& level, const TerrainSettings& terrain, std::span<const PlacedSeat> seats,
-                 std::span<glm::vec3> vertices, std::span<BoardMeshTriangle> triangles)
+GroundHeight groundHeight(const LevelLayout& level, const TerrainSettings& terrain,
+                          std::span<const PlacedSeat> seats)
 {
-    const LocalRelief relief(level, terrain, seats);
-    for (auto& v : vertices)
+    const auto relief = std::make_shared<const LocalRelief>(level, terrain, seats);
+    return [relief, shapes = std::vector<PlacedSeat>(seats.begin(), seats.end())](glm::vec2 p)
     {
-        // Only the floor and its rounded lip follow the terrain. The shaft base and lava
-        // share absolute elevations across the level. Perimeter walls are built afterwards.
-        if (v.z < -holeBevelDepth)
-            continue;
         float shape = 0;
-        for (const auto& seat : seats)
-            shape += seat.shapeHeight(v);
-        v.z += relief.height(v) + shape;
-    }
+        for (const auto& seat : shapes)
+            shape += seat.shapeHeight(p);
+        return relief->height(p) + shape;
+    };
+}
+
+// The same final vertex heights feed collision, decals, camera queries and both render passes.
+float shapeFloor(const GroundHeight& ground, std::span<glm::vec3> vertices,
+                 std::span<BoardMeshTriangle> triangles)
+{
+    for (auto& v : vertices)
+        v.z += ground(glm::vec2(v));
     float maxGradient = 0;
     for (auto& tri : triangles)
     {

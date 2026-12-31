@@ -75,18 +75,21 @@ add_module(vulkantest_level SOURCES
     src/level/altar_runes.cpp
     src/level/board_object.cpp
     src/level/builtin_levels.cpp
+    src/level/area_fill.cpp
     src/level/area_outline.cpp
+    src/level/cell_fill.cpp
     src/level/contour.cpp
     src/level/floor_seat.cpp
     src/level/geometry2d.cpp
     src/level/gravel_patches.cpp
+    src/level/lip_fill.cpp
     src/level/maze_layout.cpp
     src/level/pit.cpp
     src/level/validate_level.cpp)
 add_module(vulkantest_board SOURCES
+    src/board/area_mesh.cpp
     src/board/floor_grid.cpp
     src/board/floor_mesh.cpp
-    src/board/hole_mesh.cpp
     src/board/material_map.cpp
     src/board/mesh.cpp
     src/board/mesh_builder.cpp

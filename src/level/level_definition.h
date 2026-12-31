@@ -46,6 +46,10 @@ enum class SolidFinish : std::uint8_t
     Masonry = gpu::solidMasonry
 };
 
+class AreaFill;
+// The fill of an ordinary pit: a shaft with a rounded lip along the whole contour.
+std::shared_ptr<const AreaFill> lipFill();
+
 // What a surface of the board is made of, for the ball, the hand and the eye. The shaders take the look
 // of the floor from here and never derive it from the contact. Two kinds of the same covering are two of
 // these.
@@ -59,6 +63,9 @@ struct SurfaceMaterial
     float coarseness = gpu::defaultCoarseness; // Smooth and glossy (0) to coarse and matte (1).
     SolidFinish solidFinish = SolidFinish::Plain;
     SurfaceLevel level = SurfaceLevel::Floor;
+    // Builds a wall or a pit, see level/area_fill.h. A wall without it follows its whole contour in one body
+    // with the frame. A floor never has one: it paints the terrain.
+    std::shared_ptr<const AreaFill> fill = nullptr;
     bool operator==(const SurfaceMaterial&) const = default;
 };
 
@@ -126,7 +133,8 @@ inline SurfaceMaterials defaultMaterials()
          {.26f, .22f, .20f},
          gpu::defaultCoarseness,
          SolidFinish::Plain,
-         SurfaceLevel::Pit},                                                            // Hole
+         SurfaceLevel::Pit,
+         lipFill()},                                                                    // Hole
         {{.95f, .75f, .075f, .20f}, .5f, false, Gravel, {1, 1, 1}, .5f},                // Gravel
         {{.85f, .65f, .11f, .12f}, .733f, false, Plain, {.40f, .34f, .19f}, .8245926f}, // Cup bottom
         // Rolls like the lawn but keeps no trail. altar.glsl draws it with the carving of each altar.

@@ -49,6 +49,12 @@ void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTr
         int edge;
         bool paired = false;
     };
+    // Pieces with a sharp edge between them have vertices of their own, so compare positions.
+    std::unordered_map<glm::vec3, std::uint32_t, PointHash> places;
+    places.reserve(vertices.size());
+    std::vector<std::uint32_t> place(vertices.size());
+    for (std::uint32_t i = 0; i < vertices.size(); ++i)
+        place[i] = places.try_emplace(vertices[i], i).first->second;
     std::unordered_map<std::uint64_t, EdgeOwner> owners;
     owners.reserve(triangles.size() * 2);
     for (std::size_t i = 0; i < triangles.size(); ++i)
@@ -56,7 +62,7 @@ void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTr
         auto& tri = triangles[i];
         for (int e = 0; e < 3; ++e)
         {
-            const auto [low, high] = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
+            const auto [low, high] = std::minmax(place[tri.vertices[e]], place[tri.vertices[(e + 1) % 3]]);
             const auto key = (std::uint64_t(low) << 32) | high;
             auto [it, first] = owners.try_emplace(key, EdgeOwner{i, e});
             tri.exposedEdges[e] = first;

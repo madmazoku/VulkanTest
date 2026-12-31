@@ -39,7 +39,7 @@ class CrownField
 
   public:
     CrownField(const LevelLayout& level, glm::vec2 origin, glm::vec2 extent)
-        : walls_(outlinesOf(level, SurfaceLevel::Wall)), frameMaterial_(level.frameMaterial), origin_(origin),
+        : walls_(solidWalls(level)), frameMaterial_(level.frameMaterial), origin_(origin),
           halfSize_(level.halfSize), size_(glm::ivec2(glm::ceil(extent)) + 1), bins_(size_.x * size_.y)
     {
         for (const auto& wall : walls_)
@@ -86,6 +86,14 @@ class CrownField
         FieldSample field{searchDistance, {1, 0}};
         const AreaOutline* wall = nullptr;
     };
+
+    // Walls with a fill stand apart and are built by it.
+    static std::vector<AreaOutline> solidWalls(const LevelLayout& level)
+    {
+        auto walls = outlinesOf(level, SurfaceLevel::Wall);
+        std::erase_if(walls, [](const AreaOutline& wall) { return wall.fill != nullptr; });
+        return walls;
+    }
 
     static std::vector<Side> sidesNear(const AreaOutline& wall, glm::vec2 low, glm::vec2 high)
     {

@@ -48,6 +48,17 @@ bool overPit(std::span<const Pit> pits, glm::vec2 point)
 {
     return std::any_of(pits.begin(), pits.end(), [&](const Pit& pit) { return pit.contains(point); });
 }
+
+// Where the ball is lost. Stones in a pit can stop it a little above the lava.
+float lossHeight(std::span<const Pit> pits, glm::vec2 point)
+{
+    constexpr float margin = .01f;
+    float bottom = lavaHeight;
+    for (const auto& pit : pits)
+        if (pit.bottom + margin > bottom && pit.contains(point))
+            bottom = pit.bottom + margin;
+    return bottom + ballRadius;
+}
 } // namespace
 
 class BoardSimulation::ObjectRun final : public RunControl
@@ -220,7 +231,7 @@ void BoardSimulation::updateTrail(const std::optional<FloorContact>& support,
 void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
 {
     const glm::vec3 current = frame_.ball.position;
-    const float contactHeight = lavaHeight + ballRadius;
+    const float contactHeight = lossHeight(mesh_->pits(), glm::vec2(current));
     if (previous.z <= contactHeight || current.z > contactHeight)
         return;
     const float fraction = (previous.z - contactHeight) / (previous.z - current.z);

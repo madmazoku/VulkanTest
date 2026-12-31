@@ -123,7 +123,8 @@ class BoardMesh
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
     std::size_t firstWallVertex_ = 0;
-    std::vector<glm::vec4> wallNormals_; // Starting at firstWallVertex_, including the crown.
+    std::vector<glm::vec4> wallNormals_; // Of the walls in one body with the frame. Starting at
+                                         // firstWallVertex_, including the crown.
     std::vector<Segment2> wallOutline_;
     TriangleGrid grid_;
 };

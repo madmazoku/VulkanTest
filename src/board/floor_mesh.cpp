@@ -1,6 +1,5 @@
 #include "board/floor_mesh.h"
 #include "board/floor_grid.h"
-#include "board/hole_mesh.h"
 #include "board/terrain_relief.h"
 #include "level/contour.h"
 #include <algorithm>
@@ -55,10 +54,10 @@ std::vector<PlacedSeat> placeSeats(const BoardObjects& objects)
 }
 
 void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettings& terrain,
-                std::span<const Pit> pits, std::span<const PlacedSeat> seats)
+                std::span<FilledArea> fills, std::span<const PlacedSeat> seats)
 {
-    const bool cuts = !pits.empty() || !seats.empty();
-    auto xs = floorAxis(level, terrain, cuts, 0), ys = floorAxis(level, terrain, cuts, 1);
+    const bool cut = !fills.empty() || !seats.empty();
+    auto xs = floorAxis(level, terrain, cut, 0), ys = floorAxis(level, terrain, cut, 1);
     // A cut needs at least one crossing to avoid a polygon with an interior
     // hole. This is only needed for small custom openings on a coarse flat floor.
     const auto split = [&](glm::vec2 low, glm::vec2 high)
@@ -72,17 +71,15 @@ void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettin
         if (!contains(xs, low.x, high.x) && !contains(ys, low.y, high.y))
             xs.insert(std::lower_bound(xs.begin(), xs.end(), middle), middle);
     };
-    for (const auto& pit : pits)
-        split(pit.low, pit.high);
+    for (const auto& fill : fills)
+        split(fill.outline.low, fill.outline.high);
     for (const auto& seat : seats)
         split(seat.center - seat.socketRadius(), seat.center + seat.socketRadius());
-    mesh.indices.reserve(xs.size() * ys.size() + pits.size() * 200);
+    mesh.indices.reserve(xs.size() * ys.size() + fills.size() * 200);
     FloorGrid grid(std::move(xs), std::move(ys));
-    for (std::uint32_t i = 0; i < pits.size(); ++i)
-    {
-        mesh.owner = {BoardPart::Pit, i};
-        buildHole(mesh, pits[i], grid.cut(pits[i].outline));
-    }
+    std::vector<FloorCut> cuts;
+    for (const auto& fill : fills)
+        cuts.push_back(grid.cut(fill.outline.outline));
     for (const auto& seat : seats)
     {
         mesh.owner = {BoardPart::Object, seat.object};
@@ -93,5 +90,11 @@ void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettin
     }
     mesh.owner = {};
     grid.fill(mesh);
+    for (std::size_t i = 0; i < fills.size(); ++i)
+    {
+        for (const auto p : cuts[i].boundary)
+            fills[i].rim.push_back(mesh.index({p, 0}));
+        fills[i].corners = std::move(cuts[i].sides);
+    }
 }
 } // namespace vt

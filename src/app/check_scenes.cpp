@@ -444,6 +444,28 @@ void poseFloorMaterials(const SceneFrame& frame)
     frame.view.ambientSeconds = stillLavaSeconds;
 }
 
+RendererChange showColumns(const SceneSetup& setup)
+{
+    setup.session.show(makeColumnLevel(), false);
+    return RendererChange::None;
+}
+
+// The whole board from above and tilted, then the pit and the wall from nearby.
+constexpr glm::vec2 columnViews[] = {{0, 0}, {0, 0}, {.8f, 4}, {-3.5f, 1}};
+
+void poseColumns(const SceneFrame& frame)
+{
+    const auto point = columnViews[frame.index];
+    const float floor = frame.session.simulation().mesh()->floorHeight(point);
+    placeBall(frame.visible, {point, floor + ballRadius});
+    frame.visible.tiltRadians = {};
+    const bool above = frame.index == 0;
+    frame.view.mode = above ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    frame.view.viewingTilt = above ? glm::vec2(0) : glm::vec2(.30f, -.25f);
+    frame.view.zoom = frame.index < 2 ? 1.f : 1.7f;
+    frame.view.ambientSeconds = stillLavaSeconds;
+}
+
 template <typename T, std::size_t Size> constexpr unsigned count(const T (&)[Size])
 {
     return static_cast<unsigned>(Size);
@@ -486,6 +508,11 @@ constexpr CheckScene scenes[] = {
      .frames = 3,
      .pose = poseFloorMaterials,
      .enter = showFloorMaterials,
+     .captureAll = true},
+    {.name = "columns",
+     .frames = count(columnViews),
+     .pose = poseColumns,
+     .enter = showColumns,
      .captureAll = true},
 };
 } // namespace

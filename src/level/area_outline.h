@@ -4,13 +4,14 @@
 
 namespace vt
 {
-// One contour of an area, prepared for questions about it.
+// One contour an area really takes up, prepared for questions about it.
 struct AreaOutline
 {
     std::size_t area = 0; // Its place in LevelLayout::areas.
     BoardMaterial material{};
-    std::vector<glm::vec2> outline; // Counterclockwise.
-    glm::vec2 low{0}, high{0};      // The bounds of the outline.
+    std::shared_ptr<const AreaFill> fill; // Of the material.
+    std::vector<glm::vec2> outline;       // Counterclockwise.
+    glm::vec2 low{0}, high{0};            // The bounds of the outline.
 
     bool contains(glm::vec2 point) const;
     // Also true inside the outline.
@@ -26,6 +27,7 @@ struct AreaOutline
     bool closerThan(float reach, const AreaOutline& other) const;
 };
 
-// The contours of all areas of one level, in the order of the areas. They must have at least three corners.
+// What the materials of one level make of their areas, in the order of the areas. The drawn contours must
+// have at least three corners.
 std::vector<AreaOutline> outlinesOf(const LevelLayout& layout, SurfaceLevel level);
 } // namespace vt

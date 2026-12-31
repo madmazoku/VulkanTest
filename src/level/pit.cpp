@@ -1,4 +1,5 @@
 #include "level/pit.h"
+#include "level/area_fill.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <utility>
@@ -15,6 +16,8 @@ std::vector<Pit> pitsOf(const LevelLayout& level)
         const float size = contourArea(pit.outline);
         pit.center = size > 0 ? contourCentroid(pit.outline) : pit.outline.front();
         pit.radius = std::sqrt(size / glm::pi<float>());
+        if (pit.fill)
+            pit.bottom = pit.fill->heights().high;
     }
     return pits;
 }

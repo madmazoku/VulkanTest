@@ -1,4 +1,5 @@
 #include "board/mesh.h"
+#include "board/area_mesh.h"
 #include "board/floor_mesh.h"
 #include "board/terrain_relief.h"
 #include "board/wall_mesh.h"
@@ -50,15 +51,17 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     altars_ = objectsOf<Altar>(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
     MeshBuilder floor{.vertices = vertices_, .triangles = triangles_, .indices = {}, .owner = {}};
-    buildFloor(floor, layout, terrain, pits_, seats);
+    auto fills = filledAreas(layout);
+    buildFloor(floor, layout, terrain, fills, seats);
 
     // The walls stand on the finished floor. Find it by its own grid, because the triangles under
     // the walls are removed afterwards.
     TriangleGrid floorGrid(layout.halfSize + boardWallThickness);
     FloorHeight wallFoot;
+    const auto ground = groundHeight(layout, terrain, seats);
     if (!seats.empty() || terrain_.relief > 0)
     {
-        maxTerrainSlope_ = shapeFloor(layout, terrain, seats, vertices_, triangles_);
+        maxTerrainSlope_ = shapeFloor(ground, vertices_, triangles_);
         // The wall foot samples the same piecewise-linear floor as the ball.
         floorGrid.add(vertices_, triangles_);
         highestWallFloor_ = -std::numeric_limits<float>::infinity();
@@ -69,10 +72,15 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
             return height;
         };
     }
+    buildFills(vertices_, triangles_, fills, layout, ground);
     firstWallVertex_ = vertices_.size();
     auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
     wallNormals_ = std::move(walls.normals);
     wallOutline_ = std::move(walls.outline);
+    for (const auto& fill : fills)
+        if (const auto& outline = fill.outline.outline; fill.owner.part == BoardPart::Wall)
+            for (std::size_t i = 0; i < outline.size(); ++i)
+                wallOutline_.push_back({outline[i], outline[(i + 1) % outline.size()]});
     removeBuriedFloor(vertices_, triangles_, walls.buriedOutline, floorGrid);
     markExposedEdges(vertices_, triangles_);
     grid_.add(vertices_, triangles_);
