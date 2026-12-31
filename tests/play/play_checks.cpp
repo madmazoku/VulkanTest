@@ -11,6 +11,7 @@ constexpr Topic topics[] = {
     {"sliding", slidingChecks},
     {"floor-materials", floorMaterialChecks},
     {"wall-impacts", wallImpactChecks},
+    {"wall-on-slope", wallOnSlopeChecks},
     {"steady-contacts", steadyContactChecks},
     {"corner-contacts", cornerContactChecks},
     {"flight", flightChecks},

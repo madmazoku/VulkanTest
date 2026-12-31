@@ -274,8 +274,6 @@ void wallOverPitChecks()
     expect(open && deep, "No ground hangs over the shaft and the wall goes down below the lava");
     expect(banked, "The ground is rounded towards the wall up to the edge of the pit");
 
-    // Level ground, because a slope that rises towards a wall can hold the ball there.
-    level.physics.terrain.relief = 0;
     BoardSimulation board(level);
     float nearest = -1;
     for (int i = 0; i < 600 && !board.frame().fall; ++i)

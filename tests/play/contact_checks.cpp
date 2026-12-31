@@ -2,6 +2,7 @@
 #include "play_checks.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <glm/geometric.hpp>
 #include <optional>
@@ -139,6 +140,43 @@ void floorMaterialChecks()
     expect(std::size_t(basalt) >= defaultMaterials().size() &&
                crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
            "The ball feels an added material exactly inside its contours");
+}
+
+void wallOnSlopeChecks()
+{
+    // Press the ball against a long wall on steep ground and let it roll along.
+    constexpr int seeds = 24;
+    int longest = 0, held = 0, touched = 0;
+    for (std::uint32_t seed = 0; seed < std::uint32_t(seeds); ++seed)
+    {
+        LevelDefinition level;
+        level.physics.terrain.relief = TerrainSettings::maxRelief;
+        level.layout.halfSize = {6, 6};
+        level.layout.floorPatternSeed = seed;
+        level.layout.areas = {wallArea({{-5, 1.15f}, {5, 1.15f}})};
+        const BoardMesh mesh(level);
+        const glm::vec2 start(-4, .4f);
+        auto ball = rolling({start, mesh.floorHeight(start) + ballRadius + .02f}, {});
+        int run = 0;
+        bool met = false;
+        for (int tick = 0; tick < 240 && ball.position.x < 4; ++tick)
+        {
+            const auto before = ball.position;
+            const auto contacts = advanceBall(mesh, level.physics.ball, ball, {3.8f, 1.4f, -9}, dt);
+            met |= contacts.impactTarget.surface == BoardSurface::InnerWall && contacts.impactImpulse > 0;
+            // The ball has speed but does not move.
+            const float speed = glm::length(ball.velocity);
+            const bool stands = speed > .3f && glm::distance(before, ball.position) < .25f * speed * dt;
+            run = stands ? run + 1 : 0;
+            held += stands;
+            longest = std::max(longest, run);
+        }
+        touched += met;
+    }
+    std::printf("Held at a wall on a slope: %d steps, at most %d in a row, %d of %d walls hit\n", held,
+                longest, touched, seeds);
+    expect(touched > seeds / 2, "The ball reaches the wall");
+    expectNear({{double(longest), 0, 2}}, "A wall on a slope does not hold the ball");
 }
 
 void wallImpactChecks()

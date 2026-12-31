@@ -32,6 +32,7 @@ void spinDecayChecks();
 void slidingChecks();
 void floorMaterialChecks();
 void wallImpactChecks();
+void wallOnSlopeChecks();
 void steadyContactChecks();
 void cornerContactChecks();
 void flightChecks();

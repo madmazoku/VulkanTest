@@ -7,6 +7,7 @@
 - Let the material of an area decide what stands there: which contour it takes up on the terrain and what surface it builds inside. An ordinary pit is one such result. Hexagonal columns are another and can form a wall, a piece of the floor or stones in the lava. An upright face joins any such surface to the terrain. Generated mazes do not use them yet.
 - Join walls edge to edge. Overlapping walls of one material are one wall, and a wall of another material ends at the face of the later one. The granite of the outer wall is a material of its own, and the walls inside no longer melt into it.
 - Round the terrain, not the walls and pits, where it ends at an upright face. A wall can stand right at the edge of a pit or over a part of it, as long as the ball still fits into the rest.
+- Keep the ball rolling along a wall where the ground rises towards it. It used to stop there for a moment.
 - Run every configuration of a pull request in a CI job of its own, run the check programs at the same time and spread the long loops over seeds across the processor cores.
 
 ## [0.21.0] - Unreleased (AI-21)

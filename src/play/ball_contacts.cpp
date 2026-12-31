@@ -128,6 +128,9 @@ Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, ContactQuery
     Hit hit;
     const SweepPath path{glm::dvec3(origin), glm::dvec3(delta), ballRadius};
     const bool floorOnly = query != ContactQuery::Motion;
+    // A resolved velocity can still point into the face by its rounding error, and no impulse can remove
+    // that.
+    const double grazing = 1e-10 + 1e-6 * glm::length(path.travel);
     for (auto index : mesh.candidates(origin, origin + delta, ballRadius + float(skin)))
     {
         const auto& tri = mesh.triangles()[index];
@@ -152,7 +155,7 @@ Hit sweep(const BoardMesh& mesh, glm::vec3 origin, glm::vec3 delta, ContactQuery
                     return;
             }
             if (glm::dot(normal, n) < -edgeTolerance ||
-                (depth <= skin && glm::dot(path.travel, normal) >= -1e-10))
+                (depth <= skin && glm::dot(path.travel, normal) >= -grazing))
                 return;
             // At simultaneous intersections prefer the deeper overlap, otherwise keep mesh order.
             if (t > hit.time || (t == hit.time && depth <= hit.penetration))
@@ -247,6 +250,31 @@ float resolve(BallState& ball, const BallSpec& spec, glm::vec3 n, const ContactM
     return 0;
 }
 
+// A contact that was resolved a moment ago, at this position of the ball.
+struct Touch
+{
+    glm::vec3 normal, position;
+};
+
+// Where the floor rises towards a wall, leaving one of them pushes the ball into the other. Taken in turns,
+// they would use up the whole step on the spot. Leave both at once and keep the motion along the crease.
+void slideBetween(BallState& ball, const Touch& before, glm::vec3 n)
+{
+    constexpr float touching = 1e-5f;
+    constexpr float departure = 1e-5f; // Above rounding errors, too slow to open a gap.
+    const float across = glm::dot(before.normal, n);
+    const bool narrow = across < -1e-4f && across > -.999f; // Less than a right angle between the faces.
+    if (!narrow || glm::dot(ball.position - before.position, before.normal) > touching)
+        return;
+    const float first = departure - glm::dot(ball.velocity, before.normal),
+                second = departure - glm::dot(ball.velocity, n);
+    const float scale = 1 / (1 - across * across);
+    const float firstImpulse = scale * (first - across * second),
+                secondImpulse = scale * (second - across * first);
+    if (firstImpulse > 0 && secondImpulse > 0)
+        ball.velocity += firstImpulse * before.normal + secondImpulse * n;
+}
+
 } // namespace
 
 ContactMaterial combineMaterials(const ContactMaterial& a, const ContactMaterial& b)
@@ -261,6 +289,7 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
     BallContacts contacts;
     ball.velocity += acceleration * seconds;
     float remaining = seconds;
+    std::optional<Touch> touch;
     for (int iteration = 0; iteration < 12 && remaining > 0; ++iteration)
     {
         const auto hit = sweepMotion(mesh, ball.position, remaining * ball.velocity);
@@ -287,6 +316,9 @@ BallContacts advanceBall(const BoardMesh& mesh, const BallSpec& spec, BallState&
         const float impulse =
             resolve(ball, spec, hit.normal,
                     combineMaterials(spec.material, mesh.properties(material).contact), impact);
+        if (touch)
+            slideBetween(ball, *touch, hit.normal);
+        touch = Touch{hit.normal, ball.position};
         if (impulse > contacts.impactImpulse)
         {
             contacts.impactImpulse = impulse;
