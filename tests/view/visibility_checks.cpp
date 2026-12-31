@@ -115,7 +115,15 @@ void movingCorner(float sign)
     }
 }
 
-// The renderer check uses these camera stops on seed 913. Keep the GPU
+// The share of a pit's outline that is in sight.
+float shareInSight(VisibilityFrame frame, const Pit& pit)
+{
+    const auto seen =
+        std::ranges::count_if(pit.outline, [&](glm::vec2 p) { return range(frame, p - frame.origin) > 1; });
+    return float(seen) / float(pit.outline.size());
+}
+
+// The renderer check uses these camera stops in its maze. Keep the GPU
 // review scene meaningful if the layout generator or passage widths change.
 void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
 {
@@ -125,25 +133,21 @@ void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
     expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
+    const auto west = visibility.update({-9, 1.55f});
+    expect(std::ranges::any_of(west.polygon, [&](glm::vec2 v)
+                               { return v.x == -level.layout.halfSize.x && std::abs(v.y - 2) < 1; }),
+           "The visible west border must end at the same sight cut as the floor beside it");
+
     const auto pits = pitsOf(level.layout);
-    const auto pit = std::find_if(pits.begin(), pits.end(), [](const Pit& p)
-                                  { return p.center.x < -12 && std::abs(p.center.y - 2) < 1; });
+    const auto pit = std::ranges::find_if(pits, [](const Pit& p) { return p.contains({12.6f, 12.6f}); });
     if (pit == pits.end())
     {
-        expect(false, "Renderer check requires a shaft near the west wall");
+        expect(false, "Renderer check requires a shaft in the north-east");
         return;
     }
-    const auto top = pit->center + glm::vec2(0, .5f * pit->radius);
-    const auto bottom = pit->center - glm::vec2(0, .5f * pit->radius);
-    const auto partial = visibility.update({-9, 1.55f});
-    expect(std::any_of(
-               partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
-               { return v.x == -level.layout.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
-           "The visible west border must end at the same sight cut as the floor beside the shaft");
-    expect(range(partial, top - partial.origin) > 1 && range(partial, bottom - partial.origin) < 1,
-           "Only the upper half of the shaft should be in sight");
-    const auto hidden = visibility.update({-9, .45f});
-    expect(range(hidden, top - hidden.origin) < 1, "Moving south hides the shaft");
+    const float partial = shareInSight(visibility.update({8.5f, 12}), *pit);
+    expect(partial > .2f && partial < .8f, "Only a part of the shaft should be in sight");
+    expectEqual(shareInSight(visibility.update({8.5f, 12.55f}), *pit), 0, "Moving north hides the shaft");
 }
 } // namespace
 
@@ -303,9 +307,9 @@ void narrowOpeningChecks()
 
 void generatedMazeChecks()
 {
-    const auto level = makeRandomLevel(913);
+    const auto level = makeRandomLevel(checkMazeSeed);
     LevelLayout drawn;
-    const auto passages = generateMaze(drawn, 913).passages;
+    const auto passages = generateMaze(drawn, checkMazeSeed).passages;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     checkPreview(level, visibility);

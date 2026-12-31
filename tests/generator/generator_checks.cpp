@@ -4,6 +4,7 @@ namespace
 {
 using namespace vt::checks;
 constexpr Topic topics[] = {
+    {"blobs", blobChecks},
     {"layouts", layoutChecks},
 };
 } // namespace

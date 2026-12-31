@@ -87,8 +87,10 @@ add_module(vulkantest_check SOURCES
     src/check/level_check.cpp
     LIBRARIES vulkantest_level)
 add_module(vulkantest_generator SOURCES
+    src/generator/blob.cpp
     src/generator/gravel_patches.cpp
     src/generator/maze_layout.cpp
+    src/generator/outline_tracer.cpp
     src/generator/random_level.cpp
     LIBRARIES vulkantest_check)
 add_module(vulkantest_board SOURCES

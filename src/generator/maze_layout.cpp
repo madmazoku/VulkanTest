@@ -1,4 +1,5 @@
 #include "generator/maze_layout.h"
+#include "generator/blob.h"
 #include "level/altar.h"
 #include "level/board_error.h"
 #include <algorithm>
@@ -6,6 +7,7 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
 #include <map>
 #include <numeric>
@@ -19,7 +21,11 @@ namespace
 constexpr int columns = 5, rows = 6, rooms = columns * rows;
 constexpr float doorway = 3.6f;    // Shorter edges between two rooms stay closed.
 constexpr float laneRadius = .95f; // Kept clear on both sides of every passage.
-constexpr float minPitRadius = .85f;
+// A pit grows around a few points close to each other.
+constexpr std::size_t pitPoints = 5;
+constexpr float minPitRadius = .7f, maxPitRadius = .85f; // Around each point.
+constexpr float pitPointStep = .75f;                     // From one point to the next.
+constexpr float pitReach = 1.6f;                         // From the first point to the others.
 constexpr float shortestEdge = .015f; // Rooms with less of a common edge have no wall between them.
 constexpr float jointReach = .02f;    // Walls that end this close to each other meet in one joint.
 static_assert(jointReach > shortestEdge, "The ends around a dropped edge must still meet");
@@ -373,56 +379,83 @@ bool placeAltars(LevelLayout& level, const Maze& maze, const Sites& sites, const
     return true;
 }
 
-struct RoundPit
-{
-    glm::vec2 center{0};
-    float radius = 0;
-};
-
 // What a new pit must keep clear of, apart from the altars.
 struct Obstacles
 {
     std::vector<Segment2> walls, passages;
-    std::vector<RoundPit> pits;
+    std::vector<Disc> pits; // The points of all pits.
 };
 
-bool pitFits(const LevelLayout& level, const Obstacles& obstacles, const RoundPit& pit)
+// Leaves room for the outline around the points of a pit, which passes a little outside of the discs.
+bool pitFits(const LevelLayout& level, const Obstacles& obstacles, const Disc& disc)
 {
-    const auto [p, radius] = pit;
+    constexpr float frameGap = 1, pitGap = 1, wallGap = .1f, passageGap = .18f;
+    const float swell = blobSwell(pitPoints);
+    const auto p = disc.center;
+    const float radius = disc.radius + swell;
+    if (glm::any(glm::greaterThan(glm::abs(p) + radius + frameGap, level.halfSize)))
+        return false;
     for (const auto& axis : obstacles.walls)
-        if (distanceTo(p, axis) < radius + partitionHalfWidth + wallFillet + .24f)
+        if (distanceTo(p, axis) < radius + partitionHalfWidth + wallFillet + wallGap)
             return false;
     for (const auto& passage : obstacles.passages)
-        if (distanceTo(p, passage) < radius + laneRadius + .18f)
+        if (distanceTo(p, passage) < radius + laneRadius + passageGap)
             return false;
     for (const auto& object : level.objects)
         if (glm::distance(p, object->seat().center) < radius + object->outerRadius())
             return false;
     for (const auto& other : obstacles.pits)
-        if (glm::distance(p, other.center) < radius + other.radius + 1.f)
+        if (glm::distance(p, other.center) < radius + other.radius + swell + pitGap)
             return false;
     return true;
 }
 
-// Drops pits at random places until there are enough. False if they do not fit.
+float randomPitRadius(std::mt19937& rng)
+{
+    return glm::mix(minPitRadius, maxPitRadius, randomUnit(rng));
+}
+
+// Adds points beside the ones that are already there, wherever the room allows it.
+std::vector<Disc> growPit(const LevelLayout& level, const Obstacles& obstacles, const Disc& first,
+                          std::mt19937& rng)
+{
+    constexpr int attempts = 24;
+    constexpr float leastStep = .9f * pitPointStep; // Also to the points added before.
+    std::vector<Disc> pit{first};
+    for (int i = 0; i < attempts && pit.size() < pitPoints; ++i)
+    {
+        const auto from = pit[rng() % pit.size()].center;
+        const float radius = randomPitRadius(rng);
+        const float angle = glm::two_pi<float>() * randomUnit(rng);
+        const Disc next{from + pitPointStep * glm::vec2(std::cos(angle), std::sin(angle)), radius};
+        const bool apart = std::ranges::all_of(
+            pit, [&](const Disc& disc) { return glm::distance(disc.center, next.center) > leastStep; });
+        if (apart && glm::distance(first.center, next.center) < pitReach && pitFits(level, obstacles, next))
+            pit.push_back(next);
+    }
+    return pit;
+}
+
+// Starts pits at random places until there are enough. False if they do not fit.
 bool digPits(LevelLayout& level, const Maze& maze, std::mt19937& rng)
 {
+    constexpr int attempts = 6400;
     Obstacles obstacles{maze.axes(), maze.passages, {}};
-    auto& pits = obstacles.pits;
+    level.areas = {};
     const unsigned count = 12 + rng() % 5;
-    for (int i = 0; i < 1600 && pits.size() < count; ++i)
+    for (int i = 0; i < attempts && level.areas.size() < count; ++i)
     {
-        const float radius = minPitRadius + randomUnit(rng) * .38f;
+        const float radius = randomPitRadius(rng);
         const float margin = radius + 1.f;
         const glm::vec2 p =
             (glm::vec2{randomUnit(rng), randomUnit(rng)} * 2.f - 1.f) * (level.halfSize - margin);
-        if (pitFits(level, obstacles, {p, radius}))
-            pits.push_back({p, radius});
+        if (!pitFits(level, obstacles, {p, radius}))
+            continue;
+        const auto pit = growPit(level, obstacles, {p, radius}, rng);
+        obstacles.pits.insert(obstacles.pits.end(), pit.begin(), pit.end());
+        level.areas.push_back({BoardMaterial::Hole, {blobContour(pit)}});
     }
-    level.areas = {};
-    for (const auto& pit : pits)
-        level.areas.push_back(circularPit(pit.center, pit.radius));
-    return pits.size() == count;
+    return level.areas.size() == count;
 }
 
 // One attempt. Empty if the random rooms do not make a playable maze.

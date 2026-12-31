@@ -29,7 +29,7 @@ void triangleOwnerChecks()
             pits &= shaft && owner.index < mesh.pits().size();
             if (!pits)
                 break;
-            pits &= glm::distance(middle, mesh.pits()[owner.index].center) <= mesh.pits()[owner.index].radius;
+            pits &= mesh.pits()[owner.index].closerThan(1e-3f, middle);
             ++pitFaces[owner.index];
             break;
         case BoardPart::Object:

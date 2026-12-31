@@ -3,5 +3,6 @@
 namespace vt::checks
 {
 // layout_checks.cpp
+void blobChecks();
 void layoutChecks();
 } // namespace vt::checks

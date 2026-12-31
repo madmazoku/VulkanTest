@@ -48,7 +48,7 @@ void poseMarkers(const SceneFrame& frame)
     frame.view.viewingTilt = {.35f * std::sin((frame.index % markerSweepFrames) * .16f), -.30f};
 }
 
-// Seed 913 has a beacon, a partly hidden shaft, a rounded wall and close wall joints.
+// This maze has a beacon, a partly hidden shaft, a rounded wall and close wall joints.
 RendererChange loadMaze(const SceneSetup& setup)
 {
     auto settings = setup.session.level().physics;
@@ -80,7 +80,7 @@ RendererChange shutdownRenderer(const SceneSetup&)
 
 void poseHiddenShaft(const SceneFrame& frame)
 {
-    poseSight(frame, {-9, 1 + .55f * std::sin(frame.index * .08f)}, .85f);
+    poseSight(frame, {8.5f, 12 + .55f * std::sin(frame.index * .08f)}, .85f);
 }
 
 void poseRoundedWall(const SceneFrame& frame)

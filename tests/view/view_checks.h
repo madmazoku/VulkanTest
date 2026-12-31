@@ -2,6 +2,9 @@
 #include "check.h"
 namespace vt::checks
 {
+// The maze of --renderer-checks, see BudgetProfile::seed.
+inline constexpr std::uint32_t checkMazeSeed = 2654436682u;
+
 // altar_pulse_checks.cpp
 void altarPulseChecks();
 

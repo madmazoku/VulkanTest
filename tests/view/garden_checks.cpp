@@ -63,7 +63,7 @@ void gardenChecks()
             !roomForPlants(stripMesh, end, .15f) && roomForPlants(stripMesh, {0, 1.5f}, .15f),
         "A seatless strip has a shared visual and physical material and excludes plants along its footprint");
 
-    const auto layout = makeRandomLevel(913);
+    const auto layout = makeRandomLevel(checkMazeSeed);
     const BoardMesh generated(layout);
     const GardenGrid garden(generated);
     int flowers = 0;

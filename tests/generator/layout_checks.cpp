@@ -1,3 +1,4 @@
+#include "generator/blob.h"
 #include "generator/maze_layout.h"
 #include "generator/random_level.h"
 #include "generator_checks.h"
@@ -5,17 +6,21 @@
 #include "level/board_error.h"
 #include "level/pit.h"
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
+#include <vector>
 
 namespace vt::checks
 {
 namespace
 {
 // Four rooms almost meet in a point there. The walls used to turn away from each other and left a slit.
-// The first seed selects the original retry of seed 13, whose earlier layout now fits the larger altars.
+// The first seed draws the layout that seed 13 had before the altars and pits changed.
 void closeJointChecks()
 {
     struct Joint
@@ -23,7 +28,7 @@ void closeJointChecks()
         std::uint32_t seed;
         glm::vec2 place;
     };
-    for (const auto& [seed, place] : {Joint{387276970u, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}},
+    for (const auto& [seed, place] : {Joint{1161830884u, {-8.266f, -.277f}}, Joint{30, {2.199f, -12.692f}},
                                       Joint{166, {-4.564f, 13.876f}}})
     {
         LevelLayout level;
@@ -32,6 +37,14 @@ void closeJointChecks()
             nearest = std::min(nearest, distanceTo(place, axis));
         expectNear({{nearest, 0, .02}}, "Walls around almost common corners of four rooms meet");
     }
+}
+
+float farthestCorner(const Pit& pit)
+{
+    float farthest = 0;
+    for (const auto corner : pit.outline)
+        farthest = std::max(farthest, glm::distance(corner, pit.center));
+    return farthest;
 }
 
 void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
@@ -50,7 +63,7 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
            "Each seed has one start, one goal and two checkpoints");
     for (const auto& passage : maze.passages)
         for (const auto& pit : pits)
-            expect(distanceTo(pit.center, passage) > pit.radius + 1.5f * ballRadius,
+            expect(!pit.closerThan(2.5f * ballRadius, passage),
                    "The ball can cross each selected portal without jumping a pit");
     for (const auto& object : layout.layout.objects)
     {
@@ -62,7 +75,7 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
             expect(distanceTo(site.center, axis) >= clearance + partitionHalfWidth,
                    "An altar arrow must clear wall bases");
         for (const auto& pit : pits)
-            expect(glm::distance(site.center, pit.center) >= object->outerRadius() + pit.radius,
+            expect(!pit.closerThan(object->outerRadius(), site.center),
                    "Altar arrows must stay clear of pit rims");
         for (const auto& other : layout.layout.objects)
             expect(object == other || glm::distance(site.center, other->seat().center) >=
@@ -75,14 +88,56 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
 }
 } // namespace
 
+void blobChecks()
+{
+    constexpr float distance = .75f;
+    const std::array one{Disc{{3, -2}, .7f}};
+    const auto circle = blobContour(one);
+    bool round = true;
+    for (const auto p : circle)
+        round &= std::abs(glm::distance(p, one[0].center) - one[0].radius) < .01f;
+    expect(round && contourArea(circle) > 0, "One disc gives a circle");
+
+    // A ring of discs around an empty place, and a bent chain.
+    std::vector<Disc> ring;
+    for (const auto direction : circleDirections(12))
+        ring.push_back({1.5f * direction, .6f});
+    const std::vector<Disc> chain{{{0, 0}, .7f}, {{distance, 0}, .8f}, {{distance, distance}, .7f}};
+    for (const auto& discs : {ring, chain})
+    {
+        const auto outline = blobContour(discs);
+        bool close = true, even = true;
+        for (std::size_t i = 0; i < outline.size(); ++i)
+        {
+            float outside = 100;
+            for (const auto& disc : discs)
+                outside = std::min(outside, glm::distance(outline[i], disc.center) - disc.radius);
+            close &= outside > -.02f && outside < blobSwell(discs.size()) + .02f;
+            const float side = glm::distance(outline[i], outline[(i + 1) % outline.size()]);
+            even &= side > .05f && side < .11f;
+        }
+        expect(close, "The outline follows the discs from outside");
+        expect(even, "The sides of an outline have about the same length");
+        expect(contourContains(outline, {0, 0}), "The outline goes around everything");
+    }
+}
+
 void layoutChecks()
 {
     closeJointChecks();
-    const auto checkSeed = [](std::uint32_t seed)
+    std::atomic<int> pitCount = 0, longPits = 0;
+    const auto checkSeed = [&](std::uint32_t seed)
     {
         try
         {
-            checkLayout(seed, makeRandomLevel(seed));
+            const auto level = makeRandomLevel(seed);
+            checkLayout(seed, level);
+            for (const auto& pit : pitsOf(level.layout))
+            {
+                expect(pit.radius > .65f && pit.radius < 1.6f, "A pit does not outgrow its place");
+                ++pitCount;
+                longPits += farthestCorner(pit) > 1.25f * pit.radius;
+            }
         }
         catch (const BoardError& error)
         {
@@ -91,5 +146,7 @@ void layoutChecks()
         }
     };
     forEachParallel(1000, checkSeed);
+    std::printf("Generated pits: %d, %d of them far from round\n", pitCount.load(), longPits.load());
+    expect(longPits > pitCount / 3, "Many pits are far from round");
 }
 } // namespace vt::checks
