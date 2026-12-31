@@ -18,6 +18,7 @@ using GroundHeight = std::function<float(glm::vec2)>;
 struct FilledPlace
 {
     SurfaceLevel level;
+    BoardSurface top;                 // What the level parts of the surface are made of.
     float height;                     // Of the level. The surface starts from the terrain moved by this much.
     std::vector<glm::vec3> rim;       // The edge of the terrain around the opening, counterclockwise.
     std::vector<std::size_t> corners; // Where the corners of the contour are in the rim, then its size.
@@ -39,10 +40,17 @@ struct SurfacePatch
     }
 };
 
+// A straight line where lava glows through its crust.
+struct LavaCrack
+{
+    glm::vec3 a, b;
+};
+
 // What a material puts into an opening of the floor.
 struct AreaSurface
 {
     std::vector<SurfacePatch> patches;
+    std::vector<LavaCrack> cracks;
     // Where the edge of the surface ends above or below the rim, at the start and the end of every piece
     // between two points of the rim. The board closes the rest with an upright face.
     std::vector<std::array<float, 2>> edge;
@@ -77,9 +85,19 @@ inline BoardSurface sideSurface(SurfaceLevel level)
     return level == SurfaceLevel::Pit ? BoardSurface::Hole : BoardSurface::InnerWall;
 }
 
-// The lava at the bottom of a pit, over the bounds of the rim. The ball does not touch
-// this surface, so its shape matters only as far as the walls around it hide the rest.
-SurfacePatch lavaIn(const FilledPlace& place);
+// What the level parts of a surface are.
+inline BoardSurface topSurface(const SurfaceMaterial& material)
+{
+    if (material.molten)
+        return BoardSurface::Lava;
+    return material.level == SurfaceLevel::Pit     ? BoardSurface::Hole
+           : material.level == SurfaceLevel::Floor ? BoardSurface::Floor
+                                                   : BoardSurface::WallTop;
+}
+
+// Adds the lava at the bottom of a pit with a net of cracks. The plane covers the bounds of the rim. The ball
+// does not touch it, so its shape matters only as far as the walls around it hide the rest.
+void addLava(AreaSurface& surface, const FilledPlace& place);
 
 // Regular hexagonal columns of one lattice that covers the whole board. A column stands wherever it fits
 // into the area completely. Every column has a flat top at a height of its own, near the terrain moved to
@@ -90,4 +108,7 @@ struct CellSpec
     float unevenness = 0; // How far a top can be above or below the moved terrain.
 };
 std::shared_ptr<const AreaFill> cellFill(const CellSpec& spec);
+
+// Basalt that fills its areas with such columns.
+SurfaceMaterial columnBasalt(SurfaceLevel level, const CellSpec& cells);
 } // namespace vt

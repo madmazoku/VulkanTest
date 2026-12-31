@@ -39,7 +39,14 @@ void levelTerrainChecks()
 
 void reliefChecks()
 {
-    const auto level = makeRandomLevel(41);
+    // Columns have heights of their own, which do not scale with the relief.
+    auto level = makeRandomLevel(41);
+    std::erase_if(level.layout.areas,
+                  [&](const BoardArea& area)
+                  {
+                      const auto& fill = materialIn(level.layout.materials, area.material).fill;
+                      return fill && area.material != BoardMaterial::Hole;
+                  });
     BoardSimulation board(level);
     const auto flat = board.mesh();
     const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();

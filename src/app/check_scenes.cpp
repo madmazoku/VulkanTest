@@ -450,9 +450,10 @@ RendererChange showColumns(const SceneSetup& setup)
     return RendererChange::None;
 }
 
-// The whole board from above and tilted, then the pit, the wall, the floor and the pit
-// under a wall from nearby.
-constexpr glm::vec2 columnViews[] = {{0, 0}, {0, 0}, {.8f, 4}, {-3.5f, 1}, {3.4f, -3.2f}, {-4.9f, -7.2f}};
+// The whole board from above and tilted, then the pit, the wall, the floor, the pit
+// under a wall and the plates of lava from nearby.
+constexpr glm::vec2 columnViews[] = {{0, 0},        {0, 0},         {.8f, 4},     {-3.5f, 1},
+                                     {3.4f, -3.2f}, {-4.9f, -7.2f}, {1.4f, -7.6f}};
 
 void poseColumns(const SceneFrame& frame)
 {

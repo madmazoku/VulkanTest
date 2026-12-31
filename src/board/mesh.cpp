@@ -72,12 +72,16 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
             return height;
         };
     }
-    const auto highest = buildFills(vertices_, triangles_, fills, layout, ground);
+    auto surfaces = buildFills(vertices_, triangles_, fills, layout, ground);
     for (std::size_t i = 0; i < fills.size(); ++i)
         if (fills[i].owner.part == BoardPart::Pit)
-            pits_[fills[i].owner.index].bottom = highest[i];
+        {
+            auto& pit = pits_[fills[i].owner.index];
+            pit.bottom = surfaces[i].highest;
+            pit.cracks = std::move(surfaces[i].cracks);
+        }
         else if (fills[i].owner.part == BoardPart::Wall)
-            wallHeight_ = std::max(wallHeight_, highest[i]);
+            wallHeight_ = std::max(wallHeight_, surfaces[i].highest);
     firstWallVertex_ = vertices_.size();
     auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
     wallNormals_ = std::move(walls.normals);

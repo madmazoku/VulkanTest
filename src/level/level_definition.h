@@ -68,6 +68,7 @@ struct SurfaceMaterial
     // Builds the surface of an area, see level/area_fill.h. Without it a floor only paints the terrain and
     // a wall follows its whole contour and has a level top.
     std::shared_ptr<const AreaFill> fill = nullptr;
+    bool molten = false; // The level tops of that surface are lava with glowing seams. Only in a pit.
     bool operator==(const SurfaceMaterial&) const = default;
 };
 

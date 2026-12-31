@@ -4,6 +4,7 @@
 #include "level/area_outline.h"
 #include "level/board_error.h"
 #include "level/builtin_levels.h"
+#include "level/pit.h"
 #include "play/simulation.h"
 #include "view/board_drawing.h"
 #include "view/visibility.h"
@@ -19,7 +20,7 @@ namespace vt::checks
 {
 namespace
 {
-constexpr std::size_t wallIndex = 0, pitIndex = 1, floorIndex = 3; // In makeColumnLevel().
+constexpr std::size_t wallIndex = 0, pitIndex = 1, floorIndex = 3, platesIndex = 5; // In makeColumnLevel().
 constexpr glm::vec2 floorCenter{3.4f, -3.2f};
 
 AreaOutline outlineOf(const LevelLayout& layout, SurfaceLevel level)
@@ -184,10 +185,8 @@ void checkSight(const BoardMesh& mesh)
 }
 
 // Sides and tops leave no gap in the opening of the floor.
-void checkClosed(const BoardMesh& mesh, const LevelLayout& layout, SurfaceLevel level,
-                 BoardSurface topSurface)
+void checkClosed(const BoardMesh& mesh, const AreaOutline& taken, BoardSurface topSurface)
 {
-    const auto taken = outlineOf(layout, level);
     double top = 0;
     glm::dvec3 total(0);
     for (const auto& triangle : mesh.triangles())
@@ -216,6 +215,36 @@ void checkClosed(const BoardMesh& mesh, const LevelLayout& layout, SurfaceLevel 
     const glm::dvec3 rim(-weight.x, -weight.y, contourArea(outline));
     expectNear({{total.x, rim.x, .01}, {total.y, rim.y, .01}, {total.z, rim.z, .001}, {top, rim.z, .001}},
                "Sides and tops together close exactly the opening in the floor");
+}
+
+// Plates of lava close a pit without anything under them and glow along every side.
+void checkPlates(const BoardMesh& mesh)
+{
+    const auto plates = std::ranges::find(mesh.pits(), platesIndex, &Pit::area);
+    expect(plates != mesh.pits().end(), "The board needs a pit with plates of lava");
+    if (plates == mesh.pits().end())
+        return;
+    checkClosed(mesh, *plates, BoardSurface::Lava);
+    const auto& outline = plates->outline;
+    const float side = glm::distance(outline[0], outline[1]);
+    const float count = contourArea(outline) / (1.5f * std::sqrt(3.f) * side * side);
+    // Two plates share every side except those of the outline.
+    expectEqual(plates->cracks.size(), std::size_t(std::lround(3 * count + .5f * float(outline.size()))),
+                "Every side of a plate glows once");
+    bool whole = true, onPlates = true;
+    for (const auto& [a, b] : plates->cracks)
+    {
+        whole &= a.z == b.z && std::abs(glm::distance(a, b) - side) < .001f;
+        onPlates &= plates->closerThan(.001f, glm::vec2(a)) && a.z <= plates->bottom &&
+                    std::abs(a.z - lavaHeight) < .26f;
+    }
+    expect(whole && onPlates, "The glow follows the sides of the plates at their height");
+    bool level = true;
+    for (const auto& pit : mesh.pits())
+        if (pit.area != platesIndex)
+            level &= !pit.cracks.empty() && std::ranges::all_of(pit.cracks, [](const LavaCrack& crack)
+                                                                { return crack.a.z == lavaHeight; });
+    expect(level, "The lava of other pits keeps its net of cracks");
 }
 
 void checkShading(const LevelDefinition& level)
@@ -284,6 +313,12 @@ void checkPlay(LevelDefinition level)
     for (int i = 0; i < 900 && !board.frame().losses; ++i)
         board.step({{1, 0}, 20});
     expect(board.frame().fall && board.frame().fall->intoLava, "Stones above the lava do not save the ball");
+
+    level.layout.spawn = {1, -7.6f};
+    board.reset(level);
+    for (int i = 0; i < 900 && !board.frame().losses; ++i)
+        board.step({{1, 0}, 20});
+    expect(board.frame().fall && board.frame().fall->intoLava, "The ball burns on a plate of lava");
 }
 
 std::string problemWith(const CellSpec& cells, std::size_t area, glm::vec2 shift = {0, 0})
@@ -336,8 +371,9 @@ void areaFillChecks()
     checkColumns(mesh, level.layout);
     checkFloor(mesh, level.layout);
     checkSight(mesh);
-    checkClosed(mesh, level.layout, SurfaceLevel::Wall, BoardSurface::WallTop);
-    checkClosed(mesh, level.layout, SurfaceLevel::Floor, BoardSurface::Floor);
+    checkClosed(mesh, outlineOf(level.layout, SurfaceLevel::Wall), BoardSurface::WallTop);
+    checkClosed(mesh, outlineOf(level.layout, SurfaceLevel::Floor), BoardSurface::Floor);
+    checkPlates(mesh);
     checkShading(level);
     checkPlay(level);
     checkLimits();

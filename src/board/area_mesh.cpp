@@ -53,16 +53,19 @@ std::vector<FilledArea> filledAreas(const LevelLayout& level)
     return fills;
 }
 
-std::vector<float> buildFills(std::vector<glm::vec3>& vertices, std::vector<BoardMeshTriangle>& triangles,
-                              std::span<const FilledArea> fills, const LevelLayout& level,
-                              const GroundHeight& ground)
+std::vector<FilledSurface> buildFills(std::vector<glm::vec3>& vertices,
+                                      std::vector<BoardMeshTriangle>& triangles,
+                                      std::span<const FilledArea> fills, const LevelLayout& level,
+                                      const GroundHeight& ground)
 {
-    std::vector<float> highest;
+    std::vector<FilledSurface> result;
     for (const auto& area : fills)
     {
         const auto material = area.outline.material;
-        const auto surfaceLevel = materialIn(level.materials, material).level;
-        FilledPlace place{surfaceLevel, levelHeight(level, surfaceLevel), {}, area.corners, ground};
+        const auto& properties = materialIn(level.materials, material);
+        const auto surfaceLevel = properties.level;
+        FilledPlace place{surfaceLevel, topSurface(properties), levelHeight(level, surfaceLevel),
+                          {},           area.corners,           ground};
         MeshBuilder smooth{.vertices = vertices, .triangles = triangles, .indices = {}, .owner = area.owner};
         for (const auto index : area.rim)
         {
@@ -72,7 +75,7 @@ std::vector<float> buildFills(std::vector<glm::vec3>& vertices, std::vector<Boar
         if (area.outline.fill->roundsEdge())
             place.rim = buildLip(smooth, {sideSurface(surfaceLevel), material}, place);
         auto surface = area.outline.fill->surface(place);
-        highest.push_back(surface.highest);
+        result.push_back({surface.highest, std::move(surface.cracks)});
         for (std::size_t side = 0; side + 1 < place.corners.size(); ++side)
             addSide(surface.patches, place, surface, side);
         for (const auto& patch : surface.patches)
@@ -84,6 +87,6 @@ std::vector<float> buildFills(std::vector<glm::vec3>& vertices, std::vector<Boar
                 mesh.triangle({patch.surface, material}, a, b, c);
         }
     }
-    return highest;
+    return result;
 }
 } // namespace vt

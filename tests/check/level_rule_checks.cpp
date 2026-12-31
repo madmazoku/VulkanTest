@@ -1,6 +1,7 @@
 #include "check/level_check.h"
 #include "check_checks.h"
 #include "level/altar.h"
+#include "level/area_fill.h"
 #include "level/board_error.h"
 #include "level/builtin_levels.h"
 #include <cmath>
@@ -76,6 +77,18 @@ void throatChecks()
            "The sphere must clear the inscribed faces of the throat");
     expect(!rejects([](auto& l) { l.layout.areas.push_back(circularPit({0, 0}, .56f)); }),
            "A throat slightly wider than the ball is valid");
+    // Hexagonal columns leave no lip, so the ball needs less room. A single one is too narrow.
+    const auto columnPit = [](float radius)
+    {
+        return [radius](auto& l)
+        {
+            l.layout.materials.push_back(columnBasalt(SurfaceLevel::Pit, {.width = .5f}));
+            const auto material = static_cast<BoardMaterial>(l.layout.materials.size() - 1);
+            l.layout.areas = {circleArea({0, 0}, radius, material)};
+        };
+    };
+    expect(rejects(columnPit(.3f)), "The ball does not fit between the walls of one column");
+    expect(!rejects(columnPit(.8f)), "A ring of columns leaves room for the ball");
 }
 
 namespace
@@ -102,6 +115,9 @@ void materialValueChecks()
            "A material needs a known solid finish");
     expect(rejects([](auto& l) { l.layout.materials[0].level = static_cast<SurfaceLevel>(99); }),
            "A material needs a known level");
+    expect(rejects([](auto& l) { l.layout.materials[0].molten = true; }) &&
+               rejects([](auto& l) { l.layout.materials[1].molten = true; }),
+           "Only a surface in a pit can be lava");
     expect(rejects([](auto& l) { l.layout.materials[0].grain = 1.5f; }), "Unbounded grain must be rejected");
     expect(rejects([](auto& l) { l.layout.materials[0].coarseness = -.1f; }), "Coarseness is a share");
     expect(rejects([](auto& l) { l.layout.materials[0].color.y = std::nanf(""); }), "A color must be valid");

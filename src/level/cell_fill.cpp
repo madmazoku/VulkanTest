@@ -99,9 +99,7 @@ class CellBuilder
 {
   public:
     CellBuilder(const Lattice& lattice, const CellSpec& spec, const FilledPlace& place)
-        : lattice_(lattice), place_(place), top_(place.level == SurfaceLevel::Pit     ? BoardSurface::Hole
-                                                 : place.level == SurfaceLevel::Floor ? BoardSurface::Floor
-                                                                                      : BoardSurface::WallTop)
+        : lattice_(lattice), place_(place)
     {
         std::vector<glm::vec2> outline;
         for (std::size_t i = 0; i + 1 < place.corners.size(); ++i)
@@ -153,6 +151,11 @@ class CellBuilder
         {
             const auto from = cornerOf(cell, k + 5), to = cornerOf(cell, k);
             const auto neighbor = tops_.find(keyOf(cell + neighbors[k]));
+            // The higher one of two columns owns the side between them.
+            const bool ownsSide = neighbor == tops_.end() || neighbor->second < top ||
+                                  (neighbor->second == top && neighbor->first < keyOf(cell));
+            if (place_.top == BoardSurface::Lava && ownsSide)
+                result_.cracks.push_back({{cornerPoint(from), top}, {cornerPoint(to), top}});
             if (neighbor == tops_.end())
             {
                 const auto corner = rimCorners_.at(keyOf(from));
@@ -164,7 +167,6 @@ class CellBuilder
                 continue;
             }
             edge.emplace_back(cornerPoint(from), top);
-            // The higher one of two columns owns the side between them.
             if (neighbor->second < top)
             {
                 const auto p = cornerPoint(from), q = cornerPoint(to);
@@ -173,7 +175,7 @@ class CellBuilder
                 result_.patches.push_back(std::move(side));
             }
         }
-        SurfacePatch cap{.surface = top_, .triangles = {}};
+        SurfacePatch cap{.surface = place_.top, .triangles = {}};
         const glm::vec3 center(lattice_.center(cell), top);
         for (std::size_t i = 0; i < edge.size(); ++i)
             cap.triangles.push_back({center, edge[i], edge[(i + 1) % edge.size()]});
@@ -182,7 +184,6 @@ class CellBuilder
 
     const Lattice& lattice_;
     const FilledPlace& place_;
-    BoardSurface top_;
     std::map<Key, std::size_t> rimCorners_; // Their numbers in the contour.
     std::map<Key, float> tops_;
     AreaSurface result_;
@@ -227,8 +228,9 @@ class CellFill final : public AreaFill
     AreaSurface surface(const FilledPlace& place) const override
     {
         auto result = CellBuilder(lattice_, spec_, place).build();
-        if (place.level == SurfaceLevel::Pit)
-            result.patches.push_back(lavaIn(place)); // The upright faces close the pit all around.
+        // Between columns of rock lava shows. The upright faces close the pit all around.
+        if (place.level == SurfaceLevel::Pit && place.top != BoardSurface::Lava)
+            addLava(result, place);
         return result;
     }
 
@@ -272,5 +274,14 @@ std::shared_ptr<const AreaFill> cellFill(const CellSpec& spec)
           spec.unevenness >= 0))
         throw BoardError("Columns need a width of at least 0.2 and a valid unevenness");
     return std::make_shared<const CellFill>(spec);
+}
+
+SurfaceMaterial columnBasalt(SurfaceLevel level, const CellSpec& cells)
+{
+    SurfaceMaterial material{
+        .contact = {.55f, .40f, .012f, .45f}, .grain = .08f, .color = {.25f, .25f, .28f}};
+    material.level = level;
+    material.fill = cellFill(cells);
+    return material;
 }
 } // namespace vt

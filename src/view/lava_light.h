@@ -28,6 +28,7 @@ struct LavaLightGrid
     LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sources);
 };
 
-// Appends surface light and upright translucent strips to the renderer's level buffer.
+// Appends surface light and upright translucent strips along the cracks of every pit to the renderer's
+// level buffer.
 void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const Pit> pits);
 } // namespace vt

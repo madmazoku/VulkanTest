@@ -22,7 +22,7 @@ class ShaftFill final : public AreaFill
     {
         // The walls of the shaft reach below the lava and hide everything around it.
         SurfacePatch shaft{.surface = BoardSurface::Hole, .joinsFloor = true, .triangles = {}};
-        AreaSurface result{.patches = {}, .edge = {}, .highest = -shaftDepth};
+        AreaSurface result{.patches = {}, .cracks = {}, .edge = {}, .highest = -shaftDepth};
         for (std::size_t i = 0; i < place.rim.size(); ++i)
         {
             const auto p = place.rim[i], q = place.rim[(i + 1) % place.rim.size()];
@@ -30,7 +30,8 @@ class ShaftFill final : public AreaFill
             shaft.quad(p, q, {glm::vec2(q), -shaftDepth}, {glm::vec2(p), -shaftDepth});
             result.edge.push_back({p.z, q.z});
         }
-        result.patches = {std::move(shaft), lavaIn(place)};
+        result.patches.push_back(std::move(shaft));
+        addLava(result, place);
         return result;
     }
 

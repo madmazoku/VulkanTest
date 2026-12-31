@@ -4,9 +4,10 @@
 
 - Replace the football with a wooden ball. **Golden core** in the menu turns it into gold: the wood chars along a branching web, gold veins come through, scales grow from it, then they melt into engraved knotwork.
 - Describe pits, walls and floor coverings of a level the same way: an area with contours and a material. A pit can have any shape that is wide enough for the ball, and its walls stand at the same distance from the edge everywhere. A wall can have any shape and a material of its own.
-- Let the material of an area decide what stands there: which contour it takes up on the terrain and what surface it builds inside. An ordinary pit is one such result. Hexagonal columns are another and can form a wall, a piece of the floor or stones in the lava. An upright face joins any such surface to the terrain. Generated mazes do not use them yet.
+- Let the material of an area decide what stands there: which contour it takes up on the terrain and what surface it builds inside. An ordinary pit is one such result. Hexagonal columns are another and can form a wall, a piece of the floor or stones in the lava. An upright face joins any such surface to the terrain.
 - Draw the pits of generated mazes around a few points close to each other instead of circles. They keep clear of every passage, so the way to the goal stays open. The same seed now gives another maze than before.
 - Put boulders and groups of round pillars on the open floor of generated mazes. The ball can roll around each of them.
+- Put a few hexagonal places into generated mazes: a wall and floors of basalt columns, and pits with plates of lava whose seams glow. The top of a surface is a property of the material, so the same columns make all three.
 - Join walls edge to edge. Overlapping walls of one material are one wall, and a wall of another material ends at the face of the later one. The granite of the outer wall is a material of its own, and the walls inside no longer melt into it.
 - Round the terrain, not the walls and pits, where it ends at an upright face. A wall can stand right at the edge of a pit or over a part of it, as long as the ball still fits into the rest.
 - Keep the ball rolling along a wall where the ground rises towards it. It used to stop there for a moment.

@@ -13,6 +13,6 @@ struct Maze
     std::vector<Segment2> axes() const;
 };
 
-// Fills an empty level with walls, altars, pits, boulders and groups of pillars.
+// Fills an empty level with walls, altars, pits, stones and floors of columns. Adds the materials they need.
 Maze generateMaze(LevelLayout& level, unsigned seed);
 } // namespace vt

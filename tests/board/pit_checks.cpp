@@ -15,14 +15,14 @@ namespace
 {
 constexpr float middleRadius = 1.6f, bend = .45f;
 
-// An oval squeezed in the middle. A deeper bend leaves a narrower neck.
-std::vector<glm::vec2> bentContour(glm::vec2 center, float depth)
+// An oval squeezed in the middle.
+std::vector<glm::vec2> bentContour(glm::vec2 center)
 {
     std::vector<glm::vec2> contour;
     for (const auto direction : circleDirections(48))
     {
         const float cosTwice = direction.x * direction.x - direction.y * direction.y;
-        contour.push_back(center + (middleRadius + depth * cosTwice) * direction);
+        contour.push_back(center + (middleRadius + bend * cosTwice) * direction);
     }
     return contour;
 }
@@ -74,9 +74,9 @@ LevelDefinition makeBentPitLevel()
     LevelDefinition level;
     level.layout.halfSize = {8, 8};
     level.layout.spawn = {-4, 0};
-    auto clockwise = bentContour({3.5f, 4}, bend);
+    auto clockwise = bentContour({3.5f, 4});
     std::reverse(clockwise.begin(), clockwise.end());
-    level.layout.areas = {BoardArea{BoardMaterial::Hole, {bentContour({0, 0}, bend), clockwise}}};
+    level.layout.areas = {BoardArea{BoardMaterial::Hole, {bentContour({0, 0}), clockwise}}};
     return level;
 }
 
@@ -100,7 +100,20 @@ void pitShapeChecks()
     expect(board.frame().fall && board.frame().fall->intoLava, "The ball falls into a pit of any shape");
 
     auto narrow = level;
-    narrow.layout.areas = {BoardArea{BoardMaterial::Hole, {bentContour({0, 0}, 1.2f)}}};
+    // Two rooms with a corridor between them. At a mere waist the ball would slide to one side.
+    narrow.layout.areas = {BoardArea{BoardMaterial::Hole,
+                                     {{{-3, -1},
+                                       {-1, -1},
+                                       {-1, -.4f},
+                                       {1, -.4f},
+                                       {1, -1},
+                                       {3, -1},
+                                       {3, 1},
+                                       {1, 1},
+                                       {1, .4f},
+                                       {-1, .4f},
+                                       {-1, 1},
+                                       {-3, 1}}}}};
     std::string problem;
     try
     {

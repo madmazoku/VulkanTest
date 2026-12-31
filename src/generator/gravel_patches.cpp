@@ -1,6 +1,6 @@
 #include "generator/gravel_patches.h"
 #include "generator/outline_tracer.h"
-#include "level/pit.h"
+#include "level/area_outline.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -52,7 +52,11 @@ Samples gravelNoise(const LevelLayout& level, std::uint32_t seed)
             samples[y * side + x] = glm::perlin(world / 5.f + offset);
         }
 
-    const auto pits = pitsOf(level);
+    // Pits and floors with a surface of their own show no gravel.
+    auto openings = outlinesOf(level, SurfaceLevel::Pit);
+    for (auto& outline : outlinesOf(level, SurfaceLevel::Floor))
+        if (outline.fill)
+            openings.push_back(std::move(outline));
     std::vector<float> floorSamples, upperBounds;
     floorSamples.reserve(cells * cells);
     upperBounds.reserve(cells * cells);
@@ -63,17 +67,18 @@ Samples gravelNoise(const LevelLayout& level, std::uint32_t seed)
             const glm::vec2 lo = glm::vec2(x % divisions, y % divisions) / float(divisions);
             const glm::vec2 hi = lo + 1.f / divisions;
             const glm::vec2 world = extent * ((glm::vec2(x, y) + .5f) / float(cells) - .5f);
-            if (std::none_of(pits.begin(), pits.end(), [&](const Pit& pit) { return pit.contains(world); }))
+            if (std::none_of(openings.begin(), openings.end(),
+                             [&](const AreaOutline& opening) { return opening.contains(world); }))
                 floorSamples.push_back(interpolate(samples, col, row, (lo + hi) * .5f));
             // A bilinear cell reaches its maximum at a corner. Counting entire potential
-            // subcells (even over pits) conservatively bounds the painted area.
+            // subcells (even over openings) conservatively bounds the painted area.
             upperBounds.push_back(
                 std::max({interpolate(samples, col, row, lo), interpolate(samples, col, row, {hi.x, lo.y}),
                           interpolate(samples, col, row, {lo.x, hi.y}), interpolate(samples, col, row, hi)}));
         }
     float availableArea = extent.x * extent.y;
-    for (const auto& pit : pits)
-        availableArea -= contourArea(pit.outline);
+    for (const auto& opening : openings)
+        availableArea -= contourArea(opening.outline);
     const float floorFraction = std::clamp(availableArea / (extent.x * extent.y), 0.f, 1.f);
     const float threshold =
         floorSamples.empty()

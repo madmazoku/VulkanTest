@@ -47,7 +47,8 @@ void triangleOwnerChecks()
             ++wallFaces;
             break;
         case BoardPart::Terrain:
-            terrain &= floor;
+            // Columns on the level of the floor also have sides.
+            terrain &= floor || mesh.properties(triangle.material).fill != nullptr;
             // The polygon of a cut runs slightly inside its circle.
             for (const auto& object : objects)
                 terrain &=

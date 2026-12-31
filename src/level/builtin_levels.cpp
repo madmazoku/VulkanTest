@@ -3,6 +3,7 @@
 #include "level/area_fill.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
+#include <utility>
 
 namespace vt
 {
@@ -65,25 +66,25 @@ LevelDefinition makeColumnLevel()
     auto& layout = level.layout;
     layout.halfSize = {8, 10};
     layout.spawn = {-3, -2};
-    // The same basalt on every level.
-    const auto basalt = [&](SurfaceLevel surfaceLevel, const CellSpec& cells)
+    const auto add = [&](SurfaceMaterial material)
     {
-        SurfaceMaterial material{
-            .contact = {.55f, .40f, .012f, .45f}, .grain = .08f, .color = {.25f, .25f, .28f}};
-        material.level = surfaceLevel;
-        material.fill = cellFill(cells);
-        layout.materials.push_back(material);
+        layout.materials.push_back(std::move(material));
         return static_cast<BoardMaterial>(layout.materials.size() - 1);
     };
-    const auto wall = basalt(SurfaceLevel::Wall, {.width = .7f, .unevenness = .15f});
-    const auto stones = basalt(SurfaceLevel::Pit, {.width = .6f, .unevenness = .12f});
-    const auto steps = basalt(SurfaceLevel::Floor, {.width = .6f, .unevenness = .12f});
+    // The same basalt on every level.
+    const auto wall = add(columnBasalt(SurfaceLevel::Wall, {.width = .7f, .unevenness = .15f}));
+    const auto stones = add(columnBasalt(SurfaceLevel::Pit, {.width = .6f, .unevenness = .12f}));
+    const auto steps = add(columnBasalt(SurfaceLevel::Floor, {.width = .6f, .unevenness = .12f}));
+    auto lava = columnBasalt(SurfaceLevel::Pit, {.width = .45f, .unevenness = .05f});
+    lava.molten = true;
+    const auto plates = add(std::move(lava));
     layout.areas = {
         {wall, {{{-6, 2}, {-1.5f, 2}, {-1.5f, 6.5f}, {-6, 5}}}},
         circleArea({3.4f, 4}, 2.1f, stones),
         wallArea({{-5, -6}, {-1, -6}}), // An ordinary wall to compare with.
         circleArea({3.4f, -3.2f}, 2.2f, steps),
         circularPit({-3, -7.25f}, 1.4f), // Partly under the ordinary wall.
+        circleArea({3.6f, -7.6f}, 1.3f, plates),
     };
     return level;
 }

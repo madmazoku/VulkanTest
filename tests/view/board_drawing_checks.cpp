@@ -86,8 +86,9 @@ void boardVisualChecks()
     std::vector<BoardVertex> glow;
     appendLavaGlow(glow, {});
     expect(glow.empty(), "A board without pits emits no geometry");
-    level.layout.areas = {circularPit({.3f, -.2f}, .8f)};
-    appendLavaGlow(glow, pitsOf(level.layout));
+    LevelDefinition onePit;
+    onePit.layout.areas = {circularPit({.3f, -.2f}, .8f)};
+    appendLavaGlow(glow, BoardMesh(onePit).pits());
     bool inside = true, upright = false;
     for (const auto& vertex : glow)
         if (vertex.materialPoint.y >= 0)

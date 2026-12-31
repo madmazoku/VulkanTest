@@ -1,7 +1,10 @@
 #include "generator/maze_layout.h"
+#include "check/level_check.h"
 #include "generator/blob.h"
 #include "level/altar.h"
+#include "level/area_fill.h"
 #include "level/board_error.h"
+#include "level/pit.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -27,6 +30,27 @@ constexpr float shortestEdge = .015f; // Rooms with less of a common edge have n
 constexpr float jointReach = .02f;    // Walls that end this close to each other meet in one joint.
 static_assert(jointReach > shortestEdge, "The ends around a dropped edge must still meet");
 
+// Hexagonal columns of a maze, after the built-in materials.
+constexpr int firstColumns = static_cast<int>(BoardMaterial::Granite) + 1;
+constexpr auto columnWall = static_cast<BoardMaterial>(firstColumns);
+constexpr auto columnFloor = static_cast<BoardMaterial>(firstColumns + 1);
+constexpr auto lavaPlates = static_cast<BoardMaterial>(firstColumns + 2);
+
+// All mazes share the fills, because these are compared by identity.
+const SurfaceMaterials& mazeMaterials()
+{
+    static const auto table = []
+    {
+        auto materials = defaultMaterials();
+        materials.push_back(columnBasalt(SurfaceLevel::Wall, {.width = .5f, .unevenness = .15f}));
+        materials.push_back(columnBasalt(SurfaceLevel::Floor, {.width = .6f, .unevenness = .05f}));
+        materials.push_back(columnBasalt(SurfaceLevel::Pit, {.width = .45f, .unevenness = .05f}));
+        materials.back().molten = true;
+        return materials;
+    }();
+    return table;
+}
+
 // What the generator scatters over the free floor: a few discs close to each other. All kinds follow the same
 // rule and differ in numbers only.
 struct Cluster
@@ -39,7 +63,8 @@ struct Cluster
     int growth;                 // Attempts to add a disc.
     bool joined;                // One outline runs around all discs. Otherwise each disc stands alone.
     float wallGap, frameGap, altarGap;
-    float clusterGap; // To the clusters placed before.
+    float clusterGap;       // To the clusters placed before.
+    bool crossable = false; // The ball rolls over it, so it may lie on a passage.
 };
 constexpr float shortestStep = .9f; // Between any two discs of a cluster, in steps.
 constexpr float passageGap = .18f;  // Between a lane and any cluster.
@@ -85,6 +110,48 @@ constexpr Cluster boulderCluster{.material = BoardMaterial::Border,
                                  .frameGap = stoneGap,
                                  .altarGap = stoneGap,
                                  .clusterGap = stoneGap};
+constexpr Cluster lavaPlateCluster{.material = lavaPlates,
+                                   .most = 5,
+                                   .least = 2,
+                                   .minRadius = .75f,
+                                   .maxRadius = .95f,
+                                   .step = .7f,
+                                   .reach = 1.6f,
+                                   .growth = 24,
+                                   .joined = true,
+                                   .wallGap = wallFillet + .1f,
+                                   .frameGap = 1,
+                                   .altarGap = 0,
+                                   .clusterGap = 1};
+constexpr Cluster columnWallCluster{.material = columnWall,
+                                    .most = 4,
+                                    .least = 2,
+                                    .minRadius = .65f,
+                                    .maxRadius = .8f,
+                                    .step = .5f,
+                                    .reach = 1.1f,
+                                    .growth = 24,
+                                    .joined = true,
+                                    .wallGap = stoneGap,
+                                    .frameGap = stoneGap,
+                                    .altarGap = stoneGap,
+                                    .clusterGap = stoneGap};
+constexpr float floorGap = .3f; // A floor of columns ends before the rounded feet of the walls.
+static_assert(floorGap > wallFillet);
+constexpr Cluster columnFloorCluster{.material = columnFloor,
+                                     .most = 8,
+                                     .least = 4,
+                                     .minRadius = .7f,
+                                     .maxRadius = 1,
+                                     .step = 1,
+                                     .reach = 2.6f,
+                                     .growth = 60,
+                                     .joined = true,
+                                     .wallGap = floorGap,
+                                     .frameGap = floorGap,
+                                     .altarGap = floorGap,
+                                     .clusterGap = floorGap,
+                                     .crossable = true};
 constexpr float ballPassage = 2 * (ballRadius + wallFillet);
 static_assert(stoneGap > ballPassage &&
               shortestStep * pillarCluster.step - 2 * pillarCluster.maxRadius > ballPassage);
@@ -465,7 +532,7 @@ bool discFits(const Floor& floor, const Cluster& kind, const Disc& disc)
         if (glm::distance(p, other.center) < radius + other.radius + kind.clusterGap)
             return false;
     for (const auto& passage : floor.passages)
-        if (distanceTo(p, passage) < radius + laneRadius + passageGap)
+        if (!kind.crossable && distanceTo(p, passage) < radius + laneRadius + passageGap)
             return false;
     for (const auto& axis : floor.walls)
         if (distanceTo(p, axis) < radius + partitionHalfWidth + kind.wallGap)
@@ -497,6 +564,31 @@ std::vector<Disc> growCluster(const Floor& floor, const Cluster& kind, const Dis
     return cluster;
 }
 
+// The outlines of a cluster.
+std::vector<std::vector<glm::vec2>> contoursOf(const Cluster& kind, const std::vector<Disc>& cluster)
+{
+    if (kind.joined)
+        return {blobContour(cluster)};
+    std::vector<std::vector<glm::vec2>> contours;
+    for (const auto& disc : cluster)
+        contours.push_back(blobContour(std::span(&disc, 1)));
+    return contours;
+}
+
+// Whether the material fills the contour in one piece. A pit must also have room for the ball.
+bool fillsWhole(const SurfaceMaterial& material, std::span<const glm::vec2> contour)
+{
+    if (!material.fill)
+        return true;
+    auto pieces = material.fill->footprint(contour);
+    if (pieces.size() != 1)
+        return false;
+    Pit pit;
+    pit.fill = material.fill;
+    pit.outline = std::move(pieces.front());
+    return material.level != SurfaceLevel::Pit || ballFits(pit);
+}
+
 // Starts clusters at random places until there are enough, and makes an area of each one.
 // False if fewer of them fit.
 bool scatterClusters(Floor& floor, const Cluster& kind, unsigned count, std::mt19937& rng)
@@ -514,14 +606,13 @@ bool scatterClusters(Floor& floor, const Cluster& kind, unsigned count, std::mt1
         const auto cluster = growCluster(floor, kind, {p, radius}, rng);
         if (cluster.size() < kind.least)
             continue;
+        BoardArea area{kind.material, contoursOf(kind, cluster)};
+        const auto& material = materialIn(floor.level.materials, kind.material);
+        if (!std::ranges::all_of(area.contours,
+                                 [&](const auto& contour) { return fillsWhole(material, contour); }))
+            continue;
         for (const auto& disc : cluster)
             floor.clusters.push_back({disc.center, disc.radius + swellOf(kind)});
-        BoardArea area{kind.material, {}};
-        if (kind.joined)
-            area.contours.push_back(blobContour(cluster));
-        else
-            for (const auto& disc : cluster)
-                area.contours.push_back(blobContour(std::span(&disc, 1)));
         floor.level.areas.push_back(std::move(area));
         ++placed;
     }
@@ -553,10 +644,14 @@ std::optional<Maze> build(LevelLayout& level, std::mt19937& rng)
         return {};
     for (const auto& wall : maze.walls)
         level.areas.push_back(wallArea(wall));
-    // The stones take what room is left. Not every maze has enough for all of them.
-    constexpr unsigned pillarGroups = 2, boulders = 4;
-    scatterClusters(floor, pillarCluster, pillarGroups, rng);
-    scatterClusters(floor, boulderCluster, boulders, rng);
+    // The rest takes what room is left. Not every maze has enough for all of it.
+    constexpr std::pair<const Cluster*, unsigned> extras[] = {{&lavaPlateCluster, 2},
+                                                              {&columnWallCluster, 1},
+                                                              {&pillarCluster, 2},
+                                                              {&boulderCluster, 4},
+                                                              {&columnFloorCluster, 2}};
+    for (const auto& [kind, count] : extras)
+        scatterClusters(floor, *kind, count, rng);
     return maze;
 }
 } // namespace
@@ -573,6 +668,7 @@ std::vector<Segment2> Maze::axes() const
 Maze generateMaze(LevelLayout& level, unsigned seed)
 {
     level.halfSize = {16, 20};
+    level.materials = mazeMaterials();
     // The second bounded sequence reproduces seed 42, which is covered by the seed sweep.
     for (unsigned base : {seed, 42u})
         for (unsigned attempt = 0; attempt < 32; ++attempt)

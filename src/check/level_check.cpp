@@ -77,6 +77,8 @@ void validateMaterials(const SurfaceMaterials& materials)
                     material.solidFinish == SolidFinish::Fieldstone ||
                     material.solidFinish == SolidFinish::Granite,
                 name + ": unknown solid finish");
+        require(!material.molten || (material.fill && material.level == SurfaceLevel::Pit),
+                name + ": only a surface in a pit can be lava");
         require(within(material.grain, 0, 1), name + ": grain must be between 0 and 1");
         require(within(material.coarseness, 0, 1), name + ": coarseness must be between 0 and 1");
         for (int channel = 0; channel < 3; ++channel)
@@ -139,10 +141,10 @@ void validateFillHeights(const LevelLayout& level, const TerrainSettings& terrai
     }
 }
 
-// Pushes a disc away from the side it overlaps most, a few times.
+// Pushes a disc away from the side it overlaps most. Between two corners it settles in many small steps.
 bool slidesFree(std::span<const glm::vec2> outline, glm::vec2 p, float radius, float tolerance)
 {
-    constexpr int pushes = 4;
+    constexpr int pushes = 64;
     for (int i = 0; i <= pushes; ++i)
     {
         if (!contourContains(outline, p))
@@ -158,26 +160,10 @@ bool slidesFree(std::span<const glm::vec2> outline, glm::vec2 p, float radius, f
     return false;
 }
 
-// The falling ball must be able to touch the walls of a pit everywhere, or slide from there into
-// an open place. Between two walls of a narrow neck it would get stuck.
-bool ballFits(const Pit& pit)
+// From the edge of a pit to its upright walls.
+float shaftInset(const Pit& pit)
 {
-    constexpr float clearance = .0001f;
-    constexpr float reach = throatInset + ballRadius + clearance;
-    constexpr float spacing = .3f; // Between the tested points of a long side.
-    const auto& outline = pit.outline;
-    for (std::size_t i = 0; i < outline.size(); ++i)
-    {
-        const auto a = outline[i], b = outline[(i + 1) % outline.size()];
-        const int count = std::max(1, int(std::ceil(glm::distance(a, b) / spacing)));
-        for (int k = 0; k < count; ++k)
-        {
-            const auto p = glm::mix(a, b, (float(k) + .5f) / float(count)) + reach * inwardNormal(a, b);
-            if (!slidesFree(outline, p, reach, .5f * clearance))
-                return false;
-        }
-    }
-    return true;
+    return pit.fill->roundsEdge() ? throatInset : 0.f;
 }
 
 // The same for a ball between the walls that stand over a pit and what is left of its shaft. A wall meets
@@ -201,7 +187,7 @@ bool slidesFreeOfWalls(const Pit& pit, std::span<const AreaOutline> walls, glm::
             overlap = missing;
             push = missing / away * (right ? p - nearest : nearest - p);
         };
-        keep(pit, throatInset + ballRadius, true);
+        keep(pit, shaftInset(pit) + ballRadius, true);
         for (const auto& wall : walls)
             keep(wall, ballRadius, false);
         if (push == glm::vec2(0))
@@ -222,7 +208,7 @@ bool ballFitsBeside(const AreaOutline& wall, const Pit& pit, std::span<const Are
         {
             const auto p = glm::mix(a, b, (float(k) + .5f) / float(count));
             const bool overShaft =
-                pit.contains(p) && glm::distance(p, nearestOnContour(pit.outline, p)) > throatInset;
+                pit.contains(p) && glm::distance(p, nearestOnContour(pit.outline, p)) > shaftInset(pit);
             if (overShaft && !slidesFreeOfWalls(pit, walls, p - ballRadius * inwardNormal(a, b)))
                 return false;
         }
@@ -437,6 +423,26 @@ void validatePlacement(const LevelDefinition& level)
     validateWalls(layout);
 }
 } // namespace
+
+bool ballFits(const Pit& pit)
+{
+    constexpr float clearance = .0001f;
+    const float reach = shaftInset(pit) + ballRadius + clearance;
+    constexpr float spacing = .3f; // Between the tested points of a long side.
+    const auto& outline = pit.outline;
+    for (std::size_t i = 0; i < outline.size(); ++i)
+    {
+        const auto a = outline[i], b = outline[(i + 1) % outline.size()];
+        const int count = std::max(1, int(std::ceil(glm::distance(a, b) / spacing)));
+        for (int k = 0; k < count; ++k)
+        {
+            const auto p = glm::mix(a, b, (float(k) + .5f) / float(count)) + reach * inwardNormal(a, b);
+            if (!slidesFree(outline, p, reach, .5f * clearance))
+                return false;
+        }
+    }
+    return true;
+}
 
 void checkLevel(const LevelDefinition& level)
 {

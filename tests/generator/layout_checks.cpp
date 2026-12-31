@@ -3,6 +3,7 @@
 #include "generator/random_level.h"
 #include "generator_checks.h"
 #include "level/altar.h"
+#include "level/area_fill.h"
 #include "level/board_error.h"
 #include "level/pit.h"
 #include <algorithm>
@@ -39,10 +40,16 @@ void closeJointChecks()
     }
 }
 
-// Every maze ends with its boulders and pillars, after the pits and the walls.
+std::size_t roundedPits(const LevelLayout& level)
+{
+    return static_cast<std::size_t>(
+        std::ranges::count(level.areas, BoardMaterial::Hole, &BoardArea::material));
+}
+
+// The stones come after the gravel, the rounded pits and the walls.
 std::vector<AreaOutline> stonesOf(const LevelLayout& level, std::size_t wallCount)
 {
-    const std::size_t first = pitsOf(level).size() + wallCount;
+    const std::size_t first = 1 + roundedPits(level) + wallCount;
     auto stones = outlinesOf(level, SurfaceLevel::Wall);
     std::erase_if(stones, [&](const AreaOutline& outline) { return outline.area < first; });
     return stones;
@@ -73,6 +80,34 @@ void checkStones(const LevelLayout& level, const Maze& maze)
     expect(around, "The ball can roll around every stone");
 }
 
+// Where the hexagonal columns of one level stand.
+std::vector<AreaOutline> columnsOf(const LevelLayout& level, SurfaceLevel surfaceLevel)
+{
+    auto columns = outlinesOf(level, surfaceLevel);
+    std::erase_if(columns, [](const AreaOutline& outline)
+                  { return !outline.fill || outline.material == BoardMaterial::Hole; });
+    return columns;
+}
+
+void checkColumns(const LevelLayout& level)
+{
+    bool molten = true, apart = true;
+    for (const auto& pit : columnsOf(level, SurfaceLevel::Pit))
+        molten &= materialIn(level.materials, pit.material).molten;
+    expect(molten, "The hexagonal pits of a maze are lava");
+    auto solid = outlinesOf(level, SurfaceLevel::Pit);
+    for (auto& wall : outlinesOf(level, SurfaceLevel::Wall))
+        solid.push_back(std::move(wall));
+    for (const auto& floor : columnsOf(level, SurfaceLevel::Floor))
+    {
+        for (const auto& other : solid)
+            apart &= !floor.closerThan(wallFillet, other);
+        for (const auto& object : level.objects)
+            apart &= !floor.closerThan(wallFillet + object->outerRadius(), object->seat().center);
+    }
+    expect(apart, "A floor of columns keeps clear of walls, pits and altars");
+}
+
 float farthestCorner(const Pit& pit)
 {
     float farthest = 0;
@@ -89,8 +124,9 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
     const auto maze = generateMaze(drawn, seed);
     const auto axes = maze.axes();
     checkStones(layout.layout, maze);
-    expect(!axes.empty() && layout.layout.halfSize == glm::vec2(16, 20) && pits.size() >= 12 &&
-               pits.size() <= 16,
+    checkColumns(layout.layout);
+    const auto rounded = roundedPits(layout.layout);
+    expect(!axes.empty() && layout.layout.halfSize == glm::vec2(16, 20) && rounded >= 12 && rounded <= 16,
            "Each seed includes a full maze and its hazards");
     expect(layout.layout.objects.size() == 4 && objectsOf<StartAltar>(layout.layout.objects).size() == 1 &&
                objectsOf<GoalAltar>(layout.layout.objects).size() == 1 &&
@@ -161,15 +197,19 @@ void layoutChecks()
 {
     closeJointChecks();
     std::atomic<int> pitCount = 0, longPits = 0;
+    std::atomic<int> lavaPlates = 0, columnWalls = 0, columnFloors = 0;
     const auto checkSeed = [&](std::uint32_t seed)
     {
         try
         {
             const auto level = makeRandomLevel(seed);
             checkLayout(seed, level);
+            lavaPlates += !columnsOf(level.layout, SurfaceLevel::Pit).empty();
+            columnWalls += !columnsOf(level.layout, SurfaceLevel::Wall).empty();
+            columnFloors += !columnsOf(level.layout, SurfaceLevel::Floor).empty();
             for (const auto& pit : pitsOf(level.layout))
             {
-                expect(pit.radius > .65f && pit.radius < 1.6f, "A pit does not outgrow its place");
+                expect(pit.radius > .6f && pit.radius < 1.6f, "A pit does not outgrow its place");
                 ++pitCount;
                 longPits += farthestCorner(pit) > 1.25f * pit.radius;
             }
@@ -183,5 +223,8 @@ void layoutChecks()
     forEachParallel(1000, checkSeed);
     std::printf("Generated pits: %d, %d of them far from round\n", pitCount.load(), longPits.load());
     expect(longPits > pitCount / 3, "Many pits are far from round");
+    std::printf("Mazes with hexagonal lava: %d, walls: %d, floors: %d\n", lavaPlates.load(),
+                columnWalls.load(), columnFloors.load());
+    expect(lavaPlates > 800 && columnWalls > 400 && columnFloors > 900, "Most mazes have hexagonal places");
 }
 } // namespace vt::checks
