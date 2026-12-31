@@ -133,11 +133,6 @@ void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
     expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
-    const auto west = visibility.update({-9, 1.55f});
-    expect(std::ranges::any_of(west.polygon, [&](glm::vec2 v)
-                               { return v.x == -level.layout.halfSize.x && std::abs(v.y - 2) < 1; }),
-           "The visible west border must end at the same sight cut as the floor beside it");
-
     const auto pits = pitsOf(level.layout);
     const auto pit = std::ranges::find_if(pits, [](const Pit& p) { return p.contains({12.6f, 12.6f}); });
     if (pit == pits.end())
@@ -249,6 +244,28 @@ void westwardRayChecks()
     compare(halfSize, walls, b, 1024);
 }
 
+void stoneTopChecks()
+{
+    const glm::vec2 halfSize{10, 10};
+    // A box to the east of the origin.
+    const auto seenBehind = [&](float width, float height, glm::dvec2 ray)
+    {
+        const glm::vec2 a{2, -.5f * height}, b{2 + width, -.5f * height}, c{2 + width, .5f * height},
+            d{2, .5f * height};
+        const Segment2 walls[] = {{a, b}, {b, c}, {c, d}, {d, a}};
+        VisibilitySystem visibility(halfSize, walls);
+        auto frame = visibility.update({0, .1f});
+        expectNear({{range(frame, {1, 0}), 2, 1e-4}}, "The view itself ends at the near side of a box");
+        if (frame.throughStones.empty())
+            return 0.;
+        frame.polygon = frame.throughStones;
+        return range(frame, ray);
+    };
+    expectNear({{seenBehind(1.5f, 1, {1, 0}), 3.5, 1e-4}, {seenBehind(1.5f, 1, {0, 1}), 9.9, 1e-4}},
+               "The top of a stone is in sight up to its far side, and nothing changes beside it");
+    expectEqual(seenBehind(1.5f, 4, {1, 0}), 0, "A long wall is not looked through");
+}
+
 void openBoardChecks()
 {
     const BoardMesh mesh(makePrototypeLevel());
@@ -314,8 +331,14 @@ void generatedMazeChecks()
     VisibilitySystem visibility(mesh);
     checkPreview(level, visibility);
     for (const auto origin : {glm::vec2(11.15f, -14.32f), glm::vec2(14.1f, -14.35f), glm::vec2(13, -15),
-                              glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f)})
+                              glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f), glm::vec2(-13, 6),
+                              glm::vec2(-9, 1), glm::vec2(8.5f, 12)})
+    {
         compare(mesh, visibility.update(origin), 512);
+        expect(std::ranges::none_of(mesh.wallOutline(),
+                                    [&](const auto& face) { return distanceTo(origin, face) < ballRadius; }),
+               "The ball of a posed view has room between the walls and stones");
+    }
     const glm::vec2 home = startPlace(level.layout).center;
     const auto start = visibility.update(home);
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());

@@ -29,7 +29,7 @@ class VisibilityMask
 
   private:
     void createPipelines(VkDevice device, boardvk::PipelineBuilder& pipelines);
-    void uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon);
+    void uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon, VkDeviceSize offset);
     // Inside the pass of the target:
     void forgetAll(VkCommandBuffer commands) const;
     void age(VkCommandBuffer commands, unsigned steps) const;
@@ -39,7 +39,7 @@ class VisibilityMask
     boardvk::PipelineLayout layout_;
     boardvk::Pipeline pipeline_;
     boardvk::Pipeline agePipeline_;
-    boardvk::Buffer vertices_;
+    boardvk::Buffer vertices_; // The view and, in the second half, the view through the stones.
     gpu::SightMapping mapping_{};
     glm::vec2 lastOrigin_{0};
     FogClock lastClock_;

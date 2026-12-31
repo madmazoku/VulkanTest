@@ -13,23 +13,82 @@
 #include <numeric>
 #include <optional>
 #include <random>
+#include <span>
+#include <utility>
 
 namespace vt
 {
 namespace
 {
 constexpr int columns = 5, rows = 6, rooms = columns * rows;
-constexpr float doorway = 3.6f;    // Shorter edges between two rooms stay closed.
-constexpr float laneRadius = .95f; // Kept clear on both sides of every passage.
-// A pit grows around a few points close to each other.
-constexpr std::size_t pitPoints = 5;
-constexpr float minPitRadius = .7f, maxPitRadius = .85f; // Around each point.
-constexpr float pitPointStep = .75f;                     // From one point to the next.
-constexpr float pitReach = 1.6f;                         // From the first point to the others.
+constexpr float doorway = 3.6f;       // Shorter edges between two rooms stay closed.
+constexpr float laneRadius = .95f;    // Kept clear on both sides of every passage.
 constexpr float shortestEdge = .015f; // Rooms with less of a common edge have no wall between them.
 constexpr float jointReach = .02f;    // Walls that end this close to each other meet in one joint.
 static_assert(jointReach > shortestEdge, "The ends around a dropped edge must still meet");
-static_assert(laneRadius > ballRadius && minPitRadius - throatInset > ballRadius);
+
+// What the generator scatters over the free floor: a few discs close to each other. All kinds follow the same
+// rule and differ in numbers only.
+struct Cluster
+{
+    BoardMaterial material;
+    std::size_t most, least;    // Discs in one cluster.
+    float minRadius, maxRadius; // Of a disc.
+    float step;                 // From one disc to the next.
+    float reach;                // From the first disc to the others.
+    int growth;                 // Attempts to add a disc.
+    bool joined;                // One outline runs around all discs. Otherwise each disc stands alone.
+    float wallGap, frameGap, altarGap;
+    float clusterGap; // To the clusters placed before.
+};
+constexpr float shortestStep = .9f; // Between any two discs of a cluster, in steps.
+constexpr float passageGap = .18f;  // Between a lane and any cluster.
+
+// The ball can roll around every stone, also over the rounded feet on both sides.
+constexpr float stoneGap = 1.15f;
+constexpr Cluster pitCluster{.material = BoardMaterial::Hole,
+                             .most = 5,
+                             .least = 1,
+                             .minRadius = .7f,
+                             .maxRadius = .85f,
+                             .step = .75f,
+                             .reach = 1.6f,
+                             .growth = 24,
+                             .joined = true,
+                             .wallGap = wallFillet + .1f,
+                             .frameGap = 1,
+                             .altarGap = 0,
+                             .clusterGap = 1};
+constexpr Cluster pillarCluster{.material = BoardMaterial::Border,
+                                .most = 5,
+                                .least = 3,
+                                .minRadius = .3f,
+                                .maxRadius = .38f,
+                                .step = 2.1f,
+                                .reach = 4,
+                                .growth = 60,
+                                .joined = false,
+                                .wallGap = stoneGap,
+                                .frameGap = stoneGap,
+                                .altarGap = stoneGap,
+                                .clusterGap = stoneGap};
+constexpr Cluster boulderCluster{.material = BoardMaterial::Border,
+                                 .most = 3,
+                                 .least = 1,
+                                 .minRadius = .4f,
+                                 .maxRadius = .65f,
+                                 .step = .5f,
+                                 .reach = 1.2f,
+                                 .growth = 24,
+                                 .joined = true,
+                                 .wallGap = stoneGap,
+                                 .frameGap = stoneGap,
+                                 .altarGap = stoneGap,
+                                 .clusterGap = stoneGap};
+constexpr float ballPassage = 2 * (ballRadius + wallFillet);
+static_assert(stoneGap > ballPassage &&
+              shortestStep * pillarCluster.step - 2 * pillarCluster.maxRadius > ballPassage);
+static_assert(laneRadius > ballRadius && pitCluster.minRadius - throatInset > ballRadius);
 
 using Sites = std::array<glm::vec2, rooms>;        // The centres of the rooms.
 using Links = std::array<std::vector<int>, rooms>; // The rooms reachable from each room.
@@ -379,83 +438,94 @@ bool placeAltars(LevelLayout& level, const Maze& maze, const Sites& sites, const
     return true;
 }
 
-// What a new pit must keep clear of, apart from the altars.
-struct Obstacles
+// The board with its altars and everything else that a new cluster must keep clear of.
+struct Floor
 {
+    LevelLayout& level;
     std::vector<Segment2> walls, passages;
-    std::vector<Disc> pits; // The points of all pits.
+    std::vector<Disc> clusters; // The discs of all clusters, up to their outlines.
 };
 
-// Leaves room for the outline around the points of a pit, which passes a little outside of the discs.
-bool pitFits(const LevelLayout& level, const Obstacles& obstacles, const Disc& disc)
+// The outline around several discs passes a little outside of them.
+float swellOf(const Cluster& kind)
 {
-    constexpr float frameGap = 1, pitGap = 1, wallGap = .1f, passageGap = .18f;
-    const float swell = blobSwell(pitPoints);
+    return kind.joined ? blobSwell(kind.most) : 0;
+}
+
+bool discFits(const Floor& floor, const Cluster& kind, const Disc& disc)
+{
     const auto p = disc.center;
-    const float radius = disc.radius + swell;
-    if (glm::any(glm::greaterThan(glm::abs(p) + radius + frameGap, level.halfSize)))
+    const float radius = disc.radius + swellOf(kind);
+    if (glm::any(glm::greaterThan(glm::abs(p) + radius + kind.frameGap, floor.level.halfSize)))
         return false;
-    for (const auto& axis : obstacles.walls)
-        if (distanceTo(p, axis) < radius + partitionHalfWidth + wallFillet + wallGap)
+    for (const auto& object : floor.level.objects)
+        if (glm::distance(p, object->seat().center) < radius + object->outerRadius() + kind.altarGap)
             return false;
-    for (const auto& passage : obstacles.passages)
+    for (const auto& other : floor.clusters)
+        if (glm::distance(p, other.center) < radius + other.radius + kind.clusterGap)
+            return false;
+    for (const auto& passage : floor.passages)
         if (distanceTo(p, passage) < radius + laneRadius + passageGap)
             return false;
-    for (const auto& object : level.objects)
-        if (glm::distance(p, object->seat().center) < radius + object->outerRadius())
-            return false;
-    for (const auto& other : obstacles.pits)
-        if (glm::distance(p, other.center) < radius + other.radius + swell + pitGap)
+    for (const auto& axis : floor.walls)
+        if (distanceTo(p, axis) < radius + partitionHalfWidth + kind.wallGap)
             return false;
     return true;
 }
 
-float randomPitRadius(std::mt19937& rng)
+float randomRadius(const Cluster& kind, std::mt19937& rng)
 {
-    return glm::mix(minPitRadius, maxPitRadius, randomUnit(rng));
+    return glm::mix(kind.minRadius, kind.maxRadius, randomUnit(rng));
 }
 
-// Adds points beside the ones that are already there, wherever the room allows it.
-std::vector<Disc> growPit(const LevelLayout& level, const Obstacles& obstacles, const Disc& first,
-                          std::mt19937& rng)
+// Adds discs beside the ones that are already there, wherever the room allows it.
+std::vector<Disc> growCluster(const Floor& floor, const Cluster& kind, const Disc& first, std::mt19937& rng)
 {
-    constexpr int attempts = 24;
-    constexpr float leastStep = .9f * pitPointStep; // Also to the points added before.
-    std::vector<Disc> pit{first};
-    for (int i = 0; i < attempts && pit.size() < pitPoints; ++i)
+    std::vector<Disc> cluster{first};
+    for (int i = 0; i < kind.growth && cluster.size() < kind.most; ++i)
     {
-        const auto from = pit[rng() % pit.size()].center;
-        const float radius = randomPitRadius(rng);
+        const auto from = cluster[rng() % cluster.size()].center;
+        const float radius = randomRadius(kind, rng);
         const float angle = glm::two_pi<float>() * randomUnit(rng);
-        const Disc next{from + pitPointStep * glm::vec2(std::cos(angle), std::sin(angle)), radius};
-        const bool apart = std::ranges::all_of(
-            pit, [&](const Disc& disc) { return glm::distance(disc.center, next.center) > leastStep; });
-        if (apart && glm::distance(first.center, next.center) < pitReach && pitFits(level, obstacles, next))
-            pit.push_back(next);
+        const Disc next{from + kind.step * glm::vec2(std::cos(angle), std::sin(angle)), radius};
+        const auto apart = [&](const Disc& disc)
+        { return glm::distance(disc.center, next.center) > shortestStep * kind.step; };
+        if (std::ranges::all_of(cluster, apart) && glm::distance(first.center, next.center) < kind.reach &&
+            discFits(floor, kind, next))
+            cluster.push_back(next);
     }
-    return pit;
+    return cluster;
 }
 
-// Starts pits at random places until there are enough. False if they do not fit.
-bool digPits(LevelLayout& level, const Maze& maze, std::mt19937& rng)
+// Starts clusters at random places until there are enough, and makes an area of each one.
+// False if fewer of them fit.
+bool scatterClusters(Floor& floor, const Cluster& kind, unsigned count, std::mt19937& rng)
 {
     constexpr int attempts = 6400;
-    Obstacles obstacles{maze.axes(), maze.passages, {}};
-    level.areas = {};
-    const unsigned count = 12 + rng() % 5;
-    for (int i = 0; i < attempts && level.areas.size() < count; ++i)
+    unsigned placed = 0;
+    for (int i = 0; i < attempts && placed < count; ++i)
     {
-        const float radius = randomPitRadius(rng);
+        const float radius = randomRadius(kind, rng);
         const float margin = radius + 1.f;
         const glm::vec2 p =
-            (glm::vec2{randomUnit(rng), randomUnit(rng)} * 2.f - 1.f) * (level.halfSize - margin);
-        if (!pitFits(level, obstacles, {p, radius}))
+            (glm::vec2{randomUnit(rng), randomUnit(rng)} * 2.f - 1.f) * (floor.level.halfSize - margin);
+        if (!discFits(floor, kind, {p, radius}))
             continue;
-        const auto pit = growPit(level, obstacles, {p, radius}, rng);
-        obstacles.pits.insert(obstacles.pits.end(), pit.begin(), pit.end());
-        level.areas.push_back({BoardMaterial::Hole, {blobContour(pit)}});
+        const auto cluster = growCluster(floor, kind, {p, radius}, rng);
+        if (cluster.size() < kind.least)
+            continue;
+        for (const auto& disc : cluster)
+            floor.clusters.push_back({disc.center, disc.radius + swellOf(kind)});
+        BoardArea area{kind.material, {}};
+        if (kind.joined)
+            area.contours.push_back(blobContour(cluster));
+        else
+            for (const auto& disc : cluster)
+                area.contours.push_back(blobContour(std::span(&disc, 1)));
+        floor.level.areas.push_back(std::move(area));
+        ++placed;
     }
-    return level.areas.size() == count;
+    return placed == count;
 }
 
 // One attempt. Empty if the random rooms do not make a playable maze.
@@ -474,10 +544,19 @@ std::optional<Maze> build(LevelLayout& level, std::mt19937& rng)
         return {};
 
     const auto route = longestRoute(linkRooms(portals));
-    if (route.size() < 5 || !placeAltars(level, maze, sites, route) || !digPits(level, maze, rng))
+    if (route.size() < 5 || !placeAltars(level, maze, sites, route))
+        return {};
+    level.areas = {};
+    Floor floor{level, maze.axes(), maze.passages, {}};
+    const unsigned pits = 12 + rng() % 5;
+    if (!scatterClusters(floor, pitCluster, pits, rng))
         return {};
     for (const auto& wall : maze.walls)
         level.areas.push_back(wallArea(wall));
+    // The stones take what room is left. Not every maze has enough for all of them.
+    constexpr unsigned pillarGroups = 2, boulders = 4;
+    scatterClusters(floor, pillarCluster, pillarGroups, rng);
+    scatterClusters(floor, boulderCluster, boulders, rng);
     return maze;
 }
 } // namespace

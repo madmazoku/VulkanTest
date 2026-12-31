@@ -41,6 +41,7 @@ void convectionChecks();
 void fogTimingChecks();
 void invalidFogTimingChecks();
 void westwardRayChecks();
+void stoneTopChecks();
 void openBoardChecks();
 void wallJunctionChecks();
 void movingCornerChecks();

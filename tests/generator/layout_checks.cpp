@@ -39,6 +39,40 @@ void closeJointChecks()
     }
 }
 
+// Every maze ends with its boulders and pillars, after the pits and the walls.
+std::vector<AreaOutline> stonesOf(const LevelLayout& level, std::size_t wallCount)
+{
+    const std::size_t first = pitsOf(level).size() + wallCount;
+    auto stones = outlinesOf(level, SurfaceLevel::Wall);
+    std::erase_if(stones, [&](const AreaOutline& outline) { return outline.area < first; });
+    return stones;
+}
+
+// The ball needs this much between two feet.
+void checkStones(const LevelLayout& level, const Maze& maze)
+{
+    constexpr float room = 2 * (ballRadius + wallFillet);
+    const auto stones = stonesOf(level, maze.walls.size());
+    bool open = true, around = true;
+    for (const auto& stone : stones)
+    {
+        for (const auto& passage : maze.passages)
+            open &= !stone.closerThan(room, passage);
+        around &= glm::all(glm::lessThan(glm::max(-stone.low, stone.high) + room, level.halfSize));
+        for (const auto& axis : maze.axes())
+            around &= !stone.closerThan(room + partitionHalfWidth, axis);
+        for (const auto& pit : pitsOf(level))
+            around &= !stone.closerThan(room, pit);
+        for (const auto& object : level.objects)
+            around &= !stone.closerThan(room + object->outerRadius(), object->seat().center);
+        for (const auto& other : stones)
+            around &= &other == &stone || !stone.closerThan(room, other);
+    }
+    expect(!stones.empty(), "Every maze has some stones on the open floor");
+    expect(open, "Stones stay off the passages");
+    expect(around, "The ball can roll around every stone");
+}
+
 float farthestCorner(const Pit& pit)
 {
     float farthest = 0;
@@ -54,6 +88,7 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
     LevelLayout drawn;
     const auto maze = generateMaze(drawn, seed);
     const auto axes = maze.axes();
+    checkStones(layout.layout, maze);
     expect(!axes.empty() && layout.layout.halfSize == glm::vec2(16, 20) && pits.size() >= 12 &&
                pits.size() <= 16,
            "Each seed includes a full maze and its hazards");

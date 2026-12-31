@@ -24,6 +24,7 @@ constexpr Topic topics[] = {
     {"fog-timing", fogTimingChecks},
     {"invalid-fog-timing", invalidFogTimingChecks},
     {"westward-ray", westwardRayChecks},
+    {"stone-tops", stoneTopChecks},
     {"open-board", openBoardChecks},
     {"wall-junction", wallJunctionChecks},
     {"moving-corner", movingCornerChecks},
