@@ -23,6 +23,7 @@ env:
   VULKANTEST_VERSION_CODE: ${{ vars.ANDROID_VERSION_CODE }}
   # A compiler update must not block a release, so packages accept warnings.
   VULKANTEST_STRICT: ${{ inputs.package && 'OFF' || 'ON' }}
+# One job for each platform and configuration, so that they all run at the same time.
 jobs:
   windows:
     name: Windows x64 (${{ matrix.preset }})
@@ -80,16 +81,20 @@ jobs:
           path: out/releases/*
           if-no-files-found: error
   linux:
-    name: Linux / Steam Deck x64
+    name: Linux / Steam Deck x64 (${{ matrix.preset }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # The optimizer and NDEBUG of Release expose errors that Debug hides.
+        preset: ${{ inputs.package && fromJSON('["linux-release"]') || fromJSON('["linux-debug","linux-release"]') }}
     container:
       image: registry.gitlab.steamos.cloud/steamrt/steamrt4/sdk@sha256:0827d5839550c228b4e454ae2608ce09e0ff023d2bbb6bfceb9812eb5813b742
       options: --user 0
     env:
       VULKANTEST_VERSION: ${{ inputs.version }}
-      # Pull requests also build Release: its optimizer and NDEBUG expose errors that Debug hides.
-      PRESETS: ${{ inputs.package && 'linux-release' || 'linux-debug linux-release' }}
+      PRESET: ${{ matrix.preset }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -107,11 +112,9 @@ jobs:
         run: |
           set -euo pipefail
           version="${VULKANTEST_VERSION:-$(cat VERSION)}"
-          for preset in $PRESETS; do
-            cmake --preset "$preset" -DVULKANTEST_VERSION="$version"
-            cmake --build --preset "$preset" --parallel 4
-            ctest --preset "$preset"
-          done
+          cmake --preset "$PRESET" -DVULKANTEST_VERSION="$version"
+          cmake --build --preset "$PRESET"
+          ctest --preset "$PRESET"
       - name: Package
         if: inputs.package
         shell: bash
@@ -123,9 +126,14 @@ jobs:
           path: out/releases/*
           if-no-files-found: error
   android:
-    name: Android ARM64
+    name: Android ARM64 (${{ matrix.task }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Without the signing key a pull request builds only the native part of Release.
+        task: ${{ inputs.package && fromJSON('["assembleRelease"]') || fromJSON('["assembleDebug","externalNativeBuildRelease"]') }}
     env:
       VULKANTEST_VERSION: ${{ inputs.version }}
     steps:
@@ -171,7 +179,7 @@ jobs:
           VULKANTEST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           VULKANTEST_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           VULKANTEST_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash gradlew ${{ inputs.package && 'assembleRelease' || 'assembleDebug externalNativeBuildRelease' }} --console=plain --project-cache-dir ../out/android/gradle
+        run: bash gradlew ${{ matrix.task }} --console=plain --project-cache-dir ../out/android/gradle
       - name: Package APK
         if: inputs.package
         run: python3 -B tools/package_android.py --version "$VULKANTEST_VERSION"

@@ -10,7 +10,7 @@ void layoutMeshChecks()
 {
     // The game draws any 32-bit seed. Spread the sample over that range and name each failure.
     // The step must differ from the retry step in generateMaze, or neighbouring seeds share a maze.
-    for (std::uint32_t i = 0; i < 128; ++i)
+    const auto checkSeed = [](std::uint32_t i)
     {
         const std::uint32_t seed = i * 1812433253u;
         for (const float relief : {0.f, TerrainSettings::maxRelief})
@@ -29,6 +29,7 @@ void layoutMeshChecks()
                 expect(false, "Every sampled seed must produce a mesh");
             }
         }
-    }
+    };
+    forEachParallel(128, checkSeed);
 }
 } // namespace vt::checks

@@ -43,6 +43,8 @@ python -B tools/check_project.py
 
 Затем CTest через Visual Studio либо ctest --preset windows-debug в терминале с CMake в PATH.
 На Linux используй `ctest --preset linux-debug`. Для Release есть аналогичные пресеты.
+Пресеты запускают программы проверок одновременно. Долгий цикл по раскладкам пиши через `forEachParallel`
+из `tests/check.h`: он занимает все ядра. Каждая программа печатает время своих тем.
 
 На каждый модуль `src` есть папка в `tests` и программа: `LevelChecks`, `BoardChecks`, `PlayChecks`,
 `ViewChecks`, `InputChecks`, `UiChecks`, `RenderChecks`, `AppChecks`. Вибрация из `app` проверяется в `InputChecks`:

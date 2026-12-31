@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.22.0] - Unreleased (AI-22)
+
+- Run every configuration of a pull request in a CI job of its own, run the check programs at the same time and spread the long loops over seeds across the processor cores.
+
 ## [0.21.0] - Unreleased (AI-21)
 
 - Show **Preparing graphics** with a progress bar while a worker thread compiles the shaders, instead of a black window. The first maze is generated at the same time.

@@ -35,7 +35,7 @@ void closeJointChecks()
 void layoutChecks()
 {
     closeJointChecks();
-    for (std::uint32_t seed = 0; seed < 1000; ++seed)
+    const auto checkSeed = [](std::uint32_t seed)
     {
         const auto layout = makeRandomLevel(seed);
         expect(layout.layout.maze && layout.layout.halfSize == glm::vec2(16, 20) &&
@@ -70,6 +70,7 @@ void layoutChecks()
         if (const auto* goal = firstOf<GoalAltar>(layout.layout.objects))
             expect(glm::distance(startPlace(layout.layout).center, goal->seat().center) >= 3.5f,
                    "The start and the goal must be separated");
-    }
+    };
+    forEachParallel(1000, checkSeed);
 }
 } // namespace vt::checks

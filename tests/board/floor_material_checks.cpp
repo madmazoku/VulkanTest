@@ -1,6 +1,7 @@
 #include "board_checks.h"
 #include "play/simulation.h"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -98,9 +99,9 @@ void floorMaterialMapChecks()
                    BoardMaterial::Stone,
            "The starting layout has a repeatable comparison patch");
 
-    int coveredGravel = 0;
-    bool allStone = true;
-    for (std::uint32_t seed = 0; seed < 32; ++seed)
+    std::atomic<int> coveredGravel = 0;
+    std::atomic<bool> allStone = true;
+    const auto checkAltars = [&](std::uint32_t seed)
     {
         const auto layout = makeRandomLevel(seed);
         const BoardMesh generated(layout);
@@ -113,9 +114,11 @@ void floorMaterialMapChecks()
                 const auto p = altar.center + distance * glm::vec2(std::cos(angle), std::sin(angle));
                 coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Gravel;
                 const auto material = generated.materialAt(BoardSurface::Floor, {p, 0});
-                allStone &= material == BoardMaterial::Stone || material == BoardMaterial::Cup;
+                if (material != BoardMaterial::Stone && material != BoardMaterial::Cup)
+                    allStone = false;
             }
-    }
+    };
+    forEachParallel(32, checkAltars);
     expect(coveredGravel > 0 && allStone, "The slab of an altar hides the gravel under it");
 
     float lowest = 1, highest = 0;

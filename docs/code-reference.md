@@ -517,7 +517,7 @@ UI строит controls до poll и выводит только текущий
 - [tools/summarize_frame_budget.py](../tools/summarize_frame_budget.py) читает законченные журналы аппаратного профиля кадра, проверяет совпадение CPU и GPU выборок, исключает прогрев и хвост незавершённых GPU-запросов. Сохраняет средние расходы этапов, P95 и разовые операции в CSV. Методика и сводка описаны в [бюджете кадра](frame-budget.md).
 - out/configure-github.py: временный локальный скрипт включения защиты master после первого успешного CI; не входит в Git, по умолчанию dry run.
 - tests: C++-математика/виртуальные SDL-контроллеры; Python-версии и реальная Git-проверка в изолированном fixture.
-- workflows/build.yml: переиспользуемые платформенные сборки (Windows Debug/Release матрицей на PR, Linux и Android); ci.yml: проверки PR; release.yml: выпуск по тегу.
+- workflows/build.yml: переиспользуемые платформенные сборки (на PR отдельное задание для Debug и Release каждой платформы); ci.yml: проверки PR; release.yml: выпуск по тегу.
 
 `tools/package_android.py` проверяет версию по output-metadata.json собранного APK и независимо сверяет versionCode с VERSION/явным override, затем копирует пакет/SHA-256 в out/releases. `tools/build-android.cmd` вызывает его после успешной сборки.
 
