@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_ALTAR_GOAL_GLSL
+#define VULKANTEST_ALTAR_GOAL_GLSL
+
+#include "altar_parts.glsl"
+#include "color_space.glsl"
+
 // The end of the run: a cup with a mosaic, amber gems and gilded runes that turn green on completion.
 AltarDesign goalDesign() {
     AltarDesign design;
@@ -58,3 +64,5 @@ AltarLight goalLight(AltarData altar, int slot) {
     light.runeStained = 0.26;
     return light;
 }
+
+#endif

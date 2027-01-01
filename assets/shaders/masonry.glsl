@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_MASONRY_GLSL
+#define VULKANTEST_MASONRY_GLSL
+
+#include "board_scene.glsl"
+
 // A stone occupies a cell in a horizontal course, including the inside of the wall.
 // Its section depends only on board XYZ. Side normals never select a texture chart.
 struct Stone {
@@ -220,3 +225,5 @@ void dressedStone(vec3 p, vec3 n, float footprint, inout vec3 color, inout vec3 
     normal = normalize(normal - mat3(draw.model) * slope);
     roughness = 0.73;
 }
+
+#endif

@@ -7,6 +7,7 @@
 namespace vt
 {
 class BoardMesh;
+struct HeatSource;
 enum class CameraMode
 {
     TiltBoard,
@@ -69,7 +70,7 @@ struct HeatColumn
 };
 HeatColumn makeHeatColumn(glm::vec2 tiltRadians);
 // Conservative NDC bounds of the shaft and the expanding air above its mouth.
-glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column);
+glm::vec4 heatBounds(const glm::mat4& boardToClip, const HeatSource& source, HeatColumn column);
 
 // Board-space altitude of the virtual screen plane.
 float boardGlassHeight(const BoardMesh& mesh);

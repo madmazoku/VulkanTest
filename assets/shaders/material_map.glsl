@@ -1,3 +1,15 @@
+#ifndef VULKANTEST_MATERIAL_MAP_GLSL
+#define VULKANTEST_MATERIAL_MAP_GLSL
+
+#include "board_bindings.glsl"
+
+// The second plane of the same storage buffer contains the actual wall materials.
+int wallMaterial(vec2 point) {
+    ivec2 size = scene.materialMapSize;
+    ivec2 node = ivec2(round(clamp(point / scene.boardSize + 0.5, 0.0, 1.0) * vec2(size - 1)));
+    return int(materialMap.nodes[size.x * size.y + node.y * size.x + node.x]);
+}
+
 // Materials of the floor. Read the nodes in the same way as MaterialMap::at.
 struct FloorMaterial {
     int id;
@@ -39,3 +51,5 @@ FloorMaterial floorMaterial(vec2 point) {
     result.depth = shares[best] - second;
     return result;
 }
+
+#endif

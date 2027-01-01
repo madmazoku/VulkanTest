@@ -33,7 +33,7 @@ struct ObjectDesign
     std::optional<FloorArea> pad = {};
     std::optional<FloorArea> site = {}; // The behaviour hears when the ball comes here and when it leaves.
     std::shared_ptr<const ObjectBehavior> behavior = {};
-    float roomRadius = 0; // The free circle the object asks for, in metres. Other objects stay out.
+    float roomRadius = 0; // Extra space requested from the procedural generator, in metres.
 };
 
 // Something fixed to the board. It never changes: its state in a run is an ObjectState of the simulation.

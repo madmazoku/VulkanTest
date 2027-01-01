@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_BASALT_GLSL
+#define VULKANTEST_BASALT_GLSL
+
+#include "masonry.glsl"
+
 // Dark porous rock of hexagonal columns. The grain depends only on board XYZ, so it continues over an edge.
 // `core` belongs to the top of a column: 1 in its centre and 0 along its sides. `rise` is the gradient of
 // `core` on the board, zero on upright faces.
@@ -28,3 +33,5 @@ void basalt(vec3 p, vec3 n, float footprint, float core, vec2 rise,
     normal = normalize(normal - mat3(draw.model) * slope);
     roughness = min(1.0, roughness + 0.15 * pores);
 }
+
+#endif

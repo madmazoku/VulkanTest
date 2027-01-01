@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_LAVA_LIGHT_GLSL
+#define VULKANTEST_LAVA_LIGHT_GLSL
+
+#include "indirect_light.glsl"
+#include "lava_glow.glsl"
+
 // Project a finite patch onto a circular opening. Its footprint shrinks as
 // the receiver approaches the opening. Test both ends of the rounded lip.
 float throughOpening(vec3 p, vec3 q, vec4 opening, float patchRadius, out vec3 hit) {
@@ -48,34 +54,35 @@ vec3 shaftLight(vec3 center, float radius, vec3 p, vec3 n, vec3 eye, OpticalMate
 
 // Seven equal-area patches, with the ring matching the disk's second moment.
 // Give each patch finite angular size so it cannot diverge at contact.
-vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
-    float radius = pit.w - scene.throatInset;
-    vec3 center = vec3(pit.xy, scene.lavaLevel);
+vec3 diskLight(LavaLightDisk pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
+    float radius = pit.innerRadius;
+    vec3 center = vec3(pit.center, pit.lavaZ);
     vec3 delta = center - p;
     float d = length(delta.xy);
-    bool inShaft = ball && p.z < pit.z && d <= radius;
+    bool inShaft = ball && p.z < pit.throatZ && d <= pit.reachRadius;
+    if (p.z <= pit.lavaZ) return vec3(0.0);
     if (!inShaft && dot(delta, smoothN) + radius * length(smoothN.xy) <= 0.0) return vec3(0.0);
-    float range = scene.lavaLightReach * pit.w;
+    float range = scene.lavaLightReach * pit.reachRadius;
     float fade = 1.0 - smoothstep(0.75 * range, range, d);
     if (fade <= 0.0) return vec3(0.0);
 
-    vec4 throat = vec4(pit.xyz, radius);
-    vec4 rim = pit;
-    if (d > pit.w) {
+    vec4 throat = vec4(pit.center, pit.throatZ, radius);
+    vec4 rim = vec4(pit.center, pit.throatZ, pit.reachRadius);
+    if (d > pit.reachRadius) {
         // Just outside the bevel, follow the local slope on the receiver's side.
-        vec2 samplePoint = pit.xy - delta.xy * ((pit.w + mapTexel()) / d);
-        rim.z = floorHeight(samplePoint, pit.z);
+        vec2 samplePoint = pit.center - delta.xy * ((pit.reachRadius + mapTexel()) / d);
+        rim.z = floorHeight(samplePoint, pit.throatZ);
         if (p.z <= rim.z) return vec3(0.0);
     }
 
     float patchRadius = radius * inversesqrt(7.0);
     float patchArea = patchRadius * patchRadius;
-    bool impact = scene.lavaFlash > 0.0 && distance(pit.xy, scene.lavaImpact) <= pit.w;
+    bool impact = scene.lavaFlash > 0.0 && pit.pitIndex == scene.lavaImpactPit;
     vec3 f0 = mix(vec3(dielectricF0), m.baseColor, m.metallic);
     vec3 result = vec3(0.0);
     if (inShaft)
         result = shaftLight(center, radius, p, n, eye, m, f0, impact)
-               * smoothstep(0.0, 0.4, pit.z - p.z);
+               * smoothstep(0.0, 0.4, pit.throatZ - p.z);
     for (int i = 0; i < 7; ++i) {
         vec3 q = center;
         if (i < 6) q.xy += ring[i] * (radius * sqrt(7.0 / 12.0));
@@ -85,11 +92,11 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
         if (open <= 0.0) continue;
         // Everything below the throat is inside the shaft already. Its walls follow the contour of
         // the pit, not this disk, so their distance from the center tells nothing.
-        if (d > radius && p.z > pit.z) {
+        if (d > radius && p.z > pit.throatZ) {
             vec3 hit;
             float fraction = throughOpening(p, q, throat, patchRadius, hit);
             if (fraction <= 0.0) continue;
-            if (d > pit.w) {
+            if (d > pit.reachRadius) {
                 fraction = min(fraction, throughOpening(p, q, rim, patchRadius, hit));
                 if (fraction <= 0.0) continue;
                 fraction *= pathVisibility(p, hit);
@@ -108,12 +115,14 @@ vec3 diskLight(vec4 pit, vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial
 }
 
 vec3 lavaLight(vec3 p, vec3 smoothN, vec3 n, vec3 eye, OpticalMaterial m, bool ball) {
-    if (p.z <= scene.lavaLevel || (!ball && smoothN.z >= 0.9999)) return vec3(0.0);
+    if (!ball && smoothN.z >= 0.9999) return vec3(0.0);
     uvec2 range = pitRange(p.xy);
     vec3 color = vec3(0.0);
     for (uint i = 0; i < range.y; ++i) {
         LavaLightDisk pit = pits.disks[range.x + i];
-        color += diskLight(vec4(pit.center, pit.throatZ, pit.radius), p, smoothN, n, eye, m, ball);
+        color += diskLight(pit, p, smoothN, n, eye, m, ball);
     }
     return color;
 }
+
+#endif

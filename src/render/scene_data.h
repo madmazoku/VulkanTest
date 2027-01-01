@@ -11,7 +11,7 @@ namespace vt
 // Distance slices of 32 longitudes by 16 latitudes. See ball_light.frag.
 inline constexpr VkExtent2D ballLightExtent{32, gpu::ballLightSlices * 16};
 
-bool ballAboveLava(const WorldFrame& world);
+bool ballAboveLava(const WorldFrame& world, const BoardMesh* mesh = nullptr);
 
 // What the shaders need to know about the passes that run before the scene.
 struct ScenePassInputs

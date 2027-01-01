@@ -133,7 +133,7 @@ MenuCommands GameMenu::controls(const ControlsView& view)
 
 void GameMenu::status(const StatusView& view) const
 {
-    drawRunHud(view.world, view.checkpointCount);
+    drawRunHud(view.world, view.checkpointCount, view.visitedCheckpoints);
     if (open_)
     {
         drawInputDiagnostics(view);

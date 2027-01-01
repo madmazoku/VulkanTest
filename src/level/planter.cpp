@@ -24,7 +24,7 @@ constexpr float unevenFace = .006f, unevenTop = .012f; // The ball hits the wide
 constexpr float soilHeight = .28f;
 constexpr float soilRings[] = {.05f, .08f, .13f}; // The soil rises between the first two, under the kerb.
 static_assert(kerbOuter < soilRings[0] && soilRings[2] < kerbInner);
-constexpr float vasePlace = .5f, vaseRadius = .28f, vaseHeight = .92f;
+constexpr float vasePlace = .5f, vaseRadius = .28f, vaseHeight = .92f, vaseSoilHeight = .86f;
 
 // A cubic curve, drawn as this many sides.
 struct Curve
@@ -293,16 +293,25 @@ std::array<BodyMesh, 2> kerbstones(std::span<const glm::vec2> contour)
 
 std::shared_ptr<const BodyShape> vaseShape()
 {
-    constexpr glm::vec2 shown[] = {{0, sunk},          {.17f, sunk},
-                                   {.17f, sunk},       {.17f, .03f},
-                                   {.18f, .09f},       {.22f, .2f},
-                                   {.265f, .32f},      {vaseRadius, .44f},
-                                   {.27f, .57f},       {.23f, .69f},
-                                   {.19f, .78f},       {.18f, .83f},
-                                   {.2f, .89f},        {.205f, vaseHeight - .01f},
-                                   {.19f, vaseHeight}, {.165f, vaseHeight - .01f},
-                                   {.155f, .86f},      {.155f, .86f},
-                                   {0, .86f}};
+    constexpr glm::vec2 shown[] = {{0, sunk},
+                                   {.17f, sunk},
+                                   {.17f, sunk},
+                                   {.17f, .03f},
+                                   {.18f, .09f},
+                                   {.22f, .2f},
+                                   {.265f, .32f},
+                                   {vaseRadius, .44f},
+                                   {.27f, .57f},
+                                   {.23f, .69f},
+                                   {.19f, .78f},
+                                   {.18f, .83f},
+                                   {.2f, .89f},
+                                   {.205f, vaseHeight - .01f},
+                                   {.19f, vaseHeight},
+                                   {.165f, vaseHeight - .01f},
+                                   {.155f, vaseSoilHeight},
+                                   {.155f, vaseSoilHeight},
+                                   {0, vaseSoilHeight}};
     constexpr glm::vec2 solid[] = {{0, sunk},    {.18f, sunk}, {.19f, .1f},         {vaseRadius, .36f},
                                    {.28f, .52f}, {.19f, .78f}, {.205f, vaseHeight}, {0, vaseHeight}};
     return std::make_shared<const BodyShape>(BodyShape{revolve(shown, 32), revolve(solid, 12)});
@@ -378,7 +387,7 @@ Plants plantBed(std::span<const glm::vec2> contour, glm::vec2 vase)
         addRosette(plants.petals, glm::vec3(place, height), above);
     }
     for (const auto& layer : {agave, heart})
-        addRosette(plants.leaves, glm::vec3(vase, .86f), layer);
+        addRosette(plants.leaves, glm::vec3(vase, vaseSoilHeight), layer);
     return plants;
 }
 

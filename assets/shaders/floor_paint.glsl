@@ -1,3 +1,10 @@
+#ifndef VULKANTEST_FLOOR_PAINT_GLSL
+#define VULKANTEST_FLOOR_PAINT_GLSL
+
+#include "material_map.glsl"
+#include "diffuse_source.glsl"
+#include "altar.glsl"
+
 // Which materials meet at a point of the floor, and how far their covers reach into each other.
 struct FloorBlend {
     float edge;  // From -1 on the lawn to 1 on gravel.
@@ -107,3 +114,5 @@ vec3 reliefColor(vec3 color, float z) {
     float elevation = clamp(z / 0.4, -1.0, 1.0);
     return color * (vec3(1.0) + vec3(0.17, 0.115, 0.052) * elevation);
 }
+
+#endif

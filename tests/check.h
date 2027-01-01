@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <future>
 #include <initializer_list>
 #include <iterator>
@@ -146,7 +147,15 @@ inline int runTopics(const char* suite, std::span<const Topic> topics, int argc,
         if (names.empty() || named(topic))
         {
             const auto started = std::chrono::steady_clock::now();
-            topic.run();
+            try
+            {
+                topic.run();
+            }
+            catch (const std::exception& error)
+            {
+                std::fprintf(stderr, "%s: %s\n", topic.name, error.what());
+                return 1;
+            }
             const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
             std::printf("%-20s %6.2f s\n", topic.name, seconds.count());
         }

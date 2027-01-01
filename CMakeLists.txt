@@ -95,6 +95,7 @@ add_module(vulkantest_generator SOURCES
     src/generator/blob.cpp
     src/generator/gravel_patches.cpp
     src/generator/maze_layout.cpp
+    src/generator/maze_rooms.cpp
     src/generator/outline_tracer.cpp
     src/generator/random_level.cpp
     LIBRARIES vulkantest_check)
@@ -258,6 +259,7 @@ add_module(vulkantest_ui SOURCES
 target_include_directories(vulkantest_ui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(APP_SOURCES
     src/app/application.cpp
+    src/app/application_modes.cpp
     src/app/ball_haptics.cpp
     src/app/board_loader.cpp
     src/app/budget_profile.cpp

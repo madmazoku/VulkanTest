@@ -83,6 +83,15 @@ void bodyContactChecks()
            "A tall body stops the ball, hopping or not");
     restingOnTopChecks();
 
+    auto wideLevel = flatBodyLevel();
+    const glm::vec2 cylinder[] = {{0, -.15f}, {.65f, -.15f}, {.65f, 1.2f}, {0, 1.2f}};
+    const auto solid = revolve(cylinder, 32);
+    const auto shape = std::make_shared<const BodyShape>(BodyShape{solid, solid});
+    wideLevel.layout.objects = {std::make_shared<const BoardObject>(
+        ObjectDesign{.seat = roundSeat({0, 0}, 1.2f), .bodies = {{shape, {}, BoardMaterial::Stone}}})};
+    const BoardMesh wide(wideLevel);
+    expect(!wide.respawnPosition({0, 0}) && wide.respawnPosition({.77f, .77f}),
+           "Respawn checks enclosed spheres and the real body surface");
     const BoardMesh mesh(makeBodyLevel());
     for (const auto& body : mesh.bodies())
     {

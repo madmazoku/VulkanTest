@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_SHADOW_FILTER_GLSL
+#define VULKANTEST_SHADOW_FILTER_GLSL
+
+#include "board_bindings.glsl"
+
 // A shifted 1:3:4:3:1 kernel spans six texel centers. Combine each pair in one linear lookup.
 void shadowKernel(float phase, out vec3 offsets, out vec3 weights) {
     if (scene.linearShadows != 0) {
@@ -36,3 +41,5 @@ float lightVisibility(vec3 receiver, vec3 normal) {
         }
     return visible;
 }
+
+#endif

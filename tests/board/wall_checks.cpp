@@ -48,10 +48,10 @@ void wallGardenCoverage(const BoardDrawing& drawing, const LevelLayout& layout)
         for (std::size_t i = range.first; i < range.first + range.count; ++i)
         {
             const auto& vertex = drawing.vertices[i];
-            ground |= vertex.opacity == 1;
-            transition |= vertex.opacity > 0 && vertex.opacity < 1;
+            ground |= vertex.surfaceWeight == 1;
+            transition |= vertex.surfaceWeight > 0 && vertex.surfaceWeight < 1;
             if (vertex.position.z >= layout.wallHeight - wallCrownRadius || vertex.normal.z <= 0)
-                bare &= vertex.opacity == 0;
+                bare &= vertex.surfaceWeight == 0;
         }
         expect(range.count && bare && (surface == BoardSurface::WallTop || (ground && transition)),
                "Garden coverage fades up every bank and leaves upright walls and crowns bare");

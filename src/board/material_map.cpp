@@ -202,6 +202,36 @@ MaterialMap::Place MaterialMap::at(glm::vec2 point) const
     return result;
 }
 
+void MaterialMap::paintWalls(std::span<const glm::vec3> vertices,
+                             std::span<const BoardMeshTriangle> triangles, BoardMaterial frame)
+{
+    wallNodes_.assign(nodes_.size(), static_cast<std::uint32_t>(frame));
+    for (const auto& triangle : triangles)
+    {
+        if (triangle.normal.z <= 0 || triangle.owner.part != BoardPart::Wall)
+            continue;
+        const glm::vec2 a(vertices[triangle.vertices[0]]), b(vertices[triangle.vertices[1]]),
+            c(vertices[triangle.vertices[2]]);
+        const auto low = glm::ivec2(glm::floor(toGrid(glm::min(a, glm::min(b, c)))));
+        const auto high = glm::ivec2(glm::ceil(toGrid(glm::max(a, glm::max(b, c)))));
+        for (int y = low.y; y <= high.y; ++y)
+            for (int x = low.x; x <= high.x; ++x)
+            {
+                const auto p = position({x, y});
+                const auto side = [&](glm::vec2 u, glm::vec2 v)
+                { return (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x); };
+                if (side(a, b) >= -1.e-7f && side(b, c) >= -1.e-7f && side(c, a) >= -1.e-7f)
+                    wallNodes_[std::size_t(y) * size_.x + x] = static_cast<std::uint32_t>(triangle.material);
+            }
+    }
+}
+
+BoardMaterial MaterialMap::wallMaterialAt(glm::vec2 point) const
+{
+    const glm::ivec2 node(glm::round(toGrid(point)));
+    return static_cast<BoardMaterial>(wallNodes_[std::size_t(node.y) * size_.x + node.x]);
+}
+
 MaterialMap::Place MaterialMap::unpack(std::uint32_t node)
 {
     return {static_cast<BoardMaterial>(node & 255u), static_cast<BoardMaterial>(node >> 8 & 255u),

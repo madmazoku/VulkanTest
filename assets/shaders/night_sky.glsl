@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_NIGHT_SKY_GLSL
+#define VULKANTEST_NIGHT_SKY_GLSL
+
+#include "board_bindings.glsl"
+#include "color_space.glsl"
+
 // Coordinates are in viewport heights. Hidden fragments, the fog transition
 // and pixels beyond the rim all see the same sky at a given screen position.
 vec3 starSeed(vec2 cell) {
@@ -77,3 +83,5 @@ vec3 nightSky() {
     // The sky palette and its brightness control were authored in display space.
     return linearRgb(scene.skyBrightness * (color + meteorTrail(screen + shift, height)));
 }
+
+#endif

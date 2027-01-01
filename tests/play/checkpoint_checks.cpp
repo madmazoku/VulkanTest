@@ -56,7 +56,8 @@ void checkpointPassingChecks()
     // Start near the edge of the pad and leave it at once.
     level.layout.spawn = {level.layout.objects[0]->site()->radius - .1f, 0};
     BoardSimulation board(level);
-    expect(board.frame().objects[0].occupied && board.frame().objects[0].hold == 0,
+    expect(board.frame().objects[0].occupied && board.frame().objects[0].ballInside &&
+               board.frame().objects[0].hold == 0,
            "A starting ball occupies the pad before advancing a hold timer");
     bool chargedOnPass = false;
     for (int i = 0; i < 260 && board.frame().ball.position.x < 1.f; ++i)
@@ -65,7 +66,7 @@ void checkpointPassingChecks()
         chargedOnPass |= heldObject(board.frame()).has_value();
     }
     expect(chargedOnPass && !board.frame().respawnObject && !heldObject(board.frame()) &&
-               board.frame().visitedCheckpointCount() == 0,
+               board.frame().visitedObjectCount() == 0,
            "Leaving a checkpoint before the hold completes clears its progress");
     for (int i = 0; i < 480 && !heldObject(board.frame()); ++i)
         board.step({{-1, 0}, 25});
@@ -91,15 +92,15 @@ void checkpointSwitchingChecks()
         const auto& frame = board.frame();
         showedProgress |= heldObject(frame) == 0 && frame.objects[0].hold < 1 && !frame.respawnObject;
     }
-    const bool firstActive = board.frame().respawnObject == 0 &&
-                             board.frame().visitedCheckpointCount() == 1 && board.frame().objects[0].visited;
+    const bool firstActive = board.frame().respawnObject == 0 && board.frame().visitedObjectCount() == 1 &&
+                             board.frame().objects[0].visited;
     for (int i = 0; i < 1200 && board.frame().respawnObject != 1; ++i)
         steerTo(board, second);
     for (int i = 0; i < 640 && !board.frame().fall; ++i)
         board.step({{1, 0}, 16});
     expect(showedProgress && firstActive && board.frame().respawnObject == 1 && board.frame().fall,
            "Checkpoint progress leads to activation and a later checkpoint replaces the first one");
-    expectEqual(board.frame().visitedCheckpointCount(), 2,
+    expectEqual(board.frame().visitedObjectCount(), 2,
                 "Switching checkpoints remembers both captured points and counts only distinct visits");
     const auto checkpointDeathTicks = board.frame().runTicks();
     expect(board.frame().losses == 1 && board.frame().respawns == 0,
@@ -110,11 +111,12 @@ void checkpointSwitchingChecks()
                board.frame().ball.position ==
                    glm::vec3(second, board.mesh()->floorHeight(second) + ballRadius),
            "After the fall, the ball respawns at the most recently activated checkpoint");
-    expect(board.frame().objects[1].occupied && board.frame().objects[1].hold == 0,
+    expect(board.frame().objects[1].occupied && board.frame().objects[1].ballInside &&
+               board.frame().objects[1].hold == 0,
            "The respawn event already has coherent grounded occupancy");
     expect(board.frame().losses == 1 && board.frame().runTicks() == checkpointDeathTicks + 72,
            "Checkpoint respawn preserves the clock and accumulated losses");
-    expectEqual(board.frame().visitedCheckpointCount(), 2,
+    expectEqual(board.frame().visitedObjectCount(), 2,
                 "Checkpoint respawn preserves the visited checkpoints");
     bool reactivationProgress = false;
     for (int i = 0; i < 1200 && board.frame().respawnObject != 0; ++i)
@@ -122,14 +124,14 @@ void checkpointSwitchingChecks()
         steerTo(board, first);
         const auto& frame = board.frame();
         reactivationProgress |= heldObject(frame) == 0 && frame.objects[0].hold < 1 &&
-                                frame.respawnObject == 1 && frame.visitedCheckpointCount() == 2;
+                                frame.respawnObject == 1 && frame.visitedObjectCount() == 2;
     }
     expect(reactivationProgress && board.frame().respawnObject == 0 &&
-               board.frame().visitedCheckpointCount() == 2,
+               board.frame().visitedObjectCount() == 2,
            "Reactivating a previously visited checkpoint changes the spawn without counting it twice");
     board.reset(level);
     expect(!board.frame().respawnObject && !heldObject(board.frame()) &&
-               board.frame().visitedCheckpointCount() == 0,
+               board.frame().visitedObjectCount() == 0,
            "A new run clears checkpoint selection and progress");
     expect(!board.frame().runStartTick && board.frame().runTicks() == 0 && board.frame().losses == 0,
            "Restart clears both run counters");

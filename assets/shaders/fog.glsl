@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_FOG_GLSL
+#define VULKANTEST_FOG_GLSL
+
+#include "board_bindings.glsl"
+
 // Every surface in the same board-space column shares one fog transition.
 vec2 sightAt(vec2 p) {
     vec2 field = textureLod(sightMask, p * scene.sight.scale + 0.5, 0.0).rg;
@@ -13,3 +18,5 @@ vec3 seenColor(vec3 color, vec2 sight) {
     vec3 faded = mix(color, grey * vec3(0.76, 0.87, 1.0), 0.68);
     return color * sight.x + faded * sight.y;
 }
+
+#endif

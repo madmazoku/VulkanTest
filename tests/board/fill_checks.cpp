@@ -239,6 +239,19 @@ void checkPlates(const BoardMesh& mesh)
                     std::abs(a.z - lavaHeight) < .26f;
     }
     expect(whole && onPlates, "The glow follows the sides of the plates at their height");
+    bool localHeight = true;
+    float low = plates->bottom, high = -5;
+    for (const auto& t : mesh.triangles())
+        if (t.surface == BoardSurface::Lava && t.owner.part == BoardPart::Pit &&
+            mesh.pits()[t.owner.index].area == platesIndex && t.normal.z > .9999f)
+        {
+            const auto [a, b, c] = t.vertices;
+            const auto p = (mesh.vertices()[a] + mesh.vertices()[b] + mesh.vertices()[c]) / 3.f;
+            low = std::min(low, p.z);
+            high = std::max(high, p.z);
+            localHeight &= std::abs(mesh.pitLossHeight(glm::vec2(p)) - p.z) < 1e-5f;
+        }
+    expect(localHeight && high - low > .01f, "Lava contact follows the varying height of individual plates");
     bool level = true;
     for (const auto& pit : mesh.pits())
         if (pit.area != platesIndex)
@@ -293,7 +306,7 @@ void checkShading(const LevelDefinition& level)
     for (const auto& batch : drawing.batches)
         if (batch.material == level.layout.areas[wallIndex].material)
             for (std::uint32_t i = 0; i < batch.range.count; ++i)
-                bare &= drawing.vertices[batch.range.first + i].opacity == 0;
+                bare &= drawing.vertices[batch.range.first + i].surfaceWeight == 0;
     expect(bare, "No grass climbs the foot of a column");
 }
 

@@ -5,6 +5,7 @@
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
+#include <limits>
 #include <utility>
 
 namespace vt
@@ -98,8 +99,11 @@ BankSection WallBank::section(const WallEdge& edge) const
     const float length = glm::length(edge.offset), fullWidth = wallFillet * length;
     const auto outward = edge.offset / length;
     const auto face = edge.crown + wallCrownRadius * edge.offset;
-    BankSection result{
-        .cut = {}, .points = {}, .width = freeWidth(face, outward, fullWidth), .drop = lipAt(face).drop};
+    BankSection result{.cut = {},
+                       .points = {},
+                       .width = freeWidth(face, outward, fullWidth),
+                       .drop = lipAt(face).drop,
+                       .highestFloor = -std::numeric_limits<float>::infinity()};
     for (int j = 0; j <= bankSteps; ++j)
     {
         const auto turn = quarterTurn(j, bankSteps);
@@ -115,8 +119,9 @@ BankSection WallBank::section(const WallEdge& edge) const
             if (std::abs(std::abs(xy[axis]) - halfSize_[axis]) < .00001f)
                 xy[axis] = std::copysign(halfSize_[axis], xy[axis]);
         const auto lip = lipAt(xy);
-        const float ground =
-            (floorHeight_ ? floorHeight_(glm::clamp(xy, -halfSize_, halfSize_)) : 0.f) - lip.drop;
+        const float floor = floorHeight_ ? floorHeight_(glm::clamp(xy, -halfSize_, halfSize_)) : 0.f;
+        result.highestFloor = std::max(result.highestFloor, floor);
+        const float ground = floor - lip.drop;
         const float rise = result.width > 0 ? (1 - c) * footRise : 0.f;
         // The slopes of the bank and of the edge of the pit add up.
         const auto foot = glm::normalize(glm::vec2(footRise * s, wallFillet * c));

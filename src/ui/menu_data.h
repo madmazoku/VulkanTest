@@ -81,7 +81,7 @@ struct StatusView
     const MotionDiagnostics& diagnostics;
     const WorldFrame& world;
     const FrameStats& stats;
-    std::size_t checkpointCount = 0;
+    std::size_t checkpointCount = 0, visitedCheckpoints = 0;
     bool ballInGoal = false; // It rolls on the pad of the goal.
     CameraMode camera{};
     DisplayLocation display{};

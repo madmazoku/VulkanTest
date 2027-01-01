@@ -1,6 +1,7 @@
 #include "generator/maze_layout.h"
 #include "check/level_check.h"
 #include "generator/blob.h"
+#include "generator/maze_rooms.h"
 #include "level/altar.h"
 #include "level/area_fill.h"
 #include "level/area_outline.h"
@@ -14,8 +15,6 @@
 #include <glm/geometric.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
-#include <map>
-#include <numeric>
 #include <optional>
 #include <random>
 #include <span>
@@ -25,13 +24,6 @@ namespace vt
 {
 namespace
 {
-constexpr int columns = 5, rows = 6, rooms = columns * rows;
-constexpr float doorway = 3.6f;       // Shorter edges between two rooms stay closed.
-constexpr float laneRadius = .95f;    // Kept clear on both sides of every passage.
-constexpr float shortestEdge = .015f; // Rooms with less of a common edge have no wall between them.
-constexpr float jointReach = .02f;    // Walls that end this close to each other meet in one joint.
-static_assert(jointReach > shortestEdge, "The ends around a dropped edge must still meet");
-
 // Hexagonal columns of a maze, after the built-in materials.
 constexpr int firstColumns = static_cast<int>(BoardMaterial::Granite) + 1;
 constexpr auto columnWall = static_cast<BoardMaterial>(firstColumns);
@@ -164,314 +156,6 @@ constexpr float ballPassage = 2 * (ballRadius + wallFillet);
 static_assert(stoneGap > ballPassage &&
               shortestStep * pillarCluster.step - 2 * pillarCluster.maxRadius > ballPassage);
 static_assert(laneRadius > ballRadius && pitCluster.minRadius - throatInset > ballRadius);
-
-using Sites = std::array<glm::vec2, rooms>;        // The centres of the rooms.
-using Links = std::array<std::vector<int>, rooms>; // The rooms reachable from each room.
-
-// The common edge of two rooms. An open one has a doorway in the middle.
-struct Portal
-{
-    int first, second;
-    Segment2 edge;
-    bool open = false;
-};
-
-float randomUnit(std::mt19937& rng)
-{
-    return float(rng() >> 8) / 16777216.f;
-}
-
-// One room in each cell of a coarse grid, away from the borders of the cell.
-Sites scatterRooms(glm::vec2 half, std::mt19937& rng)
-{
-    Sites sites;
-    const auto cell = 2.f * half / glm::vec2(columns, rows);
-    for (int i = 0; i < rooms; ++i)
-        sites[i] = (glm::vec2(i % columns, i / columns) +
-                    glm::vec2{.23f + .54f * randomUnit(rng), .23f + .54f * randomUnit(rng)}) *
-                       cell -
-                   half;
-    return sites;
-}
-
-// Clip the perpendicular bisector to the arena and to the two sites' common Voronoi edge.
-std::vector<Portal> partition(const Sites& site, glm::vec2 half)
-{
-    std::vector<Portal> result;
-    for (int i = 0; i < rooms; ++i)
-        for (int j = i + 1; j < rooms; ++j)
-        {
-            const auto mid = (site[i] + site[j]) * .5f;
-            const auto axis = glm::normalize(site[j] - site[i]);
-            const glm::vec2 tangent{-axis.y, axis.x};
-            float lo = -1000, hi = 1000;
-            auto clip = [&](glm::vec2 normal, glm::vec2 plane)
-            {
-                const float denom = glm::dot(tangent, normal), offset = glm::dot(plane - mid, normal);
-                if (denom > 1e-6f)
-                    hi = std::min(hi, offset / denom);
-                else if (denom < -1e-6f)
-                    lo = std::max(lo, offset / denom);
-                else if (offset < -1e-5f)
-                    hi = lo - 1;
-            };
-            clip({1, 0}, half);
-            clip({0, 1}, half);
-            clip({-1, 0}, -half);
-            clip({0, -1}, -half);
-            for (int k = 0; k < rooms && hi > lo; ++k)
-                if (k != i && k != j)
-                    clip(site[k] - site[i], (site[k] + site[i]) * .5f);
-            if (hi - lo > shortestEdge)
-                result.push_back({i, j, {mid + tangent * lo, mid + tangent * hi}});
-        }
-    return result;
-}
-
-// Where the straight walls meet.
-class WallJoints
-{
-  public:
-    using Id = std::pair<int, int>; // The place in millimetres.
-
-    WallJoints(const std::vector<Segment2>& ribs, glm::vec2 halfSize) : halfSize_(halfSize)
-    {
-        for (const auto& [a, b] : ribs)
-        {
-            const auto first = jointAt(a);
-            links_[first].push_back(b);
-            const auto second = jointAt(b);
-            links_[second].push_back(a);
-            ends_.push_back({first, second});
-        }
-    }
-    static glm::vec2 place(Id id)
-    {
-        return {float(id.first) / 1000, float(id.second) / 1000};
-    }
-    // The joints at both ends of a wall.
-    const std::pair<Id, Id>& endsOf(std::size_t rib) const
-    {
-        return ends_[rib];
-    }
-    // The far ends of the walls in each joint.
-    const std::map<Id, std::vector<glm::vec2>>& links() const
-    {
-        return links_;
-    }
-    // Two walls make a bend and get a rounded corner. Against the frame they stay straight,
-    // because rounding would pull them away from it.
-    bool bends(Id id) const
-    {
-        return links_.at(id).size() == 2 &&
-               glm::all(glm::lessThan(glm::abs(place(id)), halfSize_ - jointReach));
-    }
-    // Where the straight part of a wall from p towards q begins.
-    glm::vec2 trim(Id id, glm::vec2 p, glm::vec2 q) const
-    {
-        constexpr float longestCut = 1.4f, cutShare = .36f; // Less than half of a wall, so both ends fit.
-        if (!bends(id))
-            return p;
-        const auto& links = links_.at(id);
-        const float reach = std::min(
-            {longestCut, cutShare * glm::distance(p, links[0]), cutShare * glm::distance(p, links[1])});
-        return p + glm::normalize(q - p) * reach;
-    }
-
-  private:
-    Id jointAt(glm::vec2 p) const
-    {
-        for (const auto& [id, links] : links_)
-            if (glm::distance(place(id), p) <= jointReach)
-                return id;
-        return {int(std::lround(p.x * 1000)), int(std::lround(p.y * 1000))};
-    }
-
-    glm::vec2 halfSize_;
-    std::map<Id, std::vector<glm::vec2>> links_;
-    std::vector<std::pair<Id, Id>> ends_;
-};
-
-// A wall between two points with a slight bow to one side.
-void addBowedWall(Maze& maze, glm::vec2 from, glm::vec2 to, float bend)
-{
-    constexpr float pieceLength = .65f, deepestBow = .045f; // The bow is a share of the length.
-    const auto axis = to - from;
-    const glm::vec2 normal{-axis.y, axis.x};
-    const int steps = std::max(1, int(std::ceil(glm::length(axis) / pieceLength)));
-    auto& wall = maze.walls.emplace_back();
-    wall.push_back(from);
-    for (int i = 1; i <= steps; ++i)
-    {
-        const float t = float(i) / steps;
-        // 16 t^2 (1 - t)^2 rises from 0 to 1 in the middle and leaves both ends without a kink.
-        const float bow = 16 * t * t * (1 - t) * (1 - t) * deepestBow * bend;
-        wall.push_back(glm::mix(from, to, t) + normal * bow);
-    }
-}
-
-// A quadratic curve that leaves both walls along their directions.
-void addRoundedCorner(Maze& maze, glm::vec2 from, glm::vec2 corner, glm::vec2 to)
-{
-    constexpr int steps = 8;
-    auto& wall = maze.walls.emplace_back();
-    wall.push_back(from);
-    for (int i = 1; i <= steps; ++i)
-    {
-        const float t = float(i) / steps;
-        wall.push_back(glm::mix(glm::mix(from, corner, t), glm::mix(corner, to, t), t));
-    }
-}
-
-void curveWalls(Maze& maze, const std::vector<Segment2>& ribs, glm::vec2 halfSize)
-{
-    const WallJoints joints(ribs, halfSize);
-    for (std::size_t i = 0; i < ribs.size(); ++i)
-    {
-        const auto& [a, b] = ribs[i];
-        const auto& [first, second] = joints.endsOf(i);
-        const auto from = joints.trim(first, a, b);
-        const auto to = joints.trim(second, b, from);
-        addBowedWall(maze, from, to, std::sin(b.x * .7f + b.y)); // Any smooth function of the place.
-    }
-    for (const auto& [id, links] : joints.links())
-        if (joints.bends(id))
-        {
-            const auto corner = WallJoints::place(id);
-            addRoundedCorner(maze, joints.trim(id, corner, links[0]), corner,
-                             joints.trim(id, corner, links[1]));
-        }
-}
-
-void shuffle(std::vector<Portal>& portals, std::mt19937& rng)
-{
-    for (std::size_t i = portals.size(); i > 1; --i)
-        std::swap(portals[i - 1], portals[rng() % i]);
-}
-
-// Connects all rooms with a random tree and adds a few loops. False if some room stays apart.
-bool openPortals(std::vector<Portal>& portals)
-{
-    std::array<int, rooms> group;
-    std::iota(group.begin(), group.end(), 0);
-    const auto root = [&](int i)
-    {
-        while (group[i] != i)
-            i = group[i];
-        return i;
-    };
-    const auto fitsDoorway = [](const Portal& p) { return glm::distance(p.edge.a, p.edge.b) >= doorway; };
-    int joined = 0;
-    for (auto& p : portals)
-    {
-        const int a = root(p.first), b = root(p.second);
-        if (a == b || !fitsDoorway(p))
-            continue;
-        group[a] = b;
-        ++joined;
-        p.open = true;
-    }
-    int loops = 3;
-    for (auto& p : portals)
-        if (loops > 0 && !p.open && fitsDoorway(p))
-        {
-            p.open = true;
-            --loops;
-        }
-    return joined == rooms - 1;
-}
-
-Links linkRooms(const std::vector<Portal>& portals)
-{
-    Links links;
-    for (const auto& p : portals)
-        if (p.open)
-        {
-            links[p.first].push_back(p.second);
-            links[p.second].push_back(p.first);
-        }
-    return links;
-}
-
-// From the centre of each room to the middle of each of its doorways.
-std::vector<Segment2> passagesThrough(const std::vector<Portal>& portals, const Sites& sites)
-{
-    std::vector<Segment2> passages;
-    for (const auto& p : portals)
-        if (p.open)
-        {
-            const auto middle = (p.edge.a + p.edge.b) * .5f;
-            passages.push_back({sites[p.first], middle});
-            passages.push_back({sites[p.second], middle});
-        }
-    return passages;
-}
-
-// Straight walls between the rooms, with gaps at the doorways.
-std::vector<Segment2> wallRibs(const std::vector<Portal>& portals)
-{
-    std::vector<Segment2> ribs;
-    for (const auto& p : portals)
-    {
-        if (!p.open)
-        {
-            ribs.push_back(p.edge);
-            continue;
-        }
-        const auto [a, b] = p.edge;
-        const float length = glm::distance(a, b);
-        const float end = (length - doorway) * .5f / length;
-        // A shorter stub would be lost in the rounding of the wall.
-        if (end * length > .45f)
-        {
-            ribs.push_back({a, glm::mix(a, b, end)});
-            ribs.push_back({glm::mix(b, a, end), b});
-        }
-    }
-    return ribs;
-}
-
-// Certify continuous swept discs on the final curved layout, including the wall foot.
-bool passagesClear(const Maze& maze)
-{
-    for (const auto& axis : maze.axes())
-        for (const auto& passage : maze.passages)
-            if (distanceTo(axis, passage) < laneRadius + partitionHalfWidth + wallFillet + .025f)
-                return false;
-    return true;
-}
-
-// The shortest way to the room that is the farthest from the given one.
-std::vector<int> farthestRoute(const Links& links, int start)
-{
-    std::array<int, rooms> previous;
-    previous.fill(-1);
-    previous[start] = start;
-    std::vector<int> queue{start};
-    for (std::size_t i = 0; i < queue.size(); ++i)
-        for (int next : links[queue[i]])
-            if (previous[next] < 0)
-            {
-                previous[next] = queue[i];
-                queue.push_back(next);
-            }
-    std::vector<int> path{queue.back()};
-    while (path.back() != start)
-        path.push_back(previous[path.back()]);
-    return path;
-}
-
-std::vector<int> longestRoute(const Links& links)
-{
-    std::vector<int> route;
-    for (int start = 0; start < rooms; ++start)
-    {
-        auto path = farthestRoute(links, start);
-        if (path.size() > route.size())
-            route = std::move(path);
-    }
-    return route;
-}
 
 // Keep the whole slab inside the frame. A site near the boundary can still
 // host an altar if its centre moves slightly towards the interior of the room.
@@ -631,7 +315,12 @@ bool scatterClusters(Floor& floor, const Cluster& kind, unsigned count, std::mt1
 }
 
 // Everything that a planter must keep clear of, with the gap to it.
-using Obstacles = std::vector<std::pair<AreaOutline, float>>;
+struct Obstacle
+{
+    AreaOutline outline;
+    float gap;
+};
+using Obstacles = std::vector<Obstacle>;
 
 Obstacles obstaclesOf(const LevelLayout& level)
 {
@@ -651,7 +340,7 @@ bool planterFits(const LevelLayout& level, const Obstacles& obstacles, const Out
            std::ranges::none_of(level.objects, [&](const auto& object)
                                 { return object->overlapsFloor(planter, stoneGap); }) &&
            std::ranges::none_of(obstacles, [&](const auto& obstacle)
-                                { return planter.closerThan(obstacle.second, obstacle.first); });
+                                { return planter.closerThan(obstacle.gap, obstacle.outline); });
 }
 
 // Planters stand in the middle of the rooms. A ball fits between a planter and everything around it, so it
@@ -679,19 +368,10 @@ void placePlanters(LevelLayout& level, const Sites& sites, std::mt19937& rng)
 // One attempt. Empty if the random rooms do not make a playable maze.
 std::optional<Maze> build(LevelLayout& level, std::mt19937& rng)
 {
-    const auto sites = scatterRooms(level.halfSize, rng);
-    auto portals = partition(sites, level.halfSize);
-    shuffle(portals, rng);
-    if (!openPortals(portals))
+    auto rooms = generateRooms(level.halfSize, rng);
+    if (!rooms)
         return {};
-
-    Maze maze;
-    maze.passages = passagesThrough(portals, sites);
-    curveWalls(maze, wallRibs(portals), level.halfSize);
-    if (!passagesClear(maze))
-        return {};
-
-    const auto route = longestRoute(linkRooms(portals));
+    auto& [maze, sites, route] = *rooms;
     if (route.size() < 5 || !placeAltars(level, maze, sites, route))
         return {};
     level.areas = {};
@@ -710,7 +390,7 @@ std::optional<Maze> build(LevelLayout& level, std::mt19937& rng)
     for (const auto& [kind, count] : extras)
         scatterClusters(floor, *kind, count, rng);
     placePlanters(level, sites, rng);
-    return maze;
+    return std::move(maze);
 }
 } // namespace
 

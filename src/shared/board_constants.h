@@ -49,6 +49,7 @@ SHARED_CONST float altarCaptureIdle = 0.0f;
 SHARED_CONST float altarCaptureHolding = 1.0f;
 SHARED_CONST float altarCaptureComplete = 2.0f;
 
+SHARED_CONST float materialMapSpacing = 0.125f; // Maximum spacing between the material map nodes, in metres.
 SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
 SHARED_CONST int trailCapacity = 32;
 SHARED_CONST int materialCapacity = 256; // BoardMaterial is one byte.

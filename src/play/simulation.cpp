@@ -44,21 +44,6 @@ float fallPlayback(std::uint64_t ticks)
     return glm::mix(1.0f, fallPlaybackRate, glm::smoothstep(0.f, fallSlowdownSeconds, seconds));
 }
 
-bool overPit(std::span<const Pit> pits, glm::vec2 point)
-{
-    return std::any_of(pits.begin(), pits.end(), [&](const Pit& pit) { return pit.contains(point); });
-}
-
-// Where the ball is lost. Stones in a pit can stop it a little above the lava.
-float lossHeight(std::span<const Pit> pits, glm::vec2 point)
-{
-    constexpr float margin = .01f;
-    float bottom = lavaHeight;
-    for (const auto& pit : pits)
-        if (pit.bottom + margin > bottom && pit.contains(point))
-            bottom = pit.bottom + margin;
-    return bottom + ballRadius;
-}
 } // namespace
 
 class BoardSimulation::ObjectRun final : public RunControl
@@ -158,6 +143,7 @@ void BoardSimulation::reset(LevelDefinition level)
     frame_ = std::move(frame);
     start_ = start;
     spawnBall(*spawn);
+    notifyObjects(events, false);
 }
 
 void BoardSimulation::spawnBall(glm::vec3 position)
@@ -211,7 +197,10 @@ StepEvents BoardSimulation::step(const StepInput& input)
     if (!frame_.fall)
         detectLavaContact(previous, events);
     else if (advanceFall(events))
+    {
+        notifyObjects(events, false);
         return events;
+    }
     if (!frame_.fall && contacts.impactImpulse > 0)
         events.add(BallImpact(contacts.impactImpulse, contacts.impactTarget));
     if (!frame_.fall && contacts.landing)
@@ -224,7 +213,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
 
 void BoardSimulation::updateRunStart()
 {
-    if (!frame_.runStartTick && glm::distance(glm::vec2(frame_.ball.position), start_.center) > start_.radius)
+    if (!frame_.runStartTick && !start_.area.contains(glm::vec2(frame_.ball.position)))
         frame_.runStartTick = frame_.tick;
 }
 
@@ -249,14 +238,23 @@ void BoardSimulation::updateTrail(const std::optional<FloorContact>& support,
 void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
 {
     const glm::vec3 current = frame_.ball.position;
-    const float contactHeight = lossHeight(mesh_->pits(), glm::vec2(current));
-    if (previous.z <= contactHeight || current.z > contactHeight)
+    const auto above = [&](glm::vec3 position)
+    { return position.z > mesh_->pitLossHeight(glm::vec2(position)) + ballRadius; };
+    if (above(current))
         return;
-    const float fraction = (previous.z - contactHeight) / (previous.z - current.z);
-    const glm::vec3 contact = glm::mix(previous, current, fraction);
-    // Only a pit or the outside of the frame leads this deep. Both lose the ball,
-    // but only a pit has lava to hit.
-    frame_.fall = Fall{contact, frame_.tick, overPit(mesh_->pits(), glm::vec2(contact))};
+    // A plate's height can change along the step. Find the first crossing of its local surface.
+    float lo = 0, hi = 1;
+    if (above(previous))
+        for (int i = 0; i < 16; ++i)
+        {
+            const float mid = .5f * (lo + hi);
+            if (above(glm::mix(previous, current, mid)))
+                lo = mid;
+            else
+                hi = mid;
+        }
+    const auto contact = glm::mix(previous, current, hi);
+    frame_.fall = Fall{contact, frame_.tick, mesh_->pitAt(glm::vec2(contact)).has_value()};
     ++frame_.losses;
     events.add(BallLost());
 }
@@ -285,14 +283,12 @@ void BoardSimulation::refreshOccupancy()
             frame_.floorContact && !frame_.fall && objects[i]->occupies(glm::vec2(frame_.ball.position));
 }
 
-void BoardSimulation::notifyObjects(StepEvents& events)
+void BoardSimulation::notifyObjects(StepEvents& events, bool tick)
 {
     const auto& objects = mesh_->objects();
     for (std::size_t i = 0; i < objects.size(); ++i)
     {
         const auto* behavior = objects[i]->behavior();
-        if (!behavior)
-            continue;
         ObjectRun run(frame_, *mesh_, i, events);
         auto& state = frame_.objects[i];
         const auto& site = objects[i]->site();
@@ -300,12 +296,15 @@ void BoardSimulation::notifyObjects(StepEvents& events)
         if (inside != state.ballInside)
         {
             state.ballInside = inside;
-            if (inside)
-                behavior->onEnter(run);
-            else
-                behavior->onLeave(run);
+            if (behavior)
+            {
+                if (inside)
+                    behavior->onEnter(run);
+                else
+                    behavior->onLeave(run);
+            }
         }
-        if (state.ticking)
+        if (behavior && state.ticking && tick)
             behavior->onTick(run);
     }
 }

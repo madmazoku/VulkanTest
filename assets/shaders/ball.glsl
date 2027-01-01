@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_BALL_GLSL
+#define VULKANTEST_BALL_GLSL
+
+#include "board_bindings.glsl"
+#include "color_space.glsl"
+
 // The ball: wood that chars and turns into engraved gold as scene.ballGold grows: a web of veins, scales that
 // grow from it, then the scales melt into the engraving. Baked by tools/bake_ball.py.
 struct BallSurface {
@@ -41,3 +47,5 @@ vec3 ballNormal(vec3 n, float height, float reach, float lod) {
     float dv = ballSurface(normalize(n + reach * v), lod).height - height;
     return normalize(n - (du * u + dv * v) / reach);
 }
+
+#endif

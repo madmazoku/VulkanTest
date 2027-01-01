@@ -107,8 +107,11 @@ void invalidObjectChecks()
     { return build({.parts = {{FloorArea::disc({2, 2}, radius), BoardMaterial::Stone}}}); };
     const auto rimless = build({.seat = {{2, 2}}, .ground = BoardMaterial::Gravel});
     const auto unknown = build({.seat = roundSeat({2, 2}, .5f), .ground = BoardMaterial(200)});
-    for (const auto& invalid : BoardObjects{nullptr, site(-1), site(std::nanf("")), part(-1),
-                                            part(std::nanf("")), rimless, unknown})
+    for (const auto& invalid :
+         BoardObjects{nullptr, site(-1), site(std::nanf("")), part(-1), part(std::nanf("")), part(.06f),
+                      rimless, unknown, build({.pad = FloorArea::disc({2, 2}, -1)}),
+                      build({.altar = AltarArtwork{AltarKind::Checkpoint, 0}}),
+                      build({.altar = AltarArtwork{AltarKind(999), .5f}})})
     {
         LevelDefinition bad;
         bad.layout.objects = {invalid};
@@ -204,8 +207,33 @@ bool accepted(const BoardObjects& objects, std::vector<BoardArea> areas = {})
     }
 }
 
+class SlopedSeat final : public SeatShape
+{
+  public:
+    float height(glm::vec2 p) const override
+    {
+        return .1f * p.x;
+    }
+    SeatEdge edge(glm::vec2 p) const override
+    {
+        return {.height = height(p), .slope = {.1f, 0}};
+    }
+    HeightRange heights() const override
+    {
+        return {-.08f, .08f};
+    }
+};
+
 void slabShapeChecks()
 {
+    const auto patch = build({.parts = {{FloorArea::disc({1.2f, 0}, .2f), BoardMaterial::Stone}}});
+    const auto bent = build({.seat = roundSeat({0, 0}, .8f, std::make_shared<SlopedSeat>())});
+    expect(!accepted({bent, patch}) && !accepted({patch, bent}),
+           "A bent seat keeps the same clearance from a part in either object order");
+    const auto flat = build({.seat = roundSeat({0, 0}, .8f)});
+    const auto near = build({.parts = {{FloorArea::disc({1.0005f, 0}, .2f), BoardMaterial::Stone}}});
+    expect(!accepted({flat, near}) && !accepted({near, flat}), "The cut seam also has symmetric clearance");
+
     // The bay in the middle is wide enough for another object.
     const std::vector<glm::vec2> bay{{-3, -2},   {3, -2},     {3, 2},     {1.5f, 2},
                                      {1.5f, -1}, {-1.5f, -1}, {-1.5f, 2}, {-3, 2}};
@@ -248,6 +276,25 @@ void bodyChecks()
     expect(!stands(mesh, {.6f, 0, 0}) && !stands(mesh, {0, 0, 1.5f}) &&
                !stands(mesh, {}, BoardMaterial{200}) && !accepted({standOn(FloorSeat{}, mesh)}),
            "A body beyond the slab, above the walls, of no material or without a slab is rejected");
+    const glm::vec2 cylinder[] = {{0, -.15f}, {.65f, -.15f}, {.65f, 1.2f}, {0, 1.2f}};
+    const auto wide = revolve(cylinder, 32);
+    expect(overlapsBody(wide, {0, 0, ballRadius}, ballRadius),
+           "A sphere enclosed inside a wide body intersects its volume");
+    expect(!overlapsBody(wide, {.77f, .77f, ballRadius}, ballRadius),
+           "A sphere outside a diagonal corner of the bounding box is clear");
+    LevelDefinition blocked;
+    blocked.layout.spawn = {0, 0};
+    blocked.layout.objects = {standOn(roundSeat({0, 0}, 1.2f), wide)};
+    bool rejected = false;
+    try
+    {
+        checkLevel(blocked);
+    }
+    catch (const BoardError&)
+    {
+        rejected = true;
+    }
+    expect(rejected, "The start cannot lie inside a closed body");
     auto open = mesh, inverted = mesh, broken = mesh;
     open.triangles.pop_back();
     for (auto& [a, b, c] : inverted.triangles)
@@ -375,7 +422,7 @@ void objectLookupChecks()
 {
     LevelDefinition level;
     expect(startPlace(level.layout).center == level.layout.spawn &&
-               startPlace(level.layout).radius == ballRadius && level.layout.objects.empty(),
+               startPlace(level.layout).area.radius == ballRadius && level.layout.objects.empty(),
            "A board without altars starts at its spawn point");
 
     const auto first = checkpointAltar(glm::vec2(0, 1)), second = checkpointAltar(glm::vec2(0, -1)),

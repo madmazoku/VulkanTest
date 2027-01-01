@@ -4,36 +4,12 @@
 #include "color_space.glsl"
 #include "board_inputs.glsl"
 
-// Surfaces, ball and sky. The glow of the lava and the beacons have small shaders of their own.
-// Every part is compiled into a pipeline of its own, so the driver drops the code of the others.
-layout(constant_id = 0) const int boardPart = 0; // One of the part constants.
-const bool floorPart = boardPart == partFloor || boardPart == partAltarFloor;
-const bool altarsNear = boardPart == partAltarFloor || boardPart == partAltarWall || boardPart == partBall;
-
-// Each file uses the inputs above and the functions of the files before it.
-#include "optical_material.glsl"
-#include "diffuse_source.glsl"
-#include "material_map.glsl"
-#include "ball.glsl"
-#include "garden.glsl"
-#include "masonry.glsl"
-#include "basalt.glsl"
-#include "shadow_filter.glsl"
-#include "altar_parts.glsl"
-#include "altar_start.glsl"
-#include "altar_goal.glsl"
-#include "altar_checkpoint.glsl"
-#include "altar.glsl"
-#include "lava_glow.glsl"
+#include "board_parts.glsl"
+#include "surface_light.glsl"
+#include "pit_surface.glsl"
 #include "night_sky.glsl"
 #include "fog.glsl"
-#include "floor_paint.glsl"
-#include "indirect_light.glsl"
-#include "lava_light.glsl"
 #include "wireframe.glsl"
-#include "board_surface.glsl"
-#include "pit_surface.glsl"
-#include "surface_light.glsl"
 
 vec3 shadeBall(Fragment f) {
     BoardFinish finish = ballFinish(f);

@@ -1,4 +1,5 @@
 #include "level/altar.h"
+#include "level/area_fill.h"
 #include "level/board_error.h"
 #include "level/builtin_levels.h"
 #include "play/simulation.h"
@@ -96,6 +97,11 @@ void boardVisualChecks()
     }
     expect(ownMaterials && std::ranges::all_of(topBatches, [](int count) { return count > 0; }),
            "The frame and every wall are drawn with materials of their own");
+    const auto& wallMaterials = painted.mesh->materialMap();
+    expect(wallMaterials.wallMaterialAt({-6, -7}) == BoardMaterial::Border &&
+               wallMaterials.wallMaterialAt({6, -7}) == added[1] &&
+               wallMaterials.wallMaterialAt({-level.layout.halfSize.x, 0}) == added[0],
+           "Reflected light samples the actual wall material");
     bool apart = true, split[2]{};
     for (const auto& batch : painted.batches)
     {
@@ -160,13 +166,44 @@ void boardVisualChecks()
                    std::abs(source.mouth.z) <= uneven.physics.terrain.amplitude(),
                "The heat source follows the elevated rim on rough terrain");
         const LavaLightGrid grid(uneven.layout.halfSize, drawing.heatSources);
-        const gpu::LavaLightDisk disk{pit.center, source.mouth.z - holeBevelDepth, pit.radius};
+        const gpu::LavaLightDisk disk{pit.center,
+                                      source.mouth.z - holeBevelDepth,
+                                      pit.radius,
+                                      pit.radius - throatInset,
+                                      pit.reachRadius,
+                                      lavaHeight,
+                                      0};
         expect(!grid.disks.empty() && std::all_of(grid.disks.begin(), grid.disks.end(),
                                                   [disk](const gpu::LavaLightDisk& d) { return d == disk; }),
                "Light and hot air share the same pit and terrain elevation");
     }
 
-    const HeatSource lights[] = {{{-1, 0, 0}, .8f}, {{1, 0, .4f}, .8f}};
+    LevelDefinition elongated;
+    elongated.layout.areas = {{BoardMaterial::Hole, {{{-2, -1}, {2, -1}, {2, 1}, {-2, 1}}}}};
+    const BoardDrawing longPit(std::make_shared<BoardMesh>(elongated));
+    const auto& longSource = longPit.heatSources.front();
+    expect(longSource.reachRadius > longSource.radius && longSource.low == glm::vec2(-2, -1) &&
+               longSource.high == glm::vec2(2, 1) && longPit.mesh->pitAt({1.9f, 0}) == 0,
+           "The extent and impact of an elongated pit follow the contour outside its equivalent disk");
+    const BoardDrawing columns(std::make_shared<BoardMesh>(makeColumnLevel()));
+    bool unrounded = true;
+    for (const auto& source : columns.heatSources)
+        if (!columns.mesh->pits()[source.pitIndex].fill->roundsEdge())
+            unrounded &= source.innerRadius == source.radius && source.throatZ == source.mouth.z;
+    expect(unrounded, "Pits with plates or stones have no artificial bevel in the light source");
+
+    const HeatSource lights[] = {
+        {{-1, 0, 0}, .8f, .8f, .65f, -holeBevelDepth, lavaHeight, {-1.8f, -.8f}, {-.2f, .8f}, lavaHeight, 0},
+        {{1, 0, .4f},
+         .8f,
+         .8f,
+         .65f,
+         .4f - holeBevelDepth,
+         lavaHeight,
+         {.2f, -.8f},
+         {1.8f, .8f},
+         lavaHeight,
+         1}};
     const LavaLightGrid bins({16, 8}, lights);
     constexpr int side = LavaLightGrid::side;
     const auto center = bins.ranges[(side / 2) * side + side / 2];

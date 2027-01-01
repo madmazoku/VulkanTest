@@ -252,7 +252,7 @@ void BoardRenderer::castShadows(VkCommandBuffer commands, const WorldFrame& worl
         if (range.count)
             shadows_.cast(commands, range, worldToLight * board_);
     shapes_.bindVertices(commands);
-    if (ballAboveLava(world))
+    if (ballAboveLava(world, mesh_.get()))
         shadows_.cast(commands, shapes_.ball(),
                       worldToLight * modelMatrix(board_, world.ball.position, glm::vec3(ballRadius)));
 }
@@ -274,7 +274,7 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
                             nullptr);
     // The ball, walls and floor write depth. The ball hides the floor below it, and the sky fills the rest.
     shapes_.bindVertices(commands);
-    if (!frame.view.skyOnly && ballAboveLava(world))
+    if (!frame.view.skyOnly && ballAboveLava(world, mesh_.get()))
     {
         bindPart(commands, gpu::partBall);
         drawRange(commands, shapes_.ball(),

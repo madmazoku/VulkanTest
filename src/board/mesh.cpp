@@ -15,6 +15,13 @@ namespace vt
 {
 namespace
 {
+bool covers(glm::vec2 p, glm::vec3 a, glm::vec3 b, glm::vec3 c)
+{
+    const auto side = [&](glm::vec2 v, glm::vec2 w)
+    { return (w.x - v.x) * (p.y - v.y) - (w.y - v.y) * (p.x - v.x); };
+    return side(a, b) >= -1e-7f && side(b, c) >= -1e-7f && side(c, a) >= -1e-7f;
+}
+
 const BoardMeshTriangle* floorTriangle(const TriangleGrid& grid, std::span<const glm::vec3> vertices,
                                        std::span<const BoardMeshTriangle> triangles, glm::vec2 p)
 {
@@ -25,9 +32,7 @@ const BoardMeshTriangle* floorTriangle(const TriangleGrid& grid, std::span<const
             continue;
         const auto a = vertices[tri.vertices[0]], b = vertices[tri.vertices[1]],
                    c = vertices[tri.vertices[2]];
-        const auto side = [&](glm::vec2 v, glm::vec2 w)
-        { return (w.x - v.x) * (p.y - v.y) - (w.y - v.y) * (p.x - v.x); };
-        if (side(a, b) >= -1e-7f && side(b, c) >= -1e-7f && side(c, a) >= -1e-7f)
+        if (covers(p, a, b, c))
             return &tri;
     }
     return nullptr;
@@ -54,25 +59,24 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     auto fills = filledAreas(layout);
     buildFloor(floor, layout, terrain, fills, seats);
 
-    // The walls stand on the finished floor. Find it by its own grid, because the triangles under
-    // the walls are removed afterwards.
-    TriangleGrid floorGrid(layout.halfSize + boardWallThickness);
-    GroundHeight wallFoot;
     const auto ground = groundHeight(layout, terrain, seats);
-    if (!seats.empty() || terrain_.relief > 0)
-    {
+    TriangleGrid floorGrid(layout.halfSize + boardWallThickness);
+    if (!seats.empty() || terrain.relief > 0)
         maxTerrainSlope_ = shapeFloor(ground, vertices_, triangles_);
-        // The wall foot samples the same piecewise-linear floor as the ball.
-        floorGrid.add(vertices_, triangles_);
-        highestWallFloor_ = -std::numeric_limits<float>::infinity();
-        wallFoot = [&](glm::vec2 p)
-        {
-            const float height = heightOfFloor(floorGrid, vertices_, triangles_, p).value_or(ground(p));
-            highestWallFloor_ = std::max(highestWallFloor_, height);
-            return height;
-        };
-    }
-    auto surfaces = buildFills(vertices_, triangles_, fills, layout, ground);
+    floorGrid.add(vertices_, triangles_);
+
+    attachFilledAreas(fills, ground);
+    attachWalls(fills, floorGrid, ground);
+    markExposedEdges(vertices_, triangles_);
+    placeBodies(ground);
+    materialMap_.paintWalls(vertices_, triangles_, layout.frameMaterial);
+    grid_.add(vertices_, triangles_);
+    measureFloorRange();
+}
+
+void BoardMesh::attachFilledAreas(std::span<const FilledArea> fills, const GroundHeight& ground)
+{
+    auto surfaces = buildFills(vertices_, triangles_, fills, layout_, ground);
     for (std::size_t i = 0; i < fills.size(); ++i)
         if (fills[i].owner.part == BoardPart::Pit)
         {
@@ -82,8 +86,17 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
         }
         else if (fills[i].owner.part == BoardPart::Wall)
             wallHeight_ = std::max(wallHeight_, surfaces[i].highest);
+}
+
+void BoardMesh::attachWalls(std::span<const FilledArea> fills, const TriangleGrid& floorGrid,
+                            const GroundHeight& ground)
+{
+    // This grid indexes the floor before covered triangles are removed.
+    const GroundHeight wallFoot = [&](glm::vec2 p)
+    { return heightOfFloor(floorGrid, vertices_, triangles_, p).value_or(ground(p)); };
     firstWallVertex_ = vertices_.size();
-    auto walls = buildWalls(layout, terrain, vertices_, triangles_, wallFoot);
+    auto walls = buildWalls(layout_, terrain_, vertices_, triangles_, wallFoot);
+    highestWallFloor_ = std::isfinite(walls.highestFloor) ? walls.highestFloor : 0;
     wallNormals_ = std::move(walls.normals);
     wallOutline_ = std::move(walls.outline);
     for (const auto& fill : fills)
@@ -93,9 +106,10 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     // Bodies overlap where they meet, so each one hides its own floor.
     for (const auto& outline : walls.buried)
         removeBuriedFloor(vertices_, triangles_, outline, floorGrid);
-    markExposedEdges(vertices_, triangles_);
-    placeBodies(ground);
-    grid_.add(vertices_, triangles_);
+}
+
+void BoardMesh::measureFloorRange()
+{
     HeightRange range{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
     for (const auto& triangle : triangles_)
         if (triangle.surface == BoardSurface::Floor)
@@ -154,6 +168,40 @@ std::optional<float> BoardMesh::floorHeightAt(glm::vec2 p) const
     return heightOfFloor(grid_, vertices_, triangles_, p);
 }
 
+std::optional<std::size_t> BoardMesh::pitAt(glm::vec2 p) const
+{
+    for (std::size_t i = 0; i < pits_.size(); ++i)
+        if (pits_[i].contains(p))
+            return i;
+    return {};
+}
+
+float BoardMesh::pitLossHeight(glm::vec2 p) const
+{
+    const auto pit = pitAt(p);
+    if (!pit)
+        return lavaHeight;
+    // Ordinary shafts have one absolute lava plane. Plates and stone columns have local tops.
+    if (pits_[*pit].fill->roundsEdge())
+        return lavaHeight;
+    float height = -std::numeric_limits<float>::infinity();
+    for (const auto index : grid_.trianglesNear(p))
+    {
+        const auto& tri = triangles_[index];
+        if (tri.owner.part != BoardPart::Pit || tri.owner.index != *pit || tri.normal.z < .9999f ||
+            (tri.surface != BoardSurface::Lava && tri.surface != BoardSurface::Hole))
+            continue;
+        const auto a = vertices_[tri.vertices[0]], b = vertices_[tri.vertices[1]],
+                   c = vertices_[tri.vertices[2]];
+        if (!covers(p, a, b, c))
+            continue;
+        const float z = a.z - glm::dot(glm::vec2(tri.normal), p - glm::vec2(a)) / tri.normal.z;
+        // Stone stops the ball before its centre passes its top; lava has no collision face.
+        height = std::max(height, z + (tri.surface == BoardSurface::Hole ? .01f : 0.f));
+    }
+    return std::isfinite(height) ? height : lavaHeight;
+}
+
 float BoardMesh::floorHeight(glm::vec2 p) const
 {
     return floorHeightAt(p).value_or(0.f);
@@ -174,9 +222,21 @@ std::optional<glm::vec3> BoardMesh::respawnPosition(glm::vec2 p) const
     if (!height || !std::isfinite(*height) || *height <= lavaHeight)
         return {};
     const glm::vec3 position(p, *height + ballRadius);
-    // The bounds of the triangles are enough to keep clear of a body.
+    // A sphere must clear the real faces, including the rounded wall foot.
+    constexpr float clearance = ballRadius - 1.e-5f; // Permit tangency within floating-point precision.
     for (const auto index : candidates(position, position, ballRadius))
-        if (triangles_[index].surface == BoardSurface::Body)
+    {
+        const auto& triangle = triangles_[index];
+        if (triangle.owner.part != BoardPart::Wall)
+            continue;
+        const auto [a, b, c] = triangle.vertices;
+        if (triangleDistanceSquared(glm::dvec3(position), glm::dvec3(vertices_[a]), glm::dvec3(vertices_[b]),
+                                    glm::dvec3(vertices_[c])) < double(clearance) * clearance)
+            return {};
+    }
+    // A completely enclosed sphere can be too far from every triangle for the broad phase.
+    for (const auto& body : bodies_)
+        if (overlapsBody(body.body.shape->solid, position - body.foot, clearance))
             return {};
     return position;
 }

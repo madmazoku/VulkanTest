@@ -1,5 +1,6 @@
 #include "view/camera.h"
 #include "board/mesh.h"
+#include "view/lava_light.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -86,22 +87,26 @@ HeatColumn makeHeatColumn(glm::vec2 tiltRadians)
     return {up * 1.2f, .9f};
 }
 
-glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column)
+glm::vec4 heatBounds(const glm::mat4& boardToClip, const HeatSource& source, HeatColumn column)
 {
-    // The convex hull of the three squares covers every intermediate cross section.
+    // The convex hull of the actual outline bounds and their lifted, expanded copy covers every section.
     glm::vec2 lo(1), hi(-1);
-    for (const auto ring : {glm::vec4(glm::vec2(mouth), lavaHeight, radius), glm::vec4(mouth, radius),
-                            glm::vec4(mouth + column.rise, radius + column.spread)})
-        for (float x : {-ring.w, ring.w})
-            for (float y : {-ring.w, ring.w})
+    for (const float z : {source.minimumZ, source.mouth.z, source.mouth.z + column.rise.z})
+    {
+        const bool top = z > source.mouth.z;
+        const auto shift = top ? glm::vec2(column.rise) : glm::vec2(0);
+        const float spread = top ? column.spread : 0.f;
+        for (float x : {source.low.x - spread, source.high.x + spread})
+            for (float y : {source.low.y - spread, source.high.y + spread})
             {
-                const auto clip = boardToClip * glm::vec4(ring.x + x, ring.y + y, ring.z, 1);
+                const auto clip = boardToClip * glm::vec4(glm::vec2(x, y) + shift, z, 1);
                 if (!(clip.w > 0))
                     return {-1, -1, 1, 1};
                 const auto point = glm::vec2(clip) / clip.w;
                 lo = glm::min(lo, point);
                 hi = glm::max(hi, point);
             }
+    }
     return glm::clamp(glm::vec4(lo, hi), -1.f, 1.f);
 }
 

@@ -136,6 +136,7 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     glow.count = static_cast<std::uint32_t>(vertices.size()) - glow.first;
 
     // There is no floor at the center. Average the open rim once when the terrain changes.
+    int pitIndex = 0;
     for (const auto& pit : mesh->pits())
     {
         const auto& outline = pit.outline;
@@ -149,7 +150,21 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
             height += floor.value_or(0.f);
             count += floor.has_value();
         }
-        heatSources.push_back({glm::vec3(pit.center, height / float(std::max(count, 1))), pit.radius});
+        const float mouth = height / float(std::max(count, 1));
+        const bool rounded = pit.fill->roundsEdge();
+        const float lavaZ =
+            mesh->properties(pit.material).molten ? mesh->pitLossHeight(pit.center) : lavaHeight;
+        heatSources.push_back(
+            {{pit.center, mouth},
+             pit.radius,
+             pit.reachRadius,
+             std::max(.01f, pit.radius - (rounded ? throatInset : 0.f)),
+             mouth - (rounded ? holeBevelDepth : 0.f),
+             lavaZ,
+             pit.low,
+             pit.high,
+             std::min(lavaHeight, lavaHeight + pit.fill->heights().low - mesh->terrain().amplitude()),
+             pitIndex++});
     }
 }
 

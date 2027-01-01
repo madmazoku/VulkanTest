@@ -18,6 +18,8 @@ struct PlacedBody
     glm::vec3 foot{0};
 };
 
+struct FilledArea;
+
 class BoardMesh
 {
   public:
@@ -30,6 +32,9 @@ class BoardMesh
     }
     // A missing floor is distinct from a floor at zero elevation.
     std::optional<float> floorHeightAt(glm::vec2 position) const;
+    // The pit at this point, and its local hazard surface rather than its highest point.
+    std::optional<std::size_t> pitAt(glm::vec2 position) const;
+    float pitLossHeight(glm::vec2 position) const;
     // Zero where there is no floor, for visual samples around the board.
     float floorHeight(glm::vec2 position) const;
     HeightRange floorRange() const
@@ -126,6 +131,10 @@ class BoardMesh
     }
 
   private:
+    void attachFilledAreas(std::span<const FilledArea> fills, const GroundHeight& ground);
+    void attachWalls(std::span<const FilledArea> fills, const TriangleGrid& floorGrid,
+                     const GroundHeight& ground);
+    void measureFloorRange();
     void placeBodies(const GroundHeight& ground);
 
     LevelLayout layout_; // What the mesh was built from, together with the terrain.

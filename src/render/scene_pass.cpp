@@ -159,14 +159,15 @@ void ScenePass::composite(VkCommandBuffer commands, const FrameScene& frame, con
     push.pixels = .0035f * std::min(extent.width, extent.height) * view.zoom;
     for (const auto& source : sources)
     {
-        const auto bounds = heatBounds(boardToClip, source.mouth, source.radius, column);
+        const auto bounds = heatBounds(boardToClip, source, column);
         const auto rect = scissorFor(bounds, extent);
         if (!rect.extent.width || !rect.extent.height)
             continue;
         push.mouth = source.mouth;
-        push.radius = source.radius;
-        const bool struck = world.fall && glm::distance(glm::vec2(world.fall->origin),
-                                                        glm::vec2(source.mouth)) <= source.radius;
+        push.radius = source.reachRadius;
+        push.lavaLevel = source.lavaZ;
+        const bool struck =
+            world.fall && frame.drawing.mesh->pits()[source.pitIndex].contains(glm::vec2(world.fall->origin));
         push.flash = struck ? lavaFlash(world) : 0.f;
         draw(rect);
     }

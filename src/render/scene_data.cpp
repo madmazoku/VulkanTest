@@ -82,9 +82,10 @@ void packAltars(SceneData& scene, const AltarLayout& altars, const AltarVisuals&
 }
 } // namespace
 
-bool ballAboveLava(const WorldFrame& world)
+bool ballAboveLava(const WorldFrame& world, const BoardMesh* mesh)
 {
-    return world.ball.position.z + ballRadius > lavaHeight;
+    const float height = mesh ? mesh->pitLossHeight(glm::vec2(world.ball.position)) : lavaHeight;
+    return world.ball.position.z + ballRadius > height;
 }
 
 SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardCamera& camera,
@@ -117,14 +118,18 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;
     scene.wallHeight = mesh.wallHeight();
-    scene.throatInset = throatInset;
+    scene.lavaImpactPit = -1;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
     packAltars(scene, frame.drawing.altars, visuals, passes.altarPulses);
     scene.sight = passes.sight;
 
     if (world.fall)
+    {
         scene.lavaImpact = glm::vec2(world.fall->origin);
+        if (const auto pit = mesh.pitAt(scene.lavaImpact))
+            scene.lavaImpactPit = static_cast<int>(*pit);
+    }
     scene.lavaFlash = lavaFlash(world);
     scene.seconds = view.ambientSeconds;
     scene.skyOffset = camera.skyOffset;
@@ -136,7 +141,7 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.framebufferSize = {float(extent.width), float(extent.height)};
 
     scene.ballCenter = world.ball.position;
-    scene.ballVisible = ballAboveLava(world);
+    scene.ballVisible = ballAboveLava(world, &mesh);
     scene.ballColor = glm::convertSRGBToLinear(ball.color);
     scene.ballGold = ball.gold.value_or(-1.f);
     scene.ballRoughness = ball.roughness;

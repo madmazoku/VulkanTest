@@ -2,6 +2,10 @@
 
 ## [0.22.0] - Unreleased (AI-22)
 
+- Check respawn clearance against actual wall faces and closed bodies, validate object footprints symmetrically, and initialise site occupancy on spawn.
+- Use local lava surface heights and pit bounds for irregular pits, and sample the actual wall material for reflected light.
+- Separate application modes and room generation, make shader dependencies explicit, and update the level rules and documentation.
+
 - Replace the football with a wooden ball. **Golden core** in the menu turns it into gold: the wood chars along a branching web, gold veins come through, scales grow from it, then they melt into engraved knotwork.
 - Describe pits, walls and floor coverings of a level the same way: an area with contours and a material. A pit can have any shape that is wide enough for the ball, and its walls stand at the same distance from the edge everywhere. A wall can have any shape and a material of its own.
 - Let the material of an area decide what stands there: which contour it takes up on the terrain and what surface it builds inside. An ordinary pit is one such result. Hexagonal columns are another and can form a wall, a piece of the floor or stones in the lava. An upright face joins any such surface to the terrain.

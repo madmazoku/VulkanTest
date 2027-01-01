@@ -46,4 +46,9 @@ BodyMesh sweep(std::span<const glm::vec2> contour, std::span<const glm::vec2> pr
 bool closedBody(const BodyMesh& mesh);
 // Positive when the triangles of a closed body face outwards.
 float bodyVolume(const BodyMesh& mesh);
+
+// Narrow phase for a sphere and a triangle, in metres. Also handles degenerate faces.
+double triangleDistanceSquared(glm::dvec3 point, glm::dvec3 a, glm::dvec3 b, glm::dvec3 c);
+// True for a sphere crossing a face or enclosed entirely by a closed solid.
+bool overlapsBody(const BodyMesh& mesh, glm::vec3 center, float radius);
 } // namespace vt

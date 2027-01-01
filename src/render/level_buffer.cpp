@@ -44,7 +44,7 @@ LevelBuffer::LevelBuffer(const GraphicsDevice& gpu, const BoardDrawing& drawing)
     : surfaces_(drawing.ranges), batches_(drawing.batches), glow_(drawing.glow)
 {
     const auto& mesh = *drawing.mesh;
-    const std::span nodes = mesh.materialMap().nodes();
+    const std::span nodes = mesh.materialMap().nodes(), walls = mesh.materialMap().wallNodes();
     const auto looks = materialLooks(mesh);
     const gpu::GardenHeader gardenHeader{drawing.garden.transform, drawing.garden.bounds};
     const std::span groups(drawing.garden.groups);
@@ -60,7 +60,7 @@ LevelBuffer::LevelBuffer(const GraphicsDevice& gpu, const BoardDrawing& drawing)
         end = block.offset + bytes;
         return block;
     };
-    materialMap_ = reserve(nodes.size_bytes());
+    materialMap_ = reserve(nodes.size_bytes() + walls.size_bytes());
     materialLooks_ = reserve(looks.size() * sizeof(gpu::MaterialLook));
     garden_ = reserve(sizeof(gardenHeader) + groups.size_bytes());
     lavaLights_ = reserve(sizeof(lights.ranges) + disks.size_bytes());
@@ -74,7 +74,7 @@ LevelBuffer::LevelBuffer(const GraphicsDevice& gpu, const BoardDrawing& drawing)
     upload_ = StagedUpload(gpu, end);
     const auto mapped = upload_.map();
     auto* const base = mapped.data();
-    store(base + materialMap_.offset, nodes);
+    store(store(base + materialMap_.offset, nodes), walls);
     store(base + materialLooks_.offset, std::span(looks));
     store(store(base + garden_.offset, std::span(&gardenHeader, 1)), groups);
     store(store(base + lavaLights_.offset, std::span<const glm::uvec2>(lights.ranges)), disks);

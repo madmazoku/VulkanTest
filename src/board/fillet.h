@@ -38,7 +38,8 @@ struct BankSection
 {
     BankPoint cut;                               // Below the first of the points where the ground is cut off.
     std::array<BankPoint, bankSteps + 1> points; // From the open floor to the face of the wall.
-    float width, drop; // The width, and how far the edge of a pit lowers the ground at the face.
+    float width, drop;  // The width, and how far the edge of a pit lowers the ground at the face.
+    float highestFloor; // Highest unmodified terrain height sampled by this bank.
 };
 
 class WallBank

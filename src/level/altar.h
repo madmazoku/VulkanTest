@@ -27,11 +27,11 @@ const BoardObject* findAltar(const BoardObjects& objects, AltarKind kind);
 // The places in the list. They number the object states of a run.
 std::vector<std::size_t> altarIndices(const BoardObjects& objects, AltarKind kind);
 
-// The place where a run starts. Its clock starts when the ball leaves the circle.
+// The spawn point and area the ball must leave to start the clock.
 struct StartPlace
 {
     glm::vec2 center{0};
-    float radius = 0;
+    FloorArea area;
 };
 
 // The object that starts the run, or a circle of one ball radius around the spawn point without it.

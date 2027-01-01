@@ -1,3 +1,11 @@
+#ifndef VULKANTEST_BOARD_SURFACE_GLSL
+#define VULKANTEST_BOARD_SURFACE_GLSL
+
+#include "ball.glsl"
+#include "basalt.glsl"
+#include "floor_paint.glsl"
+#include "optical_material.glsl"
+
 // Material layers of everything opaque on the board. Each kind of surface fills one BoardFinish,
 // then all of them share the lighting in surface_light.glsl.
 struct Fragment {
@@ -136,3 +144,5 @@ void addWallFinish(inout BoardFinish finish, Fragment f, float coating) {
     finish.normal = normalize(mix(rockNormal, finish.normal, coating));
     finish.fillNormal = finish.normal;
 }
+
+#endif

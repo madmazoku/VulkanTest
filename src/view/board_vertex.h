@@ -10,7 +10,7 @@ struct BoardVertex
 {
     glm::vec3 position;
     glm::vec3 normal;
-    float opacity = 1; // Overlay opacity or ground coverage on an opaque wall profile.
+    float surfaceWeight = 1; // Overlay opacity or ground coverage on an opaque wall profile.
     glm::vec2 materialPoint{0};
 };
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "level/level_definition.h"
+#include "board/mesh_builder.h"
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <span>
@@ -12,7 +12,7 @@ namespace vt
 class MaterialMap
 {
   public:
-    static constexpr float spacing = .125f; // At most. The nodes fit the board exactly.
+    static constexpr float spacing = gpu::materialMapSpacing; // At most. The nodes fit the board exactly.
 
     struct Place
     {
@@ -23,6 +23,14 @@ class MaterialMap
 
     explicit MaterialMap(const LevelLayout& level);
     Place at(glm::vec2 point) const;
+    // The nearest node of the actual wall projection, used for reflected light.
+    void paintWalls(std::span<const glm::vec3> vertices, std::span<const BoardMeshTriangle> triangles,
+                    BoardMaterial frame);
+    BoardMaterial wallMaterialAt(glm::vec2 point) const;
+    std::span<const std::uint32_t> wallNodes() const
+    {
+        return wallNodes_;
+    }
 
     // True when some material lies within its own distance. A negative distance ignores the material.
     template <typename DistanceOf> bool within(glm::vec2 center, float largest, DistanceOf distanceOf) const
@@ -60,6 +68,6 @@ class MaterialMap
 
     glm::vec2 halfSize_;
     glm::ivec2 size_;
-    std::vector<std::uint32_t> nodes_;
+    std::vector<std::uint32_t> nodes_, wallNodes_;
 };
 } // namespace vt

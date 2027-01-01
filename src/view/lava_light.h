@@ -14,7 +14,14 @@ namespace vt
 struct HeatSource
 {
     glm::vec3 mouth;
-    float radius;
+    float radius; // Equivalent disk for the lighting integral.
+    float reachRadius;
+    float innerRadius;
+    float throatZ;
+    float lavaZ;
+    glm::vec2 low, high; // Actual outline bounds.
+    float minimumZ;
+    int pitIndex;
 };
 
 // Static board-space bins. Each range addresses only the disks that can light that tile.

@@ -17,8 +17,9 @@ LavaLightGrid::LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sou
             {
                 const glm::vec2 center(source.mouth);
                 const auto closest = glm::clamp(center, low, low + tile);
-                if (glm::distance(closest, center) <= reach * source.radius)
-                    disks.push_back({center, source.mouth.z - holeBevelDepth, source.radius});
+                if (glm::distance(closest, center) <= reach * source.reachRadius)
+                    disks.push_back({center, source.throatZ, source.radius, source.innerRadius,
+                                     source.reachRadius, source.lavaZ, source.pitIndex});
             }
             ranges[y * side + x] = {std::uint32_t(first), std::uint32_t(disks.size() - first)};
         }

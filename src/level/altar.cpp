@@ -161,7 +161,8 @@ StartPlace startPlace(const LevelLayout& level)
 {
     for (const auto& object : level.objects)
         if (object && object->behavior() && object->behavior()->startsRun())
-            return {object->seat().center, object->pad() ? object->pad()->radius : ballRadius};
-    return {level.spawn, ballRadius};
+            return {object->seat().center,
+                    object->pad().value_or(FloorArea::disc(object->seat().center, ballRadius))};
+    return {level.spawn, FloorArea::disc(level.spawn, ballRadius)};
 }
 } // namespace vt

@@ -4,6 +4,7 @@
 #include "board/triangle_grid.h"
 #include "level/area_fill.h"
 #include <glm/vec4.hpp>
+#include <limits>
 
 namespace vt
 {
@@ -14,6 +15,7 @@ struct WallMesh
     std::vector<Segment2> outline; // The visible upright faces inside the frame. They never cross.
     // Closed loops around the floor hidden under the walls, for each material.
     std::vector<std::vector<Segment2>> buried;
+    float highestFloor = -std::numeric_limits<float>::infinity();
 };
 
 // Appends the frame and the walls with the banks at their feet. They share no vertices with the floor.

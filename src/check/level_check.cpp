@@ -267,7 +267,7 @@ void validateOpenings(const LevelLayout& level)
 void validateWalls(const LevelLayout& level)
 {
     const auto start = startPlace(level);
-    const auto startFloor = FloorArea::disc(start.center, std::max(start.radius, ballRadius));
+    const auto startFloor = FloorArea::disc(start.center, ballRadius);
     for (const auto& wall : outlinesOf(level, SurfaceLevel::Wall))
     {
         const auto name = numbered("Area", wall.area);
@@ -275,7 +275,8 @@ void validateWalls(const LevelLayout& level)
         for (std::size_t i = 0; i < level.objects.size(); ++i)
             require(!level.objects[i]->overlapsFloor(wall, wallFillet),
                     name + numbered(" overlaps object", i));
-        require(!wall.closerThan(wallFillet, startFloor), name + " overlaps the start");
+        require(!wall.closerThan(wallFillet, startFloor) && !wall.closerThan(wallFillet, start.area),
+                name + " overlaps the start");
     }
 }
 
@@ -351,6 +352,9 @@ void validateCover(const BoardObject& object, const SurfaceMaterials& materials,
     for (const auto& part : object.parts())
     {
         require(validArea(part.area), name + " has an invalid floor part");
+        // A disc smaller than half a grid cell's diagonal may disappear between all four nodes.
+        require(part.area.radius > gpu::materialMapSpacing * std::sqrt(.5f),
+                name + " has a floor part too small for the material map");
         require(static_cast<std::size_t>(part.material) < materials.size(),
                 name + " uses an unknown material");
     }
@@ -412,10 +416,15 @@ bool overlap(const BoardObject& first, const BoardObject& second)
 {
     // The ground that follows the edge of one object must not lift the other.
     const bool bent = first.seat().bendsGround() || second.seat().bendsGround();
-    return (second.seat().cutsFloor() &&
-            first.overlapsFloor(second.seat().rim, bent ? FloorSeat::reach : cutSeam)) ||
-           std::ranges::any_of(second.parts(),
-                               [&](const ObjectPart& part) { return first.overlapsFloor(part.area); });
+    const float gap = bent ? FloorSeat::reach : cutSeam;
+    if ((second.seat().cutsFloor() && first.overlapsFloor(second.seat().rim, gap)) ||
+        (first.seat().cutsFloor() && second.overlapsFloor(first.seat().rim, gap)))
+        return true;
+    for (const auto& a : first.parts())
+        for (const auto& b : second.parts())
+            if (FloorArea{a.area.axis, a.area.radius + (bent ? FloorSeat::reach : 0.f)}.overlaps(b.area))
+                return true;
+    return false;
 }
 
 void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
@@ -432,6 +441,13 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         const auto& object = *level.objects[i];
         if (const auto& site = object.site())
             require(validArea(*site), name + " has an invalid site");
+        if (const auto& pad = object.pad())
+            require(validArea(*pad), name + " has an invalid pad");
+        if (const auto& altar = object.altar())
+            require(std::isfinite(altar->radius) && altar->radius > 0 &&
+                        (altar->kind == AltarKind::Start || altar->kind == AltarKind::Goal ||
+                         altar->kind == AltarKind::Checkpoint),
+                    name + " has an invalid altar");
         validateSeat(object.seat(), terrain, name);
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
@@ -483,6 +499,17 @@ void validatePlacement(const LevelDefinition& level)
         if (pit.closerThan(ballRadius, start.center))
             throw BoardError("The start" + numbered(" overlaps area", pit.area));
     validateWalls(layout);
+    for (std::size_t i = 0; i < layout.objects.size(); ++i)
+    {
+        const auto& object = *layout.objects[i];
+        if (object.bodies().empty())
+            continue;
+        const auto& seat = object.seat();
+        const glm::vec3 local(start.center - seat.center, seat.shapeHeight(start.center) + ballRadius);
+        for (const auto& body : object.bodies())
+            require(!overlapsBody(body.shape->solid, local - body.foot, ballRadius - 1.e-5f),
+                    "The start overlaps a body of" + numbered(" object", i));
+    }
 }
 } // namespace
 

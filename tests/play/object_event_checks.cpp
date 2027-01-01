@@ -98,7 +98,7 @@ void respawnPointChecks()
     expect(loseBall(board) && board.frame().respawnObject == 1 &&
                glm::vec2(board.frame().ball.position) == start,
            "Before the first checkpoint the ball returns to the start altar");
-    expectEqual(board.frame().visitedCheckpointCount(), 0, "The start does not count as a checkpoint");
+    expectEqual(board.frame().visitedObjectCount(), 0, "The start does not count as a checkpoint");
 }
 
 void customObjectChecks()

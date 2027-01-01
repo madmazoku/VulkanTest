@@ -134,6 +134,8 @@ class WallBuilder
     // The ground beside a face, and the upright cut where it ends above a pit.
     void addBank(SurfaceStyle style, const std::vector<BankSection>& sections)
     {
+        for (const auto& section : sections)
+            result_.highestFloor = std::max(result_.highestFloor, section.highestFloor);
         for (std::size_t i = 1; i < sections.size(); ++i)
         {
             const auto &a = sections[i - 1], &b = sections[i];
@@ -200,7 +202,7 @@ class WallBuilder
         return edges;
     }
 
-    std::vector<Profile> makeProfiles(const WallContour& contour, std::span<const WallEdge> edges) const
+    std::vector<Profile> makeProfiles(const WallContour& contour, std::span<const WallEdge> edges)
     {
         std::vector<Profile> profiles(edges.size());
         for (std::size_t i = 0; i < edges.size(); ++i)
@@ -210,7 +212,11 @@ class WallBuilder
                 profiles[i][footSteps] = {{edges[i].crown + wallCrownRadius * normal, frameBottom},
                                           {normal, 0, 0}};
             else
-                std::ranges::copy(bank_.section(edges[i]).points, profiles[i].begin());
+            {
+                const auto section = bank_.section(edges[i]);
+                result_.highestFloor = std::max(result_.highestFloor, section.highestFloor);
+                std::ranges::copy(section.points, profiles[i].begin());
+            }
             shapeCrown(profiles[i], edges[i], normal);
         }
         return profiles;

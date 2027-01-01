@@ -64,7 +64,7 @@ class BoardSimulation
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);
     void refreshOccupancy();
-    void notifyObjects(StepEvents& events);
+    void notifyObjects(StepEvents& events, bool tick = true);
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;
