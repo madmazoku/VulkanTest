@@ -69,6 +69,14 @@ class BoardSimulation::ObjectRun final : public RunControl
     {
     }
 
+    bool ballOnFloor() const override
+    {
+        return frame_.floorContact && !frame_.fall;
+    }
+    float ballSpeed() const override
+    {
+        return glm::length(frame_.ball.velocity);
+    }
     bool respawnHere() override
     {
         if (!mesh_.respawnPosition(mesh_.objects()[object_]->seat().center))
@@ -93,6 +101,14 @@ class BoardSimulation::ObjectRun final : public RunControl
         if (frame_.floorContact)
             frame_.floorContact->tangentialSpeed = 0;
         events_.add(RunFinished());
+    }
+    void listenToTicks(bool listen) override
+    {
+        frame_.objects[object_].ticking = listen;
+    }
+    unsigned& counter() override
+    {
+        return frame_.objects[object_].counter;
     }
     void showProgress(float share) override
     {
@@ -275,22 +291,22 @@ void BoardSimulation::notifyObjects(StepEvents& events)
     for (std::size_t i = 0; i < objects.size(); ++i)
     {
         const auto* behavior = objects[i]->behavior();
-        const auto& site = objects[i]->site();
-        if (!behavior || !site)
+        if (!behavior)
             continue;
         ObjectRun run(frame_, *mesh_, i, events);
-        auto& ticks = frame_.objects[i].siteTicks;
-        if (ballInZone(*site, frame_))
+        auto& state = frame_.objects[i];
+        const auto& site = objects[i]->site();
+        const bool inside = site && ballInArea(*site, frame_);
+        if (inside != state.ballInside)
         {
-            if (++ticks == 1)
-                behavior->onSiteEnter(run);
-            behavior->onSiteStay(run, ticks);
+            state.ballInside = inside;
+            if (inside)
+                behavior->onEnter(run);
+            else
+                behavior->onLeave(run);
         }
-        else if (ticks > 0)
-        {
-            ticks = 0;
-            behavior->onSiteLeave(run);
-        }
+        if (state.ticking)
+            behavior->onTick(run);
     }
 }
 } // namespace vt

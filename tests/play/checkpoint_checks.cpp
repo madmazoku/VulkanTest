@@ -22,8 +22,8 @@ void checkpointTimingChecks()
         {
             // Interrupt the first attempt at exactly 75% and land back on the same pad.
             const bool jump = !interrupted && held == 3 * captureDurationTicks / 4;
-            const glm::vec2 tilt = 1.8f * (pad.area.axis.a - glm::vec2(frame.ball.position)) -
-                                   .85f * glm::vec2(frame.ball.velocity);
+            const glm::vec2 tilt =
+                1.8f * (pad.axis.a - glm::vec2(frame.ball.position)) - .85f * glm::vec2(frame.ball.velocity);
             board.step({tilt, 25.f, {}, jump ? board.hopSpeed() : 0.f});
             const bool inside = pad.contains(glm::vec2(frame.ball.position));
             if (jump)
@@ -54,7 +54,7 @@ void checkpointPassingChecks()
     LevelDefinition level;
     level.layout.objects = {checkpointAltar(glm::vec2(0, 0))};
     // Start near the edge of the pad and leave it at once.
-    level.layout.spawn = {level.layout.objects[0]->site()->area.radius - .1f, 0};
+    level.layout.spawn = {level.layout.objects[0]->site()->radius - .1f, 0};
     BoardSimulation board(level);
     expect(board.frame().objects[0].occupied && board.frame().objects[0].hold == 0,
            "A starting ball occupies the pad before advancing a hold timer");

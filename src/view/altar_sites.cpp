@@ -41,7 +41,7 @@ AltarVisual checkpointVisual(const BoardObject& checkpoint, const ObjectState& s
                              const WorldFrame& world)
 {
     const auto& site = checkpoint.site();
-    const bool inZone = state.hold > 0 || (site && ballInZone(*site, world));
+    const bool inZone = state.hold > 0 || (site && world.floorContact && ballInArea(*site, world));
     auto visual = placed(checkpoint);
     visual.tint = active ? gpu::activeCheckpointColor : gpu::checkpointColor;
     visual.progress = active ? 1.f : state.hold;

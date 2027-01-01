@@ -7,19 +7,15 @@ void ballSiteChecks()
 {
     WorldFrame world;
     world.ball.position = {1, 0, .4f};
-    world.ball.velocity = {.5f, 0, 0};
+    const auto disc = [](glm::vec2 center, float radius) { return FloorArea::disc(center, radius); };
+    expect(ballInArea(disc({0, 0}, 1.5f), world), "An area holds a ball in the air above it");
     world.floorContact = FloorContact{};
-    expect(ballInZone(HoldZone::disc({0, 0}, 1.5f), world), "A zone holds a ball rolling inside it");
-    expect(!ballInZone(HoldZone::disc({0, 0}, 1), world), "The border of a zone is outside");
-    expect(!ballInZone(HoldZone::disc({1, 0}, 0), world), "An empty zone never holds the ball");
-    expect(!ballInZone(HoldZone::disc({0, 0}, 1.5f, .4f), world), "A zone can require a slow ball");
-    expect(ballInZone(HoldZone{{{{0, -1}, {1, 1}}, .5f}}, world), "A capsule hold zone follows its segment");
-    expect(!ballInZone(HoldZone{{{{0, -1}, {0, 1}}, .5f}}, world),
-           "Points beside a capsule hold zone stay outside");
+    expect(ballInArea(disc({0, 0}, 1.5f), world), "An area holds a ball rolling inside it");
+    expect(!ballInArea(disc({0, 0}, 1), world), "The border of an area is outside");
+    expect(!ballInArea(disc({1, 0}, 0), world), "An empty area never holds the ball");
+    expect(ballInArea({{{0, -1}, {1, 1}}, .5f}, world), "A strip follows its segment");
+    expect(!ballInArea({{{0, -1}, {0, 1}}, .5f}, world), "Points beside a strip stay outside");
     world.fall = Fall{};
-    expect(!ballInZone(HoldZone::disc({0, 0}, 1.5f), world), "A zone ignores a lost ball");
-    world.fall.reset();
-    world.floorContact.reset();
-    expect(!ballInZone(HoldZone::disc({0, 0}, 1.5f), world), "A zone ignores a ball in the air");
+    expect(!ballInArea(disc({0, 0}, 1.5f), world), "An area ignores a lost ball");
 }
 } // namespace vt::checks

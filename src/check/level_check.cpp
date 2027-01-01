@@ -419,7 +419,7 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         require(bool(level.objects[i]), name + " is missing");
         const auto& object = *level.objects[i];
         if (const auto& site = object.site())
-            require(validArea(site->area) && site->maxSpeed >= 0, name + " has an invalid site");
+            require(validArea(*site), name + " has an invalid site");
         validateSeat(object.seat(), terrain, name);
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");

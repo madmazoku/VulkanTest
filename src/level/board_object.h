@@ -7,7 +7,6 @@
 #include "level/outline.h"
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -22,23 +21,6 @@ struct ObjectPart
     BoardMaterial material;
 };
 
-// An area on the floor and the pace at which the ball counts as staying in it.
-struct HoldZone
-{
-    FloorArea area;
-    float maxSpeed = std::numeric_limits<float>::infinity();
-
-    static HoldZone disc(glm::vec2 center, float radius,
-                         float maxSpeed = std::numeric_limits<float>::infinity())
-    {
-        return {FloorArea::disc(center, radius), maxSpeed};
-    }
-    bool contains(glm::vec2 point) const
-    {
-        return area.contains(point);
-    }
-};
-
 // Everything an object is made of. Any part may be missing.
 struct ObjectDesign
 {
@@ -48,7 +30,7 @@ struct ObjectDesign
     std::optional<AltarArtwork> altar = {};
     // The ball resting here occupies the object. Defaults to the inside of the rim, or to the parts.
     std::optional<FloorArea> pad = {};
-    std::optional<HoldZone> site = {}; // Where the behaviour notices the ball.
+    std::optional<FloorArea> site = {}; // The behaviour hears when the ball comes here and when it leaves.
     std::shared_ptr<const ObjectBehavior> behavior = {};
     float roomRadius = 0; // The free circle the object asks for, in metres. Other objects stay out.
 };
@@ -90,7 +72,7 @@ class BoardObject
     {
         return design_.pad;
     }
-    const std::optional<HoldZone>& site() const
+    const std::optional<FloorArea>& site() const
     {
         return design_.site;
     }

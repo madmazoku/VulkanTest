@@ -113,15 +113,15 @@ std::shared_ptr<const BoardObject> goalAltar(glm::vec2 center, float radius, flo
     auto design = cupDepth > 0
                       ? altarDesign(altar, center, std::make_shared<Cup>(radius, cupDepth), Cup::rings)
                       : altarDesign(altar, center);
-    design.site = HoldZone::disc(center, radius * gpu::goalSettleRadius, goalSettleSpeed);
-    design.behavior = finishBehavior(goalSettleSeconds);
+    design.site = FloorArea::disc(center, radius * gpu::goalSettleRadius);
+    design.behavior = finishBehavior(goalSettleSeconds, goalSettleSpeed);
     return build(std::move(design));
 }
 
 std::shared_ptr<const BoardObject> checkpointAltar(glm::vec2 center, float radius)
 {
     auto design = altarDesign({AltarKind::Checkpoint, checkedAltarRadius(radius)}, center);
-    design.site = HoldZone::disc(center, radius * gpu::checkpointChannelRadius);
+    design.site = FloorArea::disc(center, radius * gpu::checkpointChannelRadius);
     design.behavior = checkpointBehavior(checkpointSeconds);
     return build(std::move(design));
 }

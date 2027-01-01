@@ -32,6 +32,14 @@ std::shared_ptr<const BoardObject> decoration()
 class RequestLog final : public RunControl
 {
   public:
+    bool ballOnFloor() const override
+    {
+        return onFloor;
+    }
+    float ballSpeed() const override
+    {
+        return speed;
+    }
     bool respawnHere() override
     {
         requests += 'r';
@@ -50,14 +58,23 @@ class RequestLog final : public RunControl
     {
         requests += 'f';
     }
+    void listenToTicks(bool listen) override
+    {
+        listens = listen;
+    }
+    unsigned& counter() override
+    {
+        return count;
+    }
     void showProgress(float share) override
     {
         progress = share;
     }
 
     std::string requests;
-    bool respawns = false;
-    float progress = 0;
+    bool respawns = false, onFloor = true, listens = false;
+    float speed = 0, progress = 0;
+    unsigned count = 0;
 };
 
 std::string onRunStart(const BoardObject& object)
@@ -67,24 +84,29 @@ std::string onRunStart(const BoardObject& object)
     return log.requests;
 }
 
+void passTicks(const ObjectBehavior& behavior, RequestLog& log, unsigned ticks)
+{
+    for (unsigned tick = 0; tick < ticks && log.listens; ++tick)
+        behavior.onTick(log);
+}
+
 // What the object has asked for after the ball has stayed for a second.
 std::string onStay(const BoardObject& object)
 {
     RequestLog log;
-    object.behavior()->onSiteEnter(log);
-    for (unsigned tick = 1; tick <= boardTicksPerSecond; ++tick)
-        object.behavior()->onSiteStay(log, tick);
+    object.behavior()->onEnter(log);
+    passTicks(*object.behavior(), log, boardTicksPerSecond);
     return log.requests;
 }
 
 void invalidObjectChecks()
 {
-    const auto site = [](HoldZone zone) { return build({.seat = {{2, 2}}, .site = zone}); };
+    const auto site = [](float radius)
+    { return build({.seat = {{2, 2}}, .site = FloorArea::disc({2, 2}, radius)}); };
     const auto part = [](float radius)
     { return build({.parts = {{FloorArea::disc({2, 2}, radius), BoardMaterial::Stone}}}); };
     for (const auto& invalid :
-         BoardObjects{nullptr, site(HoldZone::disc({2, 2}, -1)), site(HoldZone::disc({2, 2}, .3f, -1)),
-                      part(-1), part(std::nanf(""))})
+         BoardObjects{nullptr, site(-1), site(std::nanf("")), part(-1), part(std::nanf(""))})
     {
         LevelDefinition bad;
         bad.layout.objects = {invalid};
@@ -262,12 +284,12 @@ void altarContractChecks()
     const auto inMiddle = [](const BoardObject& altar)
     {
         const auto& site = altar.site();
-        return site && site->area.axis.a == altar.seat().center && site->area.axis.b == altar.seat().center &&
-               site->area.radius < altar.altar()->radius;
+        return site && site->axis.a == altar.seat().center && site->axis.b == altar.seat().center &&
+               site->radius < altar.altar()->radius;
     };
     expect(!start.site() && start.behavior()->startsRun(),
            "The ball starts on the start and does not activate it");
-    expect(inMiddle(goal) && goal.site()->maxSpeed < 1 && !goal.behavior()->startsRun(),
+    expect(inMiddle(goal) && !goal.behavior()->startsRun(),
            "The goal wants the ball to settle in its middle");
     expect(!checkpoint.seat().shape && inMiddle(checkpoint),
            "A checkpoint is a flat slab captured inside its channel");
@@ -301,30 +323,42 @@ void captureChecks()
 {
     const auto behavior = checkpointBehavior(3.f / boardTicksPerSecond);
     RequestLog run;
-    behavior->onSiteStay(run, 1);
-    behavior->onSiteStay(run, 2);
+    behavior->onEnter(run);
+    passTicks(*behavior, run, 2);
     expect(near(run.progress, 2.f / 3.f) && run.requests.empty(), "A capture shows its progress");
-    behavior->onSiteLeave(run);
-    expect(run.progress == 0, "Leaving the site drops the progress");
-    for (unsigned tick = 1; tick <= 5; ++tick)
-        behavior->onSiteStay(run, tick);
+    behavior->onLeave(run);
+    expect(run.progress == 0 && !run.listens, "Leaving the site drops the progress and the object sleeps");
+    behavior->onEnter(run);
+    passTicks(*behavior, run, 2);
+    run.onFloor = false;
+    passTicks(*behavior, run, 1);
+    expect(run.progress == 0, "A ball in the air captures nothing");
+    run.onFloor = true;
+    passTicks(*behavior, run, 2);
+    expect(run.requests.empty(), "A break starts the time anew");
+    passTicks(*behavior, run, 5);
     expect(run.requests == "rc" && run.progress == 0,
            "A capture happens once and the active checkpoint is not charged");
     run.respawns = false;
-    behavior->onSiteStay(run, 1);
+    passTicks(*behavior, run, 1);
     expect(near(run.progress, 1.f / 3.f), "A checkpoint that is no longer active can be captured again");
 
-    const auto finish = finishBehavior(1.f / boardTicksPerSecond);
+    const auto finish = finishBehavior(1.f / boardTicksPerSecond, .2f);
     RequestLog end;
-    finish->onSiteStay(end, 1);
+    end.speed = .3f;
+    finish->onEnter(end);
+    passTicks(*finish, end, 5);
+    expect(end.requests.empty() && end.progress == 0, "A fast ball does not finish the run");
+    end.speed = .1f;
+    passTicks(*finish, end, 5);
     expect(end.requests == "f" && end.progress == 1,
-           "A capture of one step fires at once and stays complete");
+           "A ball that slows down on the site finishes the run once and the capture stays complete");
     for (const float seconds : {0.f, -1.f, std::nanf("")})
     {
         bool rejected = false;
         try
         {
-            finishBehavior(seconds);
+            finishBehavior(seconds, 1);
         }
         catch (const BoardError&)
         {

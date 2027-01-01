@@ -28,9 +28,11 @@ struct Fall
 // What happened to one object of the board during the run.
 struct ObjectState
 {
-    bool occupied = false;  // The ball rolls on the pad.
-    bool visited = false;   // Captured at least once.
-    unsigned siteTicks = 0; // How long the ball has stayed on the site of the object without a break.
+    bool occupied = false;   // The ball rolls on the pad.
+    bool visited = false;    // Captured at least once.
+    bool ballInside = false; // The ball is on the site, rolling or in the air.
+    bool ticking = false;    // The behaviour listens to every step.
+    unsigned counter = 0;    // Belongs to the behaviour.
     float hold = 0; // What its behaviour shows, from 0 to 1: the share of the time that a capture takes.
 };
 

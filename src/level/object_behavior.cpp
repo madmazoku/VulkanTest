@@ -1,7 +1,6 @@
 #include "level/object_behavior.h"
 #include "level/board_error.h"
 #include "level/level_definition.h"
-#include <algorithm>
 #include <cmath>
 
 namespace vt
@@ -28,7 +27,7 @@ class Checkpoint final : public CaptureBehavior
     using CaptureBehavior::CaptureBehavior;
 
   protected:
-    bool armed(const RunControl& run) const override
+    bool canCapture(const RunControl& run) const override
     {
         return !run.respawnsHere();
     }
@@ -42,13 +41,24 @@ class Checkpoint final : public CaptureBehavior
 class Finish final : public CaptureBehavior
 {
   public:
-    using CaptureBehavior::CaptureBehavior;
+    Finish(float seconds, float maxSpeed) : CaptureBehavior(seconds), maxSpeed_(maxSpeed)
+    {
+        if (!(maxSpeed >= 0))
+            throw BoardError("The speed limit of a finish cannot be negative");
+    }
 
   protected:
+    bool canCapture(const RunControl& run) const override
+    {
+        return run.ballSpeed() <= maxSpeed_;
+    }
     void onCaptured(RunControl& run) const override
     {
         run.finish();
     }
+
+  private:
+    float maxSpeed_;
 };
 
 unsigned captureTicks(float seconds)
@@ -62,16 +72,28 @@ unsigned captureTicks(float seconds)
 
 CaptureBehavior::CaptureBehavior(float seconds) : ticks_(captureTicks(seconds)) {}
 
-void CaptureBehavior::onSiteStay(RunControl& run, unsigned ticks) const
+void CaptureBehavior::onEnter(RunControl& run) const
 {
-    if (ticks == ticks_ && armed(run))
-        onCaptured(run);
-    run.showProgress(armed(run) ? std::min(1.f, float(ticks) / float(ticks_)) : 0.f);
+    run.listenToTicks(true);
 }
 
-void CaptureBehavior::onSiteLeave(RunControl& run) const
+void CaptureBehavior::onLeave(RunControl& run) const
 {
+    run.listenToTicks(false);
+    run.counter() = 0;
     run.showProgress(0);
+}
+
+void CaptureBehavior::onTick(RunControl& run) const
+{
+    const auto ready = [&] { return run.ballOnFloor() && canCapture(run); };
+    auto& held = run.counter();
+    if (ready() && held < ticks_ && ++held == ticks_)
+        onCaptured(run);
+    // The capture itself may have changed the answer.
+    if (!ready())
+        held = 0;
+    run.showProgress(float(held) / float(ticks_));
 }
 
 std::shared_ptr<const ObjectBehavior> startBehavior()
@@ -84,8 +106,8 @@ std::shared_ptr<const ObjectBehavior> checkpointBehavior(float seconds)
     return std::make_shared<const Checkpoint>(seconds);
 }
 
-std::shared_ptr<const ObjectBehavior> finishBehavior(float seconds)
+std::shared_ptr<const ObjectBehavior> finishBehavior(float seconds, float maxSpeed)
 {
-    return std::make_shared<const Finish>(seconds);
+    return std::make_shared<const Finish>(seconds, maxSpeed);
 }
 } // namespace vt

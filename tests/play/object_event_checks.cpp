@@ -23,9 +23,13 @@ class WinOnStay final : public ObjectBehavior
 {
   public:
     static constexpr unsigned wait = 5;
-    void onSiteStay(RunControl& run, unsigned ticks) const override
+    void onEnter(RunControl& run) const override
     {
-        if (ticks == wait)
+        run.listenToTicks(true);
+    }
+    void onTick(RunControl& run) const override
+    {
+        if (++run.counter() == wait)
             run.finish();
     }
 };
@@ -39,32 +43,28 @@ class RespawnAnywhere final : public ObjectBehavior
     }
 };
 
-// Writes down the events: e(nter), s(tay) and l(eave).
+// Writes down the events: e(nter), t(ick) and l(eave). Listens to the ticks while the ball is there.
 class EventLog final : public ObjectBehavior
 {
   public:
     explicit EventLog(std::string& events) : events_(&events) {}
-    void onSiteEnter(RunControl&) const override
+    void onEnter(RunControl& run) const override
     {
         *events_ += 'e';
+        run.listenToTicks(true);
     }
-    void onSiteStay(RunControl&, unsigned ticks) const override
+    void onTick(RunControl&) const override
     {
-        *events_ += 's';
-        counted_ = ticks;
+        *events_ += 't';
     }
-    void onSiteLeave(RunControl&) const override
+    void onLeave(RunControl& run) const override
     {
         *events_ += 'l';
-    }
-    unsigned counted() const
-    {
-        return counted_;
+        run.listenToTicks(false);
     }
 
   private:
     std::string* events_;
-    mutable unsigned counted_ = 0;
 };
 
 // A flat plate that notices the ball anywhere on it.
@@ -72,7 +72,7 @@ std::shared_ptr<const BoardObject> plate(glm::vec2 center, std::shared_ptr<const
 {
     constexpr float radius = .6f;
     return std::make_shared<const BoardObject>(ObjectDesign{.seat = roundSeat(center, radius),
-                                                            .site = HoldZone::disc(center, radius),
+                                                            .site = FloorArea::disc(center, radius),
                                                             .behavior = std::move(behavior)});
 }
 } // namespace
@@ -137,11 +137,22 @@ void siteEventChecks()
     expect(events.empty(), "Nothing happens while the ball is elsewhere");
     for (int i = 0; i < 600 && !events.ends_with('l'); ++i)
         board.step({{1, 0}, 16});
-    const auto stays = std::ranges::count(events, 's');
-    expect(stays > 1 && events == 'e' + std::string(std::size_t(stays), 's') + 'l' &&
-               log->counted() == unsigned(stays),
-           "The ball enters once, stays for every step and leaves once");
-    expectEqual(board.frame().objects[0].siteTicks, 0u, "The count starts again after the ball has left");
+    const auto ticks = std::ranges::count(events, 't');
+    expect(ticks > 1 && events == 'e' + std::string(std::size_t(ticks), 't') + 'l',
+           "The ball enters once, every step is heard from then on, and it leaves once");
+    steps(board, 20);
+    expect(events.ends_with('l'), "An object that no longer listens sleeps");
+
+    // A site may lie anywhere, even where the ball is lost.
+    events.clear();
+    level.layout.areas.push_back(circularPit({3, 0}, 1.2f));
+    level.layout.objects = {std::make_shared<const BoardObject>(
+        ObjectDesign{.seat = {{-3, 3}}, .site = FloorArea::disc({3, 0}, 3), .behavior = log})};
+    board.reset(level);
+    for (int i = 0; i < 1200 && !board.frame().fall; ++i)
+        board.step({{1, 0}, 16});
+    expect(board.frame().fall && events.starts_with('e') && events.ends_with("tl"),
+           "A lost ball leaves the site at once");
 }
 
 void runCopyChecks()

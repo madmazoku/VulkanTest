@@ -1,10 +1,10 @@
 #pragma once
 
-#include "level/board_object.h"
+#include "level/outline.h"
 #include "play/world_frame.h"
 
 namespace vt
 {
-// The ball must touch the floor: flying or falling over the zone does not count.
-bool ballInZone(const HoldZone& zone, const WorldFrame& world);
+// Rolling or in the air, but not lost.
+bool ballInArea(const FloorArea& area, const WorldFrame& world);
 } // namespace vt

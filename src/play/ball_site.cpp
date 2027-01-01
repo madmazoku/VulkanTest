@@ -1,11 +1,9 @@
 #include "play/ball_site.h"
-#include <glm/geometric.hpp>
 
 namespace vt
 {
-bool ballInZone(const HoldZone& zone, const WorldFrame& world)
+bool ballInArea(const FloorArea& area, const WorldFrame& world)
 {
-    return world.floorContact && !world.fall && zone.contains(glm::vec2(world.ball.position)) &&
-           glm::length(world.ball.velocity) <= zone.maxSpeed;
+    return !world.fall && area.contains(glm::vec2(world.ball.position));
 }
 } // namespace vt
