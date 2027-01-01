@@ -11,11 +11,8 @@
 
 namespace vt::checks
 {
-namespace
+void checkFloorEdges(const BoardMesh& stitchedMesh)
 {
-void checkFloorEdges(const LevelDefinition& stitched)
-{
-    const BoardMesh stitchedMesh(stitched);
     using FloorEdge = std::pair<std::uint32_t, std::uint32_t>;
     std::map<FloorEdge, int> floorUses;
     std::set<FloorEdge> shaftEdges;
@@ -34,13 +31,12 @@ void checkFloorEdges(const LevelDefinition& stitched)
     for (const auto& [edge, uses] : floorUses)
     {
         const auto a = stitchedMesh.vertices()[edge.first], b = stitchedMesh.vertices()[edge.second];
-        const bool outer = (a.x == b.x && std::abs(a.x) == stitched.layout.halfSize.x) ||
-                           (a.y == b.y && std::abs(a.y) == stitched.layout.halfSize.y);
+        const bool outer = (a.x == b.x && std::abs(a.x) == stitchedMesh.halfSize().x) ||
+                           (a.y == b.y && std::abs(a.y) == stitchedMesh.halfSize().y);
         watertight &= uses == (outer || shaftEdges.contains(edge) ? 1 : 2);
     }
     expect(watertight, "Local floor cuts meet the original grid and the pit rim without T-junctions");
 }
-} // namespace
 
 void meshChecks()
 {
@@ -149,16 +145,16 @@ void floorPatchChecks()
     stitched.physics.terrain = {.4f, 3.2f};
     stitched.layout.areas = {circularPit({-2, -1.1f}, .85f), circularPit({-.6f, .12f}, .83f),
                              circularPit({2.1f, 2}, .76f)};
-    checkFloorEdges(stitched);
+    checkFloorEdges(BoardMesh(stitched));
     // A lip vertex lies on the diagonal of a flat cell. A second opening
     // passes just beside a corner, crossing the diagonal and both grid lines.
     stitched.physics.terrain = {};
     stitched.layout.areas = {circularPit({.1f, -.4f}, .5f),
                              circularPit({-1.7207413f, -1.6956482f}, .870012f)};
-    checkFloorEdges(stitched);
+    checkFloorEdges(BoardMesh(stitched));
     stitched.physics.terrain = {TerrainSettings::maxRelief, TerrainSettings::minScale};
     stitched.layout.areas = {circularPit({-.3f, .1f}, .5f)};
-    checkFloorEdges(stitched);
-    checkFloorEdges(makeBentPitLevel());
+    checkFloorEdges(BoardMesh(stitched));
+    checkFloorEdges(BoardMesh(makeBentPitLevel()));
 }
 } // namespace vt::checks

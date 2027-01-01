@@ -150,8 +150,8 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
                    "Altar arrows must stay clear of pit rims");
         for (const auto& other : layout.layout.objects)
             expect(object == other || glm::distance(site.center, other->seat().center) >=
-                                          site.socketRadius() + other->seat().socketRadius(),
-                   "The sockets of two altars must not overlap");
+                                          object->outerRadius() + other->outerRadius(),
+                   "The room of two altars must not overlap");
     }
     if (const auto* goal = firstOf<GoalAltar>(layout.layout.objects))
         expect(glm::distance(startPlace(layout.layout).center, goal->seat().center) >= 3.5f,

@@ -1,20 +1,25 @@
 #pragma once
 
-#include <glm/vec2.hpp>
+#include "level/outline.h"
+#include <array>
+#include <cstdint>
+#include <glm/mat2x2.hpp>
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace vt
 {
 // Quintic Hermite weight. Its slope and curvature vanish at both joins.
 float smootherStep(float t);
 
-// How a surface meets its rim. Derivatives point outward from the centre, in metres.
+// How a surface meets its rim. The rim need not be level: all three may change along it.
 struct SeatEdge
 {
     float height = 0;
-    float slope = 0;
-    float curvature = 0;
+    glm::vec2 slope{0};     // First derivatives along X and Y.
+    glm::mat2 curvature{0}; // Second derivatives.
+    bool operator==(const SeatEdge&) const = default;
 };
 
 // The lowest and the highest point of a shape, measured from its reference plane.
@@ -31,33 +36,42 @@ class SeatShape
     virtual ~SeatShape() = default;
     // Inside the rim.
     virtual float height(glm::vec2 offset) const = 0;
-    // On the rim in this unit direction. The apron continues the surface without a crease,
+    // At this point of the rim. The ground continues the surface without a crease,
     // so highlights cross the joint unbroken.
-    virtual SeatEdge edge(glm::vec2 direction) const = 0;
+    virtual SeatEdge edge(glm::vec2 offset) const = 0;
     virtual HeightRange heights() const = 0;
-    // Where the mesh needs rings of vertices to follow the shape, in seat radii, ascending.
-    virtual std::span<const float> rings() const = 0;
 };
 
-// How an object standing on the floor is built into the terrain. The ground under it is levelled to
-// a tilted plane, the floor is cut out and an apron joins the object to its surroundings.
+// The triangles of a slab. They number the corners of the rim first and then these points inside it.
+struct SeatMesh
+{
+    std::vector<glm::vec2> points;
+    std::vector<std::array<std::uint32_t, 3>> triangles; // Counterclockwise.
+};
+
+// How an object standing on the floor is built into the terrain. The floor is cut out along the rim, the
+// object fills the cut and the ground around it comes up or down to the rim.
 // The builder knows nothing else about the object.
 struct FloorSeat
 {
-    glm::vec2 center{0};
-    float radius = 0; // A zero radius disables the seat.
-    // The numbers below are in seat radii.
-    float rim = 1;                          // Outer edge of the inner mesh, where the apron starts.
+    glm::vec2 center{0}; // Where the ball respawns, and the origin of the shape.
+    Outline rim;         // Of any form. An empty one leaves the floor alone.
+    SeatMesh mesh;       // Needed to follow a shape. An empty one is filled from corner to corner.
     std::shared_ptr<const SeatShape> shape; // Empty for a level platform.
 
-    // The apron starts at the edge of the inner mesh.
-    static constexpr float apronWidth = .42f;
-    // Radius of the cut in the floor, in metres.
-    float socketRadius() const
+    // How far from the rim the ground changes, in metres.
+    static constexpr float reach = 1.2f;
+    bool cutsFloor() const
     {
-        return (rim + apronWidth) * radius;
+        return !rim.outline.empty();
     }
-    // Offset defined by the object alone. The apron brings it to zero with its slope and curvature.
+    // Whether the ground has to follow the shape outside the rim.
+    bool bendsGround() const;
+    // Offset defined by the object alone. Outside the rim it continues the surface and fades.
     float shapeHeight(glm::vec2 position) const;
 };
+
+// A disc. The mesh gets a circle of points at each of these radii, which ascend and stay below the outer one.
+FloorSeat roundSeat(glm::vec2 center, float radius, std::shared_ptr<const SeatShape> shape = {},
+                    std::span<const float> rings = {});
 } // namespace vt

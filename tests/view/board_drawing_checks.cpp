@@ -71,11 +71,10 @@ void boardVisualChecks()
         if (batch.nearAltar)
             continue;
         for (std::uint32_t i = 0; i < batch.range.count; ++i)
-            for (const auto index : indicesOf<Altar>(level.layout.objects))
+            for (const auto* altar : objectsOf<Altar>(level.layout.objects))
             {
-                const auto& seat = level.layout.objects[index]->seat();
                 const glm::vec2 point(painted.vertices[batch.range.first + i].position);
-                apart &= glm::distance(point, seat.center) > .5f * gpu::altarSpan * seat.radius;
+                apart &= glm::distance(point, altar->seat().center) > .5f * gpu::altarSpan * altar->radius();
             }
     }
     expect(apart && split[0] && split[1], "Triangles drawn without the altars stay outside their pictures");

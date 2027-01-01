@@ -465,7 +465,7 @@ std::vector<int> longestRoute(const Links& links)
     return route;
 }
 
-// Keep the whole socket inside the frame. A site near the boundary can still
+// Keep the whole slab inside the frame. A site near the boundary can still
 // host an altar if its centre moves slightly towards the interior of the room.
 template <typename AltarType> auto altarInsideFrame(glm::vec2 site, glm::vec2 halfSize)
 {

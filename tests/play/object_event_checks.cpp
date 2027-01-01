@@ -18,23 +18,14 @@ bool loseBall(BoardSimulation& board)
 class WinningPlate : public BoardObject
 {
   public:
-    explicit WinningPlate(glm::vec2 center) : BoardObject(plateSeat(center), .6f) {}
+    explicit WinningPlate(glm::vec2 center) : BoardObject(roundSeat(center, .6f)) {}
     std::optional<HoldRule> holdRule() const override
     {
-        return HoldRule{HoldZone::disc(seat().center, seat().radius), 5};
+        return HoldRule{HoldZone::disc(seat().center, .6f), 5};
     }
     void onHold(RunControl& run) const override
     {
         run.finish();
-    }
-
-  private:
-    static FloorSeat plateSeat(glm::vec2 center)
-    {
-        FloorSeat seat;
-        seat.center = center;
-        seat.radius = .6f;
-        return seat;
     }
 };
 } // namespace
@@ -69,7 +60,7 @@ void customObjectChecks()
     class RemoteRespawn final : public BoardObject
     {
       public:
-        RemoteRespawn() : BoardObject(FloorSeat{{100, 100}, 0, 1, {}}) {}
+        RemoteRespawn() : BoardObject(FloorSeat{{100, 100}, {}, {}, {}}) {}
         void onRunStart(RunControl& run) const override
         {
             run.respawnHere();

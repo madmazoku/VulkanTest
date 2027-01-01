@@ -1,12 +1,9 @@
 #include "board/floor_mesh.h"
 #include "board/floor_grid.h"
 #include "board/terrain_relief.h"
-#include "level/contour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
-#include <glm/geometric.hpp>
-#include <glm/gtc/constants.hpp>
 #include <glm/vector_relational.hpp>
 #include <utility>
 
@@ -20,12 +17,18 @@ void sortUnique(std::vector<float>& points)
     points.erase(std::unique(points.begin(), points.end()), points.end());
 }
 
-// A flat floor without cuts needs no inner lines.
-std::vector<float> floorAxis(const LevelLayout& level, const TerrainSettings& terrain, bool cuts, int axis)
+enum class FloorLines
+{
+    Edges, // Enough for a flat floor without cuts.
+    Coarse,
+    Terrain
+};
+
+std::vector<float> floorAxis(const LevelLayout& level, FloorLines detail, int axis)
 {
     const float half = level.halfSize[axis];
     std::vector<float> lines{-half, half};
-    if (terrain.relief > 0)
+    if (detail == FloorLines::Terrain)
     {
         for (int i = int(std::floor(-half / terrainSpacing)) + 1; i * terrainSpacing < half; ++i)
             lines.push_back(i * terrainSpacing);
@@ -35,7 +38,7 @@ std::vector<float> floorAxis(const LevelLayout& level, const TerrainSettings& te
     for (int i = 1; i * terrainSpacing < 2 * half; ++i)
     {
         const float p = -half + i * terrainSpacing;
-        if (cuts && i % 5 == 0)
+        if (detail == FloorLines::Coarse && i % 5 == 0)
             lines.push_back(p);
     }
     sortUnique(lines);
@@ -48,7 +51,7 @@ std::vector<PlacedSeat> placeSeats(const BoardObjects& objects)
 {
     std::vector<PlacedSeat> seats;
     for (std::uint32_t i = 0; i < objects.size(); ++i)
-        if (const auto& seat = objects[i]->seat(); seat.radius > 0)
+        if (const auto& seat = objects[i]->seat(); seat.cutsFloor())
             seats.push_back({seat, i});
     return seats;
 }
@@ -56,8 +59,11 @@ std::vector<PlacedSeat> placeSeats(const BoardObjects& objects)
 void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettings& terrain,
                 std::span<FilledArea> fills, std::span<const PlacedSeat> seats)
 {
-    const bool cut = !fills.empty() || !seats.empty();
-    auto xs = floorAxis(level, terrain, cut, 0), ys = floorAxis(level, terrain, cut, 1);
+    const auto detail = terrain.relief > 0 || std::ranges::any_of(seats, &PlacedSeat::bendsGround)
+                            ? FloorLines::Terrain
+                        : !fills.empty() || !seats.empty() ? FloorLines::Coarse
+                                                           : FloorLines::Edges;
+    auto xs = floorAxis(level, detail, 0), ys = floorAxis(level, detail, 1);
     // A cut needs at least one crossing to avoid a polygon with an interior
     // hole. This is only needed for small custom openings on a coarse flat floor.
     const auto split = [&](glm::vec2 low, glm::vec2 high)
@@ -74,7 +80,7 @@ void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettin
     for (const auto& fill : fills)
         split(fill.outline.low, fill.outline.high);
     for (const auto& seat : seats)
-        split(seat.center - seat.socketRadius(), seat.center + seat.socketRadius());
+        split(seat.rim.low, seat.rim.high);
     mesh.indices.reserve(xs.size() * ys.size() + fills.size() * 200);
     FloorGrid grid(std::move(xs), std::move(ys));
     std::vector<FloorCut> cuts;
@@ -83,10 +89,7 @@ void buildFloor(MeshBuilder& mesh, const LevelLayout& level, const TerrainSettin
     for (const auto& seat : seats)
     {
         mesh.owner = {BoardPart::Object, seat.object};
-        const float radius = seat.socketRadius();
-        const auto directions = circleDirections(
-            4 * std::max(6, int(std::ceil(glm::half_pi<float>() * radius / terrainSpacing))));
-        buildSeat(mesh, seat, directions, grid.cut(circleContour(seat.center, radius, directions)));
+        buildSeat(mesh, seat, grid.cut(seat.rim.outline));
     }
     mesh.owner = {};
     grid.fill(mesh);

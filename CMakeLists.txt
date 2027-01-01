@@ -81,6 +81,7 @@ add_module(vulkantest_level SOURCES
     src/level/contour.cpp
     src/level/floor_seat.cpp
     src/level/geometry2d.cpp
+    src/level/outline.cpp
     src/level/pit.cpp
     src/level/shaft_fill.cpp)
 add_module(vulkantest_check SOURCES

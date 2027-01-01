@@ -18,6 +18,7 @@ void levelTerrainChecks()
     const auto flat = board.mesh();
     const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
     const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
+    const float goalRadius = firstOf<GoalAltar>(level.layout.objects)->radius();
     const auto top = [](const FloorSeat& seat) { return seat.shapeHeight(seat.center); };
     expect(top(start) > 0 && std::abs(flat->floorHeight(start.center) - top(start)) < .001f &&
                top(goal) < 0 && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
@@ -28,7 +29,7 @@ void levelTerrainChecks()
     expectEqual(flat->floorMaterialAt({goal.center, 0}), BoardMaterial::Cup,
                 "The goal bottom has a braking material independent of background roughness");
     const auto beside = [&](float share)
-    { return glm::vec3(goal.center + glm::vec2(share * goal.radius, 0), 0); };
+    { return glm::vec3(goal.center + glm::vec2(share * goalRadius, 0), 0); };
     expect(flat->floorMaterialAt(beside(.79f)) == BoardMaterial::Cup &&
                flat->floorMaterialAt(beside(.81f)) == BoardMaterial::Stone,
            "The braking material covers the inner eighty percent of the cup radius");
@@ -49,8 +50,8 @@ void reliefChecks()
                   });
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
-    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
+    const auto& start = *firstOf<StartAltar>(level.layout.objects);
+    const auto& goal = *firstOf<GoalAltar>(level.layout.objects);
 
     auto settings = level.physics;
     settings.terrain = {.4f, 3.2f};
@@ -74,8 +75,8 @@ void reliefChecks()
         {
             const auto v = strong->vertices()[index];
             if (triangle.surface == BoardSurface::Floor &&
-                glm::distance(glm::vec2(v), start.center) > start.radius &&
-                glm::distance(glm::vec2(v), goal.center) > goal.radius)
+                glm::distance(glm::vec2(v), start.seat().center) > start.radius() &&
+                glm::distance(glm::vec2(v), goal.seat().center) > goal.radius())
             {
                 // Outside the authored hill and cup, all heights scale with the terrain.
                 low = std::min(low, v.z);
@@ -105,9 +106,9 @@ void reliefChecks()
     for (const auto* checkpoint : objectsOf<CheckpointAltar>(level.layout.objects))
         for (float delta : {-.75f, 0.f, .75f})
         {
-            const auto& pad = checkpoint->seat();
-            safe &= std::abs(strong->floorHeight(pad.center + glm::vec2(delta * pad.radius, 0)) -
-                             strong->floorHeight(pad.center)) < .002f;
+            const auto center = checkpoint->seat().center;
+            safe &= std::abs(strong->floorHeight(center + glm::vec2(delta * checkpoint->radius(), 0)) -
+                             strong->floorHeight(center)) < .002f;
         }
     expect(safe, "Checkpoint respawn pads stay level at full relief");
     settings.terrain.scale = TerrainSettings::maxScale;

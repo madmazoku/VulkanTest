@@ -1,11 +1,16 @@
 #include "check/level_check.h"
 #include "level/altar.h"
 #include "level/board_error.h"
+#include "level/contour.h"
 #include "level_checks.h"
+#include <array>
+#include <cmath>
+#include <cstdint>
 #include <glm/geometric.hpp>
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vt::checks
@@ -21,7 +26,7 @@ class Decoration : public BoardObject
 class InvalidHold : public BoardObject
 {
   public:
-    InvalidHold() : BoardObject(FloorSeat{{2, 2}, 0, 1, {}}, 1) {}
+    InvalidHold() : BoardObject(FloorSeat{{2, 2}, {}, {}, {}}, 1) {}
     std::optional<HoldRule> holdRule() const override
     {
         return HoldRule{HoldZone::disc(seat().center, .3f), 0};
@@ -98,7 +103,7 @@ void footprintChecks()
     }
     expect(overlapRejected, "A pit cannot intersect a checkpoint arrow");
     arrow.layout.areas = {circularPit({2.1f, 2.1f}, .60f)};
-    checkLevel(arrow); // The complete circular socket, including its apron, clears the pit.
+    checkLevel(arrow);
 
     expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
            "An object needs neither a trigger nor a material");
@@ -106,11 +111,7 @@ void footprintChecks()
     class StripObject final : public BoardObject
     {
       public:
-        StripObject()
-            : BoardObject(FloorSeat{{0, 0}, 0, 1, {}}, .2f,
-                          {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}})
-        {
-        }
+        StripObject() : BoardObject({}, .2f, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
     };
     const StripObject strip;
     expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
@@ -135,6 +136,69 @@ void footprintChecks()
     expect(stripRejected, "A seatless floor part cannot overlap a pit");
     stripLevel.layout.areas = {circularPit({0, 1.5f}, .7f)};
     checkLevel(stripLevel);
+}
+
+// A slab given by its rim alone, or with triangles of its own.
+class Slab final : public BoardObject
+{
+  public:
+    explicit Slab(std::vector<glm::vec2> rim, SeatMesh mesh = {}) : BoardObject(seatOf(std::move(rim), mesh))
+    {
+    }
+
+  private:
+    static FloorSeat seatOf(std::vector<glm::vec2> rim, const SeatMesh& mesh)
+    {
+        FloorSeat seat;
+        seat.rim = makeOutline(std::move(rim));
+        seat.mesh = mesh;
+        return seat;
+    }
+};
+
+bool accepted(const BoardObjects& objects, std::vector<BoardArea> areas = {})
+{
+    LevelDefinition level;
+    level.layout.halfSize = {6, 6};
+    level.layout.spawn = {-5, -5};
+    level.layout.objects = objects;
+    level.layout.areas = std::move(areas);
+    try
+    {
+        checkLevel(level);
+        return true;
+    }
+    catch (const BoardError&)
+    {
+        return false;
+    }
+}
+
+void slabShapeChecks()
+{
+    // The bay in the middle is wide enough for another object.
+    const std::vector<glm::vec2> bay{{-3, -2},   {3, -2},     {3, 2},     {1.5f, 2},
+                                     {1.5f, -1}, {-1.5f, -1}, {-1.5f, 2}, {-3, 2}};
+    const auto slab = std::make_shared<Slab>(bay);
+    const auto small = [](glm::vec2 p)
+    { return std::make_shared<Slab>(std::vector{p, p + glm::vec2(1, 0), p + glm::vec2(1, 1)}); };
+    expect(slab->occupies({2, 0}) && !slab->occupies({0, 1}) && !slab->materialAt({2, 0}),
+           "A slab of any shape is occupied inside its rim and shows the ground by default");
+    expectNear({{slab->outerRadius(), std::sqrt(13.f), 1e-5f}}, "The farthest corner sets the outer radius");
+    expect(accepted({slab}) && accepted({slab, small({-.5f, 0})}) && !accepted({slab, small({1, 0})}) &&
+               !accepted({slab, small({1.8f, 0})}) && !accepted({slab, small({5.5f, 0})}),
+           "Objects may stand in the bay of another one, but not on it and not in the frame");
+    expect(accepted({slab}, {circularPit({0, .8f}, .8f)}) && !accepted({slab}, {circularPit({0, .8f}, 1.6f)}),
+           "A pit may lie in the bay of a slab, but not reach under it");
+
+    const std::vector<glm::vec2> square{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    const auto meshed = [&](std::vector<std::array<std::uint32_t, 3>> triangles)
+    { return accepted({std::make_shared<Slab>(square, SeatMesh{{glm::vec2(.5f)}, std::move(triangles)})}); };
+    expect(meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}}) && meshed({{0, 1, 2}, {0, 2, 3}}),
+           "The triangles of a slab may use points inside its rim");
+    expect(!meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}}) && !meshed({{0, 1, 5}}) &&
+               !meshed({{1, 0, 2}, {0, 2, 3}}),
+           "Triangles that leave a hole, name no point or face down are rejected");
 }
 
 void altarContractChecks()
@@ -167,31 +231,29 @@ void altarContractChecks()
     const GoalAltar goal(glm::vec2(1, 0));
     const auto finish = goal.holdRule();
     expect(finish && finish->zone.area.axis.a == goal.seat().center &&
-               finish->zone.area.axis.b == goal.seat().center &&
-               finish->zone.area.radius < goal.seat().radius && finish->zone.maxSpeed < 1 &&
-               finish->ticks > 1,
+               finish->zone.area.axis.b == goal.seat().center && finish->zone.area.radius < goal.radius() &&
+               finish->zone.maxSpeed < 1 && finish->ticks > 1,
            "The goal wants the ball to settle in its middle");
 
     const CheckpointAltar checkpoint(glm::vec2(1, 2));
     const auto capture = checkpoint.holdRule();
     expect(!checkpoint.seat().shape && capture && capture->zone.area.axis.a == checkpoint.seat().center &&
                capture->zone.area.axis.b == checkpoint.seat().center &&
-               capture->zone.area.radius < checkpoint.seat().radius,
+               capture->zone.area.radius < checkpoint.radius(),
            "A checkpoint is a flat slab captured inside its channel");
 
     const auto& slab = checkpoint.seat();
     const auto along = [&](glm::vec2 direction, float distance)
-    { return checkpoint.materialAt(slab.center + direction * (distance * slab.radius)); };
+    { return checkpoint.materialAt(slab.center + direction * (distance * checkpoint.radius())); };
     expect(checkpoint.materialAt(slab.center) == BoardMaterial::Stone &&
                along({1, 0}, 1.5f) == BoardMaterial::Stone && along({0, -1}, 1.5f) == BoardMaterial::Stone,
            "The slab and the arrows of an altar are stone");
     expect(!along(glm::normalize(glm::vec2(1, 1)), 1.5f) && !along({1, 0}, 1.9f),
            "The ground shows between the arrows and beyond them");
-    expect(!start.materialAt(start.seat().center + glm::vec2(1.158f * start.seat().radius, 0)),
+    expect(!start.materialAt(start.seat().center + glm::vec2(1.158f * start.radius(), 0)),
            "The baked gap between the start slab and arrow has no stone contact material");
-    expect(goal.materialAt(goal.seat().center + glm::vec2(.79f * goal.seat().radius, 0)) ==
-                   BoardMaterial::Cup &&
-               goal.materialAt(goal.seat().center + glm::vec2(.81f * goal.seat().radius, 0)) ==
+    expect(goal.materialAt(goal.seat().center + glm::vec2(.79f * goal.radius(), 0)) == BoardMaterial::Cup &&
+               goal.materialAt(goal.seat().center + glm::vec2(.81f * goal.radius(), 0)) ==
                    BoardMaterial::Stone,
            "The braking mosaic reaches the centre of the jewelled channel");
     expect(goal.cup() && goal.materialAt(goal.seat().center) == BoardMaterial::Cup &&
@@ -233,6 +295,7 @@ void boardObjectChecks()
 {
     invalidObjectChecks();
     footprintChecks();
+    slabShapeChecks();
     altarContractChecks();
     objectLookupChecks();
 }

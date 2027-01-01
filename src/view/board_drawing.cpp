@@ -13,7 +13,7 @@ namespace vt
 namespace
 {
 // Whether altarAt() of the shaders may find an altar from this triangle.
-bool nearAltar(const BoardMesh& mesh, std::span<const FloorSeat> altars, const BoardMeshTriangle& tri)
+bool nearAltar(const BoardMesh& mesh, std::span<const FloorArea> altars, const BoardMeshTriangle& tri)
 {
     const auto corner = [&](int i) { return glm::vec2(mesh.vertices()[tri.vertices[i]]); };
     const auto a = corner(0), b = corner(1), c = corner(2);
@@ -21,11 +21,11 @@ bool nearAltar(const BoardMesh& mesh, std::span<const FloorSeat> altars, const B
     // The floor shows the altar itself, the rest only its reflected light.
     const float reach = .01f + (tri.surface == BoardSurface::Floor ? 0.f : bounceReach);
     return std::ranges::any_of(altars,
-                               [&](const FloorSeat& seat)
+                               [&](const FloorArea& picture)
                                {
-                                   const auto nearest = glm::clamp(seat.center, low, high);
-                                   return glm::distance(seat.center, nearest) <
-                                          .5f * gpu::altarSpan * seat.radius + reach;
+                                   const auto center = picture.axis.a;
+                                   return glm::distance(center, glm::clamp(center, low, high)) <
+                                          picture.radius + reach;
                                });
 }
 } // namespace
@@ -33,9 +33,9 @@ bool nearAltar(const BoardMesh& mesh, std::span<const FloorSeat> altars, const B
 BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
 {
-    std::vector<FloorSeat> seats;
-    for (const auto index : indicesOf<Altar>(mesh->objects()))
-        seats.push_back(mesh->objects()[index]->seat());
+    std::vector<FloorArea> pictures;
+    for (const auto* altar : objectsOf<Altar>(mesh->objects()))
+        pictures.push_back(FloorArea::disc(altar->seat().center, .5f * gpu::altarSpan * altar->radius()));
     // Surface ranges serve geometry-only passes; their subranges serve the material pass.
     // Every material has two of them: away from the altars and near them.
     std::array<std::array<std::uint32_t, 2 * gpu::materialCapacity>,
@@ -44,7 +44,7 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     const auto slot = [&](const BoardMeshTriangle& tri) -> std::uint32_t&
     {
         return cursor[static_cast<std::size_t>(tri.surface)]
-                     [2 * static_cast<std::size_t>(tri.material) + (nearAltar(*mesh, seats, tri) ? 1 : 0)];
+                     [2 * static_cast<std::size_t>(tri.material) + (nearAltar(*mesh, pictures, tri) ? 1 : 0)];
     };
     for (const auto& tri : mesh->triangles())
         slot(tri) += 3;

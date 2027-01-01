@@ -1,6 +1,7 @@
 #include "board/mesh.h"
 #include "board_checks.h"
 #include "generator/random_level.h"
+#include "level/contour.h"
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <vector>
@@ -38,7 +39,7 @@ void triangleOwnerChecks()
             if (!seats)
                 break;
             const auto& seat = objects[owner.index]->seat();
-            seats &= glm::distance(middle, seat.center) <= seat.socketRadius() + 1e-4f;
+            seats &= seat.rim.closerThan(1e-3f, middle);
             ++objectFaces[owner.index];
             break;
         }
@@ -49,10 +50,13 @@ void triangleOwnerChecks()
         case BoardPart::Terrain:
             // Columns on the level of the floor also have sides.
             terrain &= floor || mesh.properties(triangle.material).fill != nullptr;
-            // The polygon of a cut runs slightly inside its circle.
+            // Slivers along the rim can round to either side.
             for (const auto& object : objects)
-                terrain &=
-                    glm::distance(middle, object->seat().center) > object->seat().socketRadius() - .02f;
+            {
+                const auto& rim = object->seat().rim;
+                terrain &= !rim.contains(middle) ||
+                           glm::distance(middle, nearestOnContour(rim.outline, middle)) < 1e-3f;
+            }
             ++terrainFaces;
             break;
         }

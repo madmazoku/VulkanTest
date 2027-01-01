@@ -127,10 +127,10 @@ float shareInSight(VisibilityFrame frame, const Pit& pit)
 // review scene meaningful if the layout generator or passage widths change.
 void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
 {
-    const auto& beacon = objectsOf<CheckpointAltar>(level.layout.objects).at(1)->seat();
+    const auto& beacon = *objectsOf<CheckpointAltar>(level.layout.objects).at(1);
     const auto glass = visibility.update({-13, 6});
-    const auto toward = beacon.center - glass.origin;
-    expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
+    const auto toward = beacon.seat().center - glass.origin;
+    expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius())) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
     const auto pits = pitsOf(level.layout);

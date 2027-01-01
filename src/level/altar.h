@@ -16,7 +16,7 @@ enum class AltarKind
 };
 
 // A carved slab with one shared silhouette for the physical material and the drawing.
-// The inner platform contains the artwork; its apron and the platform gaps inherit the terrain material.
+// The seat contains the artwork. The gaps between its stones inherit the terrain material.
 class Altar : public BoardObject
 {
   public:
@@ -24,7 +24,13 @@ class Altar : public BoardObject
     {
         return kind_;
     }
+    // Of the slab without its arrows.
+    float radius() const
+    {
+        return radius_;
+    }
     std::optional<BoardMaterial> materialAt(glm::vec2 point) const override;
+    bool occupies(glm::vec2 point) const override;
     // The braking mosaic, or null if this design has no cup.
     const ObjectPart* cup() const
     {
@@ -32,10 +38,11 @@ class Altar : public BoardObject
     }
 
   protected:
-    Altar(FloorSeat seat, AltarKind kind);
+    Altar(FloorSeat seat, float radius, AltarKind kind);
 
   private:
     AltarKind kind_;
+    float radius_;
     std::optional<ObjectPart> cup_;
 };
 

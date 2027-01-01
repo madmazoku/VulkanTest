@@ -4,6 +4,9 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <span>
+#include <utility>
+#include <vector>
 
 namespace vt
 {
@@ -13,11 +16,14 @@ constexpr float summitRadius = .42f; // In pad radii.
 constexpr float goalSettleSpeed = 0.16f;
 constexpr unsigned goalSettleTicks = 4 * boardTicksPerSecond / 10; // 0.4 seconds.
 constexpr unsigned checkpointTicks = 3 * boardTicksPerSecond / 10; // 0.3 seconds.
+constexpr float freeMargin = .42f; // The room a layout leaves around the arrows, in pad radii.
 
 // Both altar shapes end before the outer edge of the level platform.
 class Hill : public SeatShape
 {
   public:
+    // Keep an extra station near the outer lip where the slope flattens out.
+    static constexpr float rings[] = {summitRadius, .50f, .64f, .80f, .94f, 1.f}; // In pad radii.
     Hill(float radius, float rise) : radius_(radius), rise_(rise) {}
     float height(glm::vec2 offset) const override
     {
@@ -31,12 +37,6 @@ class Hill : public SeatShape
     {
         return {0, rise_};
     }
-    // Keep an extra station near the outer lip where the slope flattens out.
-    std::span<const float> rings() const override
-    {
-        static constexpr float radii[] = {summitRadius, .50f, .64f, .80f, .94f, 1.f};
-        return radii;
-    }
 
   private:
     float radius_, rise_;
@@ -45,6 +45,7 @@ class Hill : public SeatShape
 class Cup : public SeatShape
 {
   public:
+    static constexpr float rings[] = {.16f, .35f, .55f, .74f, .90f, .97f, 1.f}; // In pad radii.
     Cup(float radius, float depth) : radius_(radius), depth_(depth) {}
     float height(glm::vec2 offset) const override
     {
@@ -60,11 +61,6 @@ class Cup : public SeatShape
     {
         return {-depth_, 0};
     }
-    std::span<const float> rings() const override
-    {
-        static constexpr float radii[] = {.16f, .35f, .55f, .74f, .90f, .97f, 1.f};
-        return radii;
-    }
 
   private:
     float radius_, depth_;
@@ -77,39 +73,51 @@ float checkedAltarRadius(float radius)
     return radius;
 }
 
+// From the centre to the tips of the arrows, in pad radii.
+constexpr float arrowReach(AltarKind kind)
+{
+    switch (kind)
+    {
+    case AltarKind::Start:
+        return gpu::startArrowReach;
+    case AltarKind::Goal:
+        return gpu::goalArrowReach;
+    case AltarKind::Checkpoint:
+        break;
+    }
+    return gpu::checkpointArrowReach;
+}
+
+// The rings are in pad radii.
+FloorSeat altarSeat(AltarKind kind, glm::vec2 center, float radius,
+                    std::shared_ptr<const SeatShape> shape = {}, std::span<const float> rings = {})
+{
+    std::vector<float> radii(rings.begin(), rings.end());
+    for (auto& ring : radii)
+        ring *= radius;
+    return roundSeat(center, arrowReach(kind) * radius, std::move(shape), radii);
+}
+
 FloorSeat startSeat(glm::vec2 center, float radius, float hillHeight)
 {
-    FloorSeat seat;
-    seat.center = center;
-    seat.radius = checkedAltarRadius(radius);
-    seat.rim = gpu::startArrowReach;
+    radius = checkedAltarRadius(radius);
     if (!std::isfinite(hillHeight) || hillHeight < 0)
         throw BoardError("The start hill height must be finite and nonnegative");
     if (hillHeight > 0)
-        seat.shape = std::make_shared<Hill>(radius, hillHeight);
-    return seat;
+        return altarSeat(AltarKind::Start, center, radius, std::make_shared<Hill>(radius, hillHeight),
+                         Hill::rings);
+    return altarSeat(AltarKind::Start, center, radius);
 }
 
 FloorSeat goalSeat(glm::vec2 center, float radius, float cupDepth)
 {
-    FloorSeat seat;
-    seat.center = center;
-    seat.radius = checkedAltarRadius(radius);
-    seat.rim = gpu::goalArrowReach;
+    radius = checkedAltarRadius(radius);
     if (!std::isfinite(cupDepth) || cupDepth < 0)
         throw BoardError("The goal cup depth must be finite and nonnegative");
     if (cupDepth > 0)
-        seat.shape = std::make_shared<Cup>(radius, cupDepth);
-    return seat;
-}
-
-FloorSeat checkpointSeat(glm::vec2 center, float radius)
-{
-    FloorSeat seat;
-    seat.center = center;
-    seat.radius = checkedAltarRadius(radius);
-    seat.rim = gpu::checkpointArrowReach;
-    return seat;
+        return altarSeat(AltarKind::Goal, center, radius, std::make_shared<Cup>(radius, cupDepth),
+                         Cup::rings);
+    return altarSeat(AltarKind::Goal, center, radius);
 }
 
 // Same base-level, linear-filtered normalized coordinates and zero level as altarEdge() in GLSL.
@@ -132,23 +140,29 @@ bool carvedStone(AltarKind kind, glm::vec2 offset)
 }
 } // namespace
 
-Altar::Altar(FloorSeat seat, AltarKind kind) : BoardObject(seat), kind_(kind)
+Altar::Altar(FloorSeat seat, float radius, AltarKind kind)
+    : BoardObject(std::move(seat), (arrowReach(kind) + freeMargin) * radius), kind_(kind), radius_(radius)
 {
-    if (kind == AltarKind::Goal && seat.shape)
-        cup_ = ObjectPart{FloorArea::disc(seat.center, gpu::goalChannelRadius * seat.radius),
+    if (kind == AltarKind::Goal && this->seat().shape)
+        cup_ = ObjectPart{FloorArea::disc(this->seat().center, gpu::goalChannelRadius * radius),
                           BoardMaterial::Cup};
 }
 
 std::optional<BoardMaterial> Altar::materialAt(glm::vec2 point) const
 {
-    const auto offset = point - seat().center;
-    if (glm::length(offset) >= seat().rim * seat().radius || !carvedStone(kind_, offset / seat().radius))
+    const auto offset = (point - seat().center) / radius_;
+    if (glm::length(offset) >= arrowReach(kind_) || !carvedStone(kind_, offset))
         return {};
     return cup_ && cup_->area.contains(point) ? BoardMaterial::Cup : BoardMaterial::Stone;
 }
 
+bool Altar::occupies(glm::vec2 point) const
+{
+    return glm::distance(point, seat().center) < radius_;
+}
+
 StartAltar::StartAltar(glm::vec2 center, float radius, float hillHeight)
-    : Altar(startSeat(center, radius, hillHeight), AltarKind::Start)
+    : Altar(startSeat(center, radius, hillHeight), radius, AltarKind::Start)
 {
 }
 
@@ -159,13 +173,13 @@ void StartAltar::onRunStart(RunControl& run) const
 }
 
 GoalAltar::GoalAltar(glm::vec2 center, float radius, float cupDepth)
-    : Altar(goalSeat(center, radius, cupDepth), AltarKind::Goal)
+    : Altar(goalSeat(center, radius, cupDepth), radius, AltarKind::Goal)
 {
 }
 
 std::optional<HoldRule> GoalAltar::holdRule() const
 {
-    return HoldRule{HoldZone::disc(seat().center, seat().radius * gpu::goalSettleRadius, goalSettleSpeed),
+    return HoldRule{HoldZone::disc(seat().center, radius() * gpu::goalSettleRadius, goalSettleSpeed),
                     goalSettleTicks};
 }
 
@@ -175,14 +189,14 @@ void GoalAltar::onHold(RunControl& run) const
 }
 
 CheckpointAltar::CheckpointAltar(glm::vec2 center, float radius)
-    : Altar(checkpointSeat(center, radius), AltarKind::Checkpoint)
+    : Altar(altarSeat(AltarKind::Checkpoint, center, checkedAltarRadius(radius)), radius,
+            AltarKind::Checkpoint)
 {
 }
 
 std::optional<HoldRule> CheckpointAltar::holdRule() const
 {
-    return HoldRule{HoldZone::disc(seat().center, seat().radius * gpu::checkpointChannelRadius),
-                    checkpointTicks};
+    return HoldRule{HoldZone::disc(seat().center, radius() * gpu::checkpointChannelRadius), checkpointTicks};
 }
 
 void CheckpointAltar::onHold(RunControl& run) const
@@ -196,7 +210,7 @@ StartPlace startPlace(const LevelLayout& level)
     for (const auto& object : level.objects)
         if (const auto* altar = dynamic_cast<const Altar*>(object.get());
             altar && altar->kind() == AltarKind::Start)
-            return {altar->seat().center, altar->seat().radius};
+            return {altar->seat().center, altar->radius()};
     return {level.spawn, ballRadius};
 }
 } // namespace vt

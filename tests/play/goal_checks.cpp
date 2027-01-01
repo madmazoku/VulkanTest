@@ -40,16 +40,16 @@ void goalCrossingChecks()
     LevelDefinition level;
     level.layout.spawn = {-3.4f, 0};
     level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(1, 0))};
-    const auto& goal = level.layout.objects[0]->seat();
+    const auto& goal = static_cast<const GoalAltar&>(*level.layout.objects[0]);
     BoardSimulation board(level);
     bool entered = false;
     bool passedThrough = false;
     for (int i = 0; i < 330; ++i)
     {
         board.step({{1, 0}, 55});
-        entered |= glm::distance(glm::vec2(board.frame().ball.position), goal.center) < goal.radius;
+        entered |= glm::distance(glm::vec2(board.frame().ball.position), goal.seat().center) < goal.radius();
         passedThrough |= entered && !board.frame().objects[0].occupied && !board.frame().finished &&
-                         board.frame().ball.position.x > goal.center.x + goal.radius;
+                         board.frame().ball.position.x > goal.seat().center.x + goal.radius();
     }
     expect(passedThrough, "A fast ball must be able to cross the goal without being awarded a win");
 }
@@ -75,11 +75,11 @@ void completedRunChecks()
 void cupEntryChecks()
 {
     const auto level = makePrototypeLevel();
-    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
+    const auto& goal = *firstOf<GoalAltar>(level.layout.objects);
     const BoardMesh mesh(level);
     for (float speed : {1.5f, 2.f})
     {
-        const glm::vec2 approach = goal.center - glm::vec2(goal.radius + .12f, 0);
+        const glm::vec2 approach = goal.seat().center - glm::vec2(goal.radius() + .12f, 0);
         BallState ball;
         ball.position = {approach, mesh.floorHeight(approach) + ballRadius};
         ball.velocity = {speed, 0, 0};
@@ -88,19 +88,19 @@ void cupEntryChecks()
         for (int tick = 0; tick < 840; ++tick)
         {
             advanceBall(mesh, level.physics.ball, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
-            const float offset = glm::distance(glm::vec2(ball.position), goal.center);
-            entered |= offset < goal.radius;
-            exited |= entered && offset > goal.radius;
+            const float offset = glm::distance(glm::vec2(ball.position), goal.seat().center);
+            entered |= offset < goal.radius();
+            exited |= entered && offset > goal.radius();
             if (exited)
                 break;
         }
         if (speed < 2.f)
             expect(entered && !exited &&
-                       glm::distance(glm::vec2(ball.position), goal.center) < .28f * goal.radius &&
+                       glm::distance(glm::vec2(ball.position), goal.seat().center) < .28f * goal.radius() &&
                        glm::length(ball.velocity) < .16f,
                    "The cup settles a moderate approach on a level board");
         else
-            expect(exited && ball.position.x > goal.center.x,
+            expect(exited && ball.position.x > goal.seat().center.x,
                    "A fast approach still exits across the far lip");
     }
 }
@@ -108,9 +108,9 @@ void cupEntryChecks()
 void cupSeamChecks()
 {
     const auto level = makePrototypeLevel();
-    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
+    const auto& goal = *firstOf<GoalAltar>(level.layout.objects);
     const BoardMesh mesh(level);
-    const glm::vec2 approach = goal.center - glm::vec2(goal.radius + .12f, 0);
+    const glm::vec2 approach = goal.seat().center - glm::vec2(goal.radius() + .12f, 0);
     BallState ball;
     ball.position = {approach, ballRadius};
     ball.velocity = {2, 0, 0};
@@ -121,16 +121,16 @@ void cupSeamChecks()
     float seamImpulse = 0;
     for (int tick = 0; tick < 100 && !crossedCenter; ++tick)
     {
-        const auto distance = glm::distance(glm::vec2(ball.position), goal.center);
+        const auto distance = glm::distance(glm::vec2(ball.position), goal.seat().center);
         const auto contacts =
             advanceBall(mesh, level.physics.ball, ball, {0, 0, -9.81f}, BoardSimulation::stepSeconds);
-        if (distance < .65f * goal.radius && supported)
+        if (distance < .65f * goal.radius() && supported)
         {
             ++supportedSteps;
             seamImpulse = std::max(seamImpulse, contacts.impactImpulse);
         }
         supported = contacts.floor.has_value();
-        crossedCenter = ball.position.x >= goal.center.x;
+        crossedCenter = ball.position.x >= goal.seat().center.x;
     }
     expect(crossedCenter && supportedSteps >= 4 && seamImpulse == 0,
            "A rolling ball crosses the supported cup faces without reporting an impact");

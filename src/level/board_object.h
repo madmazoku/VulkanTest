@@ -1,7 +1,7 @@
 #pragma once
 
 #include "level/floor_seat.h"
-#include "level/geometry2d.h"
+#include "level/outline.h"
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -14,26 +14,6 @@
 namespace vt
 {
 enum class BoardMaterial : std::uint8_t;
-
-// The points of the floor closer to the axis than the radius. An axis of zero length makes a disc.
-struct FloorArea
-{
-    Segment2 axis;
-    float radius = 0;
-
-    static FloorArea disc(glm::vec2 center, float radius)
-    {
-        return {{center, center}, radius};
-    }
-    bool contains(glm::vec2 point) const
-    {
-        return distanceTo(point, axis) < radius;
-    }
-    bool overlaps(const FloorArea& other) const
-    {
-        return distanceTo(axis, other.axis) < radius + other.radius;
-    }
-};
 
 // A piece of an object that lies on the floor, with its own material.
 struct ObjectPart
@@ -91,22 +71,24 @@ class BoardObject
     BoardObject(const BoardObject&) = delete;
     BoardObject& operator=(const BoardObject&) = delete;
 
-    // A zero seat radius leaves the floor alone, for objects that only stand on it or hang on a wall.
+    // A seat without a rim leaves the floor alone, for objects that only stand on it or hang on a wall.
     const FloorSeat& seat() const
     {
         return seat_;
     }
-    // Conservative circle around the floor footprint and any additional artwork, in metres.
+    // Conservative circle around the seat, the floor footprint and the room the object asks for, in metres.
     float outerRadius() const
     {
         return outerRadius_;
     }
-    // The cut in the terrain and all floor parts. Objects without either have no floor footprint.
+    // What the object covers besides its seat: all floor parts and the artwork.
     std::span<const FloorArea> footprint() const
     {
         return footprint_;
     }
-    bool overlapsFloor(const FloorArea& area) const;
+    // Whether the seat or the footprint comes closer to this floor than the gap.
+    bool overlapsFloor(const FloorArea& area, float gap = 0) const;
+    bool overlapsFloor(const Outline& outline, float gap) const;
     // What the object covers the floor with. Later parts lie over earlier ones.
     std::span<const ObjectPart> parts() const
     {
@@ -115,7 +97,7 @@ class BoardObject
     // Empty where the ground shows.
     virtual std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
     // Whether the ball resting at this floor point counts as occupying the object.
-    // Defaults to the seat circle when present, otherwise to the object's floor parts.
+    // Defaults to the inside of the rim when present, otherwise to the object's floor parts.
     virtual bool occupies(glm::vec2 point) const;
     // Empty for objects that the ball does not activate.
     virtual std::optional<HoldRule> holdRule() const
@@ -130,7 +112,7 @@ class BoardObject
     virtual void onHold(RunControl&) const {}
 
   protected:
-    BoardObject(FloorSeat seat, float artworkRadius = 0, std::vector<ObjectPart> parts = {},
+    BoardObject(FloorSeat seat, float roomRadius = 0, std::vector<ObjectPart> parts = {},
                 std::vector<FloorArea> artwork = {});
 
   private:

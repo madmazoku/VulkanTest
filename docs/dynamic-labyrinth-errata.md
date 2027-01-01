@@ -482,6 +482,9 @@ the four stone arrows, read its state from light, and identify the individual
 site by its carved phrase. Use broad, gently bevelled shapes, restrained colour
 and a few large details. Reuse the stone finish established in 1C.
 
+   > Superseded in `0.22.0`: the cut follows the rim of the platform, which may have any shape. There is no
+   > separate apron. The terrain itself stays level beside the rim and returns to its own height within 1.2 m.
+
 1. **Structure and ground.** Cut a circular opening and insert the entire
    altar platform, including all four arrows. Before grading any site, sample
    the original terrain at equal intervals along each cut circumference.

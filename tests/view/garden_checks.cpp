@@ -42,10 +42,10 @@ void gardenChecks()
     for (const auto& object : pads.layout.objects)
     {
         const auto& seat = object->seat();
-        const auto tip = seat.center + glm::vec2(seat.socketRadius(), 0);
+        const auto tip = glm::vec2(seat.rim.high.x, seat.center.y);
         expect(!roomForPlants(paved, tip + glm::vec2(.09f, 0), .1f) &&
                    roomForPlants(paved, tip + glm::vec2(.12f, 0), .1f),
-               "A whole flower cluster must clear the enlarged altar socket");
+               "A whole flower cluster must clear the arrows of an altar");
     }
 
     class Strip final : public BoardObject

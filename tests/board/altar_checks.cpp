@@ -8,12 +8,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
-#include <glm/gtc/constants.hpp>
-#include <glm/trigonometric.hpp>
-#include <map>
 #include <optional>
-#include <utility>
 #include <vector>
 
 namespace vt::checks
@@ -22,58 +19,50 @@ namespace
 {
 void checkLocalSeatMesh(const BoardMesh& mesh, const BoardObjects& objects, float relief)
 {
-    const auto& pad = objects[2]->seat();
-    int padFaces = 0;
+    constexpr float rounding = .001f; // A cut may move that far to clear the grid lines.
+    std::vector<int> faces(objects.size());
     bool local = true;
     for (const auto& t : mesh.triangles())
     {
         if (t.surface != BoardSurface::Floor)
             continue;
-        bool onPad = true;
+        if (t.owner.part == BoardPart::Object)
+            ++faces[t.owner.index];
         for (const auto index : t.vertices)
         {
             const glm::vec2 p = mesh.vertices()[index];
-            onPad &= glm::distance(p, pad.center) <= pad.socketRadius() + .0001f;
-            if (relief > 0 && std::ranges::none_of(objects,
-                                                   [&](const auto& object)
-                                                   {
-                                                       const auto& site = object->seat();
-                                                       return glm::distance(p, site.center) <=
-                                                              site.socketRadius() + .0001f;
-                                                   }))
-            {
-                local &= glm::distance(p, glm::round(p / terrainSpacing) * terrainSpacing) < .0001f;
-            }
+            if (relief > 0 && std::ranges::none_of(objects, [&](const auto& object)
+                                                   { return object->seat().rim.closerThan(rounding, p); }))
+                local &= glm::distance(p, glm::round(p / terrainSpacing) * terrainSpacing) < rounding;
         }
-        padFaces += onPad;
     }
-    expect(local, "The socket does not extend rows across the surrounding terrain");
-    expect(padFaces > 0 && padFaces < 600,
-           "The level checkpoint and apron need only a few terrain-sized courses");
+    expect(local, "A cut does not extend rows across the surrounding terrain");
+    expect(faces[2] > 0 && faces[2] < 300, "A level checkpoint needs only a fan of triangles");
 }
 
 void checkAltarMaterials(const BoardMesh& mesh, const BoardObjects& objects)
 {
-    for (const auto& object : objects)
+    for (const auto* object : objectsOf<Altar>(objects))
     {
         const auto& seat = object->seat();
-        const float platformHeight = mesh.floorHeight(seat.center + glm::vec2(1.05f * seat.radius, 0));
+        const float radius = object->radius(), rim = (seat.rim.high.x - seat.center.x) / radius;
+        const float platformHeight = mesh.floorHeight(seat.center + glm::vec2(1.05f * radius, 0));
         const auto pointAt = [&](glm::vec2 direction, float distance)
-        { return seat.center + direction * (distance * seat.radius); };
+        { return seat.center + direction * (distance * radius); };
 
         // Sample both sides of every arrow, including the tips, without depending on
         // the direction of the terrain slope or on the shape of the central stonework.
         for (const auto direction : {glm::vec2(1, 0), glm::vec2(-1, 0), glm::vec2(0, 1), glm::vec2(0, -1)})
         {
             bool foundArrow = false;
-            for (float r = 1.25f; r < seat.rim; r += .01f)
+            for (float r = 1.25f; r < rim; r += .01f)
             {
                 const auto point = pointAt(direction, r);
                 if (object->materialAt(point) != BoardMaterial::Stone)
                     continue;
                 foundArrow = true;
                 expectNear({{mesh.floorHeight(point), platformHeight, .0001}},
-                           "All arrow stones lie on the level inner mesh");
+                           "All arrow stones lie on the level slab");
                 expectEqual(mesh.floorMaterialAt({point, 0}), BoardMaterial::Stone,
                             "Arrow stones override the terrain material");
             }
@@ -84,99 +73,46 @@ void checkAltarMaterials(const BoardMesh& mesh, const BoardObjects& objects)
         {
             const glm::vec2 direction = glm::normalize(glm::vec2(x, 1));
             const auto gap = pointAt(direction, 1.5f);
-            const auto apron = pointAt(direction, seat.rim + .5f * FloorSeat::apronWidth);
+            const auto beside = pointAt(direction, rim + .2f);
             const auto ground = x < 0 ? BoardMaterial::Gravel : BoardMaterial::Lawn;
             expectNear({{mesh.floorHeight(gap), platformHeight, .0001}},
-                       "The ground between arrows belongs to the inner mesh");
-            expect(!object->materialAt(gap) && !object->materialAt(apron) &&
-                       mesh.floorMaterialAt({gap, 0}) == ground && mesh.floorMaterialAt({apron, 0}) == ground,
-                   "The platform gaps and apron preserve the original lawn or gravel");
+                       "The ground between arrows belongs to the slab");
+            expect(!object->materialAt(gap) && !object->materialAt(beside) &&
+                       mesh.floorMaterialAt({gap, 0}) == ground &&
+                       mesh.floorMaterialAt({beside, 0}) == ground,
+                   "The gaps between the arrows and the ground beside them preserve the original lawn or "
+                   "gravel");
         }
     }
 }
 
-void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardObjects& objects, float relief)
+void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardObjects& objects)
 {
-    using Edge = std::pair<std::uint32_t, std::uint32_t>;
-    std::map<Edge, std::vector<glm::vec3>> edges;
-    for (const auto& tri : mesh.triangles())
-        if (tri.surface == BoardSurface::Floor)
-            for (int j = 0; j < 3; ++j)
-                edges[std::minmax(tri.vertices[j], tri.vertices[(j + 1) % 3])].push_back(tri.normal);
-
-    for (const auto& object : objects)
+    // The ground stays level at least this far from the rim.
+    constexpr float collar = terrainSpacing;
+    for (const auto* altar : objectsOf<Altar>(objects))
     {
-        const auto& site = object->seat();
-        const float rim = site.radius * site.rim, cut = site.socketRadius();
-        float low = 1e3f, high = -1e3f, cutLow = 1e3f, cutHigh = -1e3f;
-        float rimDot = 1.f, cutDot = 1.f, minUp = 1.f;
-        int rimEdges = 0, cutEdges = 0;
-        for (const auto& [edge, normals] : edges)
-        {
-            const auto a = mesh.vertices()[edge.first], b = mesh.vertices()[edge.second];
-            const float r = glm::distance(site.center, glm::vec2(a)),
-                        s = glm::distance(site.center, glm::vec2(b));
-            if (std::min(r, s) > cut + .01f)
-                continue;
-            expectEqual(normals.size(), 2, "Every altar and apron edge is shared by two floor faces");
-            if (normals.size() != 2)
-                continue;
-            const float cosine = glm::dot(normals[0], normals[1]);
-            if (std::min(r, s) >= rim - .00001f && std::max(r, s) <= cut + .002f)
-                minUp = std::min({minUp, normals[0].z, normals[1].z});
-            if (std::abs(r - rim) < 1e-5f && std::abs(s - rim) < 1e-5f)
+        const auto& rim = altar->seat().rim;
+        float low = 1e3f, high = -1e3f;
+        for (const auto& v : mesh.vertices())
+            if (rim.closerThan(collar, glm::vec2(v)) &&
+                glm::distance(glm::vec2(v), altar->seat().center) >= altar->radius())
             {
-                ++rimEdges;
-                low = std::min(low, a.z);
-                high = std::max(high, a.z);
-                rimDot = std::min(rimDot, cosine);
+                low = std::min(low, v.z);
+                high = std::max(high, v.z);
             }
-            // A cut chord stays within its sagitta of the circle.
-            if (std::abs(r - cut) < .005f && std::abs(s - cut) < .005f)
-            {
-                ++cutEdges;
-                cutLow = std::min(cutLow, a.z);
-                cutHigh = std::max(cutHigh, a.z);
-                cutDot = std::min(cutDot, cosine);
-            }
-        }
-        expect(rimEdges >= 24 && cutEdges >= rimEdges && high - low < .0001f,
-               "The edge of the circular inner mesh stays level along the entire cut");
-        constexpr int samples = 512;
-        float mean = 0;
-        glm::vec2 moment(0);
-        for (int i = 0; i < samples; ++i)
+        expect(high - low < .0001f, "The arrows and the ground beside them share one plane");
+        constexpr int samples = 32; // On each side of the rim.
+        float sum = 0, length = 0;
+        for (std::size_t i = 0; i < rim.outline.size(); ++i)
         {
-            const float angle = glm::two_pi<float>() * (i + .5f) / samples;
-            const glm::vec2 direction(std::cos(angle), std::sin(angle));
-            const float h = uncut.floorHeight(site.center + cut * direction);
-            mean += h / samples;
-            moment += direction * h / float(samples);
+            const auto a = rim.outline[i], b = rim.outline[(i + 1) % rim.outline.size()];
+            for (int k = 0; k < samples; ++k)
+                sum += glm::distance(a, b) / samples *
+                       uncut.floorHeight(glm::mix(a, b, (float(k) + .5f) / samples));
+            length += glm::distance(a, b);
         }
-        expectNear({{low, mean, .0001}},
-                   "The platform sits at the mean height of the original cut circumference");
-        if (glm::length(moment) > .02f)
-            expect(cutHigh - cutLow > .05f * site.radius,
-                   "The outer edge retains a measurable tilt on a hillside");
-        expect(std::min(rimDot, cutDot) > std::cos(glm::radians(1.f)),
-               "The stone and terrain joins stay within one degree");
-        expect(minUp > std::cos(glm::radians(20.f)),
-               "The approach leaves room for rolling resistance under a 25 degree tilt");
-        if (relief == 0)
-        {
-            bool flat = std::abs(low) < .0001f && std::max(std::abs(cutLow), std::abs(cutHigh)) < .0001f;
-            for (const auto& v : mesh.vertices())
-            {
-                const float distance = glm::distance(site.center, glm::vec2(v));
-                // Outside the authored hill or cup, every vertex of the platform and apron
-                // lies on the ground plane, including vertices inserted by the terrain cut.
-                if (distance >= site.radius && distance <= cut + .0001f)
-                    flat &= std::abs(v.z) < .0001f;
-            }
-            expect(flat, "Flat ground and the whole altar approach share the same plane");
-        }
-        else
-            expect(cutHigh - cutLow > .001f, "A cut in rough ground retains a varying edge height");
+        expectNear({{low, sum / length, .0002}}, "A slab sits at the mean height of the original ground");
     }
 }
 } // namespace
@@ -209,7 +145,7 @@ void altarChecks()
         const BoardMesh uncut(original);
         checkLocalSeatMesh(mesh, level.layout.objects, relief);
         checkAltarMaterials(mesh, level.layout.objects);
-        checkSeatJoins(mesh, uncut, level.layout.objects, relief);
+        checkSeatJoins(mesh, uncut, level.layout.objects);
     }
 }
 

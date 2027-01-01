@@ -12,9 +12,9 @@ namespace
 {
 constexpr std::size_t maxCheckpoints = gpu::altarSiteCount - gpu::firstCheckpointSite;
 
-AltarVisual placed(const BoardObject& altar)
+AltarVisual placed(const BoardObject& object)
 {
-    return {.center = altar.seat().center, .radius = altar.seat().radius};
+    return {.center = object.seat().center, .radius = static_cast<const Altar&>(object).radius()};
 }
 
 AltarVisual startVisual(const BoardObject& start, bool active)

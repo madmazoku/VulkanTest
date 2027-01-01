@@ -1,6 +1,10 @@
 #pragma once
 #include "check.h"
 #include "level/level_definition.h"
+namespace vt
+{
+class BoardMesh;
+}
 namespace vt::checks
 {
 // Print the values stored in baselines.inc.
@@ -26,6 +30,8 @@ void floorMaterialMapChecks();
 void layoutMeshChecks();
 
 // mesh_checks.cpp
+// Every edge of the floor belongs to two triangles, or to one at a pit and at the frame.
+void checkFloorEdges(const BoardMesh& mesh);
 void meshChecks();
 void floorPatchChecks();
 
@@ -36,6 +42,9 @@ void triangleOwnerChecks();
 // Two pits with inward curves in one area. Their contours run in opposite directions.
 LevelDefinition makeBentPitLevel();
 void pitShapeChecks();
+
+// seat_checks.cpp
+void seatShapeChecks();
 
 // terrain_checks.cpp
 void levelTerrainChecks();

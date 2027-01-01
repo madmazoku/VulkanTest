@@ -6,6 +6,7 @@
 #include "level/pit.h"
 #include "shared/board_constants.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -235,11 +236,13 @@ void validatePits(const LevelLayout& level, std::span<const Pit> pits)
     }
 }
 
+// The floor is cut along every rim and opening, so they may not even touch. FloorGrid moves them a little.
+constexpr float cutSeam = 1.e-3f;
+
 // A fill cuts the floor, so nothing else may stand there. Solid walls may overlap each other and the
 // pits, and need room for their rounded foot beside everything else.
 void validateOpenings(const LevelLayout& level)
 {
-    constexpr float seam = 1.e-5f;
     std::vector<AreaOutline> placed;
     for (const auto surfaceLevel : {SurfaceLevel::Pit, SurfaceLevel::Floor, SurfaceLevel::Wall})
         for (const auto& outline : outlinesOf(level, surfaceLevel))
@@ -253,17 +256,11 @@ void validateOpenings(const LevelLayout& level)
             for (const auto& other : placed)
                 if (outline.fill ||
                     (other.fill && materialIn(level.materials, other.material).level != SurfaceLevel::Pit))
-                    require(!outline.closerThan(outline.fill && other.fill ? seam : wallFillet, other),
+                    require(!outline.closerThan(outline.fill && other.fill ? cutSeam : wallFillet, other),
                             name + numbered(" overlaps area", other.area));
             placed.push_back(outline);
         }
 }
-
-struct OccupiedFloor
-{
-    FloorArea area;
-    std::size_t object;
-};
 
 // Every wall must leave room around the objects for its rounded foot.
 void validateWalls(const LevelLayout& level)
@@ -275,8 +272,8 @@ void validateWalls(const LevelLayout& level)
         const auto name = numbered("Area", wall.area);
         require(contourArea(wall.outline) > 0, name + " is empty");
         for (std::size_t i = 0; i < level.objects.size(); ++i)
-            for (const auto& floor : level.objects[i]->footprint())
-                require(!wall.closerThan(wallFillet, floor), name + numbered(" overlaps object", i));
+            require(!level.objects[i]->overlapsFloor(wall, wallFillet),
+                    name + numbered(" overlaps object", i));
         require(!wall.closerThan(wallFillet, startFloor), name + " overlaps the start");
     }
 }
@@ -306,11 +303,35 @@ void validateHold(const HoldRule& rule, const std::string& name)
     require(validArea(rule.zone.area) && rule.zone.maxSpeed >= 0, name + " has an invalid hold zone");
 }
 
+// The triangles must cover exactly the inside of the rim.
+void validateSeatMesh(const FloorSeat& seat, const std::string& name)
+{
+    constexpr float tolerance = 1.e-3f; // Share of the area.
+    const auto& rim = seat.rim.outline;
+    require(rim.size() >= 3 && std::ranges::all_of(rim, finite), name + " has an invalid rim");
+    const float area = contourArea(rim);
+    require(area > 0, name + " needs a positive size");
+    if (seat.mesh.triangles.empty())
+        return;
+    auto points = rim;
+    points.insert(points.end(), seat.mesh.points.begin(), seat.mesh.points.end());
+    float covered = 0;
+    for (const auto& [a, b, c] : seat.mesh.triangles)
+    {
+        require(std::max({a, b, c}) < points.size(), name + " has a triangle without a corner");
+        const float size = contourArea(std::array{points[a], points[b], points[c]});
+        require(size > 0, name + " has an inverted triangle");
+        covered += size;
+    }
+    require(std::abs(covered - area) < tolerance * area, name + " does not fill its rim");
+}
+
 void validateSeat(const FloorSeat& seat, const TerrainSettings& terrain, const std::string& name)
 {
-    require(finite(seat.center) && std::isfinite(seat.radius) && seat.radius >= 0 &&
-                std::isfinite(seat.rim) && seat.rim >= 1.f,
-            name + " needs a position and a positive size");
+    require(finite(seat.center), name + " needs a position");
+    if (!seat.cutsFloor())
+        return;
+    validateSeatMesh(seat, name);
     if (!seat.shape)
         return;
     const auto heights = seat.shape->heights();
@@ -319,12 +340,6 @@ void validateSeat(const FloorSeat& seat, const TerrainSettings& terrain, const s
     // A floor deep enough to cross the lava plane would kill the ball while still supported.
     const float lowest = heights.low - terrain.amplitude();
     require(lowest > lavaHeight + ballRadius, name + " reaches into the lava");
-    float previousRing = 0;
-    for (float ring : seat.shape->rings())
-    {
-        require(ring > previousRing && ring <= seat.rim, name + " has invalid shape rings");
-        previousRing = ring;
-    }
 }
 
 void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& materials,
@@ -338,24 +353,31 @@ void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& ma
     }
 }
 
-// The floor is cut along the socket of an object, so it needs free floor around it.
-void validateFootprint(const LevelLayout& level, std::span<const FloorArea> footprint,
-                       std::span<const OccupiedFloor> occupied, std::span<const AreaOutline> openings,
-                       const std::string& name)
+void validateFootprint(const LevelLayout& level, const BoardObject& object, const std::string& name)
 {
-    for (const auto& area : footprint)
+    const auto fits = [&](glm::vec2 low, glm::vec2 high)
+    {
+        require(glm::all(glm::lessThan(glm::max(-low, high), openHalfSize(level))),
+                name + " does not fit inside the frame");
+    };
+    if (object.seat().cutsFloor())
+        fits(object.seat().rim.low, object.seat().rim.high);
+    for (const auto& area : object.footprint())
     {
         require(validArea(area), name + " has an invalid footprint");
-        const auto extent = glm::max(glm::abs(area.axis.a), glm::abs(area.axis.b)) + area.radius;
-        require(glm::all(glm::lessThan(extent, openHalfSize(level))),
-                name + " does not fit inside the frame");
-        for (const auto& opening : openings)
-            if (opening.closerThan(0, area))
-                throw BoardError(name + numbered(" overlaps area", opening.area));
-        for (const auto& [other, owner] : occupied)
-            if (area.overlaps(other))
-                throw BoardError(name + numbered(" overlaps object", owner));
+        fits(glm::min(area.axis.a, area.axis.b) - area.radius,
+             glm::max(area.axis.a, area.axis.b) + area.radius);
     }
+}
+
+bool overlap(const BoardObject& first, const BoardObject& second)
+{
+    // The ground that follows the edge of one object must not lift the other.
+    const bool bent = first.seat().bendsGround() || second.seat().bendsGround();
+    return (second.seat().cutsFloor() &&
+            first.overlapsFloor(second.seat().rim, bent ? FloorSeat::reach : cutSeam)) ||
+           std::ranges::any_of(second.footprint(),
+                               [&](const FloorArea& area) { return first.overlapsFloor(area); });
 }
 
 void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
@@ -365,7 +387,6 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
     for (const auto& outline : outlinesOf(level, SurfaceLevel::Floor))
         if (outline.fill)
             openings.push_back(outline);
-    std::vector<OccupiedFloor> occupied;
     for (std::size_t i = 0; i < level.objects.size(); ++i)
     {
         const auto name = numbered("Object", i);
@@ -377,9 +398,11 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
         validateParts(object.parts(), level.materials, name);
-        validateFootprint(level, object.footprint(), occupied, openings, name);
-        for (const auto& area : object.footprint())
-            occupied.push_back({area, i});
+        validateFootprint(level, object, name);
+        for (const auto& opening : openings)
+            require(!object.overlapsFloor(opening, cutSeam), name + numbered(" overlaps area", opening.area));
+        for (std::size_t other = 0; other < i; ++other)
+            require(!overlap(object, *level.objects[other]), name + numbered(" overlaps object", other));
     }
 }
 

@@ -1,21 +1,16 @@
 #pragma once
 
 #include "board/floor_grid.h"
+#include "level/floor_seat.h"
 
 namespace vt
 {
-// Shares of the apron width used to sample the shallow ends and steeper middle.
-inline constexpr float apronEndSpan = .08f;
-inline constexpr float apronMainSpan = 1.f - 2.f * apronEndSpan;
-
 // The seat of an object on the board.
 struct PlacedSeat : FloorSeat
 {
     std::uint32_t object = 0; // In LevelLayout::objects.
 };
 
-// Builds the slab of an object and the apron that joins it to the cut in the floor.
-// The cut follows a circle with these directions to its corners.
-void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::vec2> directions,
-               const FloorCut& cut);
+// Fills the cut that the rim of the seat has made in the floor.
+void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut);
 } // namespace vt
