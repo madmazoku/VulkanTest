@@ -270,8 +270,8 @@ void problemReportChecks()
 void builtinLevelChecks()
 {
     // The game shows these levels without a check.
-    for (const auto& level :
-         {LevelDefinition{}, makePrototypeLevel(), makeMaterialLevel(), makeColumnLevel(), makeBodyLevel()})
+    for (const auto& level : {LevelDefinition{}, makePrototypeLevel(), makeMaterialLevel(), makeColumnLevel(),
+                              makeBodyLevel(), makePlanterLevel()})
         checkLevel(level);
 }
 

@@ -24,7 +24,11 @@ void levelTerrainChecks()
                top(goal) < 0 && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
-    expectNear({{flat->floorRange().high, top(start), .001f}, {flat->floorRange().low, top(goal), .001f}},
+    float highest = 0;
+    for (const auto& object : level.layout.objects)
+        if (const auto& shape = object->seat().shape)
+            highest = std::max(highest, shape->heights().high);
+    expectNear({{flat->floorRange().high, highest, .001f}, {flat->floorRange().low, top(goal), .001f}},
                "The measured floor range includes the slab and the authored shape");
     expectEqual(flat->floorMaterialAt({goal.center, 0}), BoardMaterial::Cup,
                 "The goal bottom has a braking material independent of background roughness");
@@ -48,6 +52,8 @@ void reliefChecks()
                       const auto& fill = materialIn(level.layout.materials, area.material).fill;
                       return fill && area.material != BoardMaterial::Hole;
                   });
+    // So does the soil of the planters.
+    std::erase_if(level.layout.objects, [](const auto& object) { return !object->altar(); });
     BoardSimulation board(level);
     const auto flat = board.mesh();
     const auto& start = *findAltar(level.layout.objects, AltarKind::Start);

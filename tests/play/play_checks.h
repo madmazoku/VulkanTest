@@ -73,6 +73,9 @@ void customObjectChecks();
 void siteEventChecks();
 void runCopyChecks();
 
+// planter_checks.cpp
+void planterChecks();
+
 // settings_checks.cpp
 void physicsSettingsChecks();
 

@@ -6,7 +6,7 @@ namespace vt
 {
 void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut)
 {
-    if (seat.mesh.triangles.empty())
+    if (seat.mesh.faces.empty())
     {
         auto points = cut.boundary;
         fillPolygon(mesh, points);
@@ -14,12 +14,12 @@ void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut)
     }
     const auto corners = seat.rim.outline.size();
     std::vector<glm::vec2> piece;
-    for (const auto& triangle : seat.mesh.triangles)
+    for (const auto& face : seat.mesh.faces)
     {
         piece.clear();
-        for (std::size_t k = 0; k < triangle.size(); ++k)
+        for (std::size_t k = 0; k < face.size(); ++k)
         {
-            const std::size_t from = triangle[k], to = triangle[(k + 1) % triangle.size()];
+            const std::size_t from = face[k], to = face[(k + 1) % face.size()];
             if (from >= corners)
                 piece.push_back(seat.mesh.points[from - corners]);
             else if (to != (from + 1) % corners)

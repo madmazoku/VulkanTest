@@ -11,4 +11,6 @@ LevelDefinition makeMaterialLevel();
 LevelDefinition makeColumnLevel();
 // A board for the checks: a slab with a low body that the ball can hop over and a tall one.
 LevelDefinition makeBodyLevel();
+// A planter in the middle of an empty board.
+LevelDefinition makePlanterLevel();
 } // namespace vt

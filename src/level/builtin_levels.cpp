@@ -1,6 +1,7 @@
 #include "level/builtin_levels.h"
 #include "level/altar.h"
 #include "level/area_fill.h"
+#include "level/planter.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <memory>
@@ -121,6 +122,17 @@ LevelDefinition makeBodyLevel()
             ObjectDesign{.seat = roundSeat(center, 1), .bodies = {{std::move(shape), {}, clay}}});
     };
     layout.objects = {stand({0, 0}, low), stand({0, 4}, tall)};
+    return level;
+}
+
+LevelDefinition makePlanterLevel()
+{
+    LevelDefinition level;
+    level.physics.terrain.relief = .4f;
+    auto& layout = level.layout;
+    layout.halfSize = {8, 8};
+    layout.spawn = {-3.4f, 0};
+    layout.objects = {leafPlanter({0, 0}, 0, addPlanterMaterials(layout.materials))};
     return level;
 }
 } // namespace vt

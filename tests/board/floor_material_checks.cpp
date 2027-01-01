@@ -128,13 +128,13 @@ void floorMaterialMapChecks()
         board.reset(layout);
         const auto mesh = board.mesh();
         const auto profiles = mesh->wallNormals();
-        const auto first = mesh->vertices().size() - profiles.size();
+        const auto first = mesh->firstWallVertex();
         bool outward = true;
         for (const auto& t : mesh->triangles())
         {
             if (t.surface == BoardSurface::WallTop)
                 outward &= t.normal.z > .999f;
-            if (t.vertices[0] < first)
+            if (t.vertices[0] < first || t.vertices[0] >= first + profiles.size())
                 continue;
             const auto [a, b, c] = t.vertices;
             outward &= glm::dot(t.normal, glm::vec3(profiles[a - first] + profiles[b - first] +

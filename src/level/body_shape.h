@@ -23,7 +23,7 @@ struct BodyMesh
 struct BodyShape
 {
     BodyMesh shown;
-    BodyMesh solid; // What the ball hits: closed, with few triangles.
+    BodyMesh solid; // What the ball hits: closed, with few triangles. Without it the ball passes through.
 };
 
 // A body fixed to an object. The ball can hit it, but it does not hide the board behind it.
@@ -37,6 +37,10 @@ struct ObjectBody
 // A solid of revolution. The profile lists radii and heights from the bottom to the top and starts and ends
 // on the axis. A repeated point makes a sharp edge around the body.
 BodyMesh revolve(std::span<const glm::vec2> profile, int sides);
+// A ridge along the inside of a counterclockwise contour. The profile lists distances from the contour and
+// heights: up the outer side, over the top, down the inner side and back. A repeated point makes a sharp
+// edge, and so does a sharp corner of the contour.
+BodyMesh sweep(std::span<const glm::vec2> contour, std::span<const glm::vec2> profile);
 
 // Whether every edge joins two triangles that face the same way.
 bool closedBody(const BodyMesh& mesh);

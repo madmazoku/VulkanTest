@@ -220,13 +220,14 @@ void slabShapeChecks()
            "A pit may lie in the bay of a slab, but not reach under it");
 
     const std::vector<glm::vec2> square{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-    const auto meshed = [&](std::vector<std::array<std::uint32_t, 3>> triangles)
-    { return accepted({slabOf(square, SeatMesh{{glm::vec2(.5f)}, std::move(triangles)})}); };
-    expect(meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}}) && meshed({{0, 1, 2}, {0, 2, 3}}),
-           "The triangles of a slab may use points inside its rim");
+    const auto meshed = [&](std::vector<std::vector<std::uint32_t>> faces)
+    { return accepted({slabOf(square, SeatMesh{{glm::vec2(.5f)}, std::move(faces)})}); };
+    expect(meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}}) && meshed({{0, 1, 2}, {0, 2, 3}}) &&
+               meshed({{0, 1, 2, 4}, {2, 3, 0, 4}}),
+           "The faces of a slab may have any shape and use points inside its rim");
     expect(!meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}}) && !meshed({{0, 1, 5}}) &&
                !meshed({{1, 0, 2}, {0, 2, 3}}),
-           "Triangles that leave a hole, name no point or face down are rejected");
+           "Faces that leave a hole, name no point or face down are rejected");
 }
 
 void bodyChecks()
@@ -250,7 +251,7 @@ void bodyChecks()
     for (auto& [a, b, c] : inverted.triangles)
         std::swap(b, c);
     broken.triangles[0][0] = 1000;
-    expect(!stands(open) && !stands(inverted) && !stands(broken) && !stands({}),
+    expect(!stands(open) && !stands(inverted) && !stands(broken),
            "The ball needs a closed surface that faces outwards");
 }
 

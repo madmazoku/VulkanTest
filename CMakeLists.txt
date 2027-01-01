@@ -86,6 +86,7 @@ add_module(vulkantest_level SOURCES
     src/level/object_behavior.cpp
     src/level/outline.cpp
     src/level/pit.cpp
+    src/level/planter.cpp
     src/level/shaft_fill.cpp)
 add_module(vulkantest_check SOURCES
     src/check/level_check.cpp

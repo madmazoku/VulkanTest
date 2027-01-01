@@ -3,8 +3,10 @@
 #include "generator/blob.h"
 #include "level/altar.h"
 #include "level/area_fill.h"
+#include "level/area_outline.h"
 #include "level/board_error.h"
 #include "level/pit.h"
+#include "level/planter.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -37,18 +39,24 @@ constexpr auto columnFloor = static_cast<BoardMaterial>(firstColumns + 1);
 constexpr auto lavaPlates = static_cast<BoardMaterial>(firstColumns + 2);
 
 // All mazes share the fills, because these are compared by identity.
-const SurfaceMaterials& mazeMaterials()
+struct MazeMaterials
 {
-    static const auto table = []
+    SurfaceMaterials table;
+    PlanterMaterials planter;
+};
+const MazeMaterials& mazeMaterials()
+{
+    static const auto result = []
     {
         auto materials = defaultMaterials();
         materials.push_back(columnBasalt(SurfaceLevel::Wall, {.width = .5f, .unevenness = .15f}));
         materials.push_back(columnBasalt(SurfaceLevel::Floor, {.width = .6f, .unevenness = .05f}));
         materials.push_back(columnBasalt(SurfaceLevel::Pit, {.width = .45f, .unevenness = .05f}));
         materials.back().molten = true;
-        return materials;
+        const auto planter = addPlanterMaterials(materials);
+        return MazeMaterials{std::move(materials), planter};
     }();
-    return table;
+    return result;
 }
 
 // What the generator scatters over the free floor: a few discs close to each other. All kinds follow the same
@@ -622,6 +630,52 @@ bool scatterClusters(Floor& floor, const Cluster& kind, unsigned count, std::mt1
     return placed == count;
 }
 
+// Everything that a planter must keep clear of, with the gap to it.
+using Obstacles = std::vector<std::pair<AreaOutline, float>>;
+
+Obstacles obstaclesOf(const LevelLayout& level)
+{
+    Obstacles result;
+    for (const auto kind : {SurfaceLevel::Pit, SurfaceLevel::Wall, SurfaceLevel::Floor})
+        for (auto& outline : outlinesOf(level, kind))
+            if (kind != SurfaceLevel::Floor)
+                result.emplace_back(std::move(outline), stoneGap);
+            else if (outline.fill)
+                result.emplace_back(std::move(outline), floorGap);
+    return result;
+}
+
+bool planterFits(const LevelLayout& level, const Obstacles& obstacles, const Outline& planter)
+{
+    return glm::all(glm::lessThan(glm::max(-planter.low, planter.high) + stoneGap, level.halfSize)) &&
+           std::ranges::none_of(level.objects, [&](const auto& object)
+                                { return object->overlapsFloor(planter, stoneGap); }) &&
+           std::ranges::none_of(obstacles, [&](const auto& obstacle)
+                                { return planter.closerThan(obstacle.second, obstacle.first); });
+}
+
+// Planters stand in the middle of the rooms. A ball fits between a planter and everything around it, so it
+// passes on either side. They come last, so the rest of the maze does not depend on them.
+void placePlanters(LevelLayout& level, const Sites& sites, std::mt19937& rng)
+{
+    constexpr std::size_t count = 3;
+    constexpr int attempts = 400;
+    constexpr float stray = .8f; // From the middle of a room, along each axis.
+    const auto obstacles = obstaclesOf(level);
+    std::size_t placed = 0;
+    for (int i = 0; i < attempts && placed < count; ++i)
+    {
+        const auto site = sites[rng() % sites.size()];
+        const float x = randomUnit(rng), y = randomUnit(rng);
+        const auto center = site + stray * (2.f * glm::vec2(x, y) - 1.f);
+        const float angle = glm::two_pi<float>() * randomUnit(rng);
+        if (!planterFits(level, obstacles, makeOutline(planterContour(center, angle))))
+            continue;
+        level.objects.push_back(leafPlanter(center, angle, mazeMaterials().planter));
+        ++placed;
+    }
+}
+
 // One attempt. Empty if the random rooms do not make a playable maze.
 std::optional<Maze> build(LevelLayout& level, std::mt19937& rng)
 {
@@ -655,6 +709,7 @@ std::optional<Maze> build(LevelLayout& level, std::mt19937& rng)
                                                               {&columnFloorCluster, 2}};
     for (const auto& [kind, count] : extras)
         scatterClusters(floor, *kind, count, rng);
+    placePlanters(level, sites, rng);
     return maze;
 }
 } // namespace
@@ -671,7 +726,7 @@ std::vector<Segment2> Maze::axes() const
 Maze generateMaze(LevelLayout& level, unsigned seed)
 {
     level.halfSize = {16, 20};
-    level.materials = mazeMaterials();
+    level.materials = mazeMaterials().table;
     // The second bounded sequence reproduces seed 42, which is covered by the seed sweep.
     for (unsigned base : {seed, 42u})
         for (unsigned attempt = 0; attempt < 32; ++attempt)

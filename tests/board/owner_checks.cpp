@@ -35,7 +35,8 @@ void triangleOwnerChecks()
             break;
         case BoardPart::Object:
         {
-            seats &= floor && owner.index < objects.size();
+            // The bodies of an object stand inside its rim.
+            seats &= (floor || triangle.surface == BoardSurface::Body) && owner.index < objects.size();
             if (!seats)
                 break;
             const auto& seat = objects[owner.index]->seat();

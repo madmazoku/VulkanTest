@@ -490,6 +490,29 @@ void poseBodies(const SceneFrame& frame)
     frame.view.ambientSeconds = stillLavaSeconds;
 }
 
+RendererChange showPlanter(const SceneSetup& setup)
+{
+    setup.session.show(makePlanterLevel(), false);
+    return RendererChange::None;
+}
+
+// From above, tilted, the ball in the bay, at a slit, at the tip and among the flowers.
+constexpr glm::vec2 planterViews[] = {{-2.2f, 1.5f}, {-2.2f, 1.5f}, {-.8f, 0},
+                                      {.03f, 1.4f},  {1.9f, -.5f},  {0, -.05f}};
+
+void posePlanter(const SceneFrame& frame)
+{
+    const auto point = planterViews[frame.index];
+    const float floor = frame.session.simulation().mesh()->floorHeight(point);
+    placeBall(frame.visible, {point, floor + ballRadius});
+    frame.visible.tiltRadians = {};
+    const bool above = frame.index == 0;
+    frame.view.mode = above ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    frame.view.viewingTilt = above ? glm::vec2(0) : glm::vec2(.30f, -.25f);
+    frame.view.zoom = frame.index < 2 ? 1.4f : 2.2f;
+    frame.view.ambientSeconds = stillLavaSeconds;
+}
+
 template <typename T, std::size_t Size> constexpr unsigned count(const T (&)[Size])
 {
     return static_cast<unsigned>(Size);
@@ -542,6 +565,11 @@ constexpr CheckScene scenes[] = {
      .frames = count(bodyViews),
      .pose = poseBodies,
      .enter = showBodies,
+     .captureAll = true},
+    {.name = "planter",
+     .frames = count(planterViews),
+     .pose = posePlanter,
+     .enter = showPlanter,
      .captureAll = true},
 };
 } // namespace

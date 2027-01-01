@@ -42,6 +42,42 @@ BodyMesh revolve(std::span<const glm::vec2> profile, int sides)
     return mesh;
 }
 
+BodyMesh sweep(std::span<const glm::vec2> contour, std::span<const glm::vec2> profile)
+{
+    constexpr float smoothTurn = .7f; // The cosine of the turn, about 45 degrees.
+    // Where the corners of the contour are and how they move inwards. A sharp one comes twice.
+    std::vector<std::pair<glm::vec2, glm::vec2>> columns;
+    const auto n = contour.size();
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const auto before = inwardNormal(contour[(i + n - 1) % n], contour[i]),
+                   after = inwardNormal(contour[i], contour[(i + 1) % n]);
+        columns.insert(columns.end(), glm::dot(before, after) < smoothTurn ? 2u : 1u,
+                       {contour[i], cornerOffset(before, after)});
+    }
+    BodyMesh mesh;
+    for (const auto point : profile)
+        for (const auto& [corner, offset] : columns)
+            mesh.points.emplace_back(corner + point.x * offset, point.y);
+    for (std::size_t ring = 0; ring < profile.size(); ++ring)
+    {
+        const auto next = (ring + 1) % profile.size();
+        if (profile[ring] == profile[next])
+            continue;
+        for (std::size_t i = 0; i < columns.size(); ++i)
+        {
+            const auto j = (i + 1) % columns.size();
+            if (columns[i].first == columns[j].first)
+                continue;
+            const auto at = [&](std::size_t row, std::size_t column)
+            { return static_cast<std::uint32_t>(row * columns.size() + column); };
+            mesh.triangles.push_back({at(ring, i), at(ring, j), at(next, j)});
+            mesh.triangles.push_back({at(ring, i), at(next, j), at(next, i)});
+        }
+    }
+    return mesh;
+}
+
 bool closedBody(const BodyMesh& mesh)
 {
     // Points repeated for a sharp edge are one place.

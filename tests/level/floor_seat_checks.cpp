@@ -165,8 +165,13 @@ void floorSeatChecks()
     float covered = 0;
     auto points = corners;
     points.insert(points.end(), seat.mesh.points.begin(), seat.mesh.points.end());
-    for (const auto& [a, b, c] : seat.mesh.triangles)
-        covered += contourArea(std::array{points[a], points[b], points[c]});
+    for (const auto& face : seat.mesh.faces)
+    {
+        std::vector<glm::vec2> around;
+        for (const auto index : face)
+            around.push_back(points[index]);
+        covered += contourArea(around);
+    }
     expectNear({{covered, contourArea(corners), 1e-4}}, "The rings of a disc fill its rim");
 
     const auto notched = notchedSeat();

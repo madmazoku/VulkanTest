@@ -295,7 +295,7 @@ bool validArea(const FloorArea& area)
     return finite(area.axis.a) && finite(area.axis.b) && std::isfinite(area.radius) && area.radius >= 0;
 }
 
-// The triangles must cover exactly the inside of the rim.
+// The faces must cover exactly the inside of the rim.
 void validateSeatMesh(const FloorSeat& seat, const std::string& name)
 {
     constexpr float tolerance = 1.e-3f; // Share of the area.
@@ -303,16 +303,22 @@ void validateSeatMesh(const FloorSeat& seat, const std::string& name)
     require(rim.size() >= 3 && std::ranges::all_of(rim, finite), name + " has an invalid rim");
     const float area = contourArea(rim);
     require(area > 0, name + " needs a positive size");
-    if (seat.mesh.triangles.empty())
+    if (seat.mesh.faces.empty())
         return;
     auto points = rim;
     points.insert(points.end(), seat.mesh.points.begin(), seat.mesh.points.end());
     float covered = 0;
-    for (const auto& [a, b, c] : seat.mesh.triangles)
+    std::vector<glm::vec2> corners;
+    for (const auto& face : seat.mesh.faces)
     {
-        require(std::max({a, b, c}) < points.size(), name + " has a triangle without a corner");
-        const float size = contourArea(std::array{points[a], points[b], points[c]});
-        require(size > 0, name + " has an inverted triangle");
+        corners.clear();
+        for (const auto index : face)
+        {
+            require(index < points.size(), name + " has a face without a corner");
+            corners.push_back(points[index]);
+        }
+        const float size = corners.size() < 3 ? 0 : contourArea(corners);
+        require(size > 0, name + " has an inverted face");
         covered += size;
     }
     require(std::abs(covered - area) < tolerance * area, name + " does not fill its rim");
@@ -365,7 +371,8 @@ void validateBodies(const LevelLayout& level, const BoardObject& object, const T
                 name + " has an invalid body");
         require(static_cast<std::size_t>(body.material) < level.materials.size(),
                 name + " uses an unknown material");
-        require(closedBody(body.shape->solid) && bodyVolume(body.shape->solid) > 0,
+        require(body.shape->solid.triangles.empty() ||
+                    (closedBody(body.shape->solid) && bodyVolume(body.shape->solid) > 0),
                 name + " has a body with an open or inverted surface");
         for (const auto* mesh : {&body.shape->shown, &body.shape->solid})
             for (const auto point : mesh->points)

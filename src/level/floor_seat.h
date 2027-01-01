@@ -1,7 +1,6 @@
 #pragma once
 
 #include "level/outline.h"
-#include <array>
 #include <cstdint>
 #include <glm/mat2x2.hpp>
 #include <memory>
@@ -42,11 +41,11 @@ class SeatShape
     virtual HeightRange heights() const = 0;
 };
 
-// The triangles of a slab. They number the corners of the rim first and then these points inside it.
+// The pieces of a slab. They number the corners of the rim first and then these points inside it.
 struct SeatMesh
 {
     std::vector<glm::vec2> points;
-    std::vector<std::array<std::uint32_t, 3>> triangles; // Counterclockwise.
+    std::vector<std::vector<std::uint32_t>> faces; // Counterclockwise, of any shape. Flat or nearly so.
 };
 
 // How an object standing on the floor is built into the terrain. The floor is cut out along the rim, the

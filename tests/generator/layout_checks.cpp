@@ -4,6 +4,7 @@
 #include "generator_checks.h"
 #include "level/altar.h"
 #include "level/area_fill.h"
+#include "level/area_outline.h"
 #include "level/board_error.h"
 #include "level/pit.h"
 #include <algorithm>
@@ -70,8 +71,8 @@ void checkStones(const LevelLayout& level, const Maze& maze)
             around &= !stone.closerThan(room + partitionHalfWidth, axis);
         for (const auto& pit : pitsOf(level))
             around &= !stone.closerThan(room, pit);
-        for (const auto& object : level.objects)
-            around &= !stone.closerThan(room + object->outerRadius(), object->seat().center);
+        for (const auto* altar : altarsOf(level.objects))
+            around &= !stone.closerThan(room + altar->outerRadius(), altar->seat().center);
         for (const auto& other : stones)
             around &= &other == &stone || !stone.closerThan(room, other);
     }
@@ -102,10 +103,37 @@ void checkColumns(const LevelLayout& level)
     {
         for (const auto& other : solid)
             apart &= !floor.closerThan(wallFillet, other);
-        for (const auto& object : level.objects)
-            apart &= !floor.closerThan(wallFillet + object->outerRadius(), object->seat().center);
+        for (const auto* altar : altarsOf(level.objects))
+            apart &= !floor.closerThan(wallFillet + altar->outerRadius(), altar->seat().center);
     }
     expect(apart, "A floor of columns keeps clear of walls, pits and altars");
+}
+
+std::vector<const BoardObject*> plantersOf(const LevelLayout& level)
+{
+    std::vector<const BoardObject*> planters;
+    for (const auto& object : level.objects)
+        if (!object->altar())
+            planters.push_back(object.get());
+    return planters;
+}
+
+// A planter may stand on a passage, so the ball must fit between it and everything around it.
+void checkPlanters(const LevelLayout& level)
+{
+    constexpr float room = 2 * (ballRadius + wallFillet);
+    bool around = true;
+    for (const auto* planter : plantersOf(level))
+    {
+        const auto& rim = planter->seat().rim;
+        around &= glm::all(glm::lessThan(glm::max(-rim.low, rim.high) + room, level.halfSize));
+        for (const auto kind : {SurfaceLevel::Pit, SurfaceLevel::Wall})
+            for (const auto& other : outlinesOf(level, kind))
+                around &= !rim.closerThan(room, other);
+        for (const auto& other : level.objects)
+            around &= other.get() == planter || !other->overlapsFloor(rim, room);
+    }
+    expect(around, "The ball can roll around every planter");
 }
 
 float farthestCorner(const Pit& pit)
@@ -125,11 +153,12 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
     const auto axes = maze.axes();
     checkStones(layout.layout, maze);
     checkColumns(layout.layout);
+    checkPlanters(layout.layout);
     const auto rounded = roundedPits(layout.layout);
     expect(!axes.empty() && layout.layout.halfSize == glm::vec2(16, 20) && rounded >= 12 && rounded <= 16,
            "Each seed includes a full maze and its hazards");
-    expect(layout.layout.objects.size() == 4 &&
-               altarsOf(layout.layout.objects, AltarKind::Start).size() == 1 &&
+    const auto altars = altarsOf(layout.layout.objects);
+    expect(altars.size() == 4 && altarsOf(layout.layout.objects, AltarKind::Start).size() == 1 &&
                altarsOf(layout.layout.objects, AltarKind::Goal).size() == 1 &&
                altarsOf(layout.layout.objects, AltarKind::Checkpoint).size() == 2,
            "Each seed has one start, one goal and two checkpoints");
@@ -137,7 +166,7 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
         for (const auto& pit : pits)
             expect(!pit.closerThan(2.5f * ballRadius, passage),
                    "The ball can cross each selected portal without jumping a pit");
-    for (const auto& object : layout.layout.objects)
+    for (const auto* object : altars)
     {
         const auto& site = object->seat();
         const float clearance = object->outerRadius() + wallFillet;
@@ -149,7 +178,7 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
         for (const auto& pit : pits)
             expect(!pit.closerThan(object->outerRadius(), site.center),
                    "Altar arrows must stay clear of pit rims");
-        for (const auto& other : layout.layout.objects)
+        for (const auto* other : altars)
             expect(object == other || glm::distance(site.center, other->seat().center) >=
                                           object->outerRadius() + other->outerRadius(),
                    "The room of two altars must not overlap");
@@ -198,7 +227,7 @@ void layoutChecks()
 {
     closeJointChecks();
     std::atomic<int> pitCount = 0, longPits = 0;
-    std::atomic<int> lavaPlates = 0, columnWalls = 0, columnFloors = 0;
+    std::atomic<int> lavaPlates = 0, columnWalls = 0, columnFloors = 0, planters = 0;
     const auto checkSeed = [&](std::uint32_t seed)
     {
         try
@@ -208,6 +237,9 @@ void layoutChecks()
             lavaPlates += !columnsOf(level.layout, SurfaceLevel::Pit).empty();
             columnWalls += !columnsOf(level.layout, SurfaceLevel::Wall).empty();
             columnFloors += !columnsOf(level.layout, SurfaceLevel::Floor).empty();
+            const auto planterCount = plantersOf(level.layout).size();
+            planters += int(planterCount);
+            expect(planterCount >= 1, "Every maze has a planter");
             for (const auto& pit : pitsOf(level.layout))
             {
                 expect(pit.radius > .6f && pit.radius < 1.6f, "A pit does not outgrow its place");
@@ -224,6 +256,8 @@ void layoutChecks()
     forEachParallel(1000, checkSeed);
     std::printf("Generated pits: %d, %d of them far from round\n", pitCount.load(), longPits.load());
     expect(longPits > pitCount / 3, "Many pits are far from round");
+    std::printf("Planters: %d\n", planters.load());
+    expect(planters > 2500, "Nearly all mazes have room for three planters");
     std::printf("Mazes with hexagonal lava: %d, walls: %d, floors: %d\n", lavaPlates.load(),
                 columnWalls.load(), columnFloors.load());
     expect(lavaPlates > 800 && columnWalls > 400 && columnFloors > 900, "Most mazes have hexagonal places");

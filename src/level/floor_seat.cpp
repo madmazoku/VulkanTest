@@ -110,7 +110,7 @@ FloorSeat roundSeat(glm::vec2 center, float radius, std::shared_ptr<const SeatSh
     seat.center = center;
     seat.shape = std::move(shape);
     seat.rim = makeOutline(circleContour(center, radius, directions));
-    auto& [points, triangles] = seat.mesh;
+    auto& [points, faces] = seat.mesh;
     points.push_back(center);
     for (const float ring : rings)
         for (const auto direction : directions)
@@ -122,14 +122,14 @@ FloorSeat roundSeat(glm::vec2 center, float radius, std::shared_ptr<const SeatSh
         return (ring < rings.size() ? inner : 0) + i % sides;
     };
     for (std::uint32_t i = 0; i < sides; ++i)
-        triangles.push_back({sides, corner(0, i), corner(0, i + 1)});
+        faces.push_back({sides, corner(0, i), corner(0, i + 1)});
     for (std::size_t ring = 0; ring < rings.size(); ++ring)
         for (std::uint32_t i = 0; i < sides; ++i)
         {
             const auto a = corner(ring, i), b = corner(ring + 1, i), c = corner(ring + 1, i + 1),
                        d = corner(ring, i + 1);
-            triangles.push_back({a, b, c});
-            triangles.push_back({a, c, d});
+            faces.push_back({a, b, c});
+            faces.push_back({a, c, d});
         }
     return seat;
 }
