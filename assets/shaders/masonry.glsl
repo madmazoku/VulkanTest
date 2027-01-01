@@ -206,3 +206,17 @@ void masonry(int finish, vec3 p, vec3 n, vec3 view, vec3 light, float footprint,
     shading.x = 1.0 - 0.44 * (1.0 - face) * exposed;
     shading.y = mix(1.0, reliefLight(hit, n, light, face, depth * exposed, kind, warp, lod), exposed);
 }
+
+// A single stone of the same rock as the slab of an altar, see altarStone().
+void dressedStone(vec3 p, vec3 n, float footprint, inout vec3 color, inout vec3 normal, inout float roughness) {
+    const float tile = 1.0; // In metres, as on an altar.
+    // The slant keeps the grain from stretching down an upright face.
+    vec2 uv = (p.xy + vec2(0.73, -1.13) * p.z) / tile;
+    float lod = log2(max(footprint * float(textureSize(garden, 0).x) / tile, 0.001));
+    vec4 rock = textureLod(garden, vec3(uv, stoneGrainLayer), lod) - 0.5;
+    color = color * (1.0 + dot(rock.rgb, vec3(0.38, 0.25, 0.33))) + 0.034 * smoothstep(0.15, 0.32, rock.a);
+    vec3 slope = 0.19 * vec3(rock.b, rock.a, rock.g);
+    slope -= n * dot(n, slope);
+    normal = normalize(normal - mat3(draw.model) * slope);
+    roughness = 0.73;
+}

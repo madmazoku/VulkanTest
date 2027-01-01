@@ -46,7 +46,8 @@ enum class SolidFinish : std::uint8_t
     Plain = gpu::solidPlain,
     Fieldstone = gpu::solidFieldstone,
     Granite = gpu::solidGranite,
-    Basalt = gpu::solidBasalt // Only for cellFill(), whose tops it draws one by one.
+    Basalt = gpu::solidBasalt, // Only for cellFill(), whose tops it draws one by one.
+    Dressed = gpu::solidDressed
 };
 
 class AreaFill;

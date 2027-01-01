@@ -120,10 +120,11 @@ void planterChecks()
     hopChecks();
     noTrapChecks();
     const auto planter = makePlanterLevel().layout.objects[0];
-    expect(!planter->behavior() && !planter->altar() && planter->bodies().size() == 4,
-           "A planter only stands there: a kerb, a vase, leaves and petals");
+    expect(!planter->behavior() && !planter->altar() && planter->bodies().size() == 6,
+           "A planter only stands there: the bedding and two kinds of kerbstones, a vase, leaves and petals");
     const auto solid = [&](std::size_t body)
     { return !planter->bodies()[body].shape->solid.triangles.empty(); };
-    expect(solid(0) && solid(1) && !solid(2) && !solid(3), "The ball rolls through the plants");
+    expect(solid(0) && !solid(1) && !solid(2) && solid(3) && !solid(4) && !solid(5),
+           "The kerb is one piece for the ball, and it rolls through the plants");
 }
 } // namespace vt::checks

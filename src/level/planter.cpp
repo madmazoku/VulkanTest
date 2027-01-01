@@ -1,5 +1,6 @@
 #include "level/planter.h"
 #include "level/outline.h"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <glm/common.hpp>
@@ -17,6 +18,8 @@ namespace
 constexpr float leafReach = 1.6f;
 constexpr float sunk = -.1f; // The bodies go into the ground, so no gap shows.
 constexpr float kerbOuter = .02f, kerbInner = .15f, kerbHeight = .3f; // From the edge of the leaf.
+constexpr float stoneBevel = .022f;
+constexpr float unevenFace = .006f, unevenTop = .012f; // The ball hits the widest and highest kerbstones.
 // The ball has to stand on the soil to hop. It would hang between the kerbs above a deeper one.
 constexpr float soilHeight = .28f;
 constexpr float soilRings[] = {.05f, .08f, .13f}; // The soil rises between the first two, under the kerb.
@@ -123,22 +126,169 @@ SeatMesh soilMesh(std::span<const glm::vec2> contour)
     return mesh;
 }
 
-std::shared_ptr<const BodyShape> kerbShape(std::span<const glm::vec2> contour)
+// Only to look at. The ball passes through it.
+std::shared_ptr<const BodyShape> decoration(BodyMesh mesh)
 {
-    constexpr float bevel = .03f, cut = .3f * bevel;
-    const glm::vec2 shown[] = {{kerbOuter, sunk},
-                               {kerbOuter, kerbHeight - bevel},
-                               {kerbOuter + cut, kerbHeight - cut},
-                               {kerbOuter + bevel, kerbHeight},
-                               {kerbInner - bevel, kerbHeight},
-                               {kerbInner - cut, kerbHeight - cut},
-                               {kerbInner, kerbHeight - bevel},
-                               {kerbInner, sunk},
-                               {kerbInner, sunk},
-                               {kerbOuter, sunk}};
+    return std::make_shared<const BodyShape>(BodyShape{std::move(mesh), {}});
+}
+// The bedding of the kerb. It shows in the joints, and the ball hits it instead of the single stones.
+std::shared_ptr<const BodyShape> beddingShape(std::span<const glm::vec2> contour)
+{
+    // Below the faces of the stones. Less would show through the rounded edges of the lowest ones.
+    constexpr float depth = stoneBevel + .008f;
+    static_assert(depth > stoneBevel + unevenFace && depth > unevenTop);
+    constexpr float outer = kerbOuter + depth, inner = kerbInner - depth, top = kerbHeight - depth;
+    const glm::vec2 shown[] = {{outer, sunk}, {outer, sunk}, {outer, top},  {outer, top},
+                               {inner, top},  {inner, top},  {inner, sunk}, {inner, sunk}};
     const glm::vec2 solid[] = {
         {kerbOuter, sunk}, {kerbOuter, kerbHeight}, {kerbInner, kerbHeight}, {kerbInner, sunk}};
     return std::make_shared<const BodyShape>(BodyShape{sweep(contour, shown), sweep(contour, solid)});
+}
+
+// A part of the kerb between two sharp corners of the leaf.
+class KerbRun
+{
+  public:
+    // On the edge of the leaf, and the way from there to a point one metre further in.
+    struct Place
+    {
+        glm::vec2 edge, inward;
+    };
+
+    void add(const Place& place)
+    {
+        constexpr float middle = .5f * (kerbOuter + kerbInner);
+        const auto centre = [](const Place& p) { return p.edge + middle * p.inward; };
+        along_.push_back(places_.empty() ? 0
+                                         : length() + glm::distance(centre(places_.back()), centre(place)));
+        places_.push_back(place);
+    }
+    // Measured in the middle of the kerb.
+    float length() const
+    {
+        return along_.back();
+    }
+    std::span<const float> corners() const
+    {
+        return along_;
+    }
+    Place at(float distance) const
+    {
+        std::size_t next = 1;
+        while (next + 1 < along_.size() && along_[next] < distance)
+            ++next;
+        const float t = (distance - along_[next - 1]) / (along_[next] - along_[next - 1]);
+        const auto &a = places_[next - 1], &b = places_[next];
+        return {glm::mix(a.edge, b.edge, t), glm::mix(a.inward, b.inward, t)};
+    }
+
+  private:
+    std::vector<Place> places_;
+    std::vector<float> along_;
+};
+
+// The contour starts at the tip, which is sharp.
+std::vector<KerbRun> kerbRuns(std::span<const glm::vec2> contour)
+{
+    constexpr float smoothTurn = .7f; // The cosine of the turn, as in sweep().
+    std::vector<KerbRun> runs;
+    const auto n = contour.size();
+    for (std::size_t i = 0; i <= n; ++i)
+    {
+        const auto corner = contour[i % n];
+        const auto before = inwardNormal(contour[(i + n - 1) % n], corner),
+                   after = inwardNormal(corner, contour[(i + 1) % n]);
+        const KerbRun::Place place{corner, cornerOffset(before, after)};
+        if (i > 0)
+            runs.back().add(place);
+        if (i < n && glm::dot(before, after) < smoothTurn)
+            runs.emplace_back().add(place);
+    }
+    return runs;
+}
+
+// One kerbstone.
+struct Kerbstone
+{
+    float from, to; // Along the run.
+    float outer = kerbOuter, inner = kerbInner, top = kerbHeight;
+};
+
+// Rounded towards the top and the joints. The bottom stays open in the ground.
+void addStone(BodyMesh& mesh, const KerbRun& run, const Kerbstone& stone)
+{
+    constexpr float bevel = stoneBevel, cut = .3f * bevel;
+    // Where the sections are, and how much smaller than the stone.
+    std::vector<glm::vec2> sections{{stone.from, bevel}, {stone.from + cut, cut}, {stone.from + bevel, 0}};
+    for (const float corner : run.corners())
+        if (corner > stone.from + 1.1f * bevel && corner < stone.to - 1.1f * bevel)
+            sections.emplace_back(corner, 0);
+    sections.insert(sections.end(), {{stone.to - bevel, 0}, {stone.to - cut, cut}, {stone.to, bevel}});
+
+    constexpr std::uint32_t rows = 8;
+    const auto addSection = [&](const glm::vec2& section)
+    {
+        const auto place = run.at(section.x);
+        const float outer = stone.outer + section.y, inner = stone.inner - section.y,
+                    top = stone.top - section.y;
+        const std::array<glm::vec2, rows> profile{{{outer, sunk},
+                                                   {outer, top - bevel},
+                                                   {outer + cut, top - cut},
+                                                   {outer + bevel, top},
+                                                   {inner - bevel, top},
+                                                   {inner - cut, top - cut},
+                                                   {inner, top - bevel},
+                                                   {inner, sunk}}};
+        const auto first = static_cast<std::uint32_t>(mesh.points.size());
+        for (const auto point : profile)
+            mesh.points.emplace_back(place.edge + point.x * place.inward, point.y);
+        return first;
+    };
+    auto last = addSection(sections.front());
+    for (std::size_t i = 1; i < sections.size(); ++i)
+    {
+        const auto next = addSection(sections[i]);
+        for (std::uint32_t row = 0; row + 1 < rows; ++row)
+        {
+            mesh.triangles.push_back({last + row, next + row, next + row + 1});
+            mesh.triangles.push_back({last + row, next + row + 1, last + row + 1});
+        }
+        last = next;
+    }
+    // The faces in the joints have points of their own, so their edges stay sharp.
+    const auto start = addSection(sections.front()), end = addSection(sections.back());
+    for (std::uint32_t row = 1; row + 1 < rows; ++row)
+    {
+        mesh.triangles.push_back({start, start + row, start + row + 1});
+        mesh.triangles.push_back({end, end + row + 1, end + row});
+    }
+}
+
+// Every second stone goes into the other mesh, for a material of its own.
+std::array<BodyMesh, 2> kerbstones(std::span<const glm::vec2> contour)
+{
+    constexpr float usualLength = .21f, halfJoint = .005f;
+    constexpr float unevenLength = .14f; // Of the usual one, in each direction.
+    std::array<BodyMesh, 2> meshes;
+    std::uint32_t serial = 0;
+    // Evenly spread from 0 to 1 and different for every stone.
+    const auto vary = [&](float factor) { return glm::fract(float(serial) * factor); };
+    for (const auto& run : kerbRuns(contour))
+    {
+        const int count = std::max(1, int(std::lround(run.length() / usualLength)));
+        const float pitch = run.length() / float(count);
+        float from = 0;
+        for (int i = 1; i <= count; ++i, ++serial)
+        {
+            const float shift = i < count ? unevenLength * (2 * vary(.618034f) - 1) : 0;
+            const float to = (float(i) + shift) * pitch;
+            addStone(meshes[serial % 2], run,
+                     {from + halfJoint, to - halfJoint, kerbOuter + unevenFace * vary(.754878f),
+                      kerbInner - unevenFace * vary(.569840f), kerbHeight - unevenTop * vary(.324718f)});
+            from = to;
+        }
+    }
+    return meshes;
 }
 
 std::shared_ptr<const BodyShape> vaseShape()
@@ -232,11 +382,6 @@ Plants plantBed(std::span<const glm::vec2> contour, glm::vec2 vase)
     return plants;
 }
 
-// The ball rolls through it.
-std::shared_ptr<const BodyShape> decoration(BodyMesh mesh)
-{
-    return std::make_shared<const BodyShape>(BodyShape{std::move(mesh), {}});
-}
 } // namespace
 
 PlanterMaterials addPlanterMaterials(SurfaceMaterials& table)
@@ -247,8 +392,10 @@ PlanterMaterials addPlanterMaterials(SurfaceMaterials& table)
         return static_cast<BoardMaterial>(table.size() - 1);
     };
     PlanterMaterials result{};
-    result.kerb =
-        add({.contact = {.10f, .07f, .010f, .475f}, .color = {.60f, .56f, .48f}, .coarseness = .8f});
+    result.bedding =
+        add({.contact = {.10f, .07f, .010f, .475f}, .color = {.20f, .19f, .18f}, .coarseness = .9f});
+    result.stone = add({.color = {.50f, .49f, .49f}, .solidFinish = SolidFinish::Dressed});
+    result.paleStone = add({.color = {.57f, .55f, .53f}, .solidFinish = SolidFinish::Dressed});
     result.vase = add({.contact = {.35f, .25f, .010f, .45f}, .color = {.52f, .22f, .12f}});
     result.leaves = add({.color = {.20f, .40f, .13f}});
     result.petals = add({.color = {.88f, .45f, .62f}});
@@ -272,13 +419,16 @@ std::shared_ptr<const BoardObject> leafPlanter(glm::vec2 center, float angle,
     const auto place = vasePlace * direction;
     constexpr glm::vec3 soil(0, 0, soilHeight);
     auto plants = plantBed(contour, place);
+    auto stones = kerbstones(contour);
     ObjectDesign design;
     design.seat.center = center;
     const auto edge = planterContour(center, angle);
     design.seat.rim = makeOutline(edge);
     design.seat.mesh = soilMesh(edge);
     design.seat.shape = std::make_shared<const Soil>(contour);
-    design.bodies = {{kerbShape(contour), {}, materials.kerb},
+    design.bodies = {{beddingShape(contour), {}, materials.bedding},
+                     {decoration(std::move(stones[0])), {}, materials.stone},
+                     {decoration(std::move(stones[1])), {}, materials.paleStone},
                      {vase, glm::vec3(place, soilHeight), materials.vase},
                      {decoration(std::move(plants.leaves)), soil, materials.leaves},
                      {decoration(std::move(plants.petals)), soil, materials.petals}};

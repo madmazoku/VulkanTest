@@ -6,7 +6,8 @@ namespace vt
 {
 struct PlanterMaterials
 {
-    BoardMaterial kerb, vase, leaves, petals;
+    BoardMaterial bedding, stone, paleStone; // Of the kerb.
+    BoardMaterial vase, leaves, petals;
 };
 
 // Adds the materials of a planter to the table of a board.
