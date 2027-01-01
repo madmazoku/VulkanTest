@@ -1,59 +1,35 @@
 #include "board/seat_mesh.h"
-#include "board/terrain_relief.h"
-#include <algorithm>
-#include <cmath>
-#include <glm/common.hpp>
-#include <glm/geometric.hpp>
+#include <cstddef>
+#include <vector>
 
 namespace vt
 {
-void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, std::span<const glm::vec2> directions,
-               const FloorCut& cut)
+void buildSeat(MeshBuilder& mesh, const FloorSeat& seat, const FloorCut& cut)
 {
-    const auto& boundary = cut.boundary;
-    const auto sides = directions.size();
-    std::vector<glm::vec3> inner(sides, glm::vec3(seat.center, 0)), outer(sides);
-    const auto course = [&](float r)
+    if (seat.mesh.faces.empty())
     {
-        for (std::size_t i = 0; i < sides; ++i)
-            outer[i] = {seat.center + directions[i] * (seat.radius * r), 0};
-        for (std::size_t i = 0; i < sides; ++i)
-        {
-            const auto next = (i + 1) % sides;
-            if (inner[i] == inner[next])
-                mesh.triangle(BoardSurface::Floor, inner[i], outer[i], outer[next]);
-            else
-                mesh.quad(BoardSurface::Floor, inner[i], outer[i], outer[next], inner[next]);
-        }
-        inner.swap(outer);
-    };
-    // A flat slab needs no vertices inside its rim.
-    if (seat.shape)
-        for (float r : seat.shape->rings())
-            course(r);
-    course(seat.rim);
-
-    // Two short end spans preserve the shallow entry/exit of the quintic.
-    // The middle spans have roughly the same pitch as the terrain.
-    const int spans =
-        std::max(1, int(std::round(apronMainSpan * FloorSeat::apronWidth * seat.radius / terrainSpacing)));
-    for (int i = 0; i <= spans; ++i)
-    {
-        const float t = glm::mix(apronEndSpan, 1 - apronEndSpan, float(i) / spans);
-        course(seat.rim + FloorSeat::apronWidth * t);
+        auto points = cut.boundary;
+        fillPolygon(mesh, points);
+        return;
     }
-    // Zip each final trapezoid to its actual grid intersections.
-    for (std::size_t i = 0; i < sides; ++i)
+    const auto corners = seat.rim.outline.size();
+    std::vector<glm::vec2> piece;
+    for (const auto& face : seat.mesh.faces)
     {
-        const auto a = inner[i], b = inner[(i + 1) % sides];
-        const auto at = [&](std::size_t j) { return glm::vec3(boundary[j % boundary.size()], 0); };
-        auto mid = cut.sides[i];
-        for (auto j = mid + 1; j <= cut.sides[i + 1]; ++j)
-            if (glm::distance(at(j), .5f * (a + b)) < glm::distance(at(mid), .5f * (a + b)))
-                mid = j;
-        mesh.triangle(BoardSurface::Floor, a, at(mid), b);
-        for (auto j = cut.sides[i]; j < cut.sides[i + 1]; ++j)
-            mesh.triangle(BoardSurface::Floor, j < mid ? a : b, at(j), at(j + 1));
+        piece.clear();
+        for (std::size_t k = 0; k < face.size(); ++k)
+        {
+            const std::size_t from = face[k], to = face[(k + 1) % face.size()];
+            if (from >= corners)
+                piece.push_back(seat.mesh.points[from - corners]);
+            else if (to != (from + 1) % corners)
+                piece.push_back(cut.boundary[cut.sides[from]]);
+            else
+                // A side of the rim has the same points as the floor behind it.
+                piece.insert(piece.end(), cut.boundary.begin() + std::ptrdiff_t(cut.sides[from]),
+                             cut.boundary.begin() + std::ptrdiff_t(cut.sides[from + 1]));
+        }
+        fillPolygon(mesh, piece);
     }
 }
 } // namespace vt

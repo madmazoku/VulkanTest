@@ -14,9 +14,9 @@ std::uint32_t MeshBuilder::index(glm::vec3 position)
     return entry->second;
 }
 
-void MeshBuilder::triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c)
+void MeshBuilder::floorTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 c)
 {
-    triangle({surface, materials.forSurface(surface)}, a, b, c);
+    triangle({BoardSurface::Floor, BoardMaterial::Lawn}, a, b, c);
 }
 
 void MeshBuilder::triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c)
@@ -28,9 +28,9 @@ void MeshBuilder::triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::ve
             {{index(a), index(b), index(c)}, cross / area, style.surface, owner, style.material});
 }
 
-void MeshBuilder::quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
+void MeshBuilder::floorQuad(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
 {
-    quad({surface, materials.forSurface(surface)}, a, b, c, d);
+    quad({BoardSurface::Floor, BoardMaterial::Lawn}, a, b, c, d);
 }
 
 void MeshBuilder::quad(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
@@ -49,6 +49,12 @@ void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTr
         int edge;
         bool paired = false;
     };
+    // Pieces with a sharp edge between them have vertices of their own, so compare positions.
+    std::unordered_map<glm::vec3, std::uint32_t, PointHash> places;
+    places.reserve(vertices.size());
+    std::vector<std::uint32_t> place(vertices.size());
+    for (std::uint32_t i = 0; i < vertices.size(); ++i)
+        place[i] = places.try_emplace(vertices[i], i).first->second;
     std::unordered_map<std::uint64_t, EdgeOwner> owners;
     owners.reserve(triangles.size() * 2);
     for (std::size_t i = 0; i < triangles.size(); ++i)
@@ -56,7 +62,7 @@ void markExposedEdges(std::span<const glm::vec3> vertices, std::span<BoardMeshTr
         auto& tri = triangles[i];
         for (int e = 0; e < 3; ++e)
         {
-            const auto [low, high] = std::minmax(tri.vertices[e], tri.vertices[(e + 1) % 3]);
+            const auto [low, high] = std::minmax(place[tri.vertices[e]], place[tri.vertices[(e + 1) % 3]]);
             const auto key = (std::uint64_t(low) << 32) | high;
             auto [it, first] = owners.try_emplace(key, EdgeOwner{i, e});
             tri.exposedEdges[e] = first;

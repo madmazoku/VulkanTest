@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_DIFFUSE_SOURCE_GLSL
+#define VULKANTEST_DIFFUSE_SOURCE_GLSL
+
+#include "optical_material.glsl"
+
 // Evaluate only incoming light at a secondary point. Never read the receiver's
 // bounce here: this is a single diffuse reflection, with no temporal feedback.
 uvec2 pitRange(vec2 point) {
@@ -12,8 +17,8 @@ float shaftOcclusion(vec3 p) {
     uvec2 range = pitRange(p.xy);
     for (uint i = 0; i < range.y; ++i) {
         LavaLightDisk pit = pits.disks[range.x + i];
-        if (distance(p.xy, pit.center) <= pit.radius + 0.001) {
-            float radius = pit.radius * scene.throatScale;
+        if (distance(p.xy, pit.center) <= pit.reachRadius + 0.001) {
+            float radius = pit.innerRadius;
             float depth = max(0.0, pit.throatZ - p.z);
             return 0.82 * smoothstep(0.0, 1.5 * radius, depth);
         }
@@ -61,3 +66,5 @@ vec3 diffuseSource(vec3 p, vec3 n, vec3 albedo, float blocked) {
     }
     return (1.0 - dielectricF0) * albedo * (roomFill(normal, light) * (1.0 - blocked) + direct);
 }
+
+#endif

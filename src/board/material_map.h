@@ -1,18 +1,18 @@
 #pragma once
 
-#include "level/level_definition.h"
+#include "board/mesh_builder.h"
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <span>
 
 namespace vt
 {
-// The material regions of the floor on a grid. Every node keeps its material, the nearest other one and
+// The floor areas on a grid. Every node keeps its material, the nearest other one and
 // the distance to it. material_map.glsl reads the same nodes in the same way.
 class MaterialMap
 {
   public:
-    static constexpr float spacing = .125f; // At most. The nodes fit the board exactly.
+    static constexpr float spacing = gpu::materialMapSpacing; // At most. The nodes fit the board exactly.
 
     struct Place
     {
@@ -23,6 +23,14 @@ class MaterialMap
 
     explicit MaterialMap(const LevelLayout& level);
     Place at(glm::vec2 point) const;
+    // The nearest node of the actual wall projection, used for reflected light.
+    void paintWalls(std::span<const glm::vec3> vertices, std::span<const BoardMeshTriangle> triangles,
+                    BoardMaterial frame);
+    BoardMaterial wallMaterialAt(glm::vec2 point) const;
+    std::span<const std::uint32_t> wallNodes() const
+    {
+        return wallNodes_;
+    }
 
     // True when some material lies within its own distance. A negative distance ignores the material.
     template <typename DistanceOf> bool within(glm::vec2 center, float largest, DistanceOf distanceOf) const
@@ -51,8 +59,8 @@ class MaterialMap
     }
 
   private:
-    // Signed distance from every node to the border of a region, never zero outside.
-    std::vector<float> distancesTo(const MaterialRegion& region) const;
+    // Signed distance from every node to the nearest of these contours, never zero outside.
+    std::vector<float> distancesTo(const std::vector<std::vector<glm::vec2>>& contours) const;
     Place findNeighbor(std::span<const Place> places, glm::ivec2 node) const;
     static Place unpack(std::uint32_t node);
     glm::vec2 toGrid(glm::vec2 point) const; // Clamped to the board.
@@ -60,6 +68,6 @@ class MaterialMap
 
     glm::vec2 halfSize_;
     glm::ivec2 size_;
-    std::vector<std::uint32_t> nodes_;
+    std::vector<std::uint32_t> nodes_, wallNodes_;
 };
 } // namespace vt

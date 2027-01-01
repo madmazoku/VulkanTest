@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tools import bake_altars, bake_common, bake_garden, bake_stone, bake_turf
+from tools import bake_altars, bake_ball, bake_common, bake_garden, bake_stone, bake_turf
 
 
 class TurfChecks(unittest.TestCase):
@@ -332,6 +332,25 @@ class TurfChecks(unittest.TestCase):
                                 _, joint, _, _, ch = bake_altars.altar_block(kind, px, py, warp, chip)
                                 self.assertEqual(ch, 0.)
                                 self.assertGreater(joint, .035)
+
+    def test_ball_grows_scales_before_they_melt_into_the_engraving(self):
+        side = 64
+        front, back, growth = bake_ball.ball_layers(bake_ball.ball_pages(side, bake_stone.stone_grain(side)))
+        for half, melting in ((front, growth[::4]), (back, growth[2::4])):
+            points = [(gilded, melted) for gilded, height, melted in zip(half[::4], half[1::4], melting) if height]
+            # The ends of the slider show pure wood and the finished engraving.
+            self.assertGreater(min(gilded for gilded, _ in points), .01 * 255)
+            self.assertLessEqual(max(melted for _, melted in points), .96 * 255 + 1)
+            self.assertTrue(all(gilded < melted for gilded, melted in points))
+            # No step of the slider changes a large part of the ball at once.
+            for times in zip(*points):
+                for start in range(0, 256, 13):
+                    self.assertLess(sum(start <= time < start + 13 for time in times), .25 * len(points))
+
+    def test_ball_halves_meet_at_the_equator(self):
+        for step in range(16):
+            u, v = (.5 + math.sqrt(2) * f(math.tau * step / 16) / bake_ball.BALL_MAP_SPAN for f in (math.cos, math.sin))
+            self.assertLess(math.dist(bake_ball.ball_direction(u, v, 0), bake_ball.ball_direction(u, v, 1)), 1e-6)
 
     def test_bad_tile_is_rejected_before_upload(self):
         for side, size in [(0, 0), (3, 36), (4, 63)]:

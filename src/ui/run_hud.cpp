@@ -60,7 +60,7 @@ void drawCheckpointRings()
 }
 } // namespace
 
-void drawRunHud(const WorldFrame& world, std::size_t checkpointCount)
+void drawRunHud(const WorldFrame& world, std::size_t checkpointCount, std::size_t visitedCheckpoints)
 {
     const float iconGap = ImGui::GetStyle().ItemInnerSpacing.x;
     drawRunTime(world);
@@ -73,7 +73,7 @@ void drawRunHud(const WorldFrame& world, std::size_t checkpointCount)
         ImGui::SameLine();
         drawCheckpointRings();
         ImGui::SameLine(0, iconGap);
-        ImGui::Text("%zu/%zu", world.visitedCheckpointCount(), checkpointCount);
+        ImGui::Text("%zu/%zu", visitedCheckpoints, checkpointCount);
     }
 }
 

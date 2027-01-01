@@ -1,15 +1,22 @@
 #pragma once
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <exception>
+#include <future>
 #include <initializer_list>
 #include <iterator>
 #include <source_location>
 #include <span>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <utility>
+#include <vector>
 namespace vt::checks
 {
 // One subject of a check program. Name it on the command line to run it alone.
@@ -19,7 +26,7 @@ struct Topic
     void (*run)();
 };
 
-inline int failures = 0;
+inline std::atomic<int> failures = 0; // forEachParallel() counts them from several threads.
 
 inline void expect(bool condition, const char* message,
                    std::source_location where = std::source_location::current())
@@ -96,6 +103,23 @@ void expectEqual(const Actual& actual, const Expected& expected, const char* mes
     expect(equal, message, where);
 }
 
+// Calls the body for 0, 1, ... count - 1 on all processor cores, in any order. For long loops over seeds.
+// The calls must not share anything they change, except through expect() and atomics.
+template <typename Body> void forEachParallel(std::uint32_t count, const Body& body)
+{
+    std::atomic<std::uint32_t> next = 0;
+    std::vector<std::future<void>> workers;
+    for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
+        workers.push_back(std::async(std::launch::async,
+                                     [&]
+                                     {
+                                         for (auto index = next++; index < count; index = next++)
+                                             body(index);
+                                     }));
+    for (auto& worker : workers)
+        worker.get();
+}
+
 // Print the result and return the exit code of the program.
 inline int finish(const char* suite)
 {
@@ -121,7 +145,20 @@ inline int runTopics(const char* suite, std::span<const Topic> topics, int argc,
     }
     for (const auto& topic : topics)
         if (names.empty() || named(topic))
-            topic.run();
+        {
+            const auto started = std::chrono::steady_clock::now();
+            try
+            {
+                topic.run();
+            }
+            catch (const std::exception& error)
+            {
+                std::fprintf(stderr, "%s: %s\n", topic.name, error.what());
+                return 1;
+            }
+            const std::chrono::duration<double> seconds = std::chrono::steady_clock::now() - started;
+            std::printf("%-20s %6.2f s\n", topic.name, seconds.count());
+        }
     return finish(suite);
 }
 } // namespace vt::checks

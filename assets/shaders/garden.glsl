@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_GARDEN_GLSL
+#define VULKANTEST_GARDEN_GLSL
+
+#include "board_scene.glsl"
+#include "board_inputs.glsl"
+
 // See src/shared/texture_layers.h and src/shared/shader_interface.h for layouts.
 
 // The coarseness of a ground material, from 0 to 1, as a roughness for the highlights.
@@ -294,3 +300,5 @@ void plantGroups(inout vec3 color, inout vec3 normal, inout GardenLight field,
     vec2 slope = transpose(toAtlas) * bend * (lift * cover / 105.0);
     normal = normalize(mix(normal, ground, plant.a * cover) + mat3(draw.model) * vec3(slope, 0.0));
 }
+
+#endif

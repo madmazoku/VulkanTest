@@ -4,6 +4,8 @@ namespace
 {
 using namespace vt::checks;
 constexpr Topic topics[] = {
+    {"body-contacts", bodyContactChecks},
+    {"planter", planterChecks},
     {"checkpoint-timing", checkpointTimingChecks},
     {"checkpoint-passing", checkpointPassingChecks},
     {"checkpoint-switching", checkpointSwitchingChecks},
@@ -11,6 +13,7 @@ constexpr Topic topics[] = {
     {"sliding", slidingChecks},
     {"floor-materials", floorMaterialChecks},
     {"wall-impacts", wallImpactChecks},
+    {"wall-on-slope", wallOnSlopeChecks},
     {"steady-contacts", steadyContactChecks},
     {"corner-contacts", cornerContactChecks},
     {"flight", flightChecks},
@@ -23,7 +26,7 @@ constexpr Topic topics[] = {
     {"cup-entry", cupEntryChecks},
     {"cup-seams", cupSeamChecks},
     {"grass-trail", grassTrailChecks},
-    {"hold-trigger", holdTriggerChecks},
+    {"ball-site", ballSiteChecks},
     {"lava-fall", lavaFallChecks},
     {"pit-bevel", pitBevelChecks},
     {"off-board", offBoardChecks},
@@ -33,14 +36,10 @@ constexpr Topic topics[] = {
     {"board-acceleration", boardAccelerationChecks},
     {"respawn-point", respawnPointChecks},
     {"custom-objects", customObjectChecks},
+    {"site-events", siteEventChecks},
     {"run-copy", runCopyChecks},
     {"physics-settings", physicsSettingsChecks},
     {"step-events", stepEventChecks},
-    {"wall-placement", wallPlacementChecks},
-    {"throats", throatChecks},
-    {"level-values", levelValueChecks},
-    {"problem-report", problemReportChecks},
-    {"start-clamp", startClampChecks},
 };
 } // namespace
 

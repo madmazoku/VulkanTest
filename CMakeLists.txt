@@ -72,19 +72,38 @@ function(add_module name)
 endfunction()
 add_module(vulkantest_level SOURCES
     src/level/altar.cpp
+    src/level/altar_artwork.cpp
     src/level/altar_runes.cpp
     src/level/board_object.cpp
+    src/level/body_shape.cpp
     src/level/builtin_levels.cpp
+    src/level/area_fill.cpp
+    src/level/area_outline.cpp
+    src/level/cell_fill.cpp
     src/level/contour.cpp
     src/level/floor_seat.cpp
     src/level/geometry2d.cpp
-    src/level/gravel_patches.cpp
-    src/level/maze_layout.cpp
-    src/level/validate_level.cpp)
+    src/level/object_behavior.cpp
+    src/level/outline.cpp
+    src/level/pit.cpp
+    src/level/planter.cpp
+    src/level/shaft_fill.cpp)
+add_module(vulkantest_check SOURCES
+    src/check/level_check.cpp
+    LIBRARIES vulkantest_level)
+add_module(vulkantest_generator SOURCES
+    src/generator/blob.cpp
+    src/generator/gravel_patches.cpp
+    src/generator/maze_layout.cpp
+    src/generator/maze_rooms.cpp
+    src/generator/outline_tracer.cpp
+    src/generator/random_level.cpp
+    LIBRARIES vulkantest_check)
 add_module(vulkantest_board SOURCES
+    src/board/area_mesh.cpp
+    src/board/fillet.cpp
     src/board/floor_grid.cpp
     src/board/floor_mesh.cpp
-    src/board/hole_mesh.cpp
     src/board/material_map.cpp
     src/board/mesh.cpp
     src/board/mesh_builder.cpp
@@ -96,8 +115,8 @@ add_module(vulkantest_board SOURCES
     LIBRARIES vulkantest_level)
 add_module(vulkantest_play SOURCES
     src/play/ball_contacts.cpp
+    src/play/ball_site.cpp
     src/play/grass_trail.cpp
-    src/play/hold_trigger.cpp
     src/play/simulation.cpp
     LIBRARIES vulkantest_board)
 add_module(vulkantest_view SOURCES
@@ -189,7 +208,7 @@ set(_altar_outline "${CMAKE_CURRENT_BINARY_DIR}/generated/altar_outline.h")
 add_custom_command(OUTPUT "${_turf_header}" "${_altar_outline}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/bake_turf.py" "${_turf_header}" "${_altar_outline}"
-    DEPENDS tools/bake_turf.py tools/bake_common.py tools/bake_garden.py tools/bake_stone.py tools/bake_altars.py
+    DEPENDS tools/bake_turf.py tools/bake_common.py tools/bake_garden.py tools/bake_stone.py tools/bake_altars.py tools/bake_ball.py
             src/shared/altar_shape.h src/shared/texture_layers.h
     VERBATIM)
 add_custom_target(vulkantest_textures DEPENDS "${_turf_header}" "${_altar_outline}")
@@ -240,6 +259,7 @@ add_module(vulkantest_ui SOURCES
 target_include_directories(vulkantest_ui PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(APP_SOURCES
     src/app/application.cpp
+    src/app/application_modes.cpp
     src/app/ball_haptics.cpp
     src/app/board_loader.cpp
     src/app/budget_profile.cpp
@@ -266,7 +286,7 @@ else()
         VERBATIM)
     add_custom_command(TARGET VulkanTest POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:VulkanTest>)
 endif()
-target_link_libraries(VulkanTest PRIVATE vulkantest_render vulkantest_ui)
+target_link_libraries(VulkanTest PRIVATE vulkantest_generator vulkantest_render vulkantest_ui)
 if(VULKANTEST_TESTS AND NOT ANDROID)
     enable_testing()
     # One program per module, built from tests/<module>. It can run a single topic: BoardChecks wall-profile
@@ -282,21 +302,23 @@ if(VULKANTEST_TESTS AND NOT ANDROID)
         add_dependencies(checks ${_program})
     endfunction()
     add_custom_target(checks)
-    add_checks(Level LIBRARIES vulkantest_level)
-    add_checks(Board LIBRARIES vulkantest_view)
-    add_checks(Play LIBRARIES vulkantest_play)
-    add_checks(View LIBRARIES vulkantest_view)
+    add_checks(Level LIBRARIES vulkantest_check)
+    add_checks(Check LIBRARIES vulkantest_check)
+    add_checks(Generator LIBRARIES vulkantest_generator)
+    add_checks(Board LIBRARIES vulkantest_generator vulkantest_view)
+    add_checks(Play LIBRARIES vulkantest_generator vulkantest_play)
+    add_checks(View LIBRARIES vulkantest_generator vulkantest_view)
     add_checks(Input SOURCES src/app/ball_haptics.cpp LIBRARIES vulkantest_input vulkantest_play SDL3::SDL3)
     add_checks(Ui LIBRARIES vulkantest_ui)
     add_checks(Render LIBRARIES vulkantest_render)
     add_checks(App
         SOURCES src/app/board_loader.cpp src/app/budget_profile.cpp src/app/game_session.cpp src/app/launch_options.cpp
-        LIBRARIES vulkantest_view SDL3::SDL3)
+        LIBRARIES vulkantest_generator vulkantest_view SDL3::SDL3)
 endif()
 foreach(_target
-    VulkanTest vulkantest_level vulkantest_board vulkantest_play vulkantest_view vulkantest_input
-    vulkantest_render vulkantest_ui
-    LevelChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks AppChecks)
+    VulkanTest vulkantest_level vulkantest_check vulkantest_generator vulkantest_board vulkantest_play
+    vulkantest_view vulkantest_input vulkantest_render vulkantest_ui
+    LevelChecks CheckChecks GeneratorChecks BoardChecks PlayChecks ViewChecks InputChecks UiChecks RenderChecks AppChecks)
     if(TARGET ${_target})
         if(MSVC)
             target_compile_options(${_target} PRIVATE /W4 /utf-8)

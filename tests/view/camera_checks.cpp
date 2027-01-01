@@ -313,7 +313,7 @@ void ballFramingChecks()
     larger.layout.halfSize *= 2;
     larger.layout.spawn *= 2;
     auto withShaft = larger;
-    withShaft.layout.holes.push_back({glm::vec2(ball), .8f});
+    withShaft.layout.areas.push_back(circularPit(glm::vec2(ball), .8f));
     const BoardMesh largerMesh(larger), shaftMesh(withShaft);
     for (auto cameraMode : {CameraMode::BehindGlass, CameraMode::TiltBoard})
     {

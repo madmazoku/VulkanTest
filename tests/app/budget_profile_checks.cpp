@@ -1,7 +1,7 @@
 #include "app/budget_profile.h"
 #include "app/game_session.h"
 #include "app_checks.h"
-#include "level/builtin_levels.h"
+#include "generator/random_level.h"
 
 namespace vt::checks
 {

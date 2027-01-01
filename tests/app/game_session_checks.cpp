@@ -1,5 +1,6 @@
 #include "app/game_session.h"
 #include "app_checks.h"
+#include "generator/random_level.h"
 #include "level/board_error.h"
 #include <algorithm>
 #include <chrono>
@@ -154,7 +155,7 @@ void interpolationChecks()
 void respawnChecks()
 {
     LevelDefinition level;
-    level.layout.holes = {{{-.5f, -3.5f}, 1.f}};
+    level.layout.areas = {circularPit({-.5f, -3.5f}, 1.f)};
     GameSession session(level);
     const glm::vec3 home = ball(session).position;
     session.advance(tiltedInput(), maxAngle, .5f * step, true);

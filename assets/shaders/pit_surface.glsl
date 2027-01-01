@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_PIT_SURFACE_GLSL
+#define VULKANTEST_PIT_SURFACE_GLSL
+
+#include "board_surface.glsl"
+#include "lava_light.glsl"
+
 // Fine fissures in the vertical shaft wall.
 float fissure(vec2 p) {
     vec2 cell = floor(p), f = fract(p);
@@ -46,3 +52,5 @@ vec3 lavaCrust() {
     return vec3(.006, .0013, .0017) + vec3(.003, .0005, .0002) * heat
          + vec3(.92, .035, .003) * flash + vec3(.10, .13, .01) * flash * flash;
 }
+
+#endif

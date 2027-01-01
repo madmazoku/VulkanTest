@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <type_traits>
+#include <typeindex>
 #include <utility>
 #include <vector>
 
@@ -24,19 +26,22 @@ class StepEvents
   public:
     template <typename Event> void add(Event event)
     {
-        events_.push_back(std::make_shared<const Event>(std::move(event)));
+        static_assert(std::is_base_of_v<GameEvent, Event>);
+        events_.push_back({typeid(Event), std::make_shared<const Event>(std::move(event))});
     }
     void append(const StepEvents& later)
     {
         events_.insert(events_.end(), later.events_.begin(), later.events_.end());
     }
 
-    // Calls visit(const Event&) for every event of this class. each<GameEvent> visits them all.
+    // Calls visit(const Event&) for each exact event class. each<GameEvent> visits them all.
     template <typename Event, typename Visitor> void each(Visitor&& visit) const
     {
         for (const auto& stored : events_)
-            if (const auto* event = dynamic_cast<const Event*>(stored.get()))
-                visit(*event);
+            if constexpr (std::is_same_v<Event, GameEvent>)
+                visit(*stored.event);
+            else if (stored.type == typeid(Event))
+                visit(static_cast<const Event&>(*stored.event));
     }
     template <typename Event> std::size_t count() const
     {
@@ -46,11 +51,18 @@ class StepEvents
     }
     template <typename Event> bool has() const
     {
-        return std::any_of(events_.begin(), events_.end(), [](const auto& event)
-                           { return dynamic_cast<const Event*>(event.get()) != nullptr; });
+        if constexpr (std::is_same_v<Event, GameEvent>)
+            return !events_.empty();
+        return std::any_of(events_.begin(), events_.end(),
+                           [](const auto& event) { return event.type == typeid(Event); });
     }
 
   private:
-    std::vector<std::shared_ptr<const GameEvent>> events_; // Shared by copies; events never change.
+    struct Stored
+    {
+        std::type_index type;
+        std::shared_ptr<const GameEvent> event;
+    };
+    std::vector<Stored> events_; // Shared by copies; events never change.
 };
 } // namespace vt

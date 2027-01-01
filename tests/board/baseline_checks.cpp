@@ -1,4 +1,6 @@
 #include "board_checks.h"
+#include "generator/maze_layout.h"
+#include "generator/random_level.h"
 #include "play/simulation.h"
 #include <algorithm>
 #include <array>
@@ -26,7 +28,7 @@ struct Measurement
 };
 
 // The values of one seed in the order of summarizeBoard().
-using SavedValues = std::array<double, 17 + surfaceCount>;
+using SavedValues = std::array<double, 23>;
 const std::vector<SavedValues> boardBaselines{
 #include "baselines.inc"
 };
@@ -42,8 +44,7 @@ template <typename Items, typename Value> double total(const Items& items, Value
 int roughFloorSamples(const BoardMesh& mesh, std::span<const glm::vec2> samples)
 {
     return static_cast<int>(std::ranges::count_if(
-        samples,
-        [&](glm::vec2 p) { return mesh.materialAt(BoardSurface::Floor, {p, 0}) == BoardMaterial::Gravel; }));
+        samples, [&](glm::vec2 p) { return mesh.floorMaterialAt({p, 0}) == BoardMaterial::Gravel; }));
 }
 
 std::array<double, surfaceCount> surfaceAreas(const BoardMesh& mesh)
@@ -70,17 +71,20 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
         for (int x = 0; x < 32; ++x)
             samples.push_back(glm::vec2(x + .37f, y + .63f) - level.layout.halfSize);
 
-    const auto& walls = level.layout.maze->axes;
-    const auto& holes = level.layout.holes;
+    // The level keeps the areas of the walls, so draw the same maze again for its lines.
+    LevelLayout drawn;
+    const auto maze = generateMaze(drawn, seed);
+    const auto walls = maze.axes();
+    const auto pits = mesh.pits();
     const auto areas = surfaceAreas(mesh);
     const auto area = [&](BoardSurface surface) { return areas[static_cast<std::size_t>(surface)]; };
     // The generator adds the start, the goal and two checkpoints in this order.
     const auto altar = [&](std::size_t index) { return level.layout.objects.at(index)->seat().center; };
     const auto fromStart = [&](glm::vec2 p) { return glm::distance(altar(0), p); };
     return {
-        {"number of pits", double(holes.size()), 0},
+        {"number of pits", double(pits.size()), 0},
         {"number of walls", double(walls.size()), 0},
-        {"number of passages", double(level.layout.maze->passages.size()), 0},
+        {"number of passages", double(maze.passages.size()), 0},
         {"rough floor samples", double(roughFloorSamples(mesh, samples)), 2},
         {"start x", altar(0).x},
         {"start y", altar(0).y},
@@ -93,9 +97,9 @@ std::vector<Measurement> summarizeBoard(std::uint32_t seed)
         {"sum of wall lengths", total(walls, [](const auto& wall) { return glm::distance(wall.a, wall.b); })},
         {"sum of distances from start to walls",
          total(walls, [&](const auto& wall) { return fromStart(wall.a); })},
-        {"sum of pit radii", total(holes, [](const auto& hole) { return hole.radius; })},
+        {"sum of pit radii", total(pits, [](const auto& pit) { return pit.radius; })},
         {"sum of distances from start to pits",
-         total(holes, [&](const auto& hole) { return fromStart(hole.center); })},
+         total(pits, [&](const auto& pit) { return fromStart(pit.center); })},
         {"sum of floor heights", total(samples, [&](glm::vec2 p) { return std::abs(mesh.floorHeight(p)); })},
         {"floor area", area(BoardSurface::Floor)},
         {"frame area", area(BoardSurface::Frame)},

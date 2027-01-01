@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_ALTAR_CHECKPOINT_GLSL
+#define VULKANTEST_ALTAR_CHECKPOINT_GLSL
+
+#include "altar_parts.glsl"
+#include "color_space.glsl"
+
 // A place to respawn: amethyst gems and runes that are dark at first, violet once visited
 // and icy blue while the ball respawns here.
 AltarDesign checkpointDesign() {
@@ -34,3 +40,5 @@ AltarLight checkpointLight(AltarData altar, int slot) {
     light.runeStained = visited ? 0.62 * (1.0 - wave.lit) : 0.0;
     return light;
 }
+
+#endif

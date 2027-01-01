@@ -1,4 +1,5 @@
 #include "board/material_map.h"
+#include "level/area_fill.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,6 +29,20 @@ void paint(MaterialMap::Place& place, BoardMaterial material, float inside)
     else
         place.depth = std::min(place.depth, -inside);
 }
+
+// The contours to paint. A surface of its own shows its material up to the edge and a little around it,
+// because the materials of the map blend across a border.
+std::vector<std::vector<glm::vec2>> paintedContours(const SurfaceMaterial& material, const BoardArea& area)
+{
+    constexpr float footing = .08f;
+    if (!material.fill)
+        return area.contours;
+    std::vector<std::vector<glm::vec2>> contours;
+    for (const auto& contour : area.contours)
+        for (const auto& piece : material.fill->footprint(contour))
+            contours.push_back(insetContour(piece, -footing));
+    return contours;
+}
 } // namespace
 
 MaterialMap::MaterialMap(const LevelLayout& level)
@@ -35,15 +50,24 @@ MaterialMap::MaterialMap(const LevelLayout& level)
 {
     std::vector<Place> places(std::size_t(size_.x) * size_.y,
                               {BoardMaterial::Lawn, BoardMaterial::Lawn, materialReach});
-    // Later regions cover earlier ones.
-    for (const auto& region : level.materialRegions)
+    const auto cover = [&](BoardMaterial material, const std::vector<std::vector<glm::vec2>>& contours)
     {
-        const auto distances = distancesTo(region);
+        const auto distances = distancesTo(contours);
         for (std::size_t i = 0; i < places.size(); ++i)
-            paint(places[i], region.material, distances[i]);
+            paint(places[i], material, distances[i]);
+    };
+    // Later areas cover earlier ones.
+    for (const auto& area : level.areas)
+    {
+        const auto& material = materialIn(level.materials, area.material);
+        if (material.level == SurfaceLevel::Floor)
+            cover(area.material, paintedContours(material, area));
     }
-    // Ordinary floor parts use the same grid as authored material regions.
+    // The ground and the floor parts of objects use the same grid as authored areas.
     for (const auto& object : level.objects)
+    {
+        if (object->ground())
+            cover(*object->ground(), {object->seat().rim.outline});
         for (const auto& part : object->parts())
         {
             const auto& area = part.area;
@@ -59,13 +83,14 @@ MaterialMap::MaterialMap(const LevelLayout& level)
                     paint(place, part.material, inside);
                 }
         }
+    }
     nodes_.reserve(places.size());
     for (int y = 0; y < size_.y; ++y)
         for (int x = 0; x < size_.x; ++x)
             nodes_.push_back(pack(findNeighbor(places, {x, y})));
 }
 
-// Regions can share a side. Only the finished floor shows what lies behind it: another region,
+// Areas can share a side. Only the finished floor shows what lies behind it: another area,
 // or the same material without any border.
 MaterialMap::Place MaterialMap::findNeighbor(std::span<const Place> places, glm::ivec2 node) const
 {
@@ -95,12 +120,12 @@ MaterialMap::Place MaterialMap::findNeighbor(std::span<const Place> places, glm:
     return place;
 }
 
-std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
+std::vector<float> MaterialMap::distancesTo(const std::vector<std::vector<glm::vec2>>& contours) const
 {
     std::vector<float> distances(std::size_t(size_.x) * size_.y, materialReach);
     std::vector<char> crossed(distances.size(), 0); // Changes between outside and inside along a row.
     const glm::vec2 step = 2.f * halfSize_ / glm::vec2(size_ - 1);
-    for (const auto& contour : region.contours)
+    for (const auto& contour : contours)
         for (std::size_t i = 0; i < contour.size(); ++i)
         {
             const Segment2 side{contour[i], contour[(i + 1) % contour.size()]};
@@ -114,7 +139,7 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
                 const float height = position({0, y}).y;
                 if ((side.a.y > height) == (side.b.y > height))
                     continue;
-                // Regions with this side in common get exactly the same point.
+                // Areas with this side in common get exactly the same point.
                 const auto [below, above] =
                     side.a.y < side.b.y ? std::pair(side.a, side.b) : std::pair(side.b, side.a);
                 const float cut = below.x + (height - below.y) * (above.x - below.x) / (above.y - below.y);
@@ -134,7 +159,7 @@ std::vector<float> MaterialMap::distancesTo(const MaterialRegion& region) const
             const std::size_t i = std::size_t(y) * size_.x + x;
             if (crossed[i])
                 inside = !inside;
-            // A node right on a side is inside one of the two regions that share it.
+            // A node right on a side is inside one of the two areas that share it.
             if (!inside)
                 distances[i] = std::min(-distances[i], -std::numeric_limits<float>::min());
         }
@@ -175,6 +200,36 @@ MaterialMap::Place MaterialMap::at(glm::vec2 point) const
             }
     result.depth = shares[best] - std::max(second, 0.f);
     return result;
+}
+
+void MaterialMap::paintWalls(std::span<const glm::vec3> vertices,
+                             std::span<const BoardMeshTriangle> triangles, BoardMaterial frame)
+{
+    wallNodes_.assign(nodes_.size(), static_cast<std::uint32_t>(frame));
+    for (const auto& triangle : triangles)
+    {
+        if (triangle.normal.z <= 0 || triangle.owner.part != BoardPart::Wall)
+            continue;
+        const glm::vec2 a(vertices[triangle.vertices[0]]), b(vertices[triangle.vertices[1]]),
+            c(vertices[triangle.vertices[2]]);
+        const auto low = glm::ivec2(glm::floor(toGrid(glm::min(a, glm::min(b, c)))));
+        const auto high = glm::ivec2(glm::ceil(toGrid(glm::max(a, glm::max(b, c)))));
+        for (int y = low.y; y <= high.y; ++y)
+            for (int x = low.x; x <= high.x; ++x)
+            {
+                const auto p = position({x, y});
+                const auto side = [&](glm::vec2 u, glm::vec2 v)
+                { return (v.x - u.x) * (p.y - u.y) - (v.y - u.y) * (p.x - u.x); };
+                if (side(a, b) >= -1.e-7f && side(b, c) >= -1.e-7f && side(c, a) >= -1.e-7f)
+                    wallNodes_[std::size_t(y) * size_.x + x] = static_cast<std::uint32_t>(triangle.material);
+            }
+    }
+}
+
+BoardMaterial MaterialMap::wallMaterialAt(glm::vec2 point) const
+{
+    const glm::ivec2 node(glm::round(toGrid(point)));
+    return static_cast<BoardMaterial>(wallNodes_[std::size_t(node.y) * size_.x + node.x]);
 }
 
 MaterialMap::Place MaterialMap::unpack(std::uint32_t node)

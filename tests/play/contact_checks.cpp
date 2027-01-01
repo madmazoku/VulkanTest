@@ -2,6 +2,7 @@
 #include "play_checks.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <glm/geometric.hpp>
 #include <optional>
@@ -19,7 +20,7 @@ LevelDefinition contactLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {12, 6};
-    level.layout.materialRegions = {circleRegion({0, 2}, 3, BoardMaterial::Gravel)};
+    level.layout.areas = {circleArea({0, 2}, 3, BoardMaterial::Gravel)};
     return level;
 }
 
@@ -135,10 +136,47 @@ void floorMaterialChecks()
         if (contact && (crossed.empty() || crossed.back() != contact->material))
             crossed.push_back(contact->material);
     }
-    const auto lawn = BoardMaterial::Lawn, basalt = mixed.layout.materialRegions[0].material;
+    const auto lawn = BoardMaterial::Lawn, basalt = mixed.layout.areas[0].material;
     expect(std::size_t(basalt) >= defaultMaterials().size() &&
                crossed == std::vector{lawn, basalt, lawn, basalt, lawn},
            "The ball feels an added material exactly inside its contours");
+}
+
+void wallOnSlopeChecks()
+{
+    // Press the ball against a long wall on steep ground and let it roll along.
+    constexpr int seeds = 24;
+    int longest = 0, held = 0, touched = 0;
+    for (std::uint32_t seed = 0; seed < std::uint32_t(seeds); ++seed)
+    {
+        LevelDefinition level;
+        level.physics.terrain.relief = TerrainSettings::maxRelief;
+        level.layout.halfSize = {6, 6};
+        level.layout.floorPatternSeed = seed;
+        level.layout.areas = {wallArea({{-5, 1.15f}, {5, 1.15f}})};
+        const BoardMesh mesh(level);
+        const glm::vec2 start(-4, .4f);
+        auto ball = rolling({start, mesh.floorHeight(start) + ballRadius + .02f}, {});
+        int run = 0;
+        bool met = false;
+        for (int tick = 0; tick < 240 && ball.position.x < 4; ++tick)
+        {
+            const auto before = ball.position;
+            const auto contacts = advanceBall(mesh, level.physics.ball, ball, {3.8f, 1.4f, -9}, dt);
+            met |= contacts.impactTarget.surface == BoardSurface::InnerWall && contacts.impactImpulse > 0;
+            // The ball has speed but does not move.
+            const float speed = glm::length(ball.velocity);
+            const bool stands = speed > .3f && glm::distance(before, ball.position) < .25f * speed * dt;
+            run = stands ? run + 1 : 0;
+            held += stands;
+            longest = std::max(longest, run);
+        }
+        touched += met;
+    }
+    std::printf("Held at a wall on a slope: %d steps, at most %d in a row, %d of %d walls hit\n", held,
+                longest, touched, seeds);
+    expect(touched > seeds / 2, "The ball reaches the wall");
+    expectNear({{double(longest), 0, 2}}, "A wall on a slope does not hold the ball");
 }
 
 void wallImpactChecks()
@@ -251,10 +289,10 @@ void flightChecks()
 
 void openingChecks()
 {
-    auto level = contactLevel();
     for (float radius : {.56f, 1.65f})
     {
-        level.layout.holes = {{{0, 0}, radius}};
+        auto level = contactLevel();
+        level.layout.areas.push_back(circularPit({0, 0}, radius));
         const BoardMesh mesh(level);
         auto crossing = rolling({-radius - .1f, 0, ballRadius}, {6, 0, 0});
         bool airborne = false, recovered = false, touchedThroat = false;
@@ -282,9 +320,9 @@ void airborneCheckpointChecks()
     LevelDefinition route;
     route.layout.halfSize = {12, 6};
     route.layout.spawn = {-3.4f, 0};
-    route.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .9f)};
-    const auto zone = route.layout.objects[0]->holdRule()->zone;
-    const float takeoff = -1.55f * route.layout.objects[0]->seat().radius;
+    route.layout.objects = {checkpointAltar(glm::vec2(0, 0), .9f)};
+    const auto zone = *route.layout.objects[0]->site();
+    const float takeoff = -1.55f * .9f;
     BoardSimulation run(route);
     for (int i = 0; i < 600 && run.frame().ball.position.x < takeoff; ++i)
         run.step({{1, 0}, 25});
@@ -310,7 +348,7 @@ void floorSeamChecks()
     // Roll across many triangle seams and compare with the same pass on a simple flat board.
     const BoardMesh withSeams(makePrototypeLevel());
     auto smoothLevel = makePrototypeLevel();
-    smoothLevel.layout.holes = {};
+    smoothLevel.layout.areas.clear();
     const BoardMesh smoothMesh(smoothLevel);
     auto smooth = rolling({-6, -6, ballRadius}, {0, 5, 0});
     auto tessellated = smooth;

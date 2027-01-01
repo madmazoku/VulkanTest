@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/budget_profile.h"
 #include "app/game_session.h"
 #include "view/camera.h"
 #include <cstdint>
@@ -63,5 +64,5 @@ struct CheckScene
 std::span<const CheckScene> checkScenes();
 
 // The loader may fall back to another seed. The scenes need exactly this one.
-inline constexpr std::uint32_t checkMazeSeed = 913;
+inline constexpr std::uint32_t checkMazeSeed = BudgetProfile::seed;
 } // namespace vt

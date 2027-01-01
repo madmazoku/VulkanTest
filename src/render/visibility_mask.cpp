@@ -53,12 +53,13 @@ void VisibilityMask::createPipelines(VkDevice device, PipelineBuilder& pipelines
 void VisibilityMask::setMesh(const GraphicsDevice& gpu, const BoardMesh& mesh)
 {
     ready_ = false;
-    constexpr float limit = 2 * MazeLayout::halfWidth + MazeLayout::fillet;
+    constexpr float limit = 2 * partitionHalfWidth + wallFillet;
     // The clamp-to-edge sampler carries the inner face's visibility across the entire
     // frame without increasing the reveal distance behind interior partitions.
-    mapping_ = {.5f / mesh.halfSize(), MazeLayout::halfWidth, limit};
+    mapping_ = {.5f / mesh.halfSize(), partitionHalfWidth, limit};
     // At most two angular events per edge, each with a near and a far vertex.
-    const VkDeviceSize bytes = (4ull * (mesh.wallOutline().size() + 4) + 1) * sizeof(glm::vec2);
+    const VkDeviceSize ring = (4ull * (mesh.wallOutline().size() + 4) + 1) * sizeof(glm::vec2);
+    const VkDeviceSize bytes = 2 * ring;
     if (bytes <= vertices_.size())
         return;
     vertices_ = {}; // Release the old buffer before allocating a larger one.
@@ -77,10 +78,15 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     const bool moved = !sameAttempt || sight.origin != lastOrigin_;
     if (!moved && (elapsed == 0 || (sight.clock.instant() && lastClock_.instant())))
         return;
-    if (polygon.size_bytes() + sizeof(glm::vec2) > vertices_.size())
+    const auto longest = std::max(polygon.size_bytes(), sight.throughStones.size_bytes());
+    if (longest + sizeof(glm::vec2) > vertices_.size() / 2)
         throw std::logic_error("Visibility polygon does not belong to the active board");
     if (moved && !polygon.empty())
-        uploadPolygon(commands, polygon);
+    {
+        uploadPolygon(commands, polygon, 0);
+        if (!sight.throughStones.empty())
+            uploadPolygon(commands, sight.throughStones, vertices_.size() / 2);
+    }
     if (!initialized_)
     {
         // LOAD requires a known layout even when the first draw clears every texel.
@@ -104,7 +110,8 @@ void VisibilityMask::record(VkCommandBuffer commands, const VisibilityFrame& sig
     ready_ = !polygon.empty();
 }
 
-void VisibilityMask::uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon)
+void VisibilityMask::uploadPolygon(VkCommandBuffer commands, std::span<const glm::vec2> polygon,
+                                   VkDeviceSize offset)
 {
     constexpr Access read{VK_PIPELINE_STAGE_VERTEX_INPUT_BIT, VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT};
     constexpr Access write{VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT};
@@ -112,9 +119,9 @@ void VisibilityMask::uploadPolygon(VkCommandBuffer commands, std::span<const glm
     // vkCmdUpdateBuffer copies at most 64 KiB per command. Repeat the first point to close the loop.
     constexpr std::size_t chunk = 65536 / sizeof(glm::vec2);
     for (std::size_t i = 0; i < polygon.size(); i += chunk)
-        vkCmdUpdateBuffer(commands, vertices_, i * sizeof(glm::vec2),
+        vkCmdUpdateBuffer(commands, vertices_, offset + i * sizeof(glm::vec2),
                           std::min(chunk, polygon.size() - i) * sizeof(glm::vec2), polygon.data() + i);
-    vkCmdUpdateBuffer(commands, vertices_, polygon.size_bytes(), sizeof(glm::vec2), polygon.data());
+    vkCmdUpdateBuffer(commands, vertices_, offset + polygon.size_bytes(), sizeof(glm::vec2), polygon.data());
     memoryBarrier(commands, write, read);
 }
 
@@ -145,5 +152,12 @@ void VisibilityMask::reveal(VkCommandBuffer commands, const VisibilityFrame& sig
     vkCmdPushConstants(commands, layout_, VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(push), &push);
     vkCmdBindVertexBuffers(commands, 0, 2, buffers, offsets);
     vkCmdDraw(commands, 9, static_cast<uint32_t>(sight.polygon.size()), 0, 0);
+    if (sight.throughStones.empty())
+        return;
+    // Only the fan, without the soft edge: the floor behind a stone stays hidden.
+    const VkDeviceSize half = vertices_.size() / 2;
+    const VkDeviceSize through[] = {half, half + sizeof(glm::vec2)};
+    vkCmdBindVertexBuffers(commands, 0, 2, buffers, through);
+    vkCmdDraw(commands, 3, static_cast<uint32_t>(sight.throughStones.size()), 0, 0);
 }
 } // namespace vt

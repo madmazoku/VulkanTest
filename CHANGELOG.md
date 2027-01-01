@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.22.0] - Unreleased (AI-22)
+
+- Check respawn clearance against actual wall faces and closed bodies, validate object footprints symmetrically, and initialise site occupancy on spawn.
+- Use local lava surface heights and pit bounds for irregular pits, and sample the actual wall material for reflected light.
+- Separate application modes and room generation, make shader dependencies explicit, and update the level rules and documentation.
+
+- Replace the football with a wooden ball. **Golden core** in the menu turns it into gold: the wood chars along a branching web, gold veins come through, scales grow from it, then they melt into engraved knotwork.
+- Describe pits, walls and floor coverings of a level the same way: an area with contours and a material. A pit can have any shape that is wide enough for the ball, and its walls stand at the same distance from the edge everywhere. A wall can have any shape and a material of its own.
+- Let the material of an area decide what stands there: which contour it takes up on the terrain and what surface it builds inside. An ordinary pit is one such result. Hexagonal columns are another and can form a wall, a piece of the floor or stones in the lava. An upright face joins any such surface to the terrain.
+- Draw the pits of generated mazes around a few points close to each other instead of circles. They keep clear of every passage, so the way to the goal stays open. The same seed now gives another maze than before.
+- Put boulders and groups of round pillars on the open floor of generated mazes. The ball can roll around each of them.
+- Put a few hexagonal places into generated mazes: a wall and floors of basalt columns, and pits with plates of lava whose seams glow. The top of a surface is a property of the material, so the same columns make all three. Basalt has grain, pores and a worn edge around every column.
+- Cut the floor along the edge of an object of any shape, also with bays and sharp corners. The terrain itself comes up or down to that edge, so the separate ring around the altars is gone. Altars use the same code as any other shape.
+- Let objects carry bodies that the ball hits: a detailed mesh to look at and a simple closed one for the contacts. A low body can be hopped over, a tall one cannot. They cast shadows but do not hide the board behind them.
+- Build every object from data: its piece of the floor, bodies, carving and site. What it does in a run is code of its own that receives a few basic events: the run starts, the ball enters or leaves the site, a step has passed. The start, the goal and the checkpoints are three such sets, and the simulation knows none of them by name.
+- Put three planters into every generated maze: a raised bed of flowers in the form of a leaf, with a vase and a kerb of separate stones. They stand in the middle of a room and the ball goes around them or hops on. The bed has a ground of its own, so gravel ends at the kerb. The rest of the maze stays as it was for the same seed.
+- Join walls edge to edge. Overlapping walls of one material are one wall, and a wall of another material ends at the face of the later one. The granite of the outer wall is a material of its own, and the walls inside no longer melt into it.
+- Round the terrain, not the walls and pits, where it ends at an upright face. A wall can stand right at the edge of a pit or over a part of it, as long as the ball still fits into the rest.
+- Keep the ball rolling along a wall where the ground rises towards it. It used to stop there for a moment.
+- Move the level check and the maze generator out of the level library. Whoever makes or changes a level checks it, and the game trusts the result.
+- Run every configuration of a pull request in a CI job of its own, run the check programs at the same time and spread the long loops over seeds across the processor cores.
+
 ## [0.21.0] - Unreleased (AI-21)
 
 - Show **Preparing graphics** with a progress bar while a worker thread compiles the shaders, instead of a black window. The first maze is generated at the same time.

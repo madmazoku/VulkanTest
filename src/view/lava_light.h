@@ -1,6 +1,6 @@
 #pragma once
 
-#include "level/level_definition.h"
+#include "level/pit.h"
 #include "shared/shader_interface.h"
 #include "view/board_vertex.h"
 #include <array>
@@ -14,7 +14,14 @@ namespace vt
 struct HeatSource
 {
     glm::vec3 mouth;
-    float radius;
+    float radius; // Equivalent disk for the lighting integral.
+    float reachRadius;
+    float innerRadius;
+    float throatZ;
+    float lavaZ;
+    glm::vec2 low, high; // Actual outline bounds.
+    float minimumZ;
+    int pitIndex;
 };
 
 // Static board-space bins. Each range addresses only the disks that can light that tile.
@@ -28,6 +35,7 @@ struct LavaLightGrid
     LavaLightGrid(glm::vec2 halfSize, std::span<const HeatSource> sources);
 };
 
-// Appends surface light and upright translucent strips to the renderer's level buffer.
-void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const BoardHole> holes);
+// Appends surface light and upright translucent strips along the cracks of every pit to the renderer's
+// level buffer.
+void appendLavaGlow(std::vector<BoardVertex>& vertices, std::span<const Pit> pits);
 } // namespace vt

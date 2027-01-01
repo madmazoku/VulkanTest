@@ -1,7 +1,7 @@
 #include "play/simulation.h"
 #include "level/board_error.h"
-#include "level/validate_level.h"
 #include "play/ball_contacts.h"
+#include "play/ball_site.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -44,11 +44,6 @@ float fallPlayback(std::uint64_t ticks)
     return glm::mix(1.0f, fallPlaybackRate, glm::smoothstep(0.f, fallSlowdownSeconds, seconds));
 }
 
-bool overPit(std::span<const BoardHole> holes, glm::vec2 point)
-{
-    return std::any_of(holes.begin(), holes.end(), [&](const BoardHole& hole)
-                       { return glm::distance(hole.center, point) <= hole.radius * throatScale; });
-}
 } // namespace
 
 class BoardSimulation::ObjectRun final : public RunControl
@@ -59,12 +54,24 @@ class BoardSimulation::ObjectRun final : public RunControl
     {
     }
 
+    bool ballOnFloor() const override
+    {
+        return frame_.floorContact && !frame_.fall;
+    }
+    float ballSpeed() const override
+    {
+        return glm::length(frame_.ball.velocity);
+    }
     bool respawnHere() override
     {
         if (!mesh_.respawnPosition(mesh_.objects()[object_]->seat().center))
             return false;
         frame_.respawnObject = object_;
         return true;
+    }
+    bool respawnsHere() const override
+    {
+        return frame_.respawnObject == object_;
     }
     void captureCheckpoint() override
     {
@@ -79,6 +86,18 @@ class BoardSimulation::ObjectRun final : public RunControl
         if (frame_.floorContact)
             frame_.floorContact->tangentialSpeed = 0;
         events_.add(RunFinished());
+    }
+    void listenToTicks(bool listen) override
+    {
+        frame_.objects[object_].ticking = listen;
+    }
+    unsigned& counter() override
+    {
+        return frame_.objects[object_].counter;
+    }
+    void showProgress(float share) override
+    {
+        frame_.objects[object_].hold = share;
     }
 
   private:
@@ -95,8 +114,6 @@ BoardSimulation::BoardSimulation(LevelDefinition level)
 
 void BoardSimulation::reset(LevelDefinition level)
 {
-    validateLevel(level);
-    validatePlacement(level);
     auto mesh = mesh_;
     if (!mesh || !mesh->matches(level.layout, level.physics.terrain))
         mesh = std::make_shared<const BoardMesh>(level);
@@ -107,15 +124,12 @@ void BoardSimulation::reset(LevelDefinition level)
     WorldFrame frame;
     const auto& objects = mesh->objects();
     frame.objects.resize(objects.size());
-    std::vector<HeldObject> heldObjects;
     StepEvents events; // Nothing is reported before the first step.
     for (std::size_t i = 0; i < objects.size(); ++i)
     {
-        const auto& object = *objects[i];
         ObjectRun run(frame, *mesh, i, events);
-        object.onRunStart(run);
-        if (const auto rule = object.holdRule())
-            heldObjects.push_back({i, rule->zone, HoldTrigger(rule->ticks)});
+        if (const auto* behavior = objects[i]->behavior())
+            behavior->onRunStart(run);
     }
     const auto start = startPlace(level.layout);
     const auto p = frame.respawnObject ? objects[*frame.respawnObject]->seat().center : level.layout.spawn;
@@ -127,9 +141,9 @@ void BoardSimulation::reset(LevelDefinition level)
     mesh_ = std::move(mesh);
     level_ = std::move(level);
     frame_ = std::move(frame);
-    heldObjects_ = std::move(heldObjects);
     start_ = start;
     spawnBall(*spawn);
+    notifyObjects(events, false);
 }
 
 void BoardSimulation::spawnBall(glm::vec3 position)
@@ -138,7 +152,7 @@ void BoardSimulation::spawnBall(glm::vec3 position)
     frame_.ball.position = position;
     frame_.riseAboveSupport = 0;
     lastSupportZ_ = position.z;
-    const auto material = mesh_->materialAt(BoardSurface::Floor, position);
+    const auto material = mesh_->floorMaterialAt(position);
     frame_.floorContact = FloorContact{material, 0, glm::vec2(position)};
     updateTrail(frame_.floorContact);
     refreshOccupancy();
@@ -183,20 +197,23 @@ StepEvents BoardSimulation::step(const StepInput& input)
     if (!frame_.fall)
         detectLavaContact(previous, events);
     else if (advanceFall(events))
+    {
+        notifyObjects(events, false);
         return events;
+    }
     if (!frame_.fall && contacts.impactImpulse > 0)
         events.add(BallImpact(contacts.impactImpulse, contacts.impactTarget));
     if (!frame_.fall && contacts.landing)
         events.add(BallLanded());
     updateTrail(contacts.floor, contacts.landing);
     refreshOccupancy();
-    advanceObjectTriggers(events);
+    notifyObjects(events);
     return events;
 }
 
 void BoardSimulation::updateRunStart()
 {
-    if (!frame_.runStartTick && glm::distance(glm::vec2(frame_.ball.position), start_.center) > start_.radius)
+    if (!frame_.runStartTick && !start_.area.contains(glm::vec2(frame_.ball.position)))
         frame_.runStartTick = frame_.tick;
 }
 
@@ -221,14 +238,23 @@ void BoardSimulation::updateTrail(const std::optional<FloorContact>& support,
 void BoardSimulation::detectLavaContact(glm::vec3 previous, StepEvents& events)
 {
     const glm::vec3 current = frame_.ball.position;
-    const float contactHeight = lavaHeight + ballRadius;
-    if (previous.z <= contactHeight || current.z > contactHeight)
+    const auto above = [&](glm::vec3 position)
+    { return position.z > mesh_->pitLossHeight(glm::vec2(position)) + ballRadius; };
+    if (above(current))
         return;
-    const float fraction = (previous.z - contactHeight) / (previous.z - current.z);
-    const glm::vec3 contact = glm::mix(previous, current, fraction);
-    // Only a pit or the outside of the frame leads this deep. Both lose the ball,
-    // but only a pit has lava to hit.
-    frame_.fall = Fall{contact, frame_.tick, overPit(mesh_->holes(), glm::vec2(contact))};
+    // A plate's height can change along the step. Find the first crossing of its local surface.
+    float lo = 0, hi = 1;
+    if (above(previous))
+        for (int i = 0; i < 16; ++i)
+        {
+            const float mid = .5f * (lo + hi);
+            if (above(glm::mix(previous, current, mid)))
+                lo = mid;
+            else
+                hi = mid;
+        }
+    const auto contact = glm::mix(previous, current, hi);
+    frame_.fall = Fall{contact, frame_.tick, mesh_->pitAt(glm::vec2(contact)).has_value()};
     ++frame_.losses;
     events.add(BallLost());
 }
@@ -257,16 +283,29 @@ void BoardSimulation::refreshOccupancy()
             frame_.floorContact && !frame_.fall && objects[i]->occupies(glm::vec2(frame_.ball.position));
 }
 
-void BoardSimulation::advanceObjectTriggers(StepEvents& events)
+void BoardSimulation::notifyObjects(StepEvents& events, bool tick)
 {
     const auto& objects = mesh_->objects();
-    for (auto& held : heldObjects_)
-        if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
+    for (std::size_t i = 0; i < objects.size(); ++i)
+    {
+        const auto* behavior = objects[i]->behavior();
+        ObjectRun run(frame_, *mesh_, i, events);
+        auto& state = frame_.objects[i];
+        const auto& site = objects[i]->site();
+        const bool inside = site && ballInArea(*site, frame_);
+        if (inside != state.ballInside)
         {
-            ObjectRun run(frame_, *mesh_, held.index, events);
-            objects[held.index]->onHold(run);
+            state.ballInside = inside;
+            if (behavior)
+            {
+                if (inside)
+                    behavior->onEnter(run);
+                else
+                    behavior->onLeave(run);
+            }
         }
-    for (const auto& held : heldObjects_)
-        frame_.objects[held.index].hold = frame_.respawnObject == held.index ? 0.f : held.trigger.progress();
+        if (behavior && state.ticking && tick)
+            behavior->onTick(run);
+    }
 }
 } // namespace vt

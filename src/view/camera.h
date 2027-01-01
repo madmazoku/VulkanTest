@@ -2,10 +2,12 @@
 
 #include "play/world_frame.h"
 #include <glm/mat4x4.hpp>
+#include <optional>
 
 namespace vt
 {
 class BoardMesh;
+struct HeatSource;
 enum class CameraMode
 {
     TiltBoard,
@@ -24,13 +26,14 @@ enum class DisplayLocation
     External
 };
 
-// Display palette in sRGB. Color, roughness and metallic are in [0,1].
+// Everything is in [0,1].
 struct BallAppearance
 {
-    glm::vec3 color{.98f, .96f, .89f};
-    float roughness = .42f;
+    std::optional<float> gold = 0.f; // Share of the wood that has turned into gold.
+    // A ball of one color instead, for the renderer checks. The color is in sRGB.
+    glm::vec3 color{1};
+    float roughness = .5f;
     float metallic = 0;
-    bool panels = true;
 };
 
 struct BoardView
@@ -67,7 +70,7 @@ struct HeatColumn
 };
 HeatColumn makeHeatColumn(glm::vec2 tiltRadians);
 // Conservative NDC bounds of the shaft and the expanding air above its mouth.
-glm::vec4 heatBounds(const glm::mat4& boardToClip, glm::vec3 mouth, float radius, HeatColumn column);
+glm::vec4 heatBounds(const glm::mat4& boardToClip, const HeatSource& source, HeatColumn column);
 
 // Board-space altitude of the virtual screen plane.
 float boardGlassHeight(const BoardMesh& mesh);

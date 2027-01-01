@@ -1,3 +1,12 @@
+#ifndef VULKANTEST_ALTAR_GLSL
+#define VULKANTEST_ALTAR_GLSL
+
+#include "board_parts.glsl"
+#include "altar_start.glsl"
+#include "altar_goal.glsl"
+#include "altar_checkpoint.glsl"
+#include "masonry.glsl"
+
 // Where the altars stand on the floor and how their stone is carved.
 // The start, the goal and the checkpoints describe themselves in files of their own.
 int altarAt(vec2 point) {
@@ -140,3 +149,5 @@ SurfacePaint altarStone(int site, AltarDesign design, vec2 p, mat2 grad, float r
     paint.roughness = mix(paint.roughness, 0.31, slab.g);
     return paint;
 }
+
+#endif

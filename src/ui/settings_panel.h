@@ -30,6 +30,7 @@ class ControlsPanel
     bool selectionFailed_ = false;
 };
 
-// Fog, sky and diagnostic layers of the picture. Returns whether the sky slider is being dragged.
+// Fog, sky, the ball and diagnostic layers of the picture. Returns whether the slider of the sky or the
+// ball is being dragged.
 bool drawVisualizationPanel(MenuWidgets& widgets, MenuSettings& settings, bool hasTouch);
 } // namespace vt

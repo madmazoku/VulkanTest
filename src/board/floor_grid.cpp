@@ -57,51 +57,6 @@ enum class EarQuality
     EmptyCircle
 };
 
-// Clip only inside the crossed triangle. Prefer empty circumcircles to avoid
-// leaving long, extremely narrow triangles between a chord and a grid corner.
-void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
-{
-    while (points.size() >= 3)
-    {
-        std::size_t ear = points.size();
-        EarQuality best = EarQuality::Rejected;
-        for (std::size_t i = 0; i < points.size(); ++i)
-        {
-            const auto a = points[(i + points.size() - 1) % points.size()], b = points[i],
-                       c = points[(i + 1) % points.size()];
-            const auto area = turn(a, b, c);
-            if (area <= 0)
-                continue;
-            EarQuality score = EarQuality::EmptyCircle;
-            for (auto p : points)
-            {
-                if (p == a || p == b || p == c)
-                    continue;
-                const EdgeTests edges{turn(a, b, p), turn(b, c, p), turn(c, a, p)};
-                if (edges.inside())
-                {
-                    score = EarQuality::Rejected;
-                    break;
-                }
-                if (insideCircumcircle({a, b, c}, p, edges))
-                    score = EarQuality::Allowed;
-            }
-            if (score > best)
-            {
-                ear = i;
-                best = score;
-            }
-            if (best == EarQuality::EmptyCircle)
-                break;
-        }
-        if (ear == points.size())
-            throw BoardError("Invalid floor contour");
-        mesh.triangle(BoardSurface::Floor, {points[(ear + points.size() - 1) % points.size()], 0},
-                      {points[ear], 0}, {points[(ear + 1) % points.size()], 0});
-        points.erase(points.begin() + ear);
-    }
-}
-
 // Parameter along the triangle perimeter in [0, 3): horizontal [0, 1), vertical [1, 2), diagonal [2, 3).
 double perimeterCoordinate(glm::vec2 p, glm::vec2 lo, glm::vec2 hi)
 {
@@ -154,7 +109,7 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
     if (edges.empty())
     {
         if (!cell.covered)
-            mesh.triangle(BoardSurface::Floor, {lo, 0}, {corners[1], 0}, {hi, 0});
+            mesh.floorTriangle({lo, 0}, {corners[1], 0}, {hi, 0});
         return;
     }
     closeCellLoops(edges, corners, lo, hi);
@@ -178,6 +133,51 @@ void fillCell(MeshBuilder& mesh, FloorCell& cell, glm::vec2 lo, glm::vec2 hi)
 }
 
 } // namespace
+
+// Clips ears. Prefer empty circumcircles to avoid
+// leaving long, extremely narrow triangles between a chord and a grid corner.
+void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points)
+{
+    while (points.size() >= 3)
+    {
+        std::size_t ear = points.size();
+        EarQuality best = EarQuality::Rejected;
+        for (std::size_t i = 0; i < points.size(); ++i)
+        {
+            const auto a = points[(i + points.size() - 1) % points.size()], b = points[i],
+                       c = points[(i + 1) % points.size()];
+            const auto area = turn(a, b, c);
+            if (area <= 0)
+                continue;
+            EarQuality score = EarQuality::EmptyCircle;
+            for (auto p : points)
+            {
+                if (p == a || p == b || p == c)
+                    continue;
+                const EdgeTests edges{turn(a, b, p), turn(b, c, p), turn(c, a, p)};
+                if (edges.inside())
+                {
+                    score = EarQuality::Rejected;
+                    break;
+                }
+                if (insideCircumcircle({a, b, c}, p, edges))
+                    score = EarQuality::Allowed;
+            }
+            if (score > best)
+            {
+                ear = i;
+                best = score;
+            }
+            if (best == EarQuality::EmptyCircle)
+                break;
+        }
+        if (ear == points.size())
+            throw BoardError("Invalid floor contour");
+        mesh.floorTriangle({points[(ear + points.size() - 1) % points.size()], 0}, {points[ear], 0},
+                           {points[(ear + 1) % points.size()], 0});
+        points.erase(points.begin() + ear);
+    }
+}
 
 FloorGrid::FloorGrid(std::vector<float> xs, std::vector<float> ys)
     : xs_(std::move(xs)), ys_(std::move(ys)), cells_((xs_.size() - 1) * (ys_.size() - 1))
@@ -247,16 +247,7 @@ void FloorGrid::crossDiagonals(glm::vec2 b, std::vector<glm::vec2>& cut, std::si
         const auto x = index(xs_, mid.x), y = index(ys_, mid.y);
         const glm::vec2 lo{xs_[x], ys_[y]}, hi{xs_[x + 1], ys_[y + 1]};
         auto& pair = at(x, y);
-        // A contour endpoint resting on a diagonal must not produce
-        // a second point a few ULPs away. Never move a grid crossing.
-        const double tolerance = 1.e-5 * glm::distance(lo, hi);
-        const auto side = [&](glm::vec2 p)
-        {
-            const auto value = turn(lo, hi, p);
-            const bool interior = p.x != lo.x && p.x != hi.x && p.y != lo.y && p.y != hi.y;
-            return interior && std::abs(value) < tolerance ? 0. : value;
-        };
-        const double du = side(u), dv = side(v);
+        const double du = turn(lo, hi, u), dv = turn(lo, hi, v);
         if (du * dv < 0)
         {
             const glm::vec2 w = glm::mix(glm::dvec2(u), glm::dvec2(v), du / (du - dv));
@@ -275,7 +266,7 @@ void FloorGrid::crossDiagonals(glm::vec2 b, std::vector<glm::vec2>& cut, std::si
 
 FloorCut FloorGrid::cut(std::span<const glm::vec2> contour)
 {
-    const auto polygon = alignToGrid(contour);
+    const auto polygon = moveOffLines(contour);
     FloorCut result;
     for (std::size_t i = 0; i < polygon.size(); ++i)
     {
@@ -287,26 +278,31 @@ FloorCut FloorGrid::cut(std::span<const glm::vec2> contour)
     return result;
 }
 
-std::vector<glm::vec2> FloorGrid::alignToGrid(std::span<const glm::vec2> contour) const
+std::vector<glm::vec2> FloorGrid::moveOffLines(std::span<const glm::vec2> contour) const
 {
-    std::vector<glm::vec2> polygon;
-    polygon.reserve(contour.size());
-    for (std::size_t i = 0; i < contour.size(); ++i)
+    // Different along the axes, or a corner could move along a diagonal.
+    const glm::dvec2 step(1.e-4, 2.e-4);
+    constexpr int attempts = 100;
+    for (int i = 0; i < attempts; ++i)
     {
-        auto p = contour[i];
-        const auto before = contour[(i + contour.size() - 1) % contour.size()] - p,
-                   after = contour[(i + 1) % contour.size()] - p;
-        for (int axis = 0; axis < 2; ++axis)
-        {
-            const auto& lines = axis ? ys_ : xs_;
-            p[axis] = snapToLine(p[axis], lines, 1.e-5f);
-            // A corner that only touches a grid line must not split just one side of a grid edge.
-            if (before[axis] * after[axis] > 0 && p[axis] == lines[index(lines, p[axis])])
-                p[axis] += before[axis] > 0 ? 1.e-5f : -1.e-5f;
-        }
-        polygon.push_back(p);
+        std::vector<glm::vec2> moved;
+        moved.reserve(contour.size());
+        for (const auto p : contour)
+            moved.emplace_back(glm::dvec2(p) + double(i) * step);
+        if (std::ranges::all_of(moved, [&](glm::vec2 p) { return offLines(p); }))
+            return moved;
     }
-    return polygon;
+    throw BoardError("A floor contour cannot clear the grid");
+}
+
+bool FloorGrid::offLines(glm::vec2 p) const
+{
+    // Enough for a side along a line not to merge its crossings with the corners of the grid.
+    constexpr double clearance = 5.e-5;
+    const auto x = index(xs_, p.x), y = index(ys_, p.y);
+    const glm::vec2 lo{xs_[x], ys_[y]}, hi{xs_[x + 1], ys_[y + 1]};
+    return p.x - lo.x > clearance && hi.x - p.x > clearance && p.y - lo.y > clearance &&
+           hi.y - p.y > clearance && std::abs(turn(lo, hi, p)) > clearance * glm::distance(lo, hi);
 }
 
 void FloorGrid::coverInside(std::span<const glm::vec2> polygon)

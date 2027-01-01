@@ -1,3 +1,5 @@
+#include "generator/maze_layout.h"
+#include "generator/random_level.h"
 #include "play/simulation.h"
 #include "view/visibility.h"
 #include "view_checks.h"
@@ -85,10 +87,8 @@ void movingCorner(float sign)
 {
     LevelDefinition level;
     level.layout.halfSize = {8, 10};
-    auto maze = std::make_shared<MazeLayout>();
     const glm::vec2 corner{-1.5f * sign, 1.2f};
-    maze->axes = {{{corner.x, -.1f}, corner}, {corner, {3.5f * sign, corner.y}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{corner.x, -.1f}, corner, {3.5f * sign, corner.y}})};
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     float previous = 0;
@@ -96,10 +96,10 @@ void movingCorner(float sign)
     {
         const auto frame = visibility.update({-2.65f * sign, -.65f - .01f * i});
         // Find the leftmost visible point (rightmost in the mirror) on the long face.
-        const float face = corner.y - MazeLayout::halfWidth;
+        const float face = corner.y - partitionHalfWidth;
         float x = level.layout.halfSize.x;
         for (const auto point : frame.polygon)
-            if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + MazeLayout::halfWidth)
+            if (std::abs(point.y - face) < .005f && point.x * sign > corner.x * sign + partitionHalfWidth)
                 x = std::min(x, point.x * sign);
         if (x > 3.5f)
         {
@@ -115,35 +115,34 @@ void movingCorner(float sign)
     }
 }
 
-// The renderer check uses these camera stops on seed 913. Keep the GPU
+// The share of a pit's outline that is in sight.
+float shareInSight(VisibilityFrame frame, const Pit& pit)
+{
+    const auto seen =
+        std::ranges::count_if(pit.outline, [&](glm::vec2 p) { return range(frame, p - frame.origin) > 1; });
+    return float(seen) / float(pit.outline.size());
+}
+
+// The renderer check uses these camera stops in its maze. Keep the GPU
 // review scene meaningful if the layout generator or passage widths change.
 void checkPreview(const LevelDefinition& level, VisibilitySystem& visibility)
 {
-    const auto& beacon = objectsOf<CheckpointAltar>(level.layout.objects).at(1)->seat();
+    const auto& beacon = *altarsOf(level.layout.objects, AltarKind::Checkpoint).at(1);
     const auto glass = visibility.update({-13, 6});
-    const auto toward = beacon.center - glass.origin;
-    expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.radius)) > 1,
+    const auto toward = beacon.seat().center - glass.origin;
+    expect(range(glass, toward) < 1 && range(glass, toward - glm::vec2(0, beacon.altar()->radius)) > 1,
            "The sight boundary should cross the checkpoint below its beacon");
 
-    const auto pit =
-        std::find_if(level.layout.holes.begin(), level.layout.holes.end(), [](const BoardHole& hole)
-                     { return hole.center.x < -12 && std::abs(hole.center.y - 2) < 1; });
-    if (pit == level.layout.holes.end())
+    const auto pits = pitsOf(level.layout);
+    const auto pit = std::ranges::find_if(pits, [](const Pit& p) { return p.contains({12.6f, 12.6f}); });
+    if (pit == pits.end())
     {
-        expect(false, "Renderer check requires a shaft near the west wall");
+        expect(false, "Renderer check requires a shaft in the north-east");
         return;
     }
-    const auto top = pit->center + glm::vec2(0, .5f * pit->radius);
-    const auto bottom = pit->center - glm::vec2(0, .5f * pit->radius);
-    const auto partial = visibility.update({-9, 1.55f});
-    expect(std::any_of(
-               partial.polygon.begin(), partial.polygon.end(), [&](glm::vec2 v)
-               { return v.x == -level.layout.halfSize.x && std::abs(v.y - pit->center.y) < pit->radius; }),
-           "The visible west border must end at the same sight cut as the floor beside the shaft");
-    expect(range(partial, top - partial.origin) > 1 && range(partial, bottom - partial.origin) < 1,
-           "Only the upper half of the shaft should be in sight");
-    const auto hidden = visibility.update({-9, .45f});
-    expect(range(hidden, top - hidden.origin) < 1, "Moving south hides the shaft");
+    const float partial = shareInSight(visibility.update({8.5f, 12}), *pit);
+    expect(partial > .2f && partial < .8f, "Only a part of the shaft should be in sight");
+    expectEqual(shareInSight(visibility.update({8.5f, 12.55f}), *pit), 0, "Moving north hides the shaft");
 }
 } // namespace
 
@@ -245,6 +244,28 @@ void westwardRayChecks()
     compare(halfSize, walls, b, 1024);
 }
 
+void stoneTopChecks()
+{
+    const glm::vec2 halfSize{10, 10};
+    // A box to the east of the origin.
+    const auto seenBehind = [&](float width, float height, glm::dvec2 ray)
+    {
+        const glm::vec2 a{2, -.5f * height}, b{2 + width, -.5f * height}, c{2 + width, .5f * height},
+            d{2, .5f * height};
+        const Segment2 walls[] = {{a, b}, {b, c}, {c, d}, {d, a}};
+        VisibilitySystem visibility(halfSize, walls);
+        auto frame = visibility.update({0, .1f});
+        expectNear({{range(frame, {1, 0}), 2, 1e-4}}, "The view itself ends at the near side of a box");
+        if (frame.throughStones.empty())
+            return 0.;
+        frame.polygon = frame.throughStones;
+        return range(frame, ray);
+    };
+    expectNear({{seenBehind(1.5f, 1, {1, 0}), 3.5, 1e-4}, {seenBehind(1.5f, 1, {0, 1}), 9.9, 1e-4}},
+               "The top of a stone is in sight up to its far side, and nothing changes beside it");
+    expectEqual(seenBehind(1.5f, 4, {1, 0}), 0, "A long wall is not looked through");
+}
+
 void openBoardChecks()
 {
     const BoardMesh mesh(makePrototypeLevel());
@@ -254,7 +275,7 @@ void openBoardChecks()
     expectNear({{range(frame, {1, 0}), half.x, .0001}, {range(frame, {0, 1}), half.y, .0001}},
                "Pits, start hill, checkpoints and goal do not block the view");
     const double diagonal = range(frame, glm::normalize(glm::dvec2(half)));
-    expect(diagonal < glm::length(half) && diagonal > glm::length(half) - MazeLayout::fillet,
+    expect(diagonal < glm::length(half) && diagonal > glm::length(half) - wallFillet,
            "The rounded inner corner blocks only the end of a diagonal sightline");
     compare(mesh, frame, 128);
     const auto* cached = frame.polygon.data();
@@ -268,13 +289,11 @@ void openBoardChecks()
 void wallJunctionChecks()
 {
     LevelDefinition level;
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{0, -7}, {0, 2}}, {{0, 0}, {2, 0}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{0, -7}, {0, 2}}), wallArea({{0, 0}, {2, 0}})};
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({-2, 1});
-    expectNear({{range(frame, {1, 0}), (2 - MazeLayout::halfWidth), .005}},
+    expectNear({{range(frame, {1, 0}), (2 - partitionHalfWidth), .005}},
                "Stop at the near wall face, not at its centerline");
     expect(range(frame, {1, 1.5}) > 2.5, "View opens beyond the rounded end");
     compare(mesh, frame, 2048);
@@ -294,9 +313,7 @@ void narrowOpeningChecks()
 {
     LevelDefinition level;
     level.layout.halfSize = {16, 20};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-18, 12}, {-.27f, 12}}, {{.27f, 12}, {18, 12}}};
-    level.layout.maze = maze;
+    level.layout.areas = {wallArea({{-18, 12}, {-.27f, 12}}), wallArea({{.27f, 12}, {18, 12}})};
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     const auto frame = visibility.update({0, -19});
@@ -307,21 +324,29 @@ void narrowOpeningChecks()
 
 void generatedMazeChecks()
 {
-    const auto level = makeRandomLevel(913);
+    const auto level = makeRandomLevel(checkMazeSeed);
+    LevelLayout drawn;
+    const auto passages = generateMaze(drawn, checkMazeSeed).passages;
     const BoardMesh mesh(level);
     VisibilitySystem visibility(mesh);
     checkPreview(level, visibility);
     for (const auto origin : {glm::vec2(11.15f, -14.32f), glm::vec2(14.1f, -14.35f), glm::vec2(13, -15),
-                              glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f)})
+                              glm::vec2(-6.46f, -13.67f), glm::vec2(12.36f, -13.3f), glm::vec2(-13, 6),
+                              glm::vec2(-9, 1), glm::vec2(8.5f, 12)})
+    {
         compare(mesh, visibility.update(origin), 512);
+        expect(std::ranges::none_of(mesh.wallOutline(),
+                                    [&](const auto& face) { return distanceTo(origin, face) < ballRadius; }),
+               "The ball of a posed view has room between the walls and stones");
+    }
     const glm::vec2 home = startPlace(level.layout).center;
     const auto start = visibility.update(home);
     const std::vector<glm::vec2> expected(start.polygon.begin(), start.polygon.end());
     for (const auto& object : level.layout.objects)
         compare(mesh, visibility.update(object->seat().center), 256);
-    for (std::size_t i = 0; i < level.layout.maze->passages.size(); i += 23)
+    for (std::size_t i = 0; i < passages.size(); i += 23)
     {
-        const auto& path = level.layout.maze->passages[i];
+        const auto& path = passages[i];
         compare(mesh, visibility.update((path.a + path.b) * .5f), 128);
     }
     const auto again = visibility.update(home);

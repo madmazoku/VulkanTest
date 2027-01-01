@@ -5,7 +5,6 @@
 #include <cmath>
 #include <glm/gtc/quaternion.hpp>
 #include <iterator>
-#include <memory>
 
 namespace vt
 {
@@ -31,7 +30,7 @@ void poseMarkers(const SceneFrame& frame)
 {
     auto& visible = frame.visible;
     poseMarkerPreview(visible, frame.session);
-    const auto checkpoints = indicesOf<CheckpointAltar>(frame.session.level().layout.objects);
+    const auto checkpoints = altarIndices(frame.session.level().layout.objects, AltarKind::Checkpoint);
     auto &first = visible.objects[checkpoints[0]], &second = visible.objects[checkpoints[1]];
     if (frame.index < markerSweepFrames)
         second.hold = float(frame.index) / float(markerSweepFrames);
@@ -49,7 +48,7 @@ void poseMarkers(const SceneFrame& frame)
     frame.view.viewingTilt = {.35f * std::sin((frame.index % markerSweepFrames) * .16f), -.30f};
 }
 
-// Seed 913 has a beacon, a partly hidden shaft, a rounded wall and close wall joints.
+// This maze has a beacon, a partly hidden shaft, a rounded wall and close wall joints.
 RendererChange loadMaze(const SceneSetup& setup)
 {
     auto settings = setup.session.level().physics;
@@ -81,7 +80,7 @@ RendererChange shutdownRenderer(const SceneSetup&)
 
 void poseHiddenShaft(const SceneFrame& frame)
 {
-    poseSight(frame, {-9, 1 + .55f * std::sin(frame.index * .08f)}, .85f);
+    poseSight(frame, {8.5f, 12 + .55f * std::sin(frame.index * .08f)}, .85f);
 }
 
 void poseRoundedWall(const SceneFrame& frame)
@@ -125,10 +124,8 @@ LevelDefinition cornerLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {8, 10};
-    level.layout.holes = {{{.7f, 3.1f}, .86f}};
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-1.5f, -.1f}, {-1.5f, 1.2f}}, {{-1.5f, 1.2f}, {3.5f, 1.2f}}};
-    level.layout.maze = maze;
+    level.layout.areas = {circularPit({.7f, 3.1f}, .86f)};
+    level.layout.areas.push_back(wallArea({{-1.5f, -.1f}, {-1.5f, 1.2f}, {3.5f, 1.2f}}));
     return level;
 }
 
@@ -136,16 +133,14 @@ LevelDefinition flatLevel()
 {
     LevelDefinition level;
     level.layout.halfSize = {16, 20};
-    level.layout.holes = {{{-5.f, 0.f}, 1.18f}}; // Outside the north-wall test view.
+    level.layout.areas = {circularPit({-5.f, 0.f}, 1.18f)}; // Outside the north-wall test view.
     return level;
 }
 
 LevelDefinition partitionLevel(float wallY)
 {
     auto level = flatLevel();
-    auto maze = std::make_shared<MazeLayout>();
-    maze->axes = {{{-3, wallY}, {3, wallY}}};
-    level.layout.maze = maze;
+    level.layout.areas.push_back(wallArea({{-3, wallY}, {3, wallY}}));
     return level;
 }
 
@@ -335,16 +330,17 @@ void poseHop(const SceneFrame& frame)
     frame.view.zoom = 1.9f;
 }
 
-constexpr BallAppearance gray{{.5f, .5f, .5f}, .5f, 0, false};
-constexpr BallAppearance red{{.95f, .16f, .07f}, .5f, 0, false};
-constexpr BallAppearance blue{{.07f, .22f, .95f}, .5f, 0, false};
-constexpr BallAppearance nearBlack{{.06f, .06f, .06f}, .5f, 0, false};
-constexpr BallAppearance glossyWhite{{.88f, .88f, .88f}, .32f, 0, false};
-constexpr BallAppearance matteWhite{{.88f, .88f, .88f}, .9f, 0, false};
-constexpr BallAppearance gold{{.98f, .78f, .37f}, .4f, 1, false};
-constexpr BallAppearance football{};
+constexpr BallAppearance gray{{}, {.5f, .5f, .5f}, .5f, 0};
+constexpr BallAppearance red{{}, {.95f, .16f, .07f}, .5f, 0};
+constexpr BallAppearance blue{{}, {.07f, .22f, .95f}, .5f, 0};
+constexpr BallAppearance nearBlack{{}, {.06f, .06f, .06f}, .5f, 0};
+constexpr BallAppearance glossyWhite{{}, {.88f, .88f, .88f}, .32f, 0};
+constexpr BallAppearance matteWhite{{}, {.88f, .88f, .88f}, .9f, 0};
+constexpr BallAppearance gold{{}, {.98f, .78f, .37f}, .4f, 1};
+constexpr BallAppearance wood{};
+constexpr BallAppearance halfGilded{.5f};
 
-constexpr BallAppearance finishes[] = {gray, red, blue, nearBlack, glossyWhite, matteWhite, gold, football};
+constexpr BallAppearance finishes[] = {gray, red, blue, nearBlack, glossyWhite, matteWhite, gold, halfGilded};
 
 void poseFinish(const SceneFrame& frame)
 {
@@ -361,8 +357,8 @@ struct BouncingBall
     BallAppearance appearance;
     glm::quat orientation{1, 0, 0, 0};
 };
-constexpr BouncingBall bouncingBalls[] = {{matteWhite}, {red},      {blue},
-                                          {nearBlack},  {football}, {football, {.5f, .5f, .5f, .5f}}};
+constexpr BouncingBall bouncingBalls[] = {{matteWhite}, {red},  {blue},
+                                          {nearBlack},  {wood}, {halfGilded, {.5f, .5f, .5f, .5f}}};
 constexpr unsigned bouncePoses = 3; // Two cameras over a resting ball, then a raised ball.
 
 void poseBouncedLight(const SceneFrame& frame)
@@ -401,7 +397,7 @@ void posePartition(const SceneFrame& frame)
 RendererChange showLavaLight(const SceneSetup& setup)
 {
     auto level = partitionLevel(1.72f);
-    level.layout.holes = {{{0.f, 0.f}, 1.18f}};
+    level.layout.areas.front() = circularPit({0.f, 0.f}, 1.18f); // Beside the wall.
     setup.session.show(level, false);
     return RendererChange::None;
 }
@@ -448,6 +444,75 @@ void poseFloorMaterials(const SceneFrame& frame)
     frame.view.ambientSeconds = stillLavaSeconds;
 }
 
+RendererChange showColumns(const SceneSetup& setup)
+{
+    setup.session.show(makeColumnLevel(), false);
+    return RendererChange::None;
+}
+
+// The whole board from above and tilted, then the pit, the wall, the floor, the pit
+// under a wall and the plates of lava from nearby.
+constexpr glm::vec2 columnViews[] = {{0, 0},        {0, 0},         {.8f, 4},     {-3.5f, 1},
+                                     {3.4f, -3.2f}, {-4.9f, -7.2f}, {1.4f, -7.6f}};
+
+void poseColumns(const SceneFrame& frame)
+{
+    const auto point = columnViews[frame.index];
+    const float floor = frame.session.simulation().mesh()->floorHeight(point);
+    placeBall(frame.visible, {point, floor + ballRadius});
+    frame.visible.tiltRadians = {};
+    const bool above = frame.index == 0;
+    frame.view.mode = above ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    frame.view.viewingTilt = above ? glm::vec2(0) : glm::vec2(.30f, -.25f);
+    frame.view.zoom = frame.index < 2 ? 1.f : 1.7f;
+    frame.view.ambientSeconds = stillLavaSeconds;
+}
+
+RendererChange showBodies(const SceneSetup& setup)
+{
+    setup.session.show(makeBodyLevel(), false);
+    return RendererChange::None;
+}
+
+// From above, tilted, and the ball behind and in front of the tall body.
+constexpr glm::vec2 bodyViews[] = {{-1.2f, 1.5f}, {-1.2f, 1.5f}, {.5f, 4.7f}, {-.7f, 3.3f}};
+
+void poseBodies(const SceneFrame& frame)
+{
+    const auto point = bodyViews[frame.index];
+    const float floor = frame.session.simulation().mesh()->floorHeight(point);
+    placeBall(frame.visible, {point, floor + ballRadius});
+    frame.visible.tiltRadians = {};
+    const bool above = frame.index == 0;
+    frame.view.mode = above ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    frame.view.viewingTilt = above ? glm::vec2(0) : glm::vec2(.30f, -.25f);
+    frame.view.zoom = frame.index < 2 ? 1.2f : 1.9f;
+    frame.view.ambientSeconds = stillLavaSeconds;
+}
+
+RendererChange showPlanter(const SceneSetup& setup)
+{
+    setup.session.show(makePlanterLevel(), false);
+    return RendererChange::None;
+}
+
+// From above, tilted, the ball in the bay, at a slit, at the tip and among the flowers.
+constexpr glm::vec2 planterViews[] = {{-2.2f, 1.5f}, {-2.2f, 1.5f}, {-.8f, 0},
+                                      {.03f, 1.4f},  {1.9f, -.5f},  {0, -.05f}};
+
+void posePlanter(const SceneFrame& frame)
+{
+    const auto point = planterViews[frame.index];
+    const float floor = frame.session.simulation().mesh()->floorHeight(point);
+    placeBall(frame.visible, {point, floor + ballRadius});
+    frame.visible.tiltRadians = {};
+    const bool above = frame.index == 0;
+    frame.view.mode = above ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    frame.view.viewingTilt = above ? glm::vec2(0) : glm::vec2(.30f, -.25f);
+    frame.view.zoom = frame.index < 2 ? 1.4f : 2.2f;
+    frame.view.ambientSeconds = stillLavaSeconds;
+}
+
 template <typename T, std::size_t Size> constexpr unsigned count(const T (&)[Size])
 {
     return static_cast<unsigned>(Size);
@@ -491,6 +556,21 @@ constexpr CheckScene scenes[] = {
      .pose = poseFloorMaterials,
      .enter = showFloorMaterials,
      .captureAll = true},
+    {.name = "columns",
+     .frames = count(columnViews),
+     .pose = poseColumns,
+     .enter = showColumns,
+     .captureAll = true},
+    {.name = "bodies",
+     .frames = count(bodyViews),
+     .pose = poseBodies,
+     .enter = showBodies,
+     .captureAll = true},
+    {.name = "planter",
+     .frames = count(planterViews),
+     .pose = posePlanter,
+     .enter = showPlanter,
+     .captureAll = true},
 };
 } // namespace
 
@@ -500,9 +580,9 @@ void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec
     // Boards without altars take the rest of the pose only.
     const auto& objects = session.level().layout.objects;
     visible.objects.assign(objects.size(), {});
-    for (const auto goal : indicesOf<GoalAltar>(objects))
+    for (const auto goal : altarIndices(objects, AltarKind::Goal))
         visible.objects[goal] = {.occupied = true, .hold = .64f};
-    if (const auto checkpoints = indicesOf<CheckpointAltar>(objects); checkpoints.size() >= 2)
+    if (const auto checkpoints = altarIndices(objects, AltarKind::Checkpoint); checkpoints.size() >= 2)
     {
         visible.respawnObject = checkpoints[0];
         visible.objects[checkpoints[0]].visited = true;

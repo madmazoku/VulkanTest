@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_WIREFRAME_GLSL
+#define VULKANTEST_WIREFRAME_GLSL
+
+#include "board_bindings.glsl"
+#include "board_inputs.glsl"
+
 // Screen-linear barycentrics divided by their gradients give perpendicular
 // distances in pixels, independent of camera tilt or triangle orientation.
 vec2 wireCoverage() {
@@ -17,3 +23,5 @@ vec3 drawWires(vec3 color, vec2 lines) {
     color = mix(color, vec3(0.002, 0.008, 0.016), 0.78 * lines.x);
     return mix(color, vec3(0.20, 0.94, 1.0), 0.93 * lines.y);
 }
+
+#endif

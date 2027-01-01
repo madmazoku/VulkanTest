@@ -1,3 +1,9 @@
+#ifndef VULKANTEST_ALTAR_START_GLSL
+#define VULKANTEST_ALTAR_START_GLSL
+
+#include "altar_parts.glsl"
+#include "color_space.glsl"
+
 // The place where the run begins: sapphire gems and runes that shine while the ball respawns here.
 AltarDesign startDesign() {
     AltarDesign design;
@@ -29,3 +35,5 @@ AltarLight startLight(AltarData altar) {
     light.runeStained = respawns ? 0.0 : 0.40;
     return light;
 }
+
+#endif

@@ -1,7 +1,7 @@
 #include "view/altar_sites.h"
 #include "level/altar.h"
 #include "level/board_error.h"
-#include "play/hold_trigger.h"
+#include "play/ball_site.h"
 #include "shared/altar_colors.h"
 #include <algorithm>
 #include <glm/common.hpp>
@@ -12,9 +12,9 @@ namespace
 {
 constexpr std::size_t maxCheckpoints = gpu::altarSiteCount - gpu::firstCheckpointSite;
 
-AltarVisual placed(const BoardObject& altar)
+AltarVisual placed(const BoardObject& object)
 {
-    return {.center = altar.seat().center, .radius = altar.seat().radius};
+    return {.center = object.seat().center, .radius = object.altar()->radius};
 }
 
 AltarVisual startVisual(const BoardObject& start, bool active)
@@ -40,8 +40,8 @@ AltarVisual goalVisual(const BoardObject& goal, const ObjectState& state, bool f
 AltarVisual checkpointVisual(const BoardObject& checkpoint, const ObjectState& state, bool active,
                              const WorldFrame& world)
 {
-    const auto rule = checkpoint.holdRule();
-    const bool inZone = state.hold > 0 || (rule && ballInZone(rule->zone, world));
+    const auto& site = checkpoint.site();
+    const bool inZone = state.hold > 0 || (site && world.floorContact && ballInArea(*site, world));
     auto visual = placed(checkpoint);
     visual.tint = active ? gpu::activeCheckpointColor : gpu::checkpointColor;
     visual.progress = active ? 1.f : state.hold;
@@ -55,18 +55,21 @@ AltarVisual checkpointVisual(const BoardObject& checkpoint, const ObjectState& s
 AltarLayout::AltarLayout(const BoardObjects& objects, std::optional<std::uint32_t> seed)
     : runes_(altarRunePhrases(seed))
 {
-    for (const auto index : indicesOf<Altar>(objects))
+    for (std::size_t index = 0; index < objects.size(); ++index)
     {
-        const auto& altar = static_cast<const Altar&>(*objects[index]);
-        switch (altar.kind())
+        const auto& altar = objects[index]->altar();
+        if (!altar)
+            continue;
+        switch (altar->kind)
         {
         case AltarKind::Start:
             start_ = index;
             break;
         case AltarKind::Goal:
             goal_ = index;
-            if (const auto* cup = altar.cup())
-                cup_ = *cup;
+            if (altar->cup)
+                cup_ = ObjectPart{FloorArea::disc(objects[index]->seat().center, altar->cupRadius()),
+                                  BoardMaterial::Cup};
             break;
         case AltarKind::Checkpoint:
             checkpoints_.push_back(index);

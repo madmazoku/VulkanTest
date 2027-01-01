@@ -1,5 +1,7 @@
 #include "app/application.h"
+#include "app/check_scenes.h"
 #include "app/touch_routing.h"
+#include "generator/random_level.h"
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "level/altar.h"
@@ -31,25 +33,8 @@ constexpr unsigned frameRateLimit = 30;
 constexpr unsigned frameRateLimit = 0;
 #endif
 constexpr unsigned smokeFrames = 240;
-constexpr unsigned skySmokeFrames = 480;
-constexpr float skySmokeFrameRate = 60;                      // The sky moves alike in every short run.
 constexpr float shortestFrame = .0001f, longestFrame = .05f; // Seconds passed on to the game.
 constexpr Uint32 idleMilliseconds = 100;
-
-std::optional<RendererChecks> prepareChecks(const LaunchOptions& options, Renderer& renderer)
-{
-    if (options.mode != LaunchMode::RendererChecks)
-        return {};
-    // A shutdown before the first start must be harmless.
-    renderer.shutdown();
-    if (!options.captureDirectory.empty())
-    {
-        if (!SDL_CreateDirectory(options.captureDirectory.c_str()))
-            throw std::runtime_error(SDL_GetError());
-        renderer.enableFrameCapture();
-    }
-    return RendererChecks(options.captureDirectory);
-}
 
 float toSeconds(Uint64 ns)
 {
@@ -87,29 +72,6 @@ void coverWindow()
         IM_COL32(10, 16, 26, 255));
 }
 
-// These modes show a posed world instead of a run.
-bool posesWorld(LaunchMode mode)
-{
-    return mode == LaunchMode::MarkerPreview || mode == LaunchMode::RendererChecks ||
-           mode == LaunchMode::BudgetProfile;
-}
-
-LevelDefinition firstLevel(LaunchMode mode)
-{
-    switch (mode)
-    {
-    case LaunchMode::MarkerPreview:
-    case LaunchMode::RendererChecks:
-        return makePrototypeLevel();
-    case LaunchMode::BudgetProfile:
-        return makeRandomLevel(BudgetProfile::seed);
-    case LaunchMode::Game: // The loader builds the first maze.
-    case LaunchMode::SkyPreview:
-        break;
-    }
-    return {};
-}
-
 MenuSettings startSettings(const LaunchOptions& options)
 {
     MenuSettings settings;
@@ -120,12 +82,12 @@ MenuSettings startSettings(const LaunchOptions& options)
 } // namespace
 
 Application::Application(SDL_Window* window, const LaunchOptions& options, Renderer& renderer)
-    : window_(window), options_(options), checks_(prepareChecks(options, renderer)),
-      touchPresent_(hasDirectTouch()), menu_(startSettings(options)), limiter_(frameRateLimit),
-      renderer_(renderer), rendererHost_(window, renderer), session_(firstLevel(options.mode)),
+    : window_(window), options_(options), mode_(makeMode(options, renderer)), touchPresent_(hasDirectTouch()),
+      menu_(startSettings(options)), limiter_(frameRateLimit), renderer_(renderer),
+      rendererHost_(window, renderer), session_(mode_->initialLevel()),
       defaultPhysics_(session_.level().physics)
 {
-    if (options_.mode == LaunchMode::Game)
+    if (mode_->traits().startsMaze)
         loader_.start(session_.simulation(), defaultPhysics_, SDL_rand_bits());
     loadingFirstBoard_ = loader_.loading();
 }
@@ -139,13 +101,7 @@ bool Application::run()
         if (running_)
             runFrame();
     }
-    if (checks_ && !checks_->finished())
-    {
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks interrupted at frame %s",
-                     checks_->frameName().c_str());
-        return false;
-    }
-    return true;
+    return mode_->completed();
 }
 
 void Application::handleEvents()
@@ -261,7 +217,7 @@ void Application::handleTouch(const SDL_TouchFingerEvent& touch)
 
 void Application::handleKey(const SDL_KeyboardEvent& key)
 {
-    if (options_.mode == LaunchMode::SkyPreview && (key.key == SDLK_ESCAPE || key.key == SDLK_AC_BACK))
+    if (mode_->traits().escapeExits && (key.key == SDLK_ESCAPE || key.key == SDLK_AC_BACK))
         running_ = false;
     if (key.key == SDLK_AC_BACK && !key.repeat && !loader_.loading())
     {
@@ -329,11 +285,6 @@ void Application::runFrame()
         drawStartupFrame();
         return;
     }
-    if (options_.mode == LaunchMode::SkyPreview)
-    {
-        drawSkyFrame(now);
-        return;
-    }
     if (phase() == PlayPhase::Loading)
     {
         if (!loader_.ready())
@@ -344,21 +295,7 @@ void Application::runFrame()
         if (adoptLoadedBoard())
             seconds = 0;
     }
-    switch (options_.mode)
-    {
-    case LaunchMode::RendererChecks:
-        checkFrame(seconds);
-        break;
-    case LaunchMode::BudgetProfile:
-        profileFrame(seconds);
-        break;
-    case LaunchMode::Game:
-    case LaunchMode::MarkerPreview:
-        playFrame(now, seconds);
-        break;
-    case LaunchMode::SkyPreview:
-        break; // Already drawn above.
-    }
+    mode_->draw(*this, now, seconds);
 }
 
 void Application::idle()
@@ -372,21 +309,11 @@ bool Application::prepareRenderer()
 {
     if (rendererHost_.lost())
         rendererHost_.suspend();
-    if (rendererHost_.beginFrame(checks_ ? checks_->minimumImages() : 2))
+    if (rendererHost_.beginFrame(mode_->minimumImages()))
         return true;
     interruptPlay();
     rendererHost_.waitBeforeRetry();
     return false;
-}
-
-void Application::drawSkyFrame(Uint64 now)
-{
-    view_.skyOnly = true;
-    view_.heatHaze = false;
-    view_.ambientSeconds = options_.smoke ? float(frames_) / skySmokeFrameRate : toSeconds(now);
-    renderer_.drawFrame({session_.drawing(), session_.simulation().frame(), view_, {}, session_.attempt()});
-    if (options_.smoke && ++frames_ >= skySmokeFrames)
-        running_ = false;
 }
 
 // The shaders of the board are still being compiled, so only the interface can be drawn.
@@ -399,8 +326,7 @@ void Application::drawStartupFrame()
     drawLoadingIndicator(ImGui::GetMainViewport()->GetCenter(), rendererHost_.interfaceScale(), label.c_str(),
                          float(built) / float(total));
     renderer_.drawInterface();
-    if (checks_)
-        changeRenderer(checks_->interruptStart());
+    mode_->startupFrame(*this);
 }
 
 void Application::drawLoadingFrame(Uint64 now)
@@ -409,12 +335,16 @@ void Application::drawLoadingFrame(Uint64 now)
         coverWindow();
     drawLoadingIndicator(ImGui::GetMainViewport()->GetCenter(), rendererHost_.interfaceScale(),
                          "Generating maze...");
-    view_.ambientSeconds = toSeconds(now);
-    const auto& world = session_.simulation().frame();
-    renderer_.drawFrame({session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position)),
-                         session_.attempt()});
-    if (checks_)
-        checks_->countLoadingFrame();
+    if (loadingFirstBoard_)
+        renderer_.drawInterface();
+    else
+    {
+        view_.ambientSeconds = toSeconds(now);
+        const auto& world = session_.simulation().frame();
+        renderer_.drawFrame({session_.drawing(), world, view_, session_.look(glm::vec2(world.ball.position)),
+                             session_.attempt()});
+    }
+    mode_->loadingFrame();
 }
 
 bool Application::adoptLoadedBoard()
@@ -429,7 +359,7 @@ bool Application::adoptLoadedBoard()
     }
     catch (const std::exception& error)
     {
-        if (checks_)
+        if (mode_->traits().fatalLoadError)
             throw; // The remaining scenes would silently show the previous board.
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Board loading failed: %s", error.what());
         if (firstBoard)
@@ -486,8 +416,7 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
 
     WorldFrame visible = session_.interpolated();
     const glm::vec2 tilt = viewingTilt(input, visible);
-    if (options_.mode == LaunchMode::MarkerPreview)
-        poseMarkerPreview(visible, session_);
+    mode_->posePlay(visible, session_);
     endControls(input, visible, camera);
 
     const auto& settings = menu_.settings();
@@ -496,6 +425,7 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
              .viewingTilt = tilt,
              .ambientSeconds = toSeconds(now),
              .skyBrightness = settings.skyBrightness(),
+             .ballAppearance = {.gold = settings.goldPercent / 100.f},
              .wireframe = settings.wireframe};
     // The simulation tick stops in menus, in the background and after a win.
     session_.fog().advance(played, settings.forgetRate);
@@ -512,64 +442,6 @@ void Application::showPlayFrame(const InputFrame& input, Uint64 now, double play
         limiter_.reset();
     if (++frames_ >= smokeFrames && options_.smoke)
         running_ = false;
-}
-
-// The script moves the ball and the camera. The menu is drawn, but neither it nor a controller acts.
-void Application::checkFrame(float seconds)
-{
-    const InputFrame input = pollInput(beginControls(), focused(), seconds);
-    if (!checks_->retrying())
-        checks_->simulate(session_);
-    WorldFrame visible = session_.interpolated();
-    const auto& settings = menu_.settings();
-    view_ = {.viewingTilt = visible.tiltRadians,
-             .skyBrightness = settings.skyBrightness(),
-             .wireframe = settings.wireframe};
-    checks_->pose(visible, view_, session_);
-    if (!checks_->retrying())
-        checks_->advanceFog(session_.fog());
-    endControls(input, visible, view_.mode);
-
-    auto sight = session_.look(glm::vec2(visible.ball.position));
-    if (checks_->dropsSight())
-        sight.polygon = {};
-    if (const auto path = checks_->capturePath(); !path.empty())
-        renderer_.captureNextFrame(path);
-    const auto result = drawBoard(visible, sight);
-    if (result != FrameResult::Presented)
-    {
-        if (result == FrameResult::RetryAfterRebuild && checks_->retryAfterRebuild())
-            return;
-        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Renderer checks could not draw frame %s",
-                     checks_->frameName().c_str());
-        running_ = false;
-        return;
-    }
-    changeRenderer(checks_->finishFrame(session_, loader_, window_));
-    if (checks_->finished())
-        running_ = false;
-}
-
-void Application::profileFrame(float seconds)
-{
-    const InputFrame input = pollInput(beginControls(), focused(), seconds);
-    budget_.simulate(session_);
-    WorldFrame visible = session_.interpolated();
-    view_ = {.skyBrightness = menu_.settings().skyBrightness()};
-    budget_.pose(visible, view_, session_);
-    session_.fog().advance(1 / 60., menu_.settings().forgetRate);
-    endControls(input, visible, view_.mode);
-
-    renderer_.timeNextFrame(budget_.frame());
-    if (drawBoard(visible, session_.look(glm::vec2(visible.ball.position))) != FrameResult::Presented)
-        return; // The same frame is drawn again.
-    budget_.presented(SDL_GetTicksNS());
-    budget_.add(renderer_.takeGpuTimes());
-    if (!budget_.finished())
-        return;
-    for (const auto& line : budget_.report())
-        SDL_Log("%s", line.c_str());
-    running_ = false;
 }
 
 void Application::changeRenderer(RendererChange change)
@@ -593,7 +465,7 @@ MenuCommands Application::beginControls()
 {
     placeControlsWindow(window_);
     // Show the backdrop while dragging its slider, then restore the normal menu tint.
-    ImGui::SetNextWindowBgAlpha(menu_.open() ? (menu_.adjustingSky() ? .12f : .93f) : 0.f);
+    ImGui::SetNextWindowBgAlpha(menu_.open() ? (menu_.adjustingPicture() ? .12f : .93f) : 0.f);
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
                              ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove |
                              ImGuiWindowFlags_NoSavedSettings;
@@ -664,7 +536,7 @@ void Application::advanceBall(const InputFrame& input, bool acceptLift, Uint64 n
 {
     zoom_.change(input.zoomDelta);
     const StepEvents events = session_.advance(input, input_.maxAngleDegrees(), seconds, acceptLift);
-    const bool playing = running_ && options_.mode == LaunchMode::Game && !options_.smoke;
+    const bool playing = running_ && mode_->traits().haptics && !options_.smoke;
     if (playing && menu_.settings().vibration)
         haptics_.update(input, session_.simulation().frame(), session_.simulation().mesh()->materials(),
                         strongestImpact(events), SDL_NS_TO_MS(now));
@@ -684,7 +556,7 @@ void Application::updateDisplay(const InputFrame& input, Uint64 now)
 
 void Application::endControls(const InputFrame& input, const WorldFrame& visible, CameraMode camera)
 {
-    const bool posed = posesWorld(options_.mode);
+    const bool posed = mode_->traits().posed;
     const auto& world = posed ? visible : session_.simulation().frame();
     const auto& altars = session_.drawing().altars;
     const auto goal = altars.goal();
@@ -693,6 +565,8 @@ void Application::endControls(const InputFrame& input, const WorldFrame& visible
                   .world = world,
                   .stats = frameTimings_.stats(),
                   .checkpointCount = altars.checkpoints().size(),
+                  .visitedCheckpoints = static_cast<std::size_t>(std::ranges::count_if(
+                      altars.checkpoints(), [&](auto index) { return objectStateIn(world, index).visited; })),
                   .ballInGoal = goal && objectStateIn(world, *goal).occupied,
                   .camera = camera,
                   .display = display_,

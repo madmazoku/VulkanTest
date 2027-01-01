@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_ALTAR_PARTS_GLSL
+#define VULKANTEST_ALTAR_PARTS_GLSL
+
+#include "garden.glsl"
+
 // What the start, the goal and the checkpoints are made of. Each has a file of its own that chooses
 // the sizes and colors of these parts and how they shine.
 const float altarTau = 6.2831853;
@@ -258,3 +263,5 @@ void addRune(inout SurfacePaint paint, inout vec3 emission, RuneSample rune, Alt
     float cutEmit = (0.85 * cut + (1.45 + 0.35 * light.runeWhiteness) * spine) * glow;
     emission += coreColor * cutEmit;
 }
+
+#endif

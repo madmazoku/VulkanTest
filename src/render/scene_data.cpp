@@ -1,7 +1,6 @@
 #include "render/scene_data.h"
 #include "level/altar.h"
 #include "level/altar_runes.h"
-#include "play/hold_trigger.h"
 #include "view/altar_sites.h"
 #include "view/garden_grid.h"
 #include "view/lava_flash.h"
@@ -83,9 +82,10 @@ void packAltars(SceneData& scene, const AltarLayout& altars, const AltarVisuals&
 }
 } // namespace
 
-bool ballAboveLava(const WorldFrame& world)
+bool ballAboveLava(const WorldFrame& world, const BoardMesh* mesh)
 {
-    return world.ball.position.z + ballRadius > lavaHeight;
+    const float height = mesh ? mesh->pitLossHeight(glm::vec2(world.ball.position)) : lavaHeight;
+    return world.ball.position.z + ballRadius > height;
 }
 
 SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardCamera& camera,
@@ -117,16 +117,19 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     }
     scene.gravelRadius = GardenGrid::gravelRadius;
     scene.frameHalfWidth = .5f * boardWallThickness;
-    scene.cornerRadius = boardCornerRadius;
     scene.wallHeight = mesh.wallHeight();
-    scene.throatScale = throatScale;
+    scene.lavaImpactPit = -1;
     scene.lavaLightReach = LavaLightGrid::reach;
     scene.contactScale = passes.contactScale;
     packAltars(scene, frame.drawing.altars, visuals, passes.altarPulses);
     scene.sight = passes.sight;
 
     if (world.fall)
+    {
         scene.lavaImpact = glm::vec2(world.fall->origin);
+        if (const auto pit = mesh.pitAt(scene.lavaImpact))
+            scene.lavaImpactPit = static_cast<int>(*pit);
+    }
     scene.lavaFlash = lavaFlash(world);
     scene.seconds = view.ambientSeconds;
     scene.skyOffset = camera.skyOffset;
@@ -138,9 +141,9 @@ SceneData makeSceneData(VkExtent2D extent, const FrameScene& frame, const BoardC
     scene.framebufferSize = {float(extent.width), float(extent.height)};
 
     scene.ballCenter = world.ball.position;
-    scene.ballVisible = ballAboveLava(world);
+    scene.ballVisible = ballAboveLava(world, &mesh);
     scene.ballColor = glm::convertSRGBToLinear(ball.color);
-    scene.ballPanels = ball.panels;
+    scene.ballGold = ball.gold.value_or(-1.f);
     scene.ballRoughness = ball.roughness;
     scene.ballMetallic = ball.metallic;
     scene.ballLightSize = {float(ballLightExtent.width),

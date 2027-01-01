@@ -56,66 +56,64 @@
   ],
   "buildPresets": [
     {
-      "name": "windows-debug",
-      "configurePreset": "windows-debug",
+      "name": "all",
+      "hidden": true,
       "targets": [
         "VulkanTest",
         "checks"
       ]
+    },
+    {
+      "name": "windows-debug",
+      "inherits": "all",
+      "configurePreset": "windows-debug"
     },
     {
       "name": "windows-release",
-      "configurePreset": "windows-release",
-      "targets": [
-        "VulkanTest",
-        "checks"
-      ]
+      "inherits": "all",
+      "configurePreset": "windows-release"
     },
     {
       "name": "linux-debug",
-      "configurePreset": "linux-debug",
-      "targets": [
-        "VulkanTest",
-        "checks"
-      ]
+      "inherits": "all",
+      "configurePreset": "linux-debug"
     },
     {
       "name": "linux-release",
-      "configurePreset": "linux-release",
-      "targets": [
-        "VulkanTest",
-        "checks"
-      ]
+      "inherits": "all",
+      "configurePreset": "linux-release"
     }
   ],
   "testPresets": [
     {
-      "name": "windows-debug",
-      "configurePreset": "windows-debug",
+      "name": "all",
+      "hidden": true,
       "output": {
         "outputOnFailure": true
+      },
+      "execution": {
+        "jobs": 8
       }
+    },
+    {
+      "name": "windows-debug",
+      "inherits": "all",
+      "configurePreset": "windows-debug"
     },
     {
       "name": "windows-release",
-      "configurePreset": "windows-release",
-      "output": {
-        "outputOnFailure": true
-      }
+      "inherits": "all",
+      "configurePreset": "windows-release"
     },
     {
       "name": "linux-debug",
-      "configurePreset": "linux-debug",
-      "output": {
-        "outputOnFailure": true
-      }
+      "inherits": "all",
+      "configurePreset": "linux-debug"
     },
     {
       "name": "linux-release",
-      "configurePreset": "linux-release",
-      "output": {
-        "outputOnFailure": true
-      }
+      "inherits": "all",
+      "configurePreset": "linux-release"
     }
   ]
 }

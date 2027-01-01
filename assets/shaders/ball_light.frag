@@ -4,14 +4,15 @@
 #include "color_space.glsl"
 #include "optical_material.glsl"
 #include "diffuse_source.glsl"
-#include "football.glsl"
+#include "ball.glsl"
 
 layout(location = 0) out vec4 pixel;
 const float pi = 3.14159265;
 
 void main() {
     pixel = vec4(0.0);
-    if (scene.ballVisible == 0 || scene.ballMetallic >= 1.0) return;
+    // Pure gold scatters nothing.
+    if (scene.ballVisible == 0 || scene.ballGold >= 1.0) return;
 
     // Each texel looks at the sphere from one board-space direction. The
     // slices sample R/d from 0 (distant disk) to 1 (contact point).
@@ -34,10 +35,12 @@ void main() {
         float a = 2.39996323 * float(i); // Golden angle.
         vec3 n = axis * c + (east * cos(a) + north * sin(a)) * sqrt(max(0.0, 1.0 - c * c));
         vec3 p = scene.ballCenter + ballRadius * n;
-        vec3 paint = football(mat3(scene.boardToBall) * n);
+        // The samples are far apart, so read a blurred map.
+        BallSurface surface = ballSurface(mat3(scene.boardToBall) * n, 4.0);
+        vec3 paint = surface.color * (1.0 - surface.metallic);
         vec4 field = textureLod(contactMap, boardUV(p.xy), 0.0);
         sum += diffuseSource(p, n, paint, ballContact(p, n, field));
     }
-    // Square-root encoding preserves precision in dark panels with an RGBA8 target.
-    pixel = vec4(sqrt((1.0 - scene.ballMetallic) * sum / float(samples)), 1.0);
+    // Square-root encoding preserves precision in dark wood with an RGBA8 target.
+    pixel = vec4(sqrt(sum / float(samples)), 1.0);
 }

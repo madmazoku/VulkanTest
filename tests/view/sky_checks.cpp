@@ -1,6 +1,7 @@
 #include "board/mesh.h"
 #include "camera_projection.h"
 #include "play/simulation.h"
+#include "view/lava_light.h"
 #include "view/sky_motion.h"
 #include "view_checks.h"
 #include <cmath>
@@ -66,6 +67,12 @@ void convectionChecks()
     world.ball.position = {0, 0, ballRadius};
     const glm::vec3 mouth{.42f, -.81f, .17f};
     constexpr float radius = 1.f;
+    const auto source = [&](glm::vec3 p)
+    {
+        return HeatSource{
+            p,          radius, radius, radius, p.z, lavaHeight, glm::vec2(p) - radius, glm::vec2(p) + radius,
+            lavaHeight, 0};
+    };
     for (const auto tilt : {glm::vec2(0), glm::vec2(-.4f, .4f), glm::vec2(1, 0)})
     {
         world.tiltRadians = tilt;
@@ -79,7 +86,7 @@ void convectionChecks()
             {
                 const auto view = makeBoardCamera(aspect, mesh, world, {mode, 1.9f, {-.35f, .25f}});
                 const auto matrix = view.viewProjection * view.board;
-                const auto bounds = heatBounds(matrix, mouth, radius, column);
+                const auto bounds = heatBounds(matrix, source(mouth), column);
                 const glm::mat4 inverse = glm::inverse(glm::dmat4(matrix));
                 const auto clip = project(view, mouth);
                 const auto recovered = inverse * glm::vec4(clip, 1);
@@ -99,7 +106,7 @@ void convectionChecks()
     }
     world.tiltRadians = {};
     const auto view = makeBoardCamera(1, mesh, world, {});
-    const auto bounds = heatBounds(view.viewProjection, {30, 0, 0}, radius, makeHeatColumn({}));
+    const auto bounds = heatBounds(view.viewProjection, source({30, 0, 0}), makeHeatColumn({}));
     expectEqual(bounds.x, bounds.z, "an offscreen heat column needs no pixels");
 }
 } // namespace vt::checks

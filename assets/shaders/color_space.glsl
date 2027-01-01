@@ -1,3 +1,6 @@
+#ifndef VULKANTEST_COLOR_SPACE_GLSL
+#define VULKANTEST_COLOR_SPACE_GLSL
+
 // IEC sRGB transfer on RGB only. Visibility, coverage, and alpha are linear.
 vec3 linearRgb(vec3 srgb) {
     srgb = max(srgb, vec3(0.0));
@@ -20,3 +23,5 @@ vec3 compressHighlight(vec3 color) {
     float mapped = knee + (1.0 - knee) * excess / (1.0 - knee + excess);
     return color * (peak > knee ? mapped / peak : 1.0);
 }
+
+#endif

@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_OPTICAL_MATERIAL_GLSL
+#define VULKANTEST_OPTICAL_MATERIAL_GLSL
+
+#include "board_bindings.glsl"
+
 // All colors here are linear. Roughness is perceptual, independent of mass or friction.
 const float sunIrradiance = 0.80;
 const float dielectricF0 = 0.04;
@@ -60,3 +65,5 @@ vec3 shade(OpticalMaterial m, vec3 smoothNormal, vec3 n, vec3 light, vec3 eye,
         direct = directVisibility * sunIrradiance * directLight(m, f0, n, light, eye);
     return ambient * (1.0 - indirect.occlusion) + diffuse * indirect.bounce + direct + m.emission;
 }
+
+#endif

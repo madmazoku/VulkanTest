@@ -21,6 +21,7 @@ struct MenuSettings
     bool vibration = true;
     float forgetRate = 1.f / 3; // Half-lives of the fog memory per second of play.
     int skyPercent = 100;
+    int goldPercent = 0; // Share of the ball that has turned from wood into gold.
     bool showMeasurements = false;
     bool wireframe = false;
 
@@ -80,7 +81,7 @@ struct StatusView
     const MotionDiagnostics& diagnostics;
     const WorldFrame& world;
     const FrameStats& stats;
-    std::size_t checkpointCount = 0;
+    std::size_t checkpointCount = 0, visitedCheckpoints = 0;
     bool ballInGoal = false; // It rolls on the pad of the goal.
     CameraMode camera{};
     DisplayLocation display{};

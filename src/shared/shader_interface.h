@@ -31,7 +31,7 @@ using uint = std::uint32_t;
 // Shading modes in DrawData::mode.
 SHARED_CONST int drawBeacon = 0;
 SHARED_CONST int drawSurface = 1;
-SHARED_CONST int drawFootball = 2;
+SHARED_CONST int drawBall = 2;
 SHARED_CONST int drawLavaGlow = 3;
 SHARED_CONST int drawSky = 4;
 
@@ -146,6 +146,10 @@ struct LavaLightDisk
     vec2 center;
     float throatZ;
     float radius;
+    float innerRadius;
+    float reachRadius;
+    float lavaZ;
+    int pitIndex;
 #ifdef __cplusplus
     bool operator==(const LavaLightDisk&) const = default;
 #endif
@@ -173,11 +177,11 @@ struct SceneData
     float cupRadius;
     float gravelRadius; // Also the half-width of the blend between two materials.
     float frameHalfWidth;
-    float cornerRadius; // Inner corners of the frame.
     float wallHeight;
-    float throatScale;     // Radius of the throat of a pit, in pit radii.
+    int lavaImpactPit;     // Index of the pit hit by the ball, or -1.
     float lavaLightReach;  // In pit radii.
     float contactScale;    // Texture coordinates of the contact map per metre.
+    float spare;           // Aligns the next vector.
     ivec2 materialMapSize; // Nodes along each axis.
     vec2 reserved;
     AltarData altars[altarSiteCount];
@@ -199,11 +203,11 @@ struct SceneData
     vec3 ballCenter; // In board space.
     int ballVisible; // Flag: the ball casts a shadow and reflects light.
     vec3 ballColor;
-    int ballPanels; // Flag: football panels.
+    float ballGold; // Share of the wood that has turned into gold. Negative for a ball of one color.
     float ballRoughness;
     float ballMetallic;
     vec2 ballLightSize; // Texels in one slice of the directional map.
-    mat4 boardToBall;   // Inverse of the rotation applied to the football panels.
+    mat4 boardToBall;   // Inverse of the rotation applied to the pattern of the ball.
 
     int trailCount;
     float trailScale;                                    // Inverse footprint radius.
@@ -266,7 +270,7 @@ VT_ALIGNED(SceneData, eye);
 VT_ALIGNED(SceneData, roomUp);
 VT_ALIGNED(SceneData, boardSize);
 VT_ALIGNED(SceneData, cupRadius);
-VT_ALIGNED(SceneData, wallHeight);
+VT_ALIGNED(SceneData, lavaImpactPit);
 VT_ALIGNED(SceneData, materialMapSize);
 VT_ALIGNED(SceneData, altars);
 VT_ALIGNED(SceneData, sight);
@@ -294,7 +298,7 @@ VT_ALIGNED(GardenHeader, bounds);
 #undef VT_ALIGNED
 static_assert(sizeof(SceneData) % 16 == 0 && sizeof(MaterialLook) == 32 && sizeof(AltarData) == 48 &&
               sizeof(SightMapping) == 16 && sizeof(TrailPoint) == 16 && sizeof(TrailBounds) == 16);
-static_assert(sizeof(GardenHeader) == 32 && sizeof(GardenGroup) == 16 && sizeof(LavaLightDisk) == 16 &&
+static_assert(sizeof(GardenHeader) == 32 && sizeof(GardenGroup) == 16 && sizeof(LavaLightDisk) == 32 &&
               offsetof(GardenGroup, width) == 8 && offsetof(GardenGroup, bits) == 12 &&
               offsetof(LavaLightDisk, throatZ) == 8 && offsetof(LavaLightDisk, radius) == 12);
 static_assert(sizeof(HeatData) == 128 && sizeof(DrawData) == 92 && sizeof(BloomData) == 24 &&

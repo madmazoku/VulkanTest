@@ -19,6 +19,12 @@ class ModuleBoundaryTest(unittest.TestCase):
         text = '#include "../render/renderer.h"\n#include "../level/altar.h"\n'
         self.assertEqual(forbidden_includes("src/board/mesh.cpp", text), ["../render/renderer.h"])
 
+    def test_the_game_trusts_a_finished_level(self):
+        text = '#include "check/level_check.h"\n#include "generator/random_level.h"\n'
+        self.assertEqual(forbidden_includes("src/play/simulation.cpp", text),
+                         ["check/level_check.h", "generator/random_level.h"])
+        self.assertEqual(forbidden_includes("src/app/board_loader.cpp", text), [])
+
     def test_shared_constants_know_no_module(self):
         text = '#include "altar_colors.h"\n#include "level/altar.h"\n'
         self.assertEqual(forbidden_includes("src/shared/shader_interface.h", text), ["level/altar.h"])

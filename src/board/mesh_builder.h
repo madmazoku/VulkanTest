@@ -15,8 +15,8 @@ namespace vt
 enum class BoardPart : std::uint8_t
 {
     Terrain,
-    Object, // The slab and its apron. The index points into LevelLayout::objects.
-    Pit,    // The index points into LevelLayout::holes.
+    Object, // The slab and the bodies. The index points into LevelLayout::objects.
+    Pit,    // The index points into BoardMesh::pits().
     Wall    // All walls are one body, so the index stays zero.
 };
 
@@ -59,13 +59,13 @@ struct MeshBuilder
     std::vector<BoardMeshTriangle>& triangles;
     std::unordered_map<glm::vec3, std::uint32_t, PointHash> indices;
     MeshOwner owner{}; // Of the triangles added next.
-    SolidMaterialIds materials{};
 
     std::uint32_t index(glm::vec3 position);
     // Skips triangles without an area.
-    void triangle(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c);
+    // The material of the floor comes from its map, so its triangles do not need their own.
+    void floorTriangle(glm::vec3 a, glm::vec3 b, glm::vec3 c);
     void triangle(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c);
-    void quad(BoardSurface surface, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d);
+    void floorQuad(glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d);
     void quad(SurfaceStyle style, glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d);
 };
 

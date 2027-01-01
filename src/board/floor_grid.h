@@ -21,14 +21,16 @@ struct FloorCell
     std::vector<Segment2> edges;
 };
 
+// Covers a counterclockwise polygon of any shape. Uses up the points.
+void fillPolygon(MeshBuilder& mesh, std::vector<glm::vec2>& points);
+
 // The flat floor as a grid of cells, each split by its diagonal. Openings are cut first, then
 // fill() covers what is left. Objects and pits join the floor at the vertices of their cuts.
 class FloorGrid
 {
   public:
     FloorGrid(std::vector<float> xs, std::vector<float> ys);
-    // Cuts out a contour of any shape. Contours must not overlap, must cross at least one grid line
-    // and must not have a side running along one.
+    // Cuts out a contour of any shape. Contours must not overlap and must cross at least one grid line.
     FloorCut cut(std::span<const glm::vec2> contour);
     void fill(MeshBuilder& mesh);
 
@@ -37,8 +39,10 @@ class FloorGrid
     {
         return cells_[y * (xs_.size() - 1) + x];
     }
-    // Moves corners that nearly touch a grid line onto it or clearly to one side.
-    std::vector<glm::vec2> alignToGrid(std::span<const glm::vec2> contour) const;
+    // Moves the whole contour by a fraction of a millimetre if a corner lies on a grid line or a diagonal.
+    // A corner that only touches one would split just one side of an edge.
+    std::vector<glm::vec2> moveOffLines(std::span<const glm::vec2> contour) const;
+    bool offLines(glm::vec2 p) const;
     void coverInside(std::span<const glm::vec2> polygon);
     // Subdivides one chord exactly where it crosses the existing terrain grid.
     // Both sides of a seam use these very same floats as vertex keys.

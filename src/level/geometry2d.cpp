@@ -29,12 +29,17 @@ std::optional<Segment2> clipSegment(Segment2 edge, glm::vec2 halfSize)
                     glm::clamp(glm::mix(edge.a, edge.b, leave), -halfSize, halfSize)};
 }
 
-float distanceTo(glm::vec2 p, const Segment2& e)
+glm::vec2 nearestPoint(glm::vec2 p, const Segment2& e)
 {
     const auto d = e.b - e.a;
     const float length2 = glm::dot(d, d);
     const float t = length2 > 0 ? std::clamp(glm::dot(p - e.a, d) / length2, 0.f, 1.f) : 0;
-    return glm::distance(p, e.a + t * d);
+    return e.a + t * d;
+}
+
+float distanceTo(glm::vec2 p, const Segment2& e)
+{
+    return glm::distance(p, nearestPoint(p, e));
 }
 
 float distanceTo(const Segment2& a, const Segment2& b)

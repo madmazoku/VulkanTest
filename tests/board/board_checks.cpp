@@ -7,11 +7,14 @@ constexpr Topic topics[] = {
     {"altars", altarChecks},
     {"altar-runes", altarRuneChecks},
     {"baselines", baselineChecks},
+    {"area-fills", areaFillChecks},
     {"floor-cuts", floorCutChecks},
     {"floor-materials", floorMaterialMapChecks},
     {"layout-meshes", layoutMeshChecks},
     {"mesh", meshChecks},
     {"floor-patches", floorPatchChecks},
+    {"pit-shapes", pitShapeChecks},
+    {"seat-shapes", seatShapeChecks},
     {"triangle-owners", triangleOwnerChecks},
     {"level-terrain", levelTerrainChecks},
     {"relief", reliefChecks},
@@ -21,6 +24,9 @@ constexpr Topic topics[] = {
     {"local-relief", localReliefChecks},
     {"inner-walls", innerWallChecks},
     {"wall-profile", wallProfileChecks},
+    {"wall-joints", wallJointChecks},
+    {"wall-over-pit", wallOverPitChecks},
+    {"wall-shapes", wallShapeChecks},
 };
 } // namespace
 

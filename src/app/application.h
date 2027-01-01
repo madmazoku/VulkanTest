@@ -3,21 +3,21 @@
 #include "app/ball_haptics.h"
 #include "app/board_loader.h"
 #include "app/board_zoom.h"
-#include "app/budget_profile.h"
 #include "app/frame_limiter.h"
 #include "app/game_session.h"
 #include "app/launch_options.h"
-#include "app/renderer_checks.h"
 #include "app/renderer_host.h"
 #include "input/input_system.h"
 #include "ui/frame_timings.h"
 #include "ui/game_menu.h"
 #include "ui/ui_input.h"
 #include <SDL3/SDL.h>
+#include <memory>
 #include <optional>
 
 namespace vt
 {
+enum class RendererChange;
 // The main loop. Connects window events, input, the menu, the current session and the renderer.
 // The renderer must outlive the application. The caller shuts it down.
 class Application
@@ -28,6 +28,42 @@ class Application
     bool run();
 
   private:
+    struct ModeTraits
+    {
+        bool startsMaze = false, posed = false, haptics = false, escapeExits = false, fatalLoadError = false;
+    };
+    class Mode
+    {
+      public:
+        virtual ~Mode() = default;
+        virtual ModeTraits traits() const
+        {
+            return {};
+        }
+        virtual LevelDefinition initialLevel() const
+        {
+            return {};
+        }
+        virtual void draw(Application& app, Uint64 now, float seconds) = 0;
+        virtual void posePlay(WorldFrame&, const GameSession&) const {}
+        virtual std::uint32_t minimumImages() const
+        {
+            return 2;
+        }
+        virtual void startupFrame(Application&) {}
+        virtual void loadingFrame() {}
+        virtual bool completed() const
+        {
+            return true;
+        }
+    };
+    class GameMode;
+    class MarkerMode;
+    class SkyMode;
+    class CheckMode;
+    class ProfileMode;
+    static std::unique_ptr<Mode> makeMode(const LaunchOptions& options, Renderer& renderer);
+
     // Window events.
     void handleEvents();
     void handleEvent(const SDL_Event& event);
@@ -53,14 +89,11 @@ class Application
     void runFrame();
     void idle();
     bool prepareRenderer();
-    void drawSkyFrame(Uint64 now);
     void drawStartupFrame();
     void drawLoadingFrame(Uint64 now);
     bool adoptLoadedBoard();
     void playFrame(Uint64 now, float seconds);
     void showPlayFrame(const InputFrame& input, Uint64 now, double played, bool measurePlay);
-    void checkFrame(float seconds);   // Instead of a play frame in --renderer-checks.
-    void profileFrame(float seconds); // Instead of a play frame in --profile-budget.
 
     // Parts of a play frame, in call order.
     MenuCommands beginControls();
@@ -78,8 +111,7 @@ class Application
 
     SDL_Window* window_;
     const LaunchOptions options_;
-    std::optional<RendererChecks> checks_; // Empty outside --renderer-checks.
-    BudgetProfile budget_;                 // Used only in --profile-budget.
+    std::unique_ptr<Mode> mode_;
 
     InputSystem input_;
     BallHaptics haptics_;

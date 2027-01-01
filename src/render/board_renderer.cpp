@@ -30,8 +30,9 @@ constexpr BoardDrawRange screenTriangle{0, 3}; // The shader ignores the vertice
 
 // Walls before the floor, so that the depth test drops the pixels they hide before shading. Where surfaces
 // meet at the same depth, the later one stays: the floor wins its seams with the walls and pits.
-constexpr std::array opaqueSurfaceOrder{BoardSurface::WallTop, BoardSurface::InnerWall, BoardSurface::Lava,
-                                        BoardSurface::Hole,    BoardSurface::Frame,     BoardSurface::Floor};
+constexpr std::array opaqueSurfaceOrder{BoardSurface::Body, BoardSurface::WallTop, BoardSurface::InnerWall,
+                                        BoardSurface::Lava, BoardSurface::Hole,    BoardSurface::Frame,
+                                        BoardSurface::Floor};
 static_assert(
     []
     {
@@ -251,7 +252,7 @@ void BoardRenderer::castShadows(VkCommandBuffer commands, const WorldFrame& worl
         if (range.count)
             shadows_.cast(commands, range, worldToLight * board_);
     shapes_.bindVertices(commands);
-    if (ballAboveLava(world))
+    if (ballAboveLava(world, mesh_.get()))
         shadows_.cast(commands, shapes_.ball(),
                       worldToLight * modelMatrix(board_, world.ball.position, glm::vec3(ballRadius)));
 }
@@ -273,12 +274,12 @@ void BoardRenderer::draw(VkCommandBuffer commands, const FrameScene& frame) cons
                             nullptr);
     // The ball, walls and floor write depth. The ball hides the floor below it, and the sky fills the rest.
     shapes_.bindVertices(commands);
-    if (!frame.view.skyOnly && ballAboveLava(world))
+    if (!frame.view.skyOnly && ballAboveLava(world, mesh_.get()))
     {
         bindPart(commands, gpu::partBall);
         drawRange(commands, shapes_.ball(),
                   modelMatrix(board_, world.ball.position, glm::vec3(ballRadius), world.ball.orientation),
-                  {.mode = gpu::drawFootball});
+                  {.mode = gpu::drawBall});
     }
     if (!frame.view.skyOnly)
     {

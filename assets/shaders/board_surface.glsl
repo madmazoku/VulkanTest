@@ -1,7 +1,16 @@
+#ifndef VULKANTEST_BOARD_SURFACE_GLSL
+#define VULKANTEST_BOARD_SURFACE_GLSL
+
+#include "ball.glsl"
+#include "basalt.glsl"
+#include "floor_paint.glsl"
+#include "optical_material.glsl"
+
 // Material layers of everything opaque on the board. Each kind of surface fills one BoardFinish,
 // then all of them share the lighting in surface_light.glsl.
 struct Fragment {
     mat2 groundGrad;   // Screen derivatives of the board XY.
+    vec2 coreStep;     // Screen derivatives of triangleCoord.x.
     float footprint;   // Pixel size in metres.
     vec3 smoothNormal; // World space, without relief.
     vec3 eye;          // Unit directions in world space.
@@ -22,9 +31,15 @@ BoardFinish plainFinish(Fragment f, OpticalMaterial material) {
                        GardenLight(vec2(1.0), 0.0), vec2(1.0));
 }
 
-BoardFinish footballFinish(Fragment f) {
-    vec3 color = football(normalize(localDirection));
-    return plainFinish(f, OpticalMaterial(color, scene.ballRoughness, scene.ballMetallic, vec3(0.0)));
+BoardFinish ballFinish(Fragment f) {
+    vec3 n = normalize(localDirection);
+    float pixelSize = f.footprint / ballRadius;
+    float lod = clamp(log2(pixelSize * float(textureSize(garden, 0).x) / ballMapSpan), 0.0, 5.0);
+    BallSurface surface = ballSurface(n, lod);
+    BoardFinish finish = plainFinish(f, OpticalMaterial(surface.color, surface.roughness, surface.metallic, vec3(0.0)));
+    finish.normal = normalize(mat3(draw.model) * ballNormal(n, surface.height, max(0.012, pixelSize), lod));
+    finish.fillNormal = finish.normal;
+    return finish;
 }
 
 // Share of the floor finish. The rounded lip of a pit starts tangent to the floor. Carry the same
@@ -32,7 +47,12 @@ BoardFinish footballFinish(Fragment f) {
 // the shaft. The bank at the foot of a wall fades by its profile weight.
 float floorCoating(int surface) {
     if (surface == surfaceFloor) return 1.0;
-    if (surface == surfaceHole) return smoothstep(0.04, 0.82, normalize(localDirection).z);
+    if (surface == surfaceHole) {
+        // Nothing grows on the stones between the lava, however level they are.
+        const float barren = 0.6;
+        if (localPosition.z < scene.lavaLevel + barren) return 0.0;
+        return smoothstep(0.04, 0.82, normalize(localDirection).z);
+    }
     return smoothstep(0.0, 0.75, vertexOpacity);
 }
 
@@ -85,15 +105,35 @@ BoardFinish groundFinish(Fragment f, int surface, float coating) {
     return finish;
 }
 
+bool columnsHere() {
+    return materials.looks[draw.material].solidFinish == solidBasalt;
+}
+
+// Every top of a column is a fan of triangles that start in its centre, so triangleCoord.x is 1 there
+// and 0 along the sides. See CellBuilder.
+BoardFinish columnFinish(Fragment f) {
+    MaterialLook solid = materials.looks[draw.material];
+    vec3 n = normalize(localDirection);
+    vec2 rise = vec2(0.0);
+    if (n.z > 0.9 && abs(determinant(f.groundGrad)) > 1e-12)
+        rise = f.coreStep * inverse(f.groundGrad);
+    BoardFinish finish = plainFinish(f, OpticalMaterial(solid.color, groundRoughness(solid.coarseness), 0.0, vec3(0.0)));
+    basalt(localPosition, n, f.footprint, triangleCoord.x, rise, finish.material.baseColor, finish.normal,
+           finish.material.roughness);
+    return finish;
+}
+
 // Lay the selected solid material over the part that its bank leaves bare.
 void addWallFinish(inout BoardFinish finish, Fragment f, float coating) {
     if (coating >= 1.0) return;
     MaterialLook solid = materials.looks[draw.material];
     vec3 rockColor = solid.color, rockNormal = f.smoothNormal;
     float rockRoughness = groundRoughness(solid.coarseness);
-    if (solid.solidFinish == solidMasonry) {
+    if (solid.solidFinish == solidDressed) {
+        dressedStone(localPosition, normalize(localDirection), f.footprint, rockColor, rockNormal, rockRoughness);
+    } else if (solid.solidFinish != solidPlain) {
         mat3 toBoard = mat3(scene.worldToBoard);
-        masonry(localPosition, normalize(localDirection), toBoard * f.eye, toBoard * f.light,
+        masonry(solid.solidFinish, localPosition, normalize(localDirection), toBoard * f.eye, toBoard * f.light,
                 f.footprint, coating, rockColor, rockNormal, rockRoughness, finish.wallShading);
         // The established stone palette corresponds to the default wall tint.
         rockColor *= solid.color / linearRgb(vec3(wallBaseRed, wallBaseGreen, wallBaseBlue));
@@ -104,3 +144,5 @@ void addWallFinish(inout BoardFinish finish, Fragment f, float coating) {
     finish.normal = normalize(mix(rockNormal, finish.normal, coating));
     finish.fillNormal = finish.normal;
 }
+
+#endif

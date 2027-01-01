@@ -1,3 +1,4 @@
+#include "generator/random_level.h"
 #include "level/board_error.h"
 #include "play_checks.h"
 #include <cmath>
@@ -80,23 +81,28 @@ void physicsSettingsChecks()
 
     LevelDefinition nearHole;
     nearHole.layout.spawn = {-1.38f, 0};
-    nearHole.layout.holes.push_back({{0, 0}, .9f});
+    nearHole.layout.areas.push_back(circularPit({0, 0}, .9f));
+    settings = nearHole.physics;
+    settings.terrain.relief = TerrainSettings::maxRelief;
+    // Walls high enough for a hop on level ground, but not on this one.
+    const float level = BoardMesh(nearHole).wallClearance(),
+                hilly = BoardMesh(nearHole.layout, settings.terrain).wallClearance();
+    nearHole.layout.wallHeight += 2.5f * ballRadius - .5f * (level + hilly);
     board.reset(nearHole);
     steps(board, 12, {-1, 0});
     const auto before = board.frame();
-    settings = nearHole.physics;
-    settings.ball.mass = -1;
     try
     {
         board.restartWithPhysics(settings);
-        expect(false, "A negative mass must be rejected");
+        expect(false, "The walls must clear the actual terrain and a hop");
     }
     catch (const BoardError&)
     {
-        expect(board.level().physics.ball.mass == nearHole.physics.ball.mass &&
-                   board.frame().ball.position == before.ball.position && board.frame().tick == before.tick,
+        expect(board.level() == nearHole && board.frame().ball.position == before.ball.position &&
+                   board.frame().tick == before.tick,
                "A rejected edit must retain the active level and run");
     }
+    settings = nearHole.physics;
     settings.ball.mass = .2f;
     board.restartWithPhysics(settings);
     expect(board.level().layout.spawn == nearHole.layout.spawn && board.frame().tick == 0 &&

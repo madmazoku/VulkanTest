@@ -10,8 +10,7 @@ void captureEventChecks()
     LevelDefinition level;
     level.layout.halfSize = {4.5f, 5.5f};
     level.layout.spawn = {0, 2.5f};
-    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.4f, -3.4f)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.objects = {checkpointAltar(glm::vec2(2.4f, -3.4f)), checkpointAltar(glm::vec2(0, 0))};
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 600; ++tick)
@@ -35,7 +34,7 @@ void finishEventChecks()
 {
     LevelDefinition level;
     level.layout.halfSize = {4.5f, 5.5f};
-    level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
+    level.layout.objects = {goalAltar(glm::vec2(2, 3))};
     level.layout.spawn = {1.42f, 3};
     BoardSimulation board(level);
     StepEvents all;
@@ -82,10 +81,17 @@ void landingEventChecks()
 
 void wallEventChecks()
 {
-    for (const auto material : {BoardMaterial::Border, BoardMaterial::Stone})
+    for (const bool added : {false, true})
     {
         LevelDefinition level;
-        level.layout.solidMaterials.frame = material;
+        auto& materials = level.layout.materials;
+        auto material = BoardMaterial::Border;
+        if (added)
+        {
+            material = static_cast<BoardMaterial>(materials.size());
+            materials.push_back(materialIn(materials, BoardMaterial::Border));
+        }
+        level.layout.frameMaterial = material;
         BoardSimulation board(level);
         StepEvents all;
         for (int tick = 0; tick < 600 && !all.has<BallImpact>(); ++tick)
@@ -104,7 +110,8 @@ void wallEventChecks()
 void lossEventChecks()
 {
     auto level = makePrototypeLevel();
-    level.layout.holes.front().center.y -= .25f; // The same approach to the first pit as in lavaFallChecks().
+    // The same approach to the first pit as in lavaFallChecks().
+    level.layout.areas.front() = circularPit({0, -4.75f}, .96f);
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 400 && !all.has<BallRespawned>(); ++tick)

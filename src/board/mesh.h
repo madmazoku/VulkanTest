@@ -2,6 +2,7 @@
 
 #include "board/material_map.h"
 #include "board/triangle_grid.h"
+#include "level/pit.h"
 #include <glm/vec4.hpp>
 #include <span>
 #include <vector>
@@ -9,7 +10,15 @@
 namespace vt
 {
 
-class Altar;
+// A body of an object at its place on the board.
+struct PlacedBody
+{
+    ObjectBody body;
+    std::uint32_t object = 0; // In LevelLayout::objects.
+    glm::vec3 foot{0};
+};
+
+struct FilledArea;
 
 class BoardMesh
 {
@@ -23,6 +32,9 @@ class BoardMesh
     }
     // A missing floor is distinct from a floor at zero elevation.
     std::optional<float> floorHeightAt(glm::vec2 position) const;
+    // The pit at this point, and its local hazard surface rather than its highest point.
+    std::optional<std::size_t> pitAt(glm::vec2 position) const;
+    float pitLossHeight(glm::vec2 position) const;
     // Zero where there is no floor, for visual samples around the board.
     float floorHeight(glm::vec2 position) const;
     HeightRange floorRange() const
@@ -48,9 +60,10 @@ class BoardMesh
     {
         return layout_.halfSize;
     }
+    // The highest top of all walls.
     float wallHeight() const
     {
-        return layout_.wallHeight;
+        return wallHeight_;
     }
     float maxTerrainSlope() const
     {
@@ -75,9 +88,16 @@ class BoardMesh
         return terrain_;
     }
 
-    std::span<const BoardHole> holes() const
+    std::span<const Pit> pits() const
     {
-        return layout_.holes;
+        return pits_;
+    }
+
+    // The triangles of the mesh hold only the solid shape of a body, with the surface Body. Draw the other
+    // one.
+    std::span<const PlacedBody> bodies() const
+    {
+        return bodies_;
     }
 
     const BoardObjects& objects() const
@@ -94,13 +114,11 @@ class BoardMesh
         return layout_.floorPatternSeed;
     }
 
-    // The layout default for solids; the actual face can specify another material.
-    // Floor material comes from the shared map and carved objects.
-    BoardMaterial materialAt(BoardSurface surface, glm::vec3 position) const;
+    // The floor takes its material from the shared map and the objects, everything else from its triangles.
+    BoardMaterial floorMaterialAt(glm::vec3 position) const;
     BoardMaterial materialAt(const BoardMeshTriangle& triangle, glm::vec3 position) const
     {
-        return triangle.surface == BoardSurface::Floor ? materialAt(triangle.surface, position)
-                                                       : triangle.material;
+        return triangle.surface == BoardSurface::Floor ? floorMaterialAt(position) : triangle.material;
     }
     const SurfaceMaterial& properties(BoardMaterial material) const
     {
@@ -113,17 +131,27 @@ class BoardMesh
     }
 
   private:
+    void attachFilledAreas(std::span<const FilledArea> fills, const GroundHeight& ground);
+    void attachWalls(std::span<const FilledArea> fills, const TriangleGrid& floorGrid,
+                     const GroundHeight& ground);
+    void measureFloorRange();
+    void placeBodies(const GroundHeight& ground);
+
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     MaterialMap materialMap_;
-    std::vector<const Altar*> altars_; // Owned by layout_.
+    std::vector<Pit> pits_;
+    std::vector<PlacedBody> bodies_;
+    float wallHeight_;
+    std::vector<const BoardObject*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
     float highestWallFloor_ = 0;
     HeightRange floorRange_;
     std::vector<glm::vec3> vertices_;
     std::vector<BoardMeshTriangle> triangles_;
     std::size_t firstWallVertex_ = 0;
-    std::vector<glm::vec4> wallNormals_; // Starting at firstWallVertex_, including the crown.
+    std::vector<glm::vec4> wallNormals_; // Of the walls in one body with the frame. Starting at
+                                         // firstWallVertex_, including the crown.
     std::vector<Segment2> wallOutline_;
     TriangleGrid grid_;
 };

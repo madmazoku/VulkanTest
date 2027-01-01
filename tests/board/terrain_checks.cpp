@@ -1,4 +1,5 @@
 #include "board_checks.h"
+#include "generator/random_level.h"
 #include "level/altar.h"
 #include "simulation_steps.h"
 #include <algorithm>
@@ -15,21 +16,26 @@ void levelTerrainChecks()
     auto level = makeRandomLevel(41);
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
-    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
+    const auto& start = findAltar(level.layout.objects, AltarKind::Start)->seat();
+    const auto& goal = findAltar(level.layout.objects, AltarKind::Goal)->seat();
+    const float goalRadius = findAltar(level.layout.objects, AltarKind::Goal)->altar()->radius;
     const auto top = [](const FloorSeat& seat) { return seat.shapeHeight(seat.center); };
     expect(top(start) > 0 && std::abs(flat->floorHeight(start.center) - top(start)) < .001f &&
                top(goal) < 0 && std::abs(flat->floorHeight(goal.center) - top(goal)) < .001f &&
                flat->maxTerrainSlope() < .01f,
            "Zero background relief preserves the authored start hill and goal bowl");
-    expectNear({{flat->floorRange().high, top(start), .001f}, {flat->floorRange().low, top(goal), .001f}},
+    float highest = 0;
+    for (const auto& object : level.layout.objects)
+        if (const auto& shape = object->seat().shape)
+            highest = std::max(highest, shape->heights().high);
+    expectNear({{flat->floorRange().high, highest, .001f}, {flat->floorRange().low, top(goal), .001f}},
                "The measured floor range includes the slab and the authored shape");
-    expectEqual(flat->materialAt(BoardSurface::Floor, {goal.center, 0}), BoardMaterial::Cup,
+    expectEqual(flat->floorMaterialAt({goal.center, 0}), BoardMaterial::Cup,
                 "The goal bottom has a braking material independent of background roughness");
     const auto beside = [&](float share)
-    { return glm::vec3(goal.center + glm::vec2(share * goal.radius, 0), 0); };
-    expect(flat->materialAt(BoardSurface::Floor, beside(.79f)) == BoardMaterial::Cup &&
-               flat->materialAt(BoardSurface::Floor, beside(.81f)) == BoardMaterial::Stone,
+    { return glm::vec3(goal.center + glm::vec2(share * goalRadius, 0), 0); };
+    expect(flat->floorMaterialAt(beside(.79f)) == BoardMaterial::Cup &&
+               flat->floorMaterialAt(beside(.81f)) == BoardMaterial::Stone,
            "The braking material covers the inner eighty percent of the cup radius");
     steps(board, 120);
     expect(glm::distance(glm::vec2(board.frame().ball.position), start.center) < .001f,
@@ -38,11 +44,20 @@ void levelTerrainChecks()
 
 void reliefChecks()
 {
-    const auto level = makeRandomLevel(41);
+    // Columns have heights of their own, which do not scale with the relief.
+    auto level = makeRandomLevel(41);
+    std::erase_if(level.layout.areas,
+                  [&](const BoardArea& area)
+                  {
+                      const auto& fill = materialIn(level.layout.materials, area.material).fill;
+                      return fill && area.material != BoardMaterial::Hole;
+                  });
+    // So does the soil of the planters.
+    std::erase_if(level.layout.objects, [](const auto& object) { return !object->altar(); });
     BoardSimulation board(level);
     const auto flat = board.mesh();
-    const auto& start = firstOf<StartAltar>(level.layout.objects)->seat();
-    const auto& goal = firstOf<GoalAltar>(level.layout.objects)->seat();
+    const auto& start = *findAltar(level.layout.objects, AltarKind::Start);
+    const auto& goal = *findAltar(level.layout.objects, AltarKind::Goal);
 
     auto settings = level.physics;
     settings.terrain = {.4f, 3.2f};
@@ -66,8 +81,8 @@ void reliefChecks()
         {
             const auto v = strong->vertices()[index];
             if (triangle.surface == BoardSurface::Floor &&
-                glm::distance(glm::vec2(v), start.center) > start.radius &&
-                glm::distance(glm::vec2(v), goal.center) > goal.radius)
+                glm::distance(glm::vec2(v), start.seat().center) > start.altar()->radius &&
+                glm::distance(glm::vec2(v), goal.seat().center) > goal.altar()->radius)
             {
                 // Outside the authored hill and cup, all heights scale with the terrain.
                 low = std::min(low, v.z);
@@ -94,12 +109,12 @@ void reliefChecks()
     expect(strong->maxTerrainSlope() > medium->maxTerrainSlope() && strong->maxTerrainSlope() < 60,
            "The applied slope readout responds to actual terrain gradients");
     bool safe = true;
-    for (const auto* checkpoint : objectsOf<CheckpointAltar>(level.layout.objects))
+    for (const auto* checkpoint : altarsOf(level.layout.objects, AltarKind::Checkpoint))
         for (float delta : {-.75f, 0.f, .75f})
         {
-            const auto& pad = checkpoint->seat();
-            safe &= std::abs(strong->floorHeight(pad.center + glm::vec2(delta * pad.radius, 0)) -
-                             strong->floorHeight(pad.center)) < .002f;
+            const auto center = checkpoint->seat().center;
+            safe &= std::abs(strong->floorHeight(center + glm::vec2(delta * checkpoint->altar()->radius, 0)) -
+                             strong->floorHeight(center)) < .002f;
         }
     expect(safe, "Checkpoint respawn pads stay level at full relief");
     settings.terrain.scale = TerrainSettings::maxScale;
@@ -141,14 +156,14 @@ void reliefRouteChecks()
             const auto& ball = board.frame().ball;
             board.step({(altar.seat().center - glm::vec2(ball.position)) - glm::vec2(ball.velocity), 35});
         };
-        for (const auto checkpoint : indicesOf<CheckpointAltar>(route.layout.objects))
+        for (const auto checkpoint : altarIndices(route.layout.objects, AltarKind::Checkpoint))
         {
             for (int tick = 0; tick < 1200 && board.frame().respawnObject != checkpoint; ++tick)
                 steer(*route.layout.objects[checkpoint]);
             visited &= board.frame().respawnObject == checkpoint;
         }
         for (int tick = 0; tick < 1800 && !board.frame().finished; ++tick)
-            steer(*firstOf<GoalAltar>(route.layout.objects));
+            steer(*findAltar(route.layout.objects, AltarKind::Goal));
         expect(visited && board.frame().finished && board.frame().respawns == 0,
                "Normal tilt can visit both checkpoints and settle in the authored cup on flat and maximum "
                "terrain");
@@ -198,7 +213,7 @@ void localReliefChecks()
         }
     expect(extentError < .0001f, "Expanding the arena preserves local relief at the same world coordinates");
 
-    level.layout.holes.push_back({{0, 0}, .75f});
+    level.layout.areas.push_back(circularPit({0, 0}, .75f));
     const BoardMesh carved(level);
 
     float minRim = level.physics.terrain.amplitude(), maxRim = -minRim, rimError = 0;

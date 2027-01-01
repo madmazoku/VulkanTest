@@ -2,57 +2,66 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/geometric.hpp>
+#include <utility>
 
 namespace vt
 {
-BoardObject::BoardObject(FloorSeat seat, float artworkRadius, std::vector<ObjectPart> parts,
-                         std::vector<FloorArea> artwork)
-    : seat_(std::move(seat)), outerRadius_(artworkRadius), parts_(std::move(parts))
+BoardObject::BoardObject(ObjectDesign design) : design_(std::move(design)), outerRadius_(design_.roomRadius)
 {
-    if (seat_.radius > 0)
-        footprint_.push_back(FloorArea::disc(seat_.center, seat_.socketRadius()));
-    for (const auto& part : parts_)
-        footprint_.push_back(part.area);
-    footprint_.insert(footprint_.end(), artwork.begin(), artwork.end());
-    for (const auto& area : footprint_)
+    const auto include = [&](glm::vec2 point, float radius)
     {
-        const float reach =
-            std::max(glm::distance(seat_.center, area.axis.a), glm::distance(seat_.center, area.axis.b)) +
-            area.radius;
+        const float reach = glm::distance(seat().center, point) + radius;
         if (std::isfinite(reach))
             outerRadius_ = std::max(outerRadius_, reach);
+    };
+    for (const auto corner : seat().rim.outline)
+        include(corner, 0);
+    for (const auto& [area, material] : design_.parts)
+    {
+        include(area.axis.a, area.radius);
+        include(area.axis.b, area.radius);
     }
 }
 
-bool BoardObject::overlapsFloor(const FloorArea& area) const
+bool BoardObject::overlapsFloor(const FloorArea& area, float gap) const
 {
-    if (distanceTo(seat_.center, area.axis) >= outerRadius_ + area.radius)
+    const FloorArea grown{area.axis, area.radius + gap};
+    if (distanceTo(seat().center, grown.axis) >= outerRadius_ + grown.radius)
         return false;
-    return std::any_of(footprint_.begin(), footprint_.end(),
-                       [&](const FloorArea& part) { return part.overlaps(area); });
+    return (seat().cutsFloor() && seat().rim.closerThan(0, grown)) ||
+           std::ranges::any_of(design_.parts,
+                               [&](const ObjectPart& part) { return part.area.overlaps(grown); });
 }
 
-const ObjectPart* BoardObject::partAt(glm::vec2 point) const
+bool BoardObject::overlapsFloor(const Outline& outline, float gap) const
 {
-    if (glm::distance(point, seat_.center) >= outerRadius_)
-        return nullptr;
-    for (auto part = parts_.rbegin(); part != parts_.rend(); ++part)
-        if (part->area.contains(point))
-            return &*part;
-    return nullptr;
+    return (seat().cutsFloor() && seat().rim.closerThan(gap, outline)) ||
+           std::ranges::any_of(design_.parts,
+                               [&](const ObjectPart& part) { return outline.closerThan(gap, part.area); });
 }
 
 std::optional<BoardMaterial> BoardObject::materialAt(glm::vec2 point) const
 {
-    if (const auto* part = partAt(point))
-        return part->material;
+    const auto offset = point - seat().center;
+    if (glm::length(offset) >= outerRadius_)
+        return {};
+    if (design_.altar)
+        if (const auto stone = design_.altar->materialAt(offset))
+            return stone;
+    for (auto part = design_.parts.rbegin(); part != design_.parts.rend(); ++part)
+        if (part->area.contains(point))
+            return part->material;
+    if (design_.ground && seat().rim.contains(point))
+        return design_.ground;
     return {};
 }
 
 bool BoardObject::occupies(glm::vec2 point) const
 {
-    if (seat_.radius > 0)
-        return glm::distance(point, seat_.center) < seat_.radius;
+    if (design_.pad)
+        return design_.pad->contains(point);
+    if (seat().cutsFloor())
+        return seat().rim.contains(point);
     return materialAt(point).has_value();
 }
 } // namespace vt

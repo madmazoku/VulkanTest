@@ -42,6 +42,9 @@ struct VisibilityFrame
     glm::vec2 origin;
     std::span<const glm::vec2> polygon;
     FogClock clock;
+    // The same view, but it goes on through every stone it meets up to its far side, so the whole top of
+    // the stone is in sight. Empty if there is no stone in view.
+    std::span<const glm::vec2> throughStones = {};
 };
 
 class VisibilitySystem
@@ -72,18 +75,29 @@ class VisibilitySystem
         glm::dvec2 boundary, sample;
         double distance;
         std::size_t edge;
+        double exitDistance;
+        std::size_t exit; // Behind a stone its far side, otherwise the same edge.
     };
+    static constexpr std::size_t noStone = std::size_t(-1);
 
     void buildSectors(glm::dvec2 origin);
     void findBlockers(glm::dvec2 origin);
-    void buildPolygon(glm::dvec2 origin);
+    void findStones(std::size_t firstWall);
+    void lookThroughStones(glm::dvec2 origin);
+    // The ring of edges that one member of the sectors names. Empty if some sector has none.
+    void buildPolygon(glm::dvec2 origin, std::size_t Sector::* edge, std::vector<glm::vec2>& polygon) const;
+    VisibilityFrame frame(FogClock clock) const
+    {
+        return {lastOrigin_, polygon_, clock, throughStones_};
+    }
 
     glm::vec2 halfSize_;
     std::vector<Vertex> vertices_;
     std::vector<Edge> edges_;
+    std::vector<std::size_t> stones_; // Which stone each edge belongs to.
     std::vector<Direction> directions_;
     std::vector<Sector> sectors_;
-    std::vector<glm::vec2> polygon_;
+    std::vector<glm::vec2> polygon_, throughStones_;
     glm::vec2 lastOrigin_{0};
 };
 } // namespace vt

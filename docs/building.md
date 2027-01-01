@@ -92,6 +92,8 @@ CI собирает Linux/Steam Deck в закреплённом официал�
 python tools/check_project.py
 python -B -m unittest discover -s tests -p "test_*.py" -v
 .\out\build\windows-debug\LevelChecks.exe
+.\out\build\windows-debug\CheckChecks.exe
+.\out\build\windows-debug\GeneratorChecks.exe
 .\out\build\windows-debug\BoardChecks.exe
 .\out\build\windows-debug\PlayChecks.exe
 .\out\build\windows-debug\ViewChecks.exe

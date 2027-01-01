@@ -20,7 +20,8 @@ SHARED_CONST int surfaceHole = 2;
 SHARED_CONST int surfaceLava = 3;
 SHARED_CONST int surfaceInnerWall = 4;
 SHARED_CONST int surfaceWallTop = 5;
-SHARED_CONST int surfaceCount = 6;
+SHARED_CONST int surfaceBody = 6;
+SHARED_CONST int surfaceCount = 7;
 
 // Covers of the materials. The values index FloorCover.
 SHARED_CONST int coverPlain = 0; // One color.
@@ -29,7 +30,10 @@ SHARED_CONST int coverGravel = 2;
 
 // Optical profile on solid walls, independent of their geometry and contact properties.
 SHARED_CONST int solidPlain = 0;
-SHARED_CONST int solidMasonry = 1;
+SHARED_CONST int solidFieldstone = 1; // Warm rounded stones.
+SHARED_CONST int solidGranite = 2;    // Large squared blocks.
+SHARED_CONST int solidBasalt = 3;     // Porous rock of hexagonal columns, on every surface they have.
+SHARED_CONST int solidDressed = 4;    // The rock of the altars without joints. The mesh has the stones.
 SHARED_CONST float wallBaseRed = 0.23f;
 SHARED_CONST float wallBaseGreen = 0.38f;
 SHARED_CONST float wallBaseBlue = 0.45f;
@@ -45,6 +49,7 @@ SHARED_CONST float altarCaptureIdle = 0.0f;
 SHARED_CONST float altarCaptureHolding = 1.0f;
 SHARED_CONST float altarCaptureComplete = 2.0f;
 
+SHARED_CONST float materialMapSpacing = 0.125f; // Maximum spacing between the material map nodes, in metres.
 SHARED_CONST float materialReach = 0.5f; // The map measures distances to a border up to this one, in metres.
 SHARED_CONST int trailCapacity = 32;
 SHARED_CONST int materialCapacity = 256; // BoardMaterial is one byte.

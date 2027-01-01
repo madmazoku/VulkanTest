@@ -17,7 +17,9 @@ class GameSession;
 class BudgetProfile
 {
   public:
-    static constexpr std::uint32_t seed = 913;
+    // The poses of the views and of the renderer checks belong to the walls of this maze. Seed 913 drew them
+    // in its second attempt, before pits of any shape made the first one succeed.
+    static constexpr std::uint32_t seed = 913u + 0x9e3779b9u;
     static constexpr unsigned framesPerView = 240;
 
     static unsigned viewCount();

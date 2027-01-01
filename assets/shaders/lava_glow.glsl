@@ -1,3 +1,8 @@
+#ifndef VULKANTEST_LAVA_GLOW_GLSL
+#define VULKANTEST_LAVA_GLOW_GLSL
+
+#include "board_bindings.glsl"
+
 // All parts of the emission sample one travelling heat wave in board coordinates.
 float lavaHeat(vec2 xy) {
     float t = scene.seconds;
@@ -17,3 +22,5 @@ float impactGlow(vec2 xy) {
     float pool = 1.0 - smoothstep(0.4, 2.8, d);
     return smoothstep(0.0, 0.8, remaining) * pool * (0.70 + 1.05 * crest);
 }
+
+#endif

@@ -3,7 +3,6 @@
 #include "board/mesh.h"
 #include "level/altar.h"
 #include "level/builtin_levels.h"
-#include "play/hold_trigger.h"
 #include "play/run_events.h"
 #include "play/world_frame.h"
 #include <memory>
@@ -29,6 +28,7 @@ class BoardSimulation
     // From reaching the lava to the respawn, 0.6 seconds.
     static constexpr unsigned lossPresentationTicks = 6 * ticksPerSecond / 10;
 
+    // Takes a level that has passed checkLevel(). Throws BoardError if no board comes out of it.
     explicit BoardSimulation(LevelDefinition level = makePrototypeLevel());
     void reset(LevelDefinition level);
     void restartWithPhysics(const PhysicsSettings& settings);
@@ -54,14 +54,6 @@ class BoardSimulation
     // Carries out what one object asks for.
     class ObjectRun;
 
-    // An object with a hold rule.
-    struct HeldObject
-    {
-        std::size_t index;
-        HoldZone zone;
-        HoldTrigger trigger;
-    };
-
     // Puts a new ball at the current respawn point.
     void spawnBall(glm::vec3 position);
     void updateRunStart();
@@ -72,14 +64,13 @@ class BoardSimulation
     // True when the lost ball has returned to the board.
     bool advanceFall(StepEvents& events);
     void refreshOccupancy();
-    void advanceObjectTriggers(StepEvents& events);
+    void notifyObjects(StepEvents& events, bool tick = true);
 
     LevelDefinition level_;
     std::shared_ptr<const BoardMesh> mesh_;
     WorldFrame frame_;
     float lastSupportZ_ = 0;
     StartPlace start_;
-    std::vector<HeldObject> heldObjects_;
 };
 
 } // namespace vt

@@ -22,6 +22,9 @@ inline std::optional<std::size_t> heldObject(const WorldFrame& frame)
     return {};
 }
 
+// body_checks.cpp
+void bodyContactChecks();
+
 // checkpoint_checks.cpp
 void checkpointTimingChecks();
 void checkpointPassingChecks();
@@ -32,6 +35,7 @@ void spinDecayChecks();
 void slidingChecks();
 void floorMaterialChecks();
 void wallImpactChecks();
+void wallOnSlopeChecks();
 void steadyContactChecks();
 void cornerContactChecks();
 void flightChecks();
@@ -46,11 +50,11 @@ void completedRunChecks();
 void cupEntryChecks();
 void cupSeamChecks();
 
+// ball_site_checks.cpp
+void ballSiteChecks();
+
 // grass_trail_checks.cpp
 void grassTrailChecks();
-
-// hold_trigger_checks.cpp
-void holdTriggerChecks();
 
 // loss_checks.cpp
 void lavaFallChecks();
@@ -66,18 +70,15 @@ void boardAccelerationChecks();
 // object_event_checks.cpp
 void respawnPointChecks();
 void customObjectChecks();
+void siteEventChecks();
 void runCopyChecks();
+
+// planter_checks.cpp
+void planterChecks();
 
 // settings_checks.cpp
 void physicsSettingsChecks();
 
 // step_event_checks.cpp
 void stepEventChecks();
-
-// validation_checks.cpp
-void wallPlacementChecks();
-void throatChecks();
-void levelValueChecks();
-void problemReportChecks();
-void startClampChecks();
 } // namespace vt::checks
