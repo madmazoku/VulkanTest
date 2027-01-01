@@ -50,11 +50,11 @@ void completedRunChecks();
 void cupEntryChecks();
 void cupSeamChecks();
 
+// ball_site_checks.cpp
+void ballSiteChecks();
+
 // grass_trail_checks.cpp
 void grassTrailChecks();
-
-// hold_trigger_checks.cpp
-void holdTriggerChecks();
 
 // loss_checks.cpp
 void lavaFallChecks();
@@ -70,6 +70,7 @@ void boardAccelerationChecks();
 // object_event_checks.cpp
 void respawnPointChecks();
 void customObjectChecks();
+void siteEventChecks();
 void runCopyChecks();
 
 // settings_checks.cpp

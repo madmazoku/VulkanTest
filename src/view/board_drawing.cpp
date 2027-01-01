@@ -65,8 +65,9 @@ BoardDrawing::BoardDrawing(std::shared_ptr<const BoardMesh> source)
     : mesh(std::move(source)), garden(*mesh), altars(mesh->objects(), mesh->floorPatternSeed())
 {
     std::vector<FloorArea> pictures;
-    for (const auto* altar : objectsOf<Altar>(mesh->objects()))
-        pictures.push_back(FloorArea::disc(altar->seat().center, .5f * gpu::altarSpan * altar->radius()));
+    for (const auto* altar : altarsOf(mesh->objects()))
+        pictures.push_back(
+            FloorArea::disc(altar->seat().center, .5f * gpu::altarSpan * altar->altar()->radius));
     const auto cornersOf = [&](const BoardMeshTriangle& tri) -> Corners
     {
         const auto points = mesh->vertices();

@@ -320,8 +320,8 @@ void airborneCheckpointChecks()
     LevelDefinition route;
     route.layout.halfSize = {12, 6};
     route.layout.spawn = {-3.4f, 0};
-    route.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .9f)};
-    const auto zone = route.layout.objects[0]->holdRule()->zone;
+    route.layout.objects = {checkpointAltar(glm::vec2(0, 0), .9f)};
+    const auto zone = *route.layout.objects[0]->site();
     const float takeoff = -1.55f * .9f;
     BoardSimulation run(route);
     for (int i = 0; i < 600 && run.frame().ball.position.x < takeoff; ++i)

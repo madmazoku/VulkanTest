@@ -28,9 +28,10 @@ struct Fall
 // What happened to one object of the board during the run.
 struct ObjectState
 {
-    bool occupied = false; // The ball rolls on the pad.
-    bool visited = false;  // Captured at least once.
-    float hold = 0;        // Fraction of the required hold. Zero while the ball already respawns here.
+    bool occupied = false;  // The ball rolls on the pad.
+    bool visited = false;   // Captured at least once.
+    unsigned siteTicks = 0; // How long the ball has stayed on the site of the object without a break.
+    float hold = 0; // What its behaviour shows, from 0 to 1: the share of the time that a capture takes.
 };
 
 struct WorldFrame

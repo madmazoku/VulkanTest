@@ -9,13 +9,12 @@ void checkpointTimingChecks()
     LevelDefinition level;
     level.layout.halfSize.y = 5.5f;
     level.layout.spawn = {0, 2.5f};
-    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(0, -3.55f))};
+    level.layout.objects = {checkpointAltar(glm::vec2(0, 0)), checkpointAltar(glm::vec2(0, -3.55f))};
     BoardSimulation board(level);
     bool interrupted = false;
     for (std::size_t target : {0u, 1u, 0u})
     {
-        const auto pad = level.layout.objects[target]->holdRule()->zone;
+        const auto pad = *level.layout.objects[target]->site();
         const auto& frame = board.frame();
         const auto previous = frame.respawnObject;
         unsigned held = 0;
@@ -53,9 +52,9 @@ void checkpointTimingChecks()
 void checkpointPassingChecks()
 {
     LevelDefinition level;
-    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.objects = {checkpointAltar(glm::vec2(0, 0))};
     // Start near the edge of the pad and leave it at once.
-    level.layout.spawn = {level.layout.objects[0]->holdRule()->zone.area.radius - .1f, 0};
+    level.layout.spawn = {level.layout.objects[0]->site()->area.radius - .1f, 0};
     BoardSimulation board(level);
     expect(board.frame().objects[0].occupied && board.frame().objects[0].hold == 0,
            "A starting ball occupies the pad before advancing a hold timer");
@@ -80,8 +79,7 @@ void checkpointSwitchingChecks()
     LevelDefinition level;
     level.layout.halfSize = {8, 5};
     level.layout.spawn = {-6, 0};
-    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(-3.5f, 0)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.objects = {checkpointAltar(glm::vec2(-3.5f, 0)), checkpointAltar(glm::vec2(0, 0))};
     level.layout.areas.push_back(circularPit({3, 0}, .85f));
     const glm::vec2 first = level.layout.objects[0]->seat().center,
                     second = level.layout.objects[1]->seat().center;

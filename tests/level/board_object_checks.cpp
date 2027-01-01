@@ -17,21 +17,16 @@ namespace vt::checks
 {
 namespace
 {
-class Decoration : public BoardObject
+std::shared_ptr<const BoardObject> build(ObjectDesign design)
 {
-  public:
-    Decoration() : BoardObject({}, 1) {}
-};
+    return std::make_shared<const BoardObject>(std::move(design));
+}
 
-class InvalidHold : public BoardObject
+// Only keeps a free circle around itself.
+std::shared_ptr<const BoardObject> decoration()
 {
-  public:
-    InvalidHold() : BoardObject(FloorSeat{{2, 2}, {}, {}, {}}, 1) {}
-    std::optional<HoldRule> holdRule() const override
-    {
-        return HoldRule{HoldZone::disc(seat().center, .3f), 0};
-    }
-};
+    return build({.roomRadius = 1});
+}
 
 // Writes down what an object asks for: r(espawn), c(apture) or f(inish).
 class RequestLog final : public RunControl
@@ -40,7 +35,12 @@ class RequestLog final : public RunControl
     bool respawnHere() override
     {
         requests += 'r';
+        respawns = true;
         return true;
+    }
+    bool respawnsHere() const override
+    {
+        return respawns;
     }
     void captureCheckpoint() override
     {
@@ -50,27 +50,41 @@ class RequestLog final : public RunControl
     {
         requests += 'f';
     }
+    void showProgress(float share) override
+    {
+        progress = share;
+    }
 
     std::string requests;
+    bool respawns = false;
+    float progress = 0;
 };
 
 std::string onRunStart(const BoardObject& object)
 {
     RequestLog log;
-    object.onRunStart(log);
+    object.behavior()->onRunStart(log);
     return log.requests;
 }
 
-std::string onHold(const BoardObject& object)
+// What the object has asked for after the ball has stayed for a second.
+std::string onStay(const BoardObject& object)
 {
     RequestLog log;
-    object.onHold(log);
+    object.behavior()->onSiteEnter(log);
+    for (unsigned tick = 1; tick <= boardTicksPerSecond; ++tick)
+        object.behavior()->onSiteStay(log, tick);
     return log.requests;
 }
 
 void invalidObjectChecks()
 {
-    for (const auto& invalid : BoardObjects{nullptr, std::make_shared<InvalidHold>()})
+    const auto site = [](HoldZone zone) { return build({.seat = {{2, 2}}, .site = zone}); };
+    const auto part = [](float radius)
+    { return build({.parts = {{FloorArea::disc({2, 2}, radius), BoardMaterial::Stone}}}); };
+    for (const auto& invalid :
+         BoardObjects{nullptr, site(HoldZone::disc({2, 2}, -1)), site(HoldZone::disc({2, 2}, .3f, -1)),
+                      part(-1), part(std::nanf(""))})
     {
         LevelDefinition bad;
         bad.layout.objects = {invalid};
@@ -83,14 +97,14 @@ void invalidObjectChecks()
         {
             rejected = true;
         }
-        expect(rejected, "Missing objects and invalid hold rules are rejected");
+        expect(rejected, "Missing objects, invalid sites and invalid parts are rejected");
     }
 }
 
 void footprintChecks()
 {
     LevelDefinition arrow;
-    arrow.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(0), 1.f)};
+    arrow.layout.objects = {checkpointAltar(glm::vec2(0), 1.f)};
     arrow.layout.areas = {circularPit({2.24f, 0}, .60f)};
     bool overlapRejected = false;
     try
@@ -105,15 +119,12 @@ void footprintChecks()
     arrow.layout.areas = {circularPit({2.1f, 2.1f}, .60f)};
     checkLevel(arrow);
 
-    expect(!Decoration().holdRule() && !Decoration().materialAt({0, 0}),
-           "An object needs neither a trigger nor a material");
+    expect(!decoration()->site() && !decoration()->behavior() && !decoration()->materialAt({0, 0}),
+           "An object needs neither a behaviour nor a material");
 
-    class StripObject final : public BoardObject
-    {
-      public:
-        StripObject() : BoardObject({}, .2f, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
-    };
-    const StripObject strip;
+    const auto stripObject =
+        build({.parts = {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}, .roomRadius = .2f});
+    const auto& strip = *stripObject;
     expect(strip.materialAt({1.9f, 0}) == BoardMaterial::Stone && strip.occupies({1.9f, 0}) &&
                !strip.occupies({1.9f, .3f}),
            "Elongated parts keep their material and occupancy along the entire strip");
@@ -122,7 +133,7 @@ void footprintChecks()
                !strip.overlapsFloor(FloorArea::disc({0, 1.5f}, .15f)),
            "The footprint includes the entire strip without reserving its bounding circle");
     LevelDefinition stripLevel;
-    stripLevel.layout.objects = {std::make_shared<StripObject>()};
+    stripLevel.layout.objects = {stripObject};
     stripLevel.layout.areas = {circularPit({2.5f, 0}, .7f)};
     bool stripRejected = false;
     try
@@ -139,33 +150,17 @@ void footprintChecks()
 }
 
 // A slab given by its rim alone, or with triangles of its own.
-class Slab final : public BoardObject
+std::shared_ptr<const BoardObject> slabOf(std::vector<glm::vec2> rim, SeatMesh mesh = {})
 {
-  public:
-    explicit Slab(std::vector<glm::vec2> rim, SeatMesh mesh = {}) : BoardObject(seatOf(std::move(rim), mesh))
-    {
-    }
+    return build({.seat = {.rim = makeOutline(std::move(rim)), .mesh = std::move(mesh)}});
+}
 
-  private:
-    static FloorSeat seatOf(std::vector<glm::vec2> rim, const SeatMesh& mesh)
-    {
-        FloorSeat seat;
-        seat.rim = makeOutline(std::move(rim));
-        seat.mesh = mesh;
-        return seat;
-    }
-};
-
-class Stand final : public BoardObject
+std::shared_ptr<const BoardObject> standOn(FloorSeat seat, const BodyMesh& solid, glm::vec3 foot = {},
+                                           BoardMaterial material = BoardMaterial::Stone)
 {
-  public:
-    Stand(FloorSeat seat, const BodyMesh& solid, glm::vec3 foot = {},
-          BoardMaterial material = BoardMaterial::Stone)
-        : BoardObject(std::move(seat), 0, {}, {},
-                      {{std::make_shared<const BodyShape>(BodyShape{solid, solid}), foot, material}})
-    {
-    }
-};
+    const auto shape = std::make_shared<const BodyShape>(BodyShape{solid, solid});
+    return build({.seat = std::move(seat), .bodies = {{shape, foot, material}}});
+}
 
 bool accepted(const BoardObjects& objects, std::vector<BoardArea> areas = {})
 {
@@ -190,9 +185,9 @@ void slabShapeChecks()
     // The bay in the middle is wide enough for another object.
     const std::vector<glm::vec2> bay{{-3, -2},   {3, -2},     {3, 2},     {1.5f, 2},
                                      {1.5f, -1}, {-1.5f, -1}, {-1.5f, 2}, {-3, 2}};
-    const auto slab = std::make_shared<Slab>(bay);
+    const auto slab = slabOf(bay);
     const auto small = [](glm::vec2 p)
-    { return std::make_shared<Slab>(std::vector{p, p + glm::vec2(1, 0), p + glm::vec2(1, 1)}); };
+    { return slabOf(std::vector{p, p + glm::vec2(1, 0), p + glm::vec2(1, 1)}); };
     expect(slab->occupies({2, 0}) && !slab->occupies({0, 1}) && !slab->materialAt({2, 0}),
            "A slab of any shape is occupied inside its rim and shows the ground by default");
     expectNear({{slab->outerRadius(), std::sqrt(13.f), 1e-5f}}, "The farthest corner sets the outer radius");
@@ -204,7 +199,7 @@ void slabShapeChecks()
 
     const std::vector<glm::vec2> square{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     const auto meshed = [&](std::vector<std::array<std::uint32_t, 3>> triangles)
-    { return accepted({std::make_shared<Slab>(square, SeatMesh{{glm::vec2(.5f)}, std::move(triangles)})}); };
+    { return accepted({slabOf(square, SeatMesh{{glm::vec2(.5f)}, std::move(triangles)})}); };
     expect(meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}}) && meshed({{0, 1, 2}, {0, 2, 3}}),
            "The triangles of a slab may use points inside its rim");
     expect(!meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}}) && !meshed({{0, 1, 5}}) &&
@@ -223,11 +218,10 @@ void bodyChecks()
 
     const auto stands =
         [&](const BodyMesh& solid, glm::vec3 foot = {}, BoardMaterial material = BoardMaterial::Stone)
-    { return accepted({std::make_shared<Stand>(roundSeat({0, 0}, 1), solid, foot, material)}); };
+    { return accepted({standOn(roundSeat({0, 0}, 1), solid, foot, material)}); };
     expect(stands(mesh) && stands(mesh, {.4f, 0, .5f}), "A body may stand anywhere on its slab");
     expect(!stands(mesh, {.6f, 0, 0}) && !stands(mesh, {0, 0, 1.5f}) &&
-               !stands(mesh, {}, BoardMaterial{200}) &&
-               !accepted({std::make_shared<Stand>(FloorSeat{}, mesh)}),
+               !stands(mesh, {}, BoardMaterial{200}) && !accepted({standOn(FloorSeat{}, mesh)}),
            "A body beyond the slab, above the walls, of no material or without a slab is rejected");
     auto open = mesh, inverted = mesh, broken = mesh;
     open.triangles.pop_back();
@@ -246,7 +240,7 @@ void altarContractChecks()
         bool startRejected = false, goalRejected = false;
         try
         {
-            StartAltar invalid({}, 1.f, height);
+            startAltar({}, 1.f, height);
         }
         catch (const BoardError&)
         {
@@ -254,7 +248,7 @@ void altarContractChecks()
         }
         try
         {
-            GoalAltar invalid({}, 1.f, height);
+            goalAltar({}, 1.f, height);
         }
         catch (const BoardError&)
         {
@@ -262,47 +256,82 @@ void altarContractChecks()
         }
         expect(startRejected && goalRejected, "Invalid hill heights and cup depths are rejected");
     }
-    const StartAltar start(glm::vec2(-1, 0));
-    expect(!start.holdRule(), "The start is not activated by the ball");
-
-    const GoalAltar goal(glm::vec2(1, 0));
-    const auto finish = goal.holdRule();
-    expect(finish && finish->zone.area.axis.a == goal.seat().center &&
-               finish->zone.area.axis.b == goal.seat().center && finish->zone.area.radius < goal.radius() &&
-               finish->zone.maxSpeed < 1 && finish->ticks > 1,
+    const auto startObject = startAltar({-1, 0}), goalObject = goalAltar({1, 0}),
+               checkpointObject = checkpointAltar({1, 2});
+    const auto &start = *startObject, &goal = *goalObject, &checkpoint = *checkpointObject;
+    const auto inMiddle = [](const BoardObject& altar)
+    {
+        const auto& site = altar.site();
+        return site && site->area.axis.a == altar.seat().center && site->area.axis.b == altar.seat().center &&
+               site->area.radius < altar.altar()->radius;
+    };
+    expect(!start.site() && start.behavior()->startsRun(),
+           "The ball starts on the start and does not activate it");
+    expect(inMiddle(goal) && goal.site()->maxSpeed < 1 && !goal.behavior()->startsRun(),
            "The goal wants the ball to settle in its middle");
-
-    const CheckpointAltar checkpoint(glm::vec2(1, 2));
-    const auto capture = checkpoint.holdRule();
-    expect(!checkpoint.seat().shape && capture && capture->zone.area.axis.a == checkpoint.seat().center &&
-               capture->zone.area.axis.b == checkpoint.seat().center &&
-               capture->zone.area.radius < checkpoint.radius(),
+    expect(!checkpoint.seat().shape && inMiddle(checkpoint),
            "A checkpoint is a flat slab captured inside its channel");
 
     const auto& slab = checkpoint.seat();
     const auto along = [&](glm::vec2 direction, float distance)
-    { return checkpoint.materialAt(slab.center + direction * (distance * checkpoint.radius())); };
+    { return checkpoint.materialAt(slab.center + direction * (distance * checkpoint.altar()->radius)); };
     expect(checkpoint.materialAt(slab.center) == BoardMaterial::Stone &&
                along({1, 0}, 1.5f) == BoardMaterial::Stone && along({0, -1}, 1.5f) == BoardMaterial::Stone,
            "The slab and the arrows of an altar are stone");
     expect(!along(glm::normalize(glm::vec2(1, 1)), 1.5f) && !along({1, 0}, 1.9f),
            "The ground shows between the arrows and beyond them");
-    expect(!start.materialAt(start.seat().center + glm::vec2(1.158f * start.radius(), 0)),
+    expect(!start.materialAt(start.seat().center + glm::vec2(1.158f * start.altar()->radius, 0)),
            "The baked gap between the start slab and arrow has no stone contact material");
-    expect(goal.materialAt(goal.seat().center + glm::vec2(.79f * goal.radius(), 0)) == BoardMaterial::Cup &&
-               goal.materialAt(goal.seat().center + glm::vec2(.81f * goal.radius(), 0)) ==
+    expect(goal.materialAt(goal.seat().center + glm::vec2(.79f * goal.altar()->radius, 0)) ==
+                   BoardMaterial::Cup &&
+               goal.materialAt(goal.seat().center + glm::vec2(.81f * goal.altar()->radius, 0)) ==
                    BoardMaterial::Stone,
            "The braking mosaic reaches the centre of the jewelled channel");
-    expect(goal.cup() && goal.materialAt(goal.seat().center) == BoardMaterial::Cup &&
-               !GoalAltar(glm::vec2(0), 1, 0).cup(),
+    expect(goal.altar()->cup && goal.materialAt(goal.seat().center) == BoardMaterial::Cup &&
+               goalAltar(glm::vec2(0), 1, 0)->materialAt({0, 0}) == BoardMaterial::Stone,
            "A cup covers the stone in the middle of the goal");
 
     expect(onRunStart(start) == "r" && onRunStart(goal).empty() && onRunStart(checkpoint).empty(),
            "Only the start decides where a run begins");
-    expect(onHold(goal) == "f" && onHold(checkpoint) == "rc",
+    expect(onStay(goal) == "f" && onStay(checkpoint) == "rc" && onStay(start).empty(),
            "The goal finishes the run, a checkpoint is captured and takes the ball back");
-    expect(onRunStart(Decoration()).empty() && onHold(Decoration()).empty(),
-           "An object ignores the events of a run by default");
+}
+
+void captureChecks()
+{
+    const auto behavior = checkpointBehavior(3.f / boardTicksPerSecond);
+    RequestLog run;
+    behavior->onSiteStay(run, 1);
+    behavior->onSiteStay(run, 2);
+    expect(near(run.progress, 2.f / 3.f) && run.requests.empty(), "A capture shows its progress");
+    behavior->onSiteLeave(run);
+    expect(run.progress == 0, "Leaving the site drops the progress");
+    for (unsigned tick = 1; tick <= 5; ++tick)
+        behavior->onSiteStay(run, tick);
+    expect(run.requests == "rc" && run.progress == 0,
+           "A capture happens once and the active checkpoint is not charged");
+    run.respawns = false;
+    behavior->onSiteStay(run, 1);
+    expect(near(run.progress, 1.f / 3.f), "A checkpoint that is no longer active can be captured again");
+
+    const auto finish = finishBehavior(1.f / boardTicksPerSecond);
+    RequestLog end;
+    finish->onSiteStay(end, 1);
+    expect(end.requests == "f" && end.progress == 1,
+           "A capture of one step fires at once and stays complete");
+    for (const float seconds : {0.f, -1.f, std::nanf("")})
+    {
+        bool rejected = false;
+        try
+        {
+            finishBehavior(seconds);
+        }
+        catch (const BoardError&)
+        {
+            rejected = true;
+        }
+        expect(rejected, "A capture needs a positive time");
+    }
 }
 
 void objectLookupChecks()
@@ -312,17 +341,16 @@ void objectLookupChecks()
                startPlace(level.layout).radius == ballRadius && level.layout.objects.empty(),
            "A board without altars starts at its spawn point");
 
-    const auto first = std::make_shared<CheckpointAltar>(glm::vec2(0, 1)),
-               second = std::make_shared<CheckpointAltar>(glm::vec2(0, -1)),
-               third = std::make_shared<CheckpointAltar>(glm::vec2(2, -1));
-    level.layout.objects = {first, std::make_shared<Decoration>(), second,
-                            std::make_shared<StartAltar>(glm::vec2(3, 1)), third};
-    expect(objectsOf<CheckpointAltar>(level.layout.objects) ==
-                   std::vector<const CheckpointAltar*>{first.get(), second.get(), third.get()} &&
-               indicesOf<CheckpointAltar>(level.layout.objects) == std::vector<std::size_t>{0, 2, 4},
-           "The type lookup keeps the order of matching objects");
-    expect(firstOf<StartAltar>(level.layout.objects) && !firstOf<GoalAltar>(level.layout.objects),
-           "An altar is found by its class");
+    const auto first = checkpointAltar(glm::vec2(0, 1)), second = checkpointAltar(glm::vec2(0, -1)),
+               third = checkpointAltar(glm::vec2(2, -1));
+    level.layout.objects = {first, decoration(), second, startAltar(glm::vec2(3, 1)), third};
+    expect(altarsOf(level.layout.objects, AltarKind::Checkpoint) ==
+                   std::vector<const BoardObject*>{first.get(), second.get(), third.get()} &&
+               altarIndices(level.layout.objects, AltarKind::Checkpoint) == std::vector<std::size_t>{0, 2, 4},
+           "The lookup keeps the order of matching objects");
+    expect(findAltar(level.layout.objects, AltarKind::Start) &&
+               !findAltar(level.layout.objects, AltarKind::Goal),
+           "An altar is found by its kind");
     expectEqual(startPlace(level.layout).center, glm::vec2(3, 1),
                 "The start altar decides where the run starts");
 }
@@ -335,6 +363,7 @@ void boardObjectChecks()
     slabShapeChecks();
     bodyChecks();
     altarContractChecks();
+    captureChecks();
     objectLookupChecks();
 }
 } // namespace vt::checks

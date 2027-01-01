@@ -106,11 +106,11 @@ void floorMaterialMapChecks()
     {
         const auto layout = makeRandomLevel(seed);
         const BoardMesh generated(layout);
-        for (const auto* altar : objectsOf<Altar>(layout.layout.objects))
+        for (const auto* altar : altarsOf(layout.layout.objects))
             for (int i = 0; i < 64; ++i)
             {
                 const float angle = .4f * float(i);
-                const float distance = altar->radius() * (float(i) + .5f) / 65;
+                const float distance = altar->altar()->radius * (float(i) + .5f) / 65;
                 const auto p = altar->seat().center + distance * glm::vec2(std::cos(angle), std::sin(angle));
                 coveredGravel += generated.materialMap().at(p).material == BoardMaterial::Gravel;
                 const auto material = generated.floorMaterialAt({p, 0});

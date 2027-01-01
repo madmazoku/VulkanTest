@@ -1,6 +1,7 @@
 #include "play/simulation.h"
 #include "level/board_error.h"
 #include "play/ball_contacts.h"
+#include "play/ball_site.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -75,6 +76,10 @@ class BoardSimulation::ObjectRun final : public RunControl
         frame_.respawnObject = object_;
         return true;
     }
+    bool respawnsHere() const override
+    {
+        return frame_.respawnObject == object_;
+    }
     void captureCheckpoint() override
     {
         frame_.objects[object_].visited = true;
@@ -88,6 +93,10 @@ class BoardSimulation::ObjectRun final : public RunControl
         if (frame_.floorContact)
             frame_.floorContact->tangentialSpeed = 0;
         events_.add(RunFinished());
+    }
+    void showProgress(float share) override
+    {
+        frame_.objects[object_].hold = share;
     }
 
   private:
@@ -114,15 +123,12 @@ void BoardSimulation::reset(LevelDefinition level)
     WorldFrame frame;
     const auto& objects = mesh->objects();
     frame.objects.resize(objects.size());
-    std::vector<HeldObject> heldObjects;
     StepEvents events; // Nothing is reported before the first step.
     for (std::size_t i = 0; i < objects.size(); ++i)
     {
-        const auto& object = *objects[i];
         ObjectRun run(frame, *mesh, i, events);
-        object.onRunStart(run);
-        if (const auto rule = object.holdRule())
-            heldObjects.push_back({i, rule->zone, HoldTrigger(rule->ticks)});
+        if (const auto* behavior = objects[i]->behavior())
+            behavior->onRunStart(run);
     }
     const auto start = startPlace(level.layout);
     const auto p = frame.respawnObject ? objects[*frame.respawnObject]->seat().center : level.layout.spawn;
@@ -134,7 +140,6 @@ void BoardSimulation::reset(LevelDefinition level)
     mesh_ = std::move(mesh);
     level_ = std::move(level);
     frame_ = std::move(frame);
-    heldObjects_ = std::move(heldObjects);
     start_ = start;
     spawnBall(*spawn);
 }
@@ -197,7 +202,7 @@ StepEvents BoardSimulation::step(const StepInput& input)
         events.add(BallLanded());
     updateTrail(contacts.floor, contacts.landing);
     refreshOccupancy();
-    advanceObjectTriggers(events);
+    notifyObjects(events);
     return events;
 }
 
@@ -264,16 +269,28 @@ void BoardSimulation::refreshOccupancy()
             frame_.floorContact && !frame_.fall && objects[i]->occupies(glm::vec2(frame_.ball.position));
 }
 
-void BoardSimulation::advanceObjectTriggers(StepEvents& events)
+void BoardSimulation::notifyObjects(StepEvents& events)
 {
     const auto& objects = mesh_->objects();
-    for (auto& held : heldObjects_)
-        if (held.trigger.advance(frame_.respawnObject != held.index && ballInZone(held.zone, frame_)))
+    for (std::size_t i = 0; i < objects.size(); ++i)
+    {
+        const auto* behavior = objects[i]->behavior();
+        const auto& site = objects[i]->site();
+        if (!behavior || !site)
+            continue;
+        ObjectRun run(frame_, *mesh_, i, events);
+        auto& ticks = frame_.objects[i].siteTicks;
+        if (ballInZone(*site, frame_))
         {
-            ObjectRun run(frame_, *mesh_, held.index, events);
-            objects[held.index]->onHold(run);
+            if (++ticks == 1)
+                behavior->onSiteEnter(run);
+            behavior->onSiteStay(run, ticks);
         }
-    for (const auto& held : heldObjects_)
-        frame_.objects[held.index].hold = frame_.respawnObject == held.index ? 0.f : held.trigger.progress();
+        else if (ticks > 0)
+        {
+            ticks = 0;
+            behavior->onSiteLeave(run);
+        }
+    }
 }
 } // namespace vt

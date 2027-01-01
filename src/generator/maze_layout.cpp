@@ -467,14 +467,14 @@ std::vector<int> longestRoute(const Links& links)
 
 // Keep the whole slab inside the frame. A site near the boundary can still
 // host an altar if its centre moves slightly towards the interior of the room.
-template <typename AltarType> auto altarInsideFrame(glm::vec2 site, glm::vec2 halfSize)
+template <typename Build> auto altarInsideFrame(Build build, glm::vec2 site, glm::vec2 halfSize)
 {
-    auto altar = std::make_shared<AltarType>(site);
+    auto altar = build(site);
     constexpr float margin = .01f; // Clearance beyond the frame fillet, in metres.
     const auto limit = halfSize - (altar->outerRadius() + wallFillet + margin);
     const auto center = glm::clamp(site, -limit, limit);
     if (center != site)
-        altar = std::make_shared<AltarType>(center);
+        altar = build(center);
     return altar;
 }
 
@@ -484,10 +484,13 @@ bool placeAltars(LevelLayout& level, const Maze& maze, const Sites& sites, const
 {
     const auto half = level.halfSize;
     const auto axes = maze.axes();
-    level.objects = {altarInsideFrame<StartAltar>(sites[route.front()], half),
-                     altarInsideFrame<GoalAltar>(sites[route.back()], half),
-                     altarInsideFrame<CheckpointAltar>(sites[route[route.size() / 3]], half),
-                     altarInsideFrame<CheckpointAltar>(sites[route[2 * route.size() / 3]], half)};
+    const auto start = [](glm::vec2 center) { return startAltar(center); };
+    const auto goal = [](glm::vec2 center) { return goalAltar(center); };
+    const auto checkpoint = [](glm::vec2 center) { return checkpointAltar(center); };
+    level.objects = {altarInsideFrame(start, sites[route.front()], half),
+                     altarInsideFrame(goal, sites[route.back()], half),
+                     altarInsideFrame(checkpoint, sites[route[route.size() / 3]], half),
+                     altarInsideFrame(checkpoint, sites[route[2 * route.size() / 3]], half)};
     for (const auto& object : level.objects)
     {
         const glm::vec2 center = object->seat().center;

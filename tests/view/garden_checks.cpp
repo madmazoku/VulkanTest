@@ -35,9 +35,8 @@ void gardenChecks()
 
     LevelDefinition pads;
     pads.layout.halfSize = {8, 8};
-    pads.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f)),
-                           std::make_shared<GoalAltar>(glm::vec2(2.5f, 3.5f)),
-                           std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    pads.layout.objects = {startAltar(glm::vec2(-2.5f, -3.5f)), goalAltar(glm::vec2(2.5f, 3.5f)),
+                           checkpointAltar(glm::vec2(0, 0))};
     const BoardMesh paved(pads);
     for (const auto& object : pads.layout.objects)
     {
@@ -48,13 +47,9 @@ void gardenChecks()
                "A whole flower cluster must clear the arrows of an altar");
     }
 
-    class Strip final : public BoardObject
-    {
-      public:
-        Strip() : BoardObject({}, 0, {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}) {}
-    };
     LevelDefinition strip;
-    strip.layout.objects = {std::make_shared<Strip>()};
+    strip.layout.objects = {std::make_shared<const BoardObject>(
+        ObjectDesign{.parts = {{{{{-2, 0}, {2, 0}}, .2f}, BoardMaterial::Stone}}})};
     const BoardMesh stripMesh(strip);
     const glm::vec2 end{1.9f, 0};
     expect(

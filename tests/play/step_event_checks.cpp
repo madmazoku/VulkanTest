@@ -10,8 +10,7 @@ void captureEventChecks()
     LevelDefinition level;
     level.layout.halfSize = {4.5f, 5.5f};
     level.layout.spawn = {0, 2.5f};
-    level.layout.objects = {std::make_shared<CheckpointAltar>(glm::vec2(2.4f, -3.4f)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(0, 0))};
+    level.layout.objects = {checkpointAltar(glm::vec2(2.4f, -3.4f)), checkpointAltar(glm::vec2(0, 0))};
     BoardSimulation board(level);
     StepEvents all;
     for (int tick = 0; tick < 600; ++tick)
@@ -35,7 +34,7 @@ void finishEventChecks()
 {
     LevelDefinition level;
     level.layout.halfSize = {4.5f, 5.5f};
-    level.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(2, 3))};
+    level.layout.objects = {goalAltar(glm::vec2(2, 3))};
     level.layout.spawn = {1.42f, 3};
     BoardSimulation board(level);
     StepEvents all;

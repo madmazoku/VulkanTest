@@ -10,6 +10,7 @@
 - Put a few hexagonal places into generated mazes: a wall and floors of basalt columns, and pits with plates of lava whose seams glow. The top of a surface is a property of the material, so the same columns make all three. Basalt has grain, pores and a worn edge around every column.
 - Cut the floor along the edge of an object of any shape, also with bays and sharp corners. The terrain itself comes up or down to that edge, so the separate ring around the altars is gone. Altars use the same code as any other shape.
 - Let objects carry bodies that the ball hits: a detailed mesh to look at and a simple closed one for the contacts. A low body can be hopped over, a tall one cannot. They cast shadows but do not hide the board behind them.
+- Build every object from data: its piece of the floor, bodies, carving and site. What it does in a run is code of its own that receives the events of the run. The start, the goal and the checkpoints are three such sets, and the simulation knows none of them by name.
 - Join walls edge to edge. Overlapping walls of one material are one wall, and a wall of another material ends at the face of the later one. The granite of the outer wall is a material of its own, and the walls inside no longer melt into it.
 - Round the terrain, not the walls and pits, where it ends at an upright face. A wall can stand right at the edge of a pit or over a part of it, as long as the ball still fits into the rest.
 - Keep the ball rolling along a wall where the ground rises towards it. It used to stop there for a moment.

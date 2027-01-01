@@ -578,7 +578,7 @@ and a few large details. Reuse the stone finish established in 1C.
    | Site | Inner construction | Channel and gameplay meaning |
    |---|---|---|
    | Start | Round summit cap with a joint at 36% and four sloping shoulder stones | Turquoise stones at 55.5%. Decorative only. |
-   | Checkpoint | One flat centre slab | Amethyst at 56%, matching `CheckpointAltar::holdRule()`. Capture requires floor contact inside this channel. |
+   | Checkpoint | One flat centre slab | Amethyst at 56%, matching the site of `checkpointAltar()`. Capture requires floor contact inside this channel. |
    | Goal | Descending courses at 59% and 37% with a darker centre | Amber at the 80% braking boundary (`cupMaterialRadiusFactor`). Settle within 28% at speed ≤ 0.16 board units/s. |
 
    **Implementation.** [Baked stonework](../tools/bake_turf.py) and

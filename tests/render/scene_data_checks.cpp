@@ -41,7 +41,7 @@ void sceneDataChecks()
     const auto hidden = drawing.altars.visuals(mesh->objects(), shortWorld);
     expect(!hidden[gpu::goalSite] && !hidden[gpu::firstCheckpointSite],
            "Missing state hides both the altar and its beacon");
-    const auto checkpoint = indicesOf<CheckpointAltar>(mesh->objects()).front();
+    const auto checkpoint = altarIndices(mesh->objects(), AltarKind::Checkpoint).front();
     world.objects[checkpoint].hold = .5f;
     const auto holding = drawing.altars.visuals(mesh->objects(), world);
     expect(holding[gpu::firstCheckpointSite]->beaconProgress == .5f &&

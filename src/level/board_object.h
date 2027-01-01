@@ -1,7 +1,9 @@
 #pragma once
 
+#include "level/altar_artwork.h"
 #include "level/body_shape.h"
 #include "level/floor_seat.h"
+#include "level/object_behavior.h"
 #include "level/outline.h"
 #include <cstddef>
 #include <cstdint>
@@ -9,7 +11,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <utility>
 #include <vector>
 
 namespace vt
@@ -38,124 +39,75 @@ struct HoldZone
     }
 };
 
-// The ball activates the object by staying in the zone for this many simulation steps in a row.
-struct HoldRule
+// Everything an object is made of. Any part may be missing.
+struct ObjectDesign
 {
-    HoldZone zone;
-    unsigned ticks = 1;
+    FloorSeat seat = {};                 // Without a rim it leaves the floor alone.
+    std::vector<ObjectPart> parts = {};  // What covers the floor. Later parts lie over earlier ones.
+    std::vector<ObjectBody> bodies = {}; // What stands on the seat. The ball hits it.
+    std::optional<AltarArtwork> altar = {};
+    // The ball resting here occupies the object. Defaults to the inside of the rim, or to the parts.
+    std::optional<FloorArea> pad = {};
+    std::optional<HoldZone> site = {}; // Where the behaviour notices the ball.
+    std::shared_ptr<const ObjectBehavior> behavior = {};
+    float roomRadius = 0; // The free circle the object asks for, in metres. Other objects stay out.
 };
 
-// What an object may change in the current run. The simulation implements it for each object in turn.
-class RunControl
-{
-  public:
-    // Select the centre of the object if a sphere can safely respawn there.
-    virtual bool respawnHere() = 0;
-    // Remembers that the object was visited and reports it.
-    virtual void captureCheckpoint() = 0;
-    // Stops the ball and the clock.
-    virtual void finish() = 0;
-
-  protected:
-    ~RunControl() = default;
-};
-
-// Something fixed to the board. The seat tells the mesh builder how to join it to the terrain.
-// A derived class brings its own seat, parts, trigger, data and behaviour. Drawing belongs to the view and
-// the renderer. The object itself never changes: its state in a run is an ObjectState of the simulation.
+// Something fixed to the board. It never changes: its state in a run is an ObjectState of the simulation.
+// Drawing belongs to the view and the renderer.
 class BoardObject
 {
   public:
-    virtual ~BoardObject() = default;
+    explicit BoardObject(ObjectDesign design);
     BoardObject(const BoardObject&) = delete;
     BoardObject& operator=(const BoardObject&) = delete;
 
-    // A seat without a rim leaves the floor alone, for objects that only stand on it or hang on a wall.
     const FloorSeat& seat() const
     {
-        return seat_;
+        return design_.seat;
     }
-    // Conservative circle around the seat, the floor footprint and the room the object asks for, in metres.
+    // Conservative circle around the seat, the floor parts and the room the object asks for, in metres.
     float outerRadius() const
     {
         return outerRadius_;
     }
-    // What the object covers besides its seat: all floor parts and the artwork.
-    std::span<const FloorArea> footprint() const
-    {
-        return footprint_;
-    }
-    // Whether the seat or the footprint comes closer to this floor than the gap.
+    // Whether the seat or a part comes closer to this floor than the gap.
     bool overlapsFloor(const FloorArea& area, float gap = 0) const;
     bool overlapsFloor(const Outline& outline, float gap) const;
-    // What the object covers the floor with. Later parts lie over earlier ones.
     std::span<const ObjectPart> parts() const
     {
-        return parts_;
+        return design_.parts;
     }
-    // What stands on the seat. The ball hits it from the side and from above.
     std::span<const ObjectBody> bodies() const
     {
-        return bodies_;
+        return design_.bodies;
+    }
+    const std::optional<AltarArtwork>& altar() const
+    {
+        return design_.altar;
+    }
+    const std::optional<FloorArea>& pad() const
+    {
+        return design_.pad;
+    }
+    const std::optional<HoldZone>& site() const
+    {
+        return design_.site;
+    }
+    // Null for an object that only stands there.
+    const ObjectBehavior* behavior() const
+    {
+        return design_.behavior.get();
     }
     // Empty where the ground shows.
-    virtual std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
+    std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
     // Whether the ball resting at this floor point counts as occupying the object.
-    // Defaults to the inside of the rim when present, otherwise to the object's floor parts.
-    virtual bool occupies(glm::vec2 point) const;
-    // Empty for objects that the ball does not activate.
-    virtual std::optional<HoldRule> holdRule() const
-    {
-        return {};
-    }
-
-    // The events of a run. By default an object ignores them.
-    // The run starts. The ball is not on the board yet.
-    virtual void onRunStart(RunControl&) const {}
-    // The ball has met the hold rule. Not sent while the ball already respawns here.
-    virtual void onHold(RunControl&) const {}
-
-  protected:
-    BoardObject(FloorSeat seat, float roomRadius = 0, std::vector<ObjectPart> parts = {},
-                std::vector<FloorArea> artwork = {}, std::vector<ObjectBody> bodies = {});
+    bool occupies(glm::vec2 point) const;
 
   private:
-    const ObjectPart* partAt(glm::vec2 point) const;
-    FloorSeat seat_;
+    ObjectDesign design_;
     float outerRadius_;
-    std::vector<ObjectPart> parts_;
-    std::vector<FloorArea> footprint_;
-    std::vector<ObjectBody> bodies_;
 };
 
 using BoardObjects = std::vector<std::shared_ptr<const BoardObject>>;
-
-// The objects of one class, in board order. They live as long as the list.
-template <typename Object> std::vector<const Object*> objectsOf(const BoardObjects& objects)
-{
-    std::vector<const Object*> result;
-    for (const auto& object : objects)
-        if (const auto* match = dynamic_cast<const Object*>(object.get()))
-            result.push_back(match);
-    return result;
-}
-
-// The places of these objects in the list. They number the object states of a run.
-template <typename Object> std::vector<std::size_t> indicesOf(const BoardObjects& objects)
-{
-    std::vector<std::size_t> result;
-    for (std::size_t i = 0; i < objects.size(); ++i)
-        if (dynamic_cast<const Object*>(objects[i].get()))
-            result.push_back(i);
-    return result;
-}
-
-// The first object of a class, or null.
-template <typename Object> const Object* firstOf(const BoardObjects& objects)
-{
-    for (const auto& object : objects)
-        if (const auto* match = dynamic_cast<const Object*>(object.get()))
-            return match;
-    return nullptr;
-}
 } // namespace vt

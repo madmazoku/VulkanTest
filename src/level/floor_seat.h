@@ -55,9 +55,9 @@ struct SeatMesh
 struct FloorSeat
 {
     glm::vec2 center{0}; // Where the ball respawns, and the origin of the shape.
-    Outline rim;         // Of any form. An empty one leaves the floor alone.
-    SeatMesh mesh;       // Needed to follow a shape. An empty one is filled from corner to corner.
-    std::shared_ptr<const SeatShape> shape; // Empty for a level platform.
+    Outline rim = {};    // Of any form. An empty one leaves the floor alone.
+    SeatMesh mesh = {};  // Needed to follow a shape. An empty one is filled from corner to corner.
+    std::shared_ptr<const SeatShape> shape = {}; // Empty for a level platform.
 
     // How far from the rim the ground changes, in metres.
     static constexpr float reach = 1.2f;

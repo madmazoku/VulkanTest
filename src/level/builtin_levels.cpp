@@ -14,10 +14,8 @@ LevelDefinition makePrototypeLevel()
     LevelDefinition level;
     auto& layout = level.layout;
     layout.halfSize = {8, 10};
-    layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.5f, -4.5f)),
-                      std::make_shared<GoalAltar>(glm::vec2(3.5f, 6.5f)),
-                      std::make_shared<CheckpointAltar>(glm::vec2(-.9f, -1.8f)),
-                      std::make_shared<CheckpointAltar>(glm::vec2(.55f, 3.55f))};
+    layout.objects = {startAltar(glm::vec2(-2.5f, -4.5f)), goalAltar(glm::vec2(3.5f, 6.5f)),
+                      checkpointAltar(glm::vec2(-.9f, -1.8f)), checkpointAltar(glm::vec2(.55f, 3.55f))};
     layout.areas = {circularPit({0, -4.5f}, .96f), circularPit({-3.6f, -.5f}, 1.18f),
                     circularPit({3.1f, 1.7f}, 1.28f), circularPit({-1.8f, 5.35f}, 1.06f),
                     circleArea({-1.4f, -1.0f}, .9f, BoardMaterial::Gravel)};
@@ -93,14 +91,6 @@ LevelDefinition makeColumnLevel()
 
 LevelDefinition makeBodyLevel()
 {
-    class Stand final : public BoardObject
-    {
-      public:
-        Stand(FloorSeat seat, std::vector<ObjectBody> bodies)
-            : BoardObject(std::move(seat), 0, {}, {}, std::move(bodies))
-        {
-        }
-    };
     LevelDefinition level;
     level.physics.terrain.relief = .4f;
     auto& layout = level.layout;
@@ -125,8 +115,12 @@ LevelDefinition makeBodyLevel()
             BodyShape{revolve(profile, shownSides), revolve(plain, solidSides)});
     };
     const auto low = cylinder(.3f, .2f, 48, 16), tall = cylinder(.35f, 1.2f, 48, 16);
-    layout.objects = {std::make_shared<Stand>(roundSeat({0, 0}, 1), std::vector{ObjectBody{low, {}, clay}}),
-                      std::make_shared<Stand>(roundSeat({0, 4}, 1), std::vector{ObjectBody{tall, {}, clay}})};
+    const auto stand = [&](glm::vec2 center, std::shared_ptr<const BodyShape> shape)
+    {
+        return std::make_shared<const BoardObject>(
+            ObjectDesign{.seat = roundSeat(center, 1), .bodies = {{std::move(shape), {}, clay}}});
+    };
+    layout.objects = {stand({0, 0}, low), stand({0, 4}, tall)};
     return level;
 }
 } // namespace vt

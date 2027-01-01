@@ -10,8 +10,6 @@
 namespace vt
 {
 
-class Altar;
-
 // A body of an object at its place on the board.
 struct PlacedBody
 {
@@ -136,7 +134,7 @@ class BoardMesh
     std::vector<Pit> pits_;
     std::vector<PlacedBody> bodies_;
     float wallHeight_;
-    std::vector<const Altar*> altars_; // Owned by layout_.
+    std::vector<const BoardObject*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;
     float highestWallFloor_ = 0;
     HeightRange floorRange_;

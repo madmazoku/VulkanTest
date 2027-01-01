@@ -175,15 +175,14 @@ void floorSeatChecks()
                !notched.rim.closerThan(.2f, glm::vec2(0, 1)) && notched.shapeHeight({0, 0}) == 0,
            "A rim may have inward corners and run in either direction");
 
-    const StartAltar hill({-1, 2}, .6f, .2f), slab({-1, 2}, .6f, 0);
-    const GoalAltar cup({3, 1}, .9f, .3f);
-    const auto middle = [](const BoardObject& altar)
-    { return altar.seat().shapeHeight(altar.seat().center); };
+    const auto hill = startAltar({-1, 2}, .6f, .2f), slab = startAltar({-1, 2}, .6f, 0),
+               cup = goalAltar({3, 1}, .9f, .3f);
+    const auto middle = [](const auto& altar) { return altar->seat().shapeHeight(altar->seat().center); };
     expectNear({{middle(hill), .2f},
-                {hill.seat().shape->heights().high, .2f},
+                {hill->seat().shape->heights().high, .2f},
                 {middle(cup), -.3f},
-                {cup.seat().shape->heights().low, -.3f}},
+                {cup->seat().shape->heights().low, -.3f}},
                "The start and the goal bring their own hill and cup");
-    expect(!slab.seat().shape && middle(slab) == 0, "An altar without a hill is a flat slab");
+    expect(!slab->seat().shape && middle(slab) == 0, "An altar without a hill is a flat slab");
 }
 } // namespace vt::checks

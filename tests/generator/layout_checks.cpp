@@ -128,9 +128,10 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
     const auto rounded = roundedPits(layout.layout);
     expect(!axes.empty() && layout.layout.halfSize == glm::vec2(16, 20) && rounded >= 12 && rounded <= 16,
            "Each seed includes a full maze and its hazards");
-    expect(layout.layout.objects.size() == 4 && objectsOf<StartAltar>(layout.layout.objects).size() == 1 &&
-               objectsOf<GoalAltar>(layout.layout.objects).size() == 1 &&
-               objectsOf<CheckpointAltar>(layout.layout.objects).size() == 2,
+    expect(layout.layout.objects.size() == 4 &&
+               altarsOf(layout.layout.objects, AltarKind::Start).size() == 1 &&
+               altarsOf(layout.layout.objects, AltarKind::Goal).size() == 1 &&
+               altarsOf(layout.layout.objects, AltarKind::Checkpoint).size() == 2,
            "Each seed has one start, one goal and two checkpoints");
     for (const auto& passage : maze.passages)
         for (const auto& pit : pits)
@@ -153,7 +154,7 @@ void checkLayout(std::uint32_t seed, const LevelDefinition& layout)
                                           object->outerRadius() + other->outerRadius(),
                    "The room of two altars must not overlap");
     }
-    if (const auto* goal = firstOf<GoalAltar>(layout.layout.objects))
+    if (const auto* goal = findAltar(layout.layout.objects, AltarKind::Goal))
         expect(glm::distance(startPlace(layout.layout).center, goal->seat().center) >= 3.5f,
                "The start and the goal must be separated");
 }

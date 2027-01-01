@@ -30,7 +30,7 @@ void poseMarkers(const SceneFrame& frame)
 {
     auto& visible = frame.visible;
     poseMarkerPreview(visible, frame.session);
-    const auto checkpoints = indicesOf<CheckpointAltar>(frame.session.level().layout.objects);
+    const auto checkpoints = altarIndices(frame.session.level().layout.objects, AltarKind::Checkpoint);
     auto &first = visible.objects[checkpoints[0]], &second = visible.objects[checkpoints[1]];
     if (frame.index < markerSweepFrames)
         second.hold = float(frame.index) / float(markerSweepFrames);
@@ -552,9 +552,9 @@ void poseMarkerPreview(WorldFrame& visible, const GameSession& session, glm::vec
     // Boards without altars take the rest of the pose only.
     const auto& objects = session.level().layout.objects;
     visible.objects.assign(objects.size(), {});
-    for (const auto goal : indicesOf<GoalAltar>(objects))
+    for (const auto goal : altarIndices(objects, AltarKind::Goal))
         visible.objects[goal] = {.occupied = true, .hold = .64f};
-    if (const auto checkpoints = indicesOf<CheckpointAltar>(objects); checkpoints.size() >= 2)
+    if (const auto checkpoints = altarIndices(objects, AltarKind::Checkpoint); checkpoints.size() >= 2)
     {
         visible.respawnObject = checkpoints[0];
         visible.objects[checkpoints[0]].visited = true;

@@ -103,10 +103,11 @@ void boardVisualChecks()
         if (batch.nearAltar)
             continue;
         for (std::uint32_t i = 0; i < batch.range.count; ++i)
-            for (const auto* altar : objectsOf<Altar>(level.layout.objects))
+            for (const auto* altar : altarsOf(level.layout.objects))
             {
                 const glm::vec2 point(painted.vertices[batch.range.first + i].position);
-                apart &= glm::distance(point, altar->seat().center) > .5f * gpu::altarSpan * altar->radius();
+                apart &= glm::distance(point, altar->seat().center) >
+                         .5f * gpu::altarSpan * altar->altar()->radius;
             }
     }
     expect(apart && split[0] && split[1], "Triangles drawn without the altars stay outside their pictures");
@@ -133,7 +134,7 @@ void boardVisualChecks()
 
     LevelDefinition crowded;
     for (float x : {-2.5f, 0.f, 2.5f})
-        crowded.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(x, 0)));
+        crowded.layout.objects.push_back(checkpointAltar(glm::vec2(x, 0)));
     bool refused = false;
     try
     {

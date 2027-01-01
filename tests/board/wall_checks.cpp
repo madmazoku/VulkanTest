@@ -170,7 +170,7 @@ void wallProfileChecks()
 {
     LevelDefinition level;
     // No playable level puts a hill under a wall. Here it makes the wall toe climb.
-    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-.55f, -1.5f), .96f, .32f)};
+    level.layout.objects = {startAltar(glm::vec2(-.55f, -1.5f), .96f, .32f)};
     level.layout.areas = {wallArea({{0, -level.layout.halfSize.y - 2}, {0, 3}}), wallArea({{0, 0}, {2, 0}}),
                           wallArea({{1, 3}, {3, level.layout.halfSize.y}})};
     const BoardDrawing drawing(std::make_shared<BoardMesh>(level));

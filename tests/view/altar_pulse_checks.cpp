@@ -11,9 +11,8 @@ namespace vt::checks
 void altarPulseChecks()
 {
     AltarPulses pulses;
-    const BoardObjects objects = {
-        std::make_shared<CheckpointAltar>(glm::vec2(0, 3)), std::make_shared<GoalAltar>(glm::vec2(0, 0)),
-        std::make_shared<StartAltar>(glm::vec2(3, 0)), std::make_shared<CheckpointAltar>(glm::vec2(3, 3))};
+    const BoardObjects objects = {checkpointAltar(glm::vec2(0, 3)), goalAltar(glm::vec2(0, 0)),
+                                  startAltar(glm::vec2(3, 0)), checkpointAltar(glm::vec2(3, 3))};
     const AltarLayout altars(objects);
     expect(altars.start() == 2u && altars.goal() == 1u &&
                std::ranges::equal(altars.checkpoints(), std::array{0u, 3u}),
@@ -21,9 +20,9 @@ void altarPulseChecks()
     const AltarLayout missing({objects[3]});
     expect(!missing.start() && !missing.goal() && missing.checkpoints().size() == 1,
            "A board can lack some of the altars");
-    const BoardObjects extraCheckpoints = {std::make_shared<CheckpointAltar>(glm::vec2(-2, 0)),
-                                           std::make_shared<CheckpointAltar>(glm::vec2(0, 0)),
-                                           std::make_shared<CheckpointAltar>(glm::vec2(2, 0))};
+    const BoardObjects extraCheckpoints = {checkpointAltar(glm::vec2(-2, 0)),
+                                           checkpointAltar(glm::vec2(0, 0)),
+                                           checkpointAltar(glm::vec2(2, 0))};
     bool refused = false;
     try
     {

@@ -280,13 +280,11 @@ void validateWalls(const LevelLayout& level)
 
 void validateAltarCounts(const BoardObjects& objects)
 {
-    const auto altars = objectsOf<Altar>(objects);
-    const auto count = [&](AltarKind kind)
-    {
-        return std::count_if(altars.begin(), altars.end(),
-                             [kind](const Altar* altar) { return altar->kind() == kind; });
-    };
-    require(count(AltarKind::Start) <= 1, "The board has more than one start altar");
+    const auto count = [&](AltarKind kind) { return altarsOf(objects, kind).size(); };
+    const auto starts =
+        std::ranges::count_if(objects, [](const auto& object)
+                              { return object && object->behavior() && object->behavior()->startsRun(); });
+    require(starts <= 1 && count(AltarKind::Start) <= 1, "The board has more than one start altar");
     require(count(AltarKind::Goal) <= 1, "The board has more than one goal altar");
     require(count(AltarKind::Checkpoint) <= gpu::altarSiteCount - gpu::firstCheckpointSite,
             "Too many checkpoints to draw");
@@ -295,12 +293,6 @@ void validateAltarCounts(const BoardObjects& objects)
 bool validArea(const FloorArea& area)
 {
     return finite(area.axis.a) && finite(area.axis.b) && std::isfinite(area.radius) && area.radius >= 0;
-}
-
-void validateHold(const HoldRule& rule, const std::string& name)
-{
-    require(rule.ticks > 0, name + " needs a positive hold duration");
-    require(validArea(rule.zone.area) && rule.zone.maxSpeed >= 0, name + " has an invalid hold zone");
 }
 
 // The triangles must cover exactly the inside of the rim.
@@ -395,9 +387,10 @@ void validateFootprint(const LevelLayout& level, const BoardObject& object, cons
     };
     if (object.seat().cutsFloor())
         fits(object.seat().rim.low, object.seat().rim.high);
-    for (const auto& area : object.footprint())
+    for (const auto& part : object.parts())
     {
-        require(validArea(area), name + " has an invalid footprint");
+        const auto& area = part.area;
+        require(validArea(area), name + " has an invalid part");
         fits(glm::min(area.axis.a, area.axis.b) - area.radius,
              glm::max(area.axis.a, area.axis.b) + area.radius);
     }
@@ -409,8 +402,8 @@ bool overlap(const BoardObject& first, const BoardObject& second)
     const bool bent = first.seat().bendsGround() || second.seat().bendsGround();
     return (second.seat().cutsFloor() &&
             first.overlapsFloor(second.seat().rim, bent ? FloorSeat::reach : cutSeam)) ||
-           std::ranges::any_of(second.footprint(),
-                               [&](const FloorArea& area) { return first.overlapsFloor(area); });
+           std::ranges::any_of(second.parts(),
+                               [&](const ObjectPart& part) { return first.overlapsFloor(part.area); });
 }
 
 void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
@@ -425,8 +418,8 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         const auto name = numbered("Object", i);
         require(bool(level.objects[i]), name + " is missing");
         const auto& object = *level.objects[i];
-        if (const auto rule = object.holdRule())
-            validateHold(*rule, name);
+        if (const auto& site = object.site())
+            require(validArea(site->area) && site->maxSpeed >= 0, name + " has an invalid site");
         validateSeat(object.seat(), terrain, name);
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");

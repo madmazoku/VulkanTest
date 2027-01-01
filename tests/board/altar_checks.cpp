@@ -42,10 +42,10 @@ void checkLocalSeatMesh(const BoardMesh& mesh, const BoardObjects& objects, floa
 
 void checkAltarMaterials(const BoardMesh& mesh, const BoardObjects& objects)
 {
-    for (const auto* object : objectsOf<Altar>(objects))
+    for (const auto* object : altarsOf(objects))
     {
         const auto& seat = object->seat();
-        const float radius = object->radius(), rim = (seat.rim.high.x - seat.center.x) / radius;
+        const float radius = object->altar()->radius, rim = (seat.rim.high.x - seat.center.x) / radius;
         const float platformHeight = mesh.floorHeight(seat.center + glm::vec2(1.05f * radius, 0));
         const auto pointAt = [&](glm::vec2 direction, float distance)
         { return seat.center + direction * (distance * radius); };
@@ -90,13 +90,13 @@ void checkSeatJoins(const BoardMesh& mesh, const BoardMesh& uncut, const BoardOb
 {
     // The ground stays level at least this far from the rim.
     constexpr float collar = terrainSpacing;
-    for (const auto* altar : objectsOf<Altar>(objects))
+    for (const auto* altar : altarsOf(objects))
     {
         const auto& rim = altar->seat().rim;
         float low = 1e3f, high = -1e3f;
         for (const auto& v : mesh.vertices())
             if (rim.closerThan(collar, glm::vec2(v)) &&
-                glm::distance(glm::vec2(v), altar->seat().center) >= altar->radius())
+                glm::distance(glm::vec2(v), altar->seat().center) >= altar->altar()->radius)
             {
                 low = std::min(low, v.z);
                 high = std::max(high, v.z);
@@ -122,10 +122,8 @@ void altarChecks()
     auto level = makePrototypeLevel();
     level.layout.floorPatternSeed = 412;
     level.layout.halfSize = {8, 8};
-    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-4, -4)),
-                            std::make_shared<GoalAltar>(glm::vec2(4, -4)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(-4, 4)),
-                            std::make_shared<CheckpointAltar>(glm::vec2(4, 4))};
+    level.layout.objects = {startAltar(glm::vec2(-4, -4)), goalAltar(glm::vec2(4, -4)),
+                            checkpointAltar(glm::vec2(-4, 4)), checkpointAltar(glm::vec2(4, 4))};
     level.layout.areas.clear();
     for (const auto& object : level.layout.objects)
     {

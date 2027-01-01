@@ -16,23 +16,12 @@ namespace vt::checks
 {
 namespace
 {
-class Slab final : public BoardObject
+std::shared_ptr<const BoardObject> slabOf(std::vector<glm::vec2> rim,
+                                          std::shared_ptr<const SeatShape> shape = {})
 {
-  public:
-    explicit Slab(std::vector<glm::vec2> rim, std::shared_ptr<const SeatShape> shape = {})
-        : BoardObject(seatOf(std::move(rim), std::move(shape)))
-    {
-    }
-
-  private:
-    static FloorSeat seatOf(std::vector<glm::vec2> rim, std::shared_ptr<const SeatShape> shape)
-    {
-        FloorSeat seat;
-        seat.rim = makeOutline(std::move(rim));
-        seat.shape = std::move(shape);
-        return seat;
-    }
-};
+    return std::make_shared<const BoardObject>(
+        ObjectDesign{.seat = {.rim = makeOutline(std::move(rim)), .shape = std::move(shape)}});
+}
 
 // Lifts the whole slab and the ground at its rim.
 class Step final : public SeatShape
@@ -106,7 +95,7 @@ LevelDefinition levelWith(std::vector<glm::vec2> rim, float relief,
     level.layout.spawn = {-7, -7};
     level.layout.floorPatternSeed = 412;
     level.physics.terrain = {relief, TerrainSettings::minScale};
-    level.layout.objects = {std::make_shared<Slab>(std::move(rim), std::move(shape))};
+    level.layout.objects = {slabOf(std::move(rim), std::move(shape))};
     return level;
 }
 

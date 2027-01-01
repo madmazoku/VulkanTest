@@ -16,8 +16,7 @@ namespace
 LevelDefinition smallLevel()
 {
     LevelDefinition level;
-    level.layout.objects = {std::make_shared<StartAltar>(glm::vec2(-2.4f, -3.4f)),
-                            std::make_shared<GoalAltar>(glm::vec2(1.9f, 2.9f))};
+    level.layout.objects = {startAltar(glm::vec2(-2.4f, -3.4f)), goalAltar(glm::vec2(1.9f, 2.9f))};
     return level;
 }
 
@@ -55,7 +54,7 @@ void wallPlacementChecks()
     expect(rejects(
                [](auto& l)
                {
-                   l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(1, -2), .5f));
+                   l.layout.objects.push_back(checkpointAltar(glm::vec2(1, -2), .5f));
                    wallAt(l, {1, -2});
                }),
            "A checkpoint must clear the wall foot");
@@ -154,13 +153,10 @@ void geometryValueChecks()
 {
     expect(rejects([](auto& l) { l.layout.halfSize.x = ballRadius; }),
            "A board narrower than the ball must be rejected");
-    expect(rejects([](auto& l)
-                   { l.layout.objects[0] = std::make_shared<StartAltar>(glm::vec2(-2.5f, -3.5f), 0.f); }),
+    expect(rejects([](auto& l) { l.layout.objects[0] = startAltar(glm::vec2(-2.5f, -3.5f), 0.f); }),
            "A start radius must be positive");
-    expect(
-        rejects([](auto& l)
-                { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.3f, 3.3f), std::nanf("")); }),
-        "A non-finite goal must be rejected");
+    expect(rejects([](auto& l) { l.layout.objects[1] = goalAltar(glm::vec2(2.3f, 3.3f), std::nanf("")); }),
+           "A non-finite goal must be rejected");
     expect(rejects([](auto& l) { l.layout.areas.push_back(circularPit({3.05f, 0}, .9f)); }) &&
                !rejects([](auto& l) { l.layout.areas.push_back(circularPit({2.9f, 0}, .9f)); }),
            "A pit must clear the rounded foot of the frame");
@@ -187,37 +183,30 @@ void geometryValueChecks()
 
 void objectPlacementChecks()
 {
-    expect(rejects([](auto& l)
-                   { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(l.layout.halfSize.x, 0)); }),
+    expect(rejects([](auto& l) { l.layout.objects[1] = goalAltar(glm::vec2(l.layout.halfSize.x, 0)); }),
            "A goal outside the board bounds must be rejected");
-    expect(rejects([](auto& l) { l.layout.objects[1] = std::make_shared<GoalAltar>(glm::vec2(2.45f, 3)); }),
+    expect(rejects([](auto& l) { l.layout.objects[1] = goalAltar(glm::vec2(2.45f, 3)); }),
            "The arrows of a goal must clear the foot of the frame");
-    expect(rejects(
-               [](auto& l)
-               {
-                   l.layout.objects.push_back(
-                       std::make_shared<CheckpointAltar>(l.layout.objects[1]->seat().center, .5f));
-               }),
+    expect(rejects([](auto& l)
+                   { l.layout.objects.push_back(checkpointAltar(l.layout.objects[1]->seat().center, .5f)); }),
            "A checkpoint overlapping the goal must be rejected");
     expect(rejects(
                [](auto& l)
                {
-                   l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-1, 0), .6f));
-                   l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-.5f, 0), .6f));
+                   l.layout.objects.push_back(checkpointAltar(glm::vec2(-1, 0), .6f));
+                   l.layout.objects.push_back(checkpointAltar(glm::vec2(-.5f, 0), .6f));
                }),
            "Overlapping checkpoints must be rejected");
-    expect(rejects([](auto& l)
-                   { l.layout.objects.push_back(std::make_shared<StartAltar>(glm::vec2(0, 0), .5f)); }),
+    expect(rejects([](auto& l) { l.layout.objects.push_back(startAltar(glm::vec2(0, 0), .5f)); }),
            "A second start altar must be rejected");
-    expect(rejects([](auto& l)
-                   { l.layout.objects.push_back(std::make_shared<GoalAltar>(glm::vec2(0, 0), .5f)); }),
+    expect(rejects([](auto& l) { l.layout.objects.push_back(goalAltar(glm::vec2(0, 0), .5f)); }),
            "A second goal altar must be rejected");
     expect(rejects(
                [](auto& l)
                {
-                   l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(-2.5f, 3.5f), .5f));
-                   l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(2.5f, -3.5f), .5f));
-                   l.layout.objects.push_back(std::make_shared<CheckpointAltar>(glm::vec2(0, 0), .5f));
+                   l.layout.objects.push_back(checkpointAltar(glm::vec2(-2.5f, 3.5f), .5f));
+                   l.layout.objects.push_back(checkpointAltar(glm::vec2(2.5f, -3.5f), .5f));
+                   l.layout.objects.push_back(checkpointAltar(glm::vec2(0, 0), .5f));
                }),
            "More checkpoints than altar slots must be rejected");
 }
@@ -254,7 +243,7 @@ void problemReportChecks()
     expectEqual(
         problem([](auto& l) { l.layout.areas = {circularPit({0, 0}, .6f), circularPit({.5f, 0}, .6f)}; }),
         "Area 1 overlaps area 0", "The report names both pits");
-    const auto checkpoint = [](glm::vec2 center) { return std::make_shared<CheckpointAltar>(center, .5f); };
+    const auto checkpoint = [](glm::vec2 center) { return checkpointAltar(center, .5f); };
     expectEqual(problem([&](auto& l) { l.layout.objects = {checkpoint({-1, 0}), checkpoint({-.8f, 0})}; }),
                 "Object 1 overlaps object 0", "The report names both objects");
     expectEqual(problem(
@@ -297,8 +286,7 @@ void startClampChecks()
                 "The start does not fit inside the frame", "A start outside the frame must be rejected");
     expectEqual(problemIn([](auto& l) { l.layout.halfSize = {.45f, .45f}; }),
                 "The board is smaller than the ball", "Board size check must account for the frame fillet");
-    expectEqual(
-        problemIn([](auto& l) { l.layout.objects = {std::make_shared<GoalAltar>(glm::vec2(0), .88f, 2.f)}; }),
-        "Object 0 reaches into the lava", "A deep cup reaching into the lava must be rejected");
+    expectEqual(problemIn([](auto& l) { l.layout.objects = {goalAltar(glm::vec2(0), .88f, 2.f)}; }),
+                "Object 0 reaches into the lava", "A deep cup reaching into the lava must be rejected");
 }
 } // namespace vt::checks

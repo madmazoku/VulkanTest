@@ -48,7 +48,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     : layout_(layout), terrain_(terrain), materialMap_(layout), pits_(pitsOf(layout)),
       wallHeight_(layout.wallHeight), grid_(layout.halfSize + boardWallThickness)
 {
-    altars_ = objectsOf<Altar>(layout_.objects);
+    altars_ = altarsOf(layout_.objects);
     const auto seats = placeSeats(layout_.objects);
     MeshBuilder floor{.vertices = vertices_, .triangles = triangles_, .indices = {}, .owner = {}};
     auto fills = filledAreas(layout);

@@ -72,6 +72,7 @@ function(add_module name)
 endfunction()
 add_module(vulkantest_level SOURCES
     src/level/altar.cpp
+    src/level/altar_artwork.cpp
     src/level/altar_runes.cpp
     src/level/board_object.cpp
     src/level/body_shape.cpp
@@ -82,6 +83,7 @@ add_module(vulkantest_level SOURCES
     src/level/contour.cpp
     src/level/floor_seat.cpp
     src/level/geometry2d.cpp
+    src/level/object_behavior.cpp
     src/level/outline.cpp
     src/level/pit.cpp
     src/level/shaft_fill.cpp)
@@ -111,8 +113,8 @@ add_module(vulkantest_board SOURCES
     LIBRARIES vulkantest_level)
 add_module(vulkantest_play SOURCES
     src/play/ball_contacts.cpp
+    src/play/ball_site.cpp
     src/play/grass_trail.cpp
-    src/play/hold_trigger.cpp
     src/play/simulation.cpp
     LIBRARIES vulkantest_board)
 add_module(vulkantest_view SOURCES
