@@ -59,7 +59,7 @@ std::shared_ptr<const AreaFill> shaftFill();
 // these.
 struct SurfaceMaterial
 {
-    ContactMaterial contact;
+    ContactMaterial contact{};
     float grain = 0;         // How strongly rolling over it is felt, from 0 to 1.
     bool keepsTrail = false; // The ball leaves a fading trail, as on grass.
     FloorCover cover = FloorCover::Plain;
