@@ -50,18 +50,24 @@ MaterialMap::MaterialMap(const LevelLayout& level)
 {
     std::vector<Place> places(std::size_t(size_.x) * size_.y,
                               {BoardMaterial::Lawn, BoardMaterial::Lawn, materialReach});
+    const auto cover = [&](BoardMaterial material, const std::vector<std::vector<glm::vec2>>& contours)
+    {
+        const auto distances = distancesTo(contours);
+        for (std::size_t i = 0; i < places.size(); ++i)
+            paint(places[i], material, distances[i]);
+    };
     // Later areas cover earlier ones.
     for (const auto& area : level.areas)
     {
         const auto& material = materialIn(level.materials, area.material);
-        if (material.level != SurfaceLevel::Floor)
-            continue;
-        const auto distances = distancesTo(paintedContours(material, area));
-        for (std::size_t i = 0; i < places.size(); ++i)
-            paint(places[i], area.material, distances[i]);
+        if (material.level == SurfaceLevel::Floor)
+            cover(area.material, paintedContours(material, area));
     }
-    // Ordinary floor parts use the same grid as authored areas.
+    // The ground and the floor parts of objects use the same grid as authored areas.
     for (const auto& object : level.objects)
+    {
+        if (object->ground())
+            cover(*object->ground(), {object->seat().rim.outline});
         for (const auto& part : object->parts())
         {
             const auto& area = part.area;
@@ -77,6 +83,7 @@ MaterialMap::MaterialMap(const LevelLayout& level)
                     paint(place, part.material, inside);
                 }
         }
+    }
     nodes_.reserve(places.size());
     for (int y = 0; y < size_.y; ++y)
         for (int x = 0; x < size_.x; ++x)

@@ -426,6 +426,7 @@ std::shared_ptr<const BoardObject> leafPlanter(glm::vec2 center, float angle,
     design.seat.rim = makeOutline(edge);
     design.seat.mesh = soilMesh(edge);
     design.seat.shape = std::make_shared<const Soil>(contour);
+    design.ground = BoardMaterial::Lawn;
     design.bodies = {{beddingShape(contour), {}, materials.bedding},
                      {decoration(std::move(stones[0])), {}, materials.stone},
                      {decoration(std::move(stones[1])), {}, materials.paleStone},

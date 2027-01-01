@@ -341,10 +341,14 @@ void validateSeat(const FloorSeat& seat, const TerrainSettings& terrain, const s
     require(lowest > lavaHeight + ballRadius, name + " reaches into the lava");
 }
 
-void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& materials,
-                   const std::string& name)
+void validateCover(const BoardObject& object, const SurfaceMaterials& materials, const std::string& name)
 {
-    for (const auto& part : parts)
+    if (const auto& ground = object.ground())
+    {
+        require(object.seat().cutsFloor(), name + " has a ground but no rim around it");
+        require(static_cast<std::size_t>(*ground) < materials.size(), name + " uses an unknown material");
+    }
+    for (const auto& part : object.parts())
     {
         require(validArea(part.area), name + " has an invalid floor part");
         require(static_cast<std::size_t>(part.material) < materials.size(),
@@ -431,7 +435,7 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         validateSeat(object.seat(), terrain, name);
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
-        validateParts(object.parts(), level.materials, name);
+        validateCover(object, level.materials, name);
         validateBodies(level, object, terrain, name);
         validateFootprint(level, object, name);
         for (const auto& opening : openings)

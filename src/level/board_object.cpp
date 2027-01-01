@@ -51,6 +51,8 @@ std::optional<BoardMaterial> BoardObject::materialAt(glm::vec2 point) const
     for (auto part = design_.parts.rbegin(); part != design_.parts.rend(); ++part)
         if (part->area.contains(point))
             return part->material;
+    if (design_.ground && seat().rim.contains(point))
+        return design_.ground;
     return {};
 }
 

@@ -24,9 +24,10 @@ struct ObjectPart
 // Everything an object is made of. Any part may be missing.
 struct ObjectDesign
 {
-    FloorSeat seat = {};                 // Without a rim it leaves the floor alone.
-    std::vector<ObjectPart> parts = {};  // What covers the floor. Later parts lie over earlier ones.
-    std::vector<ObjectBody> bodies = {}; // What stands on the seat. The ball hits it.
+    FloorSeat seat = {};                      // Without a rim it leaves the floor alone.
+    std::optional<BoardMaterial> ground = {}; // Covers the floor inside the rim, below the parts.
+    std::vector<ObjectPart> parts = {};       // What covers the floor. Later parts lie over earlier ones.
+    std::vector<ObjectBody> bodies = {};      // What stands on the seat. The ball hits it.
     std::optional<AltarArtwork> altar = {};
     // The ball resting here occupies the object. Defaults to the inside of the rim, or to the parts.
     std::optional<FloorArea> pad = {};
@@ -56,6 +57,11 @@ class BoardObject
     // Whether the seat or a part comes closer to this floor than the gap.
     bool overlapsFloor(const FloorArea& area, float gap = 0) const;
     bool overlapsFloor(const Outline& outline, float gap) const;
+    // Empty where the seat keeps the floor of the board.
+    const std::optional<BoardMaterial>& ground() const
+    {
+        return design_.ground;
+    }
     std::span<const ObjectPart> parts() const
     {
         return design_.parts;

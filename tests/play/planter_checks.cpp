@@ -1,4 +1,5 @@
 #include "level/builtin_levels.h"
+#include "level/contour.h"
 #include "play/ball_contacts.h"
 #include "play_checks.h"
 #include <algorithm>
@@ -67,6 +68,41 @@ void hopChecks()
            "The ball can hop off the soil again");
 }
 
+// The gravel of this level goes up to the kerb and continues nowhere inside.
+void groundChecks()
+{
+    const auto level = makePlanterLevel();
+    const BoardMesh mesh(level);
+    const auto& planter = *level.layout.objects[0];
+    const auto& gravel = level.layout.areas[0];
+    constexpr float border = .1f; // The map may shift a border a little. The kerb hides it there.
+    int inside = 0, outside = 0;
+    bool lawn = true, kept = true;
+    for (float y = -2.6f; y < 0; y += .05f)
+        for (float x = -1; x < 1.6f; x += .05f)
+        {
+            const glm::vec2 p{x, y};
+            const auto& edge = planter.seat().rim.outline;
+            if (!contourContains(gravel.contours[0], p) ||
+                glm::distance(p, nearestOnContour(gravel.contours[0], p)) < border ||
+                glm::distance(p, nearestOnContour(edge, p)) < border)
+                continue;
+            const auto material = mesh.floorMaterialAt({p, 0});
+            if (planter.occupies(p))
+            {
+                ++inside;
+                lawn &= material == BoardMaterial::Lawn && planter.materialAt(p) == material;
+            }
+            else
+            {
+                ++outside;
+                kept &= material == BoardMaterial::Gravel;
+            }
+        }
+    expect(inside > 100 && lawn, "The ground of a planter covers the gravel up to its kerb");
+    expect(outside > 100 && kept, "The gravel around a planter stays");
+}
+
 // Without floor under it the ball cannot hop, so a tilt must free it from any place between the bodies.
 void noTrapChecks()
 {
@@ -118,6 +154,7 @@ void planterChecks()
     bayChecks();
     slitChecks();
     hopChecks();
+    groundChecks();
     noTrapChecks();
     const auto planter = makePlanterLevel().layout.objects[0];
     expect(!planter->behavior() && !planter->altar() && planter->bodies().size() == 6,

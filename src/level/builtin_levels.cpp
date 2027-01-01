@@ -133,6 +133,8 @@ LevelDefinition makePlanterLevel()
     layout.halfSize = {8, 8};
     layout.spawn = {-3.4f, 0};
     layout.objects = {leafPlanter({0, 0}, 0, addPlanterMaterials(layout.materials))};
+    // Partly under the planter, which has a ground of its own.
+    layout.areas = {circleArea({.3f, -1.4f}, 1.3f, BoardMaterial::Gravel)};
     return level;
 }
 } // namespace vt

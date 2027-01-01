@@ -105,8 +105,10 @@ void invalidObjectChecks()
     { return build({.seat = {{2, 2}}, .site = FloorArea::disc({2, 2}, radius)}); };
     const auto part = [](float radius)
     { return build({.parts = {{FloorArea::disc({2, 2}, radius), BoardMaterial::Stone}}}); };
-    for (const auto& invalid :
-         BoardObjects{nullptr, site(-1), site(std::nanf("")), part(-1), part(std::nanf(""))})
+    const auto rimless = build({.seat = {{2, 2}}, .ground = BoardMaterial::Gravel});
+    const auto unknown = build({.seat = roundSeat({2, 2}, .5f), .ground = BoardMaterial(200)});
+    for (const auto& invalid : BoardObjects{nullptr, site(-1), site(std::nanf("")), part(-1),
+                                            part(std::nanf("")), rimless, unknown})
     {
         LevelDefinition bad;
         bad.layout.objects = {invalid};
@@ -119,7 +121,7 @@ void invalidObjectChecks()
         {
             rejected = true;
         }
-        expect(rejected, "Missing objects, invalid sites and invalid parts are rejected");
+        expect(rejected, "Missing objects, invalid sites, invalid parts and invalid grounds are rejected");
     }
 }
 
