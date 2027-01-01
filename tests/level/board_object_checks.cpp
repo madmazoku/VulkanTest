@@ -156,6 +156,17 @@ class Slab final : public BoardObject
     }
 };
 
+class Stand final : public BoardObject
+{
+  public:
+    Stand(FloorSeat seat, const BodyMesh& solid, glm::vec3 foot = {},
+          BoardMaterial material = BoardMaterial::Stone)
+        : BoardObject(std::move(seat), 0, {}, {},
+                      {{std::make_shared<const BodyShape>(BodyShape{solid, solid}), foot, material}})
+    {
+    }
+};
+
 bool accepted(const BoardObjects& objects, std::vector<BoardArea> areas = {})
 {
     LevelDefinition level;
@@ -199,6 +210,32 @@ void slabShapeChecks()
     expect(!meshed({{0, 1, 4}, {1, 2, 4}, {2, 3, 4}}) && !meshed({{0, 1, 5}}) &&
                !meshed({{1, 0, 2}, {0, 2, 3}}),
            "Triangles that leave a hole, name no point or face down are rejected");
+}
+
+void bodyChecks()
+{
+    // A cone with a sharp edge around its base.
+    const glm::vec2 cone[] = {{0, 0}, {.5f, 0}, {.5f, 0}, {0, 1}};
+    const auto mesh = revolve(cone, 64);
+    expect(closedBody(mesh) && mesh.points.size() == 2 + 2 * 64 && mesh.triangles.size() == 2 * 64,
+           "A solid of revolution is closed and repeats the points of a sharp edge");
+    expectNear({{bodyVolume(mesh), 3.14159f * .25f / 3, .001}}, "A solid of revolution faces outwards");
+
+    const auto stands =
+        [&](const BodyMesh& solid, glm::vec3 foot = {}, BoardMaterial material = BoardMaterial::Stone)
+    { return accepted({std::make_shared<Stand>(roundSeat({0, 0}, 1), solid, foot, material)}); };
+    expect(stands(mesh) && stands(mesh, {.4f, 0, .5f}), "A body may stand anywhere on its slab");
+    expect(!stands(mesh, {.6f, 0, 0}) && !stands(mesh, {0, 0, 1.5f}) &&
+               !stands(mesh, {}, BoardMaterial{200}) &&
+               !accepted({std::make_shared<Stand>(FloorSeat{}, mesh)}),
+           "A body beyond the slab, above the walls, of no material or without a slab is rejected");
+    auto open = mesh, inverted = mesh, broken = mesh;
+    open.triangles.pop_back();
+    for (auto& [a, b, c] : inverted.triangles)
+        std::swap(b, c);
+    broken.triangles[0][0] = 1000;
+    expect(!stands(open) && !stands(inverted) && !stands(broken) && !stands({}),
+           "The ball needs a closed surface that faces outwards");
 }
 
 void altarContractChecks()
@@ -296,6 +333,7 @@ void boardObjectChecks()
     invalidObjectChecks();
     footprintChecks();
     slabShapeChecks();
+    bodyChecks();
     altarContractChecks();
     objectLookupChecks();
 }

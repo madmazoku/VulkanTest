@@ -3,7 +3,9 @@
 #include "level/area_fill.h"
 #include <cmath>
 #include <glm/gtc/constants.hpp>
+#include <memory>
 #include <utility>
+#include <vector>
 
 namespace vt
 {
@@ -86,6 +88,45 @@ LevelDefinition makeColumnLevel()
         circularPit({-3, -7.25f}, 1.4f), // Partly under the ordinary wall.
         circleArea({3.6f, -7.6f}, 1.3f, plates),
     };
+    return level;
+}
+
+LevelDefinition makeBodyLevel()
+{
+    class Stand final : public BoardObject
+    {
+      public:
+        Stand(FloorSeat seat, std::vector<ObjectBody> bodies)
+            : BoardObject(std::move(seat), 0, {}, {}, std::move(bodies))
+        {
+        }
+    };
+    LevelDefinition level;
+    level.physics.terrain.relief = .4f;
+    auto& layout = level.layout;
+    layout.halfSize = {8, 8};
+    layout.spawn = {-3.4f, 0};
+    layout.materials.push_back({.contact = {.35f, .25f, .010f, .45f}, .color = {.52f, .22f, .12f}});
+    const auto clay = static_cast<BoardMaterial>(layout.materials.size() - 1);
+    // The foot goes into the slab, so no gap shows.
+    constexpr float sunk = -.1f;
+    const auto cylinder = [&](float radius, float height, int shownSides, int solidSides)
+    {
+        constexpr float bevel = .04f;
+        const glm::vec2 profile[] = {{0, sunk},
+                                     {radius, sunk},
+                                     {radius, sunk},
+                                     {radius, height - bevel},
+                                     {radius - .3f * bevel, height - .3f * bevel},
+                                     {radius - bevel, height},
+                                     {0, height}};
+        const glm::vec2 plain[] = {{0, sunk}, {radius, sunk}, {radius, height}, {0, height}};
+        return std::make_shared<const BodyShape>(
+            BodyShape{revolve(profile, shownSides), revolve(plain, solidSides)});
+    };
+    const auto low = cylinder(.3f, .2f, 48, 16), tall = cylinder(.35f, 1.2f, 48, 16);
+    layout.objects = {std::make_shared<Stand>(roundSeat({0, 0}, 1), std::vector{ObjectBody{low, {}, clay}}),
+                      std::make_shared<Stand>(roundSeat({0, 4}, 1), std::vector{ObjectBody{tall, {}, clay}})};
     return level;
 }
 } // namespace vt

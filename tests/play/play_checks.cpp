@@ -4,6 +4,7 @@ namespace
 {
 using namespace vt::checks;
 constexpr Topic topics[] = {
+    {"body-contacts", bodyContactChecks},
     {"checkpoint-timing", checkpointTimingChecks},
     {"checkpoint-passing", checkpointPassingChecks},
     {"checkpoint-switching", checkpointSwitchingChecks},

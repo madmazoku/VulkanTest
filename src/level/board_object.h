@@ -1,5 +1,6 @@
 #pragma once
 
+#include "level/body_shape.h"
 #include "level/floor_seat.h"
 #include "level/outline.h"
 #include <cstddef>
@@ -13,8 +14,6 @@
 
 namespace vt
 {
-enum class BoardMaterial : std::uint8_t;
-
 // A piece of an object that lies on the floor, with its own material.
 struct ObjectPart
 {
@@ -94,6 +93,11 @@ class BoardObject
     {
         return parts_;
     }
+    // What stands on the seat. The ball hits it from the side and from above.
+    std::span<const ObjectBody> bodies() const
+    {
+        return bodies_;
+    }
     // Empty where the ground shows.
     virtual std::optional<BoardMaterial> materialAt(glm::vec2 point) const;
     // Whether the ball resting at this floor point counts as occupying the object.
@@ -113,7 +117,7 @@ class BoardObject
 
   protected:
     BoardObject(FloorSeat seat, float roomRadius = 0, std::vector<ObjectPart> parts = {},
-                std::vector<FloorArea> artwork = {});
+                std::vector<FloorArea> artwork = {}, std::vector<ObjectBody> bodies = {});
 
   private:
     const ObjectPart* partAt(glm::vec2 point) const;
@@ -121,6 +125,7 @@ class BoardObject
     float outerRadius_;
     std::vector<ObjectPart> parts_;
     std::vector<FloorArea> footprint_;
+    std::vector<ObjectBody> bodies_;
 };
 
 using BoardObjects = std::vector<std::shared_ptr<const BoardObject>>;

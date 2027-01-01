@@ -74,6 +74,7 @@ add_module(vulkantest_level SOURCES
     src/level/altar.cpp
     src/level/altar_runes.cpp
     src/level/board_object.cpp
+    src/level/body_shape.cpp
     src/level/builtin_levels.cpp
     src/level/area_fill.cpp
     src/level/area_outline.cpp

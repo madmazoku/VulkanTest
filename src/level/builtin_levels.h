@@ -9,4 +9,6 @@ LevelDefinition makePrototypeLevel();
 LevelDefinition makeMaterialLevel();
 // A board for the checks: a wall, a pit and a piece of the floor filled with hexagonal columns.
 LevelDefinition makeColumnLevel();
+// A board for the checks: a slab with a low body that the ball can hop over and a tall one.
+LevelDefinition makeBodyLevel();
 } // namespace vt

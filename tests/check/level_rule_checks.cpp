@@ -282,7 +282,7 @@ void builtinLevelChecks()
 {
     // The game shows these levels without a check.
     for (const auto& level :
-         {LevelDefinition{}, makePrototypeLevel(), makeMaterialLevel(), makeColumnLevel()})
+         {LevelDefinition{}, makePrototypeLevel(), makeMaterialLevel(), makeColumnLevel(), makeBodyLevel()})
         checkLevel(level);
 }
 

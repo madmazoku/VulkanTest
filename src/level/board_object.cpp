@@ -6,8 +6,8 @@
 namespace vt
 {
 BoardObject::BoardObject(FloorSeat seat, float roomRadius, std::vector<ObjectPart> parts,
-                         std::vector<FloorArea> artwork)
-    : seat_(std::move(seat)), outerRadius_(roomRadius), parts_(std::move(parts))
+                         std::vector<FloorArea> artwork, std::vector<ObjectBody> bodies)
+    : seat_(std::move(seat)), outerRadius_(roomRadius), parts_(std::move(parts)), bodies_(std::move(bodies))
 {
     for (const auto& part : parts_)
         footprint_.push_back(part.area);

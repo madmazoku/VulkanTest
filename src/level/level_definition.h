@@ -102,6 +102,7 @@ enum class BoardSurface : std::uint8_t
     Lava = gpu::surfaceLava,
     InnerWall = gpu::surfaceInnerWall,
     WallTop = gpu::surfaceWallTop,
+    Body = gpu::surfaceBody, // Of an object.
     Count = gpu::surfaceCount
 };
 

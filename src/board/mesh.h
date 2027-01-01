@@ -12,6 +12,14 @@ namespace vt
 
 class Altar;
 
+// A body of an object at its place on the board.
+struct PlacedBody
+{
+    ObjectBody body;
+    std::uint32_t object = 0; // In LevelLayout::objects.
+    glm::vec3 foot{0};
+};
+
 class BoardMesh
 {
   public:
@@ -82,6 +90,13 @@ class BoardMesh
         return pits_;
     }
 
+    // The triangles of the mesh hold only the solid shape of a body, with the surface Body. Draw the other
+    // one.
+    std::span<const PlacedBody> bodies() const
+    {
+        return bodies_;
+    }
+
     const BoardObjects& objects() const
     {
         return layout_.objects;
@@ -113,10 +128,13 @@ class BoardMesh
     }
 
   private:
+    void placeBodies(const GroundHeight& ground);
+
     LevelLayout layout_; // What the mesh was built from, together with the terrain.
     TerrainSettings terrain_;
     MaterialMap materialMap_;
     std::vector<Pit> pits_;
+    std::vector<PlacedBody> bodies_;
     float wallHeight_;
     std::vector<const Altar*> altars_; // Owned by layout_.
     float maxTerrainSlope_ = 0;

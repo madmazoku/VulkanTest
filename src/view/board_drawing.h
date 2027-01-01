@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace vt
@@ -35,6 +36,10 @@ struct BoardDrawing
     BoardDrawRange glow{};
     std::vector<BoardVertex> vertices;
     std::vector<HeatSource> heatSources;
+
+  private:
+    // The pictures are those of the altars.
+    void addBodies(std::span<const FloorArea> pictures);
 };
 
 // Indexed by BoardMesh vertex. The floor and rounded inner walls use smooth lighting normals.

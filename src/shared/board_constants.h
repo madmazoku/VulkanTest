@@ -20,7 +20,8 @@ SHARED_CONST int surfaceHole = 2;
 SHARED_CONST int surfaceLava = 3;
 SHARED_CONST int surfaceInnerWall = 4;
 SHARED_CONST int surfaceWallTop = 5;
-SHARED_CONST int surfaceCount = 6;
+SHARED_CONST int surfaceBody = 6;
+SHARED_CONST int surfaceCount = 7;
 
 // Covers of the materials. The values index FloorCover.
 SHARED_CONST int coverPlain = 0; // One color.

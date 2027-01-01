@@ -30,8 +30,9 @@ constexpr BoardDrawRange screenTriangle{0, 3}; // The shader ignores the vertice
 
 // Walls before the floor, so that the depth test drops the pixels they hide before shading. Where surfaces
 // meet at the same depth, the later one stays: the floor wins its seams with the walls and pits.
-constexpr std::array opaqueSurfaceOrder{BoardSurface::WallTop, BoardSurface::InnerWall, BoardSurface::Lava,
-                                        BoardSurface::Hole,    BoardSurface::Frame,     BoardSurface::Floor};
+constexpr std::array opaqueSurfaceOrder{BoardSurface::Body, BoardSurface::WallTop, BoardSurface::InnerWall,
+                                        BoardSurface::Lava, BoardSurface::Hole,    BoardSurface::Frame,
+                                        BoardSurface::Floor};
 static_assert(
     []
     {

@@ -1,5 +1,6 @@
 #include "level/altar.h"
 #include "level/board_error.h"
+#include "level/builtin_levels.h"
 #include "play/simulation.h"
 #include "view/board_drawing.h"
 #include "view_checks.h"
@@ -12,8 +13,39 @@
 
 namespace vt::checks
 {
+namespace
+{
+void bodyDrawingChecks()
+{
+    const BoardDrawing drawing(std::make_shared<BoardMesh>(makeBodyLevel()));
+    const auto bodies = drawing.mesh->bodies();
+    std::size_t corners = 0, batches = 0;
+    for (const auto& placed : bodies)
+        corners += 3 * placed.body.shape->shown.triangles.size();
+    bool outward = true;
+    for (const auto& batch : drawing.batches)
+    {
+        if (batch.surface != BoardSurface::Body)
+            continue;
+        const auto& placed = bodies[batches++];
+        for (std::uint32_t i = 0; i < batch.range.count; ++i)
+        {
+            const auto& vertex = drawing.vertices[batch.range.first + i];
+            const auto middle = placed.foot + glm::vec3(0, 0, .1f);
+            outward &= std::abs(glm::length(vertex.normal) - 1) < .0001f &&
+                       glm::dot(vertex.normal, vertex.position - middle) > 0;
+        }
+    }
+    const auto range = drawing.ranges[static_cast<std::size_t>(BoardSurface::Body)];
+    expect(batches == bodies.size() && range.count == corners,
+           "A body is drawn with its detailed mesh, not with the one for the ball");
+    expect(outward, "The normals of a body face outwards");
+}
+} // namespace
+
 void boardVisualChecks()
 {
+    bodyDrawingChecks();
     constexpr float shortGap = .158f;
     const float idle = beaconHeight(shortGap, 0.f);
     const float active = beaconHeight(shortGap, 1.f);

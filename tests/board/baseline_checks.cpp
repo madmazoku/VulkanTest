@@ -28,7 +28,7 @@ struct Measurement
 };
 
 // The values of one seed in the order of summarizeBoard().
-using SavedValues = std::array<double, 17 + surfaceCount>;
+using SavedValues = std::array<double, 23>;
 const std::vector<SavedValues> boardBaselines{
 #include "baselines.inc"
 };

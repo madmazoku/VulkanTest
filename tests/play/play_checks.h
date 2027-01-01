@@ -22,6 +22,9 @@ inline std::optional<std::size_t> heldObject(const WorldFrame& frame)
     return {};
 }
 
+// body_checks.cpp
+void bodyContactChecks();
+
 // checkpoint_checks.cpp
 void checkpointTimingChecks();
 void checkpointPassingChecks();

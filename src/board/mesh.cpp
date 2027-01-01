@@ -94,6 +94,7 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
     for (const auto& outline : walls.buried)
         removeBuriedFloor(vertices_, triangles_, outline, floorGrid);
     markExposedEdges(vertices_, triangles_);
+    placeBodies(ground);
     grid_.add(vertices_, triangles_);
     HeightRange range{std::numeric_limits<float>::infinity(), -std::numeric_limits<float>::infinity()};
     for (const auto& triangle : triangles_)
@@ -106,6 +107,39 @@ BoardMesh::BoardMesh(const LevelLayout& layout, const TerrainSettings& terrain)
             }
     if (range.low <= range.high)
         floorRange_ = range;
+}
+
+void BoardMesh::placeBodies(const GroundHeight& ground)
+{
+    for (std::uint32_t i = 0; i < layout_.objects.size(); ++i)
+    {
+        const auto& object = *layout_.objects[i];
+        for (const auto& body : object.bodies())
+        {
+            const auto& seat = object.seat();
+            // The reference plane of the seat is level, so any point of the rim tells its height.
+            const auto corner = seat.rim.outline.front();
+            const glm::vec3 foot =
+                glm::vec3(seat.center, ground(corner) - seat.shapeHeight(corner)) + body.foot;
+            bodies_.push_back({body, i, foot});
+            // Bodies only stand in the floor and share no edges with it.
+            std::vector<glm::vec3> vertices;
+            std::vector<BoardMeshTriangle> triangles;
+            MeshBuilder solid{
+                .vertices = vertices, .triangles = triangles, .indices = {}, .owner = {BoardPart::Object, i}};
+            const auto& shape = body.shape->solid;
+            for (const auto& [a, b, c] : shape.triangles)
+                solid.triangle({BoardSurface::Body, body.material}, foot + shape.points[a],
+                               foot + shape.points[b], foot + shape.points[c]);
+            markExposedEdges(vertices, triangles);
+            const auto first = static_cast<std::uint32_t>(vertices_.size());
+            for (auto& triangle : triangles)
+                for (auto& index : triangle.vertices)
+                    index += first;
+            vertices_.insert(vertices_.end(), vertices.begin(), vertices.end());
+            triangles_.insert(triangles_.end(), triangles.begin(), triangles.end());
+        }
+    }
 }
 
 bool BoardMesh::matches(const LevelLayout& layout, const TerrainSettings& terrain) const
@@ -139,7 +173,12 @@ std::optional<glm::vec3> BoardMesh::respawnPosition(glm::vec2 p) const
     const auto height = floorHeightAt(p);
     if (!height || !std::isfinite(*height) || *height <= lavaHeight)
         return {};
-    return glm::vec3(p, *height + ballRadius);
+    const glm::vec3 position(p, *height + ballRadius);
+    // The bounds of the triangles are enough to keep clear of a body.
+    for (const auto index : candidates(position, position, ballRadius))
+        if (triangles_[index].surface == BoardSurface::Body)
+            return {};
+    return position;
 }
 
 glm::vec3 BoardMesh::floorNormal(glm::vec2 p, std::span<const glm::vec3> normals) const

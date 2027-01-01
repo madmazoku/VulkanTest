@@ -353,6 +353,39 @@ void validateParts(std::span<const ObjectPart> parts, const SurfaceMaterials& ma
     }
 }
 
+bool indexed(const BodyMesh& mesh)
+{
+    return std::ranges::all_of(mesh.points,
+                               [](glm::vec3 p) { return finite(glm::vec2(p)) && std::isfinite(p.z); }) &&
+           std::ranges::all_of(mesh.triangles, [&](const auto& triangle)
+                               { return std::ranges::max(triangle) < mesh.points.size(); });
+}
+
+void validateBodies(const LevelLayout& level, const BoardObject& object, const TerrainSettings& terrain,
+                    const std::string& name)
+{
+    const auto& seat = object.seat();
+    require(object.bodies().empty() || seat.cutsFloor(), name + " has a body but no floor under it");
+    for (const auto& body : object.bodies())
+    {
+        require(body.shape && indexed(body.shape->shown) && indexed(body.shape->solid) &&
+                    finite(glm::vec2(body.foot)) && std::isfinite(body.foot.z),
+                name + " has an invalid body");
+        require(static_cast<std::size_t>(body.material) < level.materials.size(),
+                name + " uses an unknown material");
+        require(closedBody(body.shape->solid) && bodyVolume(body.shape->solid) > 0,
+                name + " has a body with an open or inverted surface");
+        for (const auto* mesh : {&body.shape->shown, &body.shape->solid})
+            for (const auto point : mesh->points)
+            {
+                const auto p = body.foot + point;
+                require(seat.rim.contains(seat.center + glm::vec2(p)), name + " has a body beyond its rim");
+                // The camera and the shadows leave room only for the walls.
+                require(p.z + terrain.amplitude() <= level.wallHeight, name + " has a body above the walls");
+            }
+    }
+}
+
 void validateFootprint(const LevelLayout& level, const BoardObject& object, const std::string& name)
 {
     const auto fits = [&](glm::vec2 low, glm::vec2 high)
@@ -398,6 +431,7 @@ void validateObjects(const LevelLayout& level, const TerrainSettings& terrain)
         require(std::isfinite(object.outerRadius()) && object.outerRadius() >= 0,
                 name + " needs a position and a positive size");
         validateParts(object.parts(), level.materials, name);
+        validateBodies(level, object, terrain, name);
         validateFootprint(level, object, name);
         for (const auto& opening : openings)
             require(!object.overlapsFloor(opening, cutSeam), name + numbered(" overlaps area", opening.area));

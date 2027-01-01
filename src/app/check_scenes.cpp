@@ -468,6 +468,28 @@ void poseColumns(const SceneFrame& frame)
     frame.view.ambientSeconds = stillLavaSeconds;
 }
 
+RendererChange showBodies(const SceneSetup& setup)
+{
+    setup.session.show(makeBodyLevel(), false);
+    return RendererChange::None;
+}
+
+// From above, tilted, and the ball behind and in front of the tall body.
+constexpr glm::vec2 bodyViews[] = {{-1.2f, 1.5f}, {-1.2f, 1.5f}, {.5f, 4.7f}, {-.7f, 3.3f}};
+
+void poseBodies(const SceneFrame& frame)
+{
+    const auto point = bodyViews[frame.index];
+    const float floor = frame.session.simulation().mesh()->floorHeight(point);
+    placeBall(frame.visible, {point, floor + ballRadius});
+    frame.visible.tiltRadians = {};
+    const bool above = frame.index == 0;
+    frame.view.mode = above ? CameraMode::TiltBoard : CameraMode::BehindGlass;
+    frame.view.viewingTilt = above ? glm::vec2(0) : glm::vec2(.30f, -.25f);
+    frame.view.zoom = frame.index < 2 ? 1.2f : 1.9f;
+    frame.view.ambientSeconds = stillLavaSeconds;
+}
+
 template <typename T, std::size_t Size> constexpr unsigned count(const T (&)[Size])
 {
     return static_cast<unsigned>(Size);
@@ -515,6 +537,11 @@ constexpr CheckScene scenes[] = {
      .frames = count(columnViews),
      .pose = poseColumns,
      .enter = showColumns,
+     .captureAll = true},
+    {.name = "bodies",
+     .frames = count(bodyViews),
+     .pose = poseBodies,
+     .enter = showBodies,
      .captureAll = true},
 };
 } // namespace
